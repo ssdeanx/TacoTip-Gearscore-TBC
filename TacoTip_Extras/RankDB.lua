@@ -415,7 +415,8 @@ function RankDB.StoreRecord(record, realm)
         if clean.specName == "" and type(existing.specName) == "string" and existing.specName ~= "" then
             clean.specName = existing.specName
         end
-        if clean.specID == 0 and type(existing.specID) == "number" and existing.specID > 0 then
+        if clean.specID == 0 and type(existing.specID) == "number" and existing.specID > 0
+                and not (type(Core.IsForeverClient) == "function" and Core.IsForeverClient() and clean.specName ~= "") then
             clean.specID = existing.specID
         end
         if clean.guild == "" and type(existing.guild) == "string" and existing.guild ~= "" then
@@ -428,7 +429,8 @@ function RankDB.StoreRecord(record, realm)
 
     if existing and recordsHaveSameRankingState(existing, clean) then
         existing.timestamp = clean.timestamp
-        if not cachedIndices[realmKey] then
+        if not cachedIndices[realmKey]
+                or not (cachedLookups[realmKey] and cachedLookups[realmKey][clean.guid]) then
             dirtyFlags[realmKey] = true
         end
         return true, "stored"
@@ -572,53 +574,33 @@ function RankDB.BuildSortedIndices(realm)
     for _, entry in pairs(db) do
         if type(entry) == "table" and type(entry.gs) == "number" and (entry.timestamp or 0) >= cutoff then
             allList[#allList + 1] = entry
-            if entry.faction == "Alliance" then
-                allianceList[#allianceList + 1] = entry
-            elseif entry.faction == "Horde" then
-                hordeList[#hordeList + 1] = entry
-            end
-            local c = entry.class or "UNKNOWN"
-            if not classLists[c] then
-                classLists[c] = {}
-            end
-            local cList = classLists[c]
-            cList[#cList + 1] = entry
         end
     end
 
     table.sort(allList, sortComparator)
-    table.sort(allianceList, sortComparator)
-    table.sort(hordeList, sortComparator)
-    for _, list in pairs(classLists) do
-        table.sort(list, sortComparator)
-    end
 
     local lookups = {}
     for rank, entry in ipairs(allList) do
-        if not lookups[entry.guid] then
-            lookups[entry.guid] = {}
+        local fRank = nil
+        if entry.faction == "Alliance" then
+            allianceList[#allianceList + 1] = entry
+            fRank = #allianceList
+        elseif entry.faction == "Horde" then
+            hordeList[#hordeList + 1] = entry
+            fRank = #hordeList
         end
-        lookups[entry.guid].overallRank = rank
-    end
-
-    for rank, entry in ipairs(allianceList) do
-        if lookups[entry.guid] then
-            lookups[entry.guid].factionRank = rank
+        local c = entry.class or "UNKNOWN"
+        local cList = classLists[c]
+        if not cList then
+            cList = {}
+            classLists[c] = cList
         end
-    end
-
-    for rank, entry in ipairs(hordeList) do
-        if lookups[entry.guid] then
-            lookups[entry.guid].factionRank = rank
-        end
-    end
-
-    for _, list in pairs(classLists) do
-        for rank, entry in ipairs(list) do
-            if lookups[entry.guid] then
-                lookups[entry.guid].classRank = rank
-            end
-        end
+        cList[#cList + 1] = entry
+        lookups[entry.guid] = {
+            overallRank = rank,
+            factionRank = fRank,
+            classRank = #cList,
+        }
     end
 
     local indices = {

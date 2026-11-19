@@ -1757,6 +1757,11 @@ local function hasSourceInspectionPath(config)
     if config.show_talents == true then
         return true
     end
+    -- TacoTip >= 1.0.0 runs CI:DoInspect unconditionally on unit hover even when
+    -- show_talents is disabled and Pawn is absent.
+    if versionAtLeast(getMetadataVersion(), { 1, 0, 0 }) then
+        return true
+    end
     return config.show_pawn_player == true
         and tonumber(_G.PawnClassicLastUpdatedVersion) ~= nil
         and (tonumber(_G.PawnClassicLastUpdatedVersion) or 0) >= 2.0538
@@ -2255,17 +2260,6 @@ function Adapter.IsTooltipSurfaceActive()
     return false
 end
 
-function Adapter.GetEquipmentSurfaceCompatibility(contextKey)
-    if not EQUIPMENT_CONTEXTS[contextKey] then
-        return false, "unknown-equipment-surface", nil
-    end
-    local captured = equipmentCompatibility[contextKey]
-    if not captured then
-        return false, "not-initialized", nil
-    end
-    return captured.supported, captured.reason, captured.fingerprint
-end
-
 function Adapter.SetEquipmentSurfaceEnabled(contextKey, enabled)
     if not EQUIPMENT_CONTEXTS[contextKey] then
         return false
@@ -2307,13 +2301,6 @@ function Adapter.IsEquipmentSurfaceActive(contextKey)
         return false
     end
     return auditEquipmentLease(contextKey)
-end
-
-function Adapter.RefreshEquipmentSurface(contextKey)
-    if not EQUIPMENT_CONTEXTS[contextKey] then
-        return false
-    end
-    return invokeEquipmentRefresh(contextKey)
 end
 
 function Adapter.AcquireEquipmentContext(contextKey)

@@ -507,6 +507,7 @@ end
 local inspectPendingUnit = nil
 local inspectPendingGUID = nil
 local inspectPendingSince = 0
+local inspectBufferHoldUntil = 0
 local queue = {}
 
 -- Inspect-interaction distance index.
@@ -4481,6 +4482,20 @@ local isCloseEnoughToAsk
 local isCacheFresh
 local enqueueInspectUnit
 
+-- Returns true while Blizzard's single inspect buffer is still being held briefly
+-- for a pending incomplete-gear retry timer on lib.lastInspectGUID.
+local function isHoldingRetryBuffer(now)
+    if (type(now) ~= "number" or now <= 0 or now >= inspectBufferHoldUntil) then
+        return false
+    end
+    local lastGUID = lib.lastInspectGUID
+    if (not lastGUID or isSecretValue(lastGUID)) then
+        return false
+    end
+    local entry = lib.cache and lib.cache[lastGUID]
+    return type(entry) == "table" and entry.retryPending == true
+end
+
 -- Coalesced one-shot wakeup for queued inspects waiting on INSPECT_DELAY or
 -- INSPECT_PENDING_TIMEOUT, so hovers dispatch immediately when the gate opens
 -- instead of waiting up to 0.5s for the periodic queueTicker.
@@ -4628,6 +4643,9 @@ local function cacheUnitData(unit, guid, isRetry)
         data.retryPending = nil
         data.failedCount = nil
         data.failedUntil = nil
+        if (lib.lastInspectGUID and safeEquals(lib.lastInspectGUID, guid)) then
+            inspectBufferHoldUntil = 0
+        end
     elseif (retriesExhausted) then
         -- The client never produced the last link. Give up on THIS read, never
         -- commit it, and -- the part that matters -- do NOT stamp .time. A
@@ -4640,6 +4658,9 @@ local function cacheUnitData(unit, guid, isRetry)
         data.incomplete = true
         data.retryCount = nil
         data.retryPending = false
+        if (lib.lastInspectGUID and safeEquals(lib.lastInspectGUID, guid)) then
+            inspectBufferHoldUntil = 0
+        end
         local failStep = math.min((data.failedCount or 0) + 1, #CACHE_FAILED_BACKOFFS)
         data.failedCount = failStep
         local backoff = CACHE_FAILED_BACKOFFS[failStep] or CACHE_FAILED_BACKOFFS[#CACHE_FAILED_BACKOFFS]
@@ -4650,6 +4671,12 @@ local function cacheUnitData(unit, guid, isRetry)
         data.retryPending = true
         if (type(_G.C_Timer) == "table" and type(_G.C_Timer.After) == "function") then
             local delay = CACHE_RETRY_DELAYS[data.retryCount] or CACHE_RETRY_DELAYS[CACHE_RETRY_LIMIT]
+            if (now > 0 and (data.retryCount == 1 or (data.retryCount == 2 and (unit == "mouseover" or unit == "target")))) then
+                local holdUntil = now + math.min(delay + 0.05, 0.35)
+                if (holdUntil > inspectBufferHoldUntil) then
+                    inspectBufferHoldUntil = holdUntil
+                end
+            end
             _G.C_Timer.After(delay, function()
                 if (data.retryGeneration ~= retryGeneration) then return end
                 local targetUnit = unit
@@ -4686,6 +4713,9 @@ local function cacheUnitData(unit, guid, isRetry)
                     return
                 end
                 data.retryPending = false
+                if (lib.lastInspectGUID and safeEquals(lib.lastInspectGUID, guid)) then
+                    inspectBufferHoldUntil = 0
+                end
                 if (safeUnitExists(targetUnit)) then
                     cacheUnitData(targetUnit, guid, true)
                 end
@@ -4835,10 +4865,10 @@ frame:SetScript("OnEvent", function(_, event, ...)
             local insFrame = rawget(_G, "InspectFrame")
             if (safeUnitExists(insFrame and insFrame.unit) and safeEquals(safeUnitGUID(insFrame.unit), guid)) then
                 unit = insFrame.unit
-            elseif (safeUnitExists("target") and safeEquals(safeUnitGUID("target"), guid)) then
-                unit = "target"
             elseif (safeUnitExists("mouseover") and safeEquals(safeUnitGUID("mouseover"), guid)) then
                 unit = "mouseover"
+            elseif (safeUnitExists("target") and safeEquals(safeUnitGUID("target"), guid)) then
+                unit = "target"
             elseif (guid and lib.PlayerGUIDToUnitToken) then
                 unit = lib:PlayerGUIDToUnitToken(guid)
             else
@@ -4922,6 +4952,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
         inspectPendingUnit = nil
         inspectPendingGUID = nil
         inspectPendingSince = 0
+        inspectBufferHoldUntil = 0
         pendingRefusal = nil
         nextInspectTime = 0
         queueWakeupAt = 0
@@ -5275,9 +5306,9 @@ function lib:PlayerGUIDToUnitToken(guid)
     if (not guid or isSecretValue(guid)) then return nil end
     if (type(UnitGUID) == "function") then
         if (safeEquals(safeUnitGUID("player"), guid)) then return "player" end
+        if (safeEquals(safeUnitGUID("mouseover"), guid)) then return "mouseover" end
         if (safeEquals(safeUnitGUID("target"), guid)) then return "target" end
         if (safeEquals(safeUnitGUID("focus"), guid)) then return "focus" end
-        if (safeEquals(safeUnitGUID("mouseover"), guid)) then return "mouseover" end
         local insFrame = rawget(_G, "InspectFrame")
         -- InspectFrame.unit is Blizzard's own token and can be secret in an
         -- encounter (it is the token InspectFrame_Show was handed). UnitExists
@@ -5729,6 +5760,7 @@ local function requestInspectImpl(unit, gateAlreadyChecked)
     end
     inspectPendingUnit = unit
     inspectPendingGUID = safeUnitGUID(unit)
+    inspectBufferHoldUntil = 0
     local now = (type(GetTime) == "function") and GetTime() or 0
     -- Optimistic arming. If this request is refused, the refusal arrives through
     -- the probe guard's sink, which charges it to this unit (pendingRefusal),
@@ -6224,10 +6256,16 @@ enqueueInspectUnit = function(guid, unit)
         local item = queue[i]
         local g = type(item) == "table" and item.guid or item
         if (g == guid) then
+            local isActiveMouseover = (unit == "mouseover")
+                or (type(item) == "table" and item.unit == "mouseover" and safeEquals(safeUnitGUID("mouseover"), guid))
             if (type(item) == "table" and unit) then
-                item.unit = unit
+                if (isActiveMouseover) then
+                    item.unit = "mouseover"
+                else
+                    item.unit = unit
+                end
             end
-            if (unit == "mouseover" and i < #queue) then
+            if (isActiveMouseover and i < #queue) then
                 table.remove(queue, i)
                 table.insert(queue, item)
             end
@@ -6252,7 +6290,26 @@ enqueueInspectUnit = function(guid, unit)
     return true
 end
 
-function lib:DoInspect(unitorguid)
+local function isPendingUnitDead()
+    if (not inspectPendingUnit) then return false end
+    if (inspectPendingUnit == "mouseover") then
+        if (inspectPendingGUID) then
+            return not safeEquals(safeUnitGUID("mouseover"), inspectPendingGUID)
+        end
+        return not safeUnitExists("mouseover")
+    end
+    if (safeUnitExists(inspectPendingUnit)) then
+        if (not inspectPendingGUID or safeEquals(safeUnitGUID(inspectPendingUnit), inspectPendingGUID)) then
+            return false
+        end
+    end
+    if (inspectPendingGUID and lib.PlayerGUIDToUnitToken and lib:PlayerGUIDToUnitToken(inspectPendingGUID)) then
+        return false
+    end
+    return true
+end
+
+local function doInspectInternal(unitorguid, gateAlreadyChecked)
     if (not unitorguid or isSecretValue(unitorguid)) then return false end
     local unit = unitorguid
     if (type(unitorguid) == "string" and unitorguid:find("^Player%-")) then
@@ -6263,6 +6320,9 @@ function lib:DoInspect(unitorguid)
     if (not guid or safeEquals(guid, safeUnitGUID("player"))) then
         return false
     end
+    if (unit ~= "mouseover" and safeUnitExists("mouseover") and safeEquals(safeUnitGUID("mouseover"), guid)) then
+        unit = "mouseover"
+    end
 
     -- Freshness BEFORE the gates.
     local cached = lib.cache[guid]
@@ -6270,17 +6330,31 @@ function lib:DoInspect(unitorguid)
         return true
     end
 
-    -- Distance pre-filter before probes.
-    if (not isCloseEnoughToAsk(unit)) then
-        return false
-    end
-    if (not lib:CanInspect(unit)) then
-        return false
+    -- Distance pre-filter and CanInspect gate (skipped when caller just verified them).
+    if (not gateAlreadyChecked) then
+        if (not isCloseEnoughToAsk(unit)) then
+            return false
+        end
+        if (not lib:CanInspect(unit)) then
+            return false
+        end
     end
 
     local now = type(GetTime) == "function" and GetTime() or 0
-    if (now >= nextInspectTime) then
-        if (inspectPendingUnit == "mouseover" and inspectPendingGUID and not safeEquals(guid, inspectPendingGUID)) then
+    local isNewMouseoverPreempt = (unit == "mouseover")
+        and not (lib.lastInspectGUID and safeEquals(lib.lastInspectGUID, guid))
+    local holdingRetry = isHoldingRetryBuffer(now)
+    if (holdingRetry and isNewMouseoverPreempt) then
+        inspectBufferHoldUntil = 0
+        holdingRetry = false
+    end
+    if (not holdingRetry and now >= nextInspectTime) then
+        if (inspectPendingUnit and isPendingUnitDead()) then
+            inspectPendingUnit = nil
+            inspectPendingGUID = nil
+            inspectPendingSince = 0
+            pendingRefusal = nil
+        elseif (inspectPendingUnit == "mouseover" and inspectPendingGUID and not safeEquals(guid, inspectPendingGUID)) then
             inspectPendingUnit = nil
             inspectPendingGUID = nil
             inspectPendingSince = 0
@@ -6305,6 +6379,9 @@ function lib:DoInspect(unitorguid)
     local enqueued = enqueueInspectUnit(guid, unit)
     if (enqueued) then
         local wakeAt = nextInspectTime
+        if (holdingRetry and inspectBufferHoldUntil > wakeAt) then
+            wakeAt = inspectBufferHoldUntil
+        end
         if (inspectPendingUnit and inspectPendingUnit ~= "mouseover" and inspectPendingSince > 0) then
             local timeoutAt = inspectPendingSince + INSPECT_PENDING_TIMEOUT + 0.01
             if (timeoutAt > wakeAt) then
@@ -6314,6 +6391,10 @@ function lib:DoInspect(unitorguid)
         scheduleQueueWakeup(wakeAt)
     end
     return enqueued
+end
+
+function lib:DoInspect(unitorguid)
+    return doInspectInternal(unitorguid, false)
 end
 
 local roleBuckets = { {}, {}, {}, {} }
@@ -6351,35 +6432,71 @@ local function inspectQueueTickImpl()
     -- (throttled server, disconnected unit, a silent refusal, etc.), release the
     -- pending slot so the rest of the queue keeps moving instead of stalling.
     if (inspectPendingUnit) then
-        local abandonedMouseover = false
-        if (inspectPendingUnit == "mouseover" and inspectPendingGUID) then
-            local currentMouseoverGUID = safeUnitGUID("mouseover")
-            if (not safeEquals(currentMouseoverGUID, inspectPendingGUID)) then
-                abandonedMouseover = true
-            end
-        end
-        if (abandonedMouseover or (inspectPendingSince > 0 and now - inspectPendingSince > INSPECT_PENDING_TIMEOUT)) then
+        local deadPending = isPendingUnitDead()
+        if (deadPending or (inspectPendingSince > 0 and now - inspectPendingSince > INSPECT_PENDING_TIMEOUT)) then
             local timedOutGUID = inspectPendingGUID
             inspectPendingUnit = nil
             inspectPendingGUID = nil
             inspectPendingSince = 0
             pendingRefusal = nil
-            if (not abandonedMouseover) then
+            if (not deadPending) then
                 noteInspectTimeout(timedOutGUID)
                 if (lib.inspectStats) then
                     lib.inspectStats.timeouts = (lib.inspectStats.timeouts or 0) + 1
                 end
             end
         else
-            if (#queue > 0 and inspectPendingUnit ~= "mouseover" and inspectPendingSince > 0) then
-                scheduleQueueWakeup(inspectPendingSince + INSPECT_PENDING_TIMEOUT + 0.01)
+            if (#queue > 0 and inspectPendingSince > 0) then
+                scheduleQueueWakeup(math.max(inspectPendingSince + INSPECT_PENDING_TIMEOUT + 0.01, nextInspectTime))
             end
             return
         end
     end
     queueWakeupAt = 0
 
-    -- Priority 1: Current player target.
+    local holdingRetry = isHoldingRetryBuffer(now)
+
+    -- Priority 1: Active hover priority — serve a queued unit whose GUID matches
+    -- the player's current mouseover before target, party/raid pre-scans, or nameplates.
+    if (#queue > 0 and safeUnitExists("mouseover")) then
+        local moGUID = safeUnitGUID("mouseover")
+        if (moGUID and not isSecretValue(moGUID)) then
+            local sameAsRetryHold = holdingRetry and lib.lastInspectGUID and safeEquals(lib.lastInspectGUID, moGUID)
+            if (not sameAsRetryHold) then
+                for i = #queue, 1, -1 do
+                    local item = queue[i]
+                    local itemGuid = type(item) == "table" and item.guid or item
+                    if (itemGuid and not isSecretValue(itemGuid) and safeEquals(itemGuid, moGUID)) then
+                        table.remove(queue, i)
+                        if (holdingRetry) then
+                            inspectBufferHoldUntil = 0
+                            holdingRetry = false
+                        end
+                        if (not isCacheFresh(lib.cache[moGUID])
+                                and not isInspectCoolingDown("mouseover")
+                                and not exceedsLearnedRange("mouseover")
+                                and isCloseEnoughToAsk("mouseover")
+                                and lib:CanInspect("mouseover")) then
+                            if (requestInspect("mouseover", true)) then
+                                return
+                            end
+                        end
+                        if (lib.inspectStats) then
+                            lib.inspectStats.queueDrainedDrops = (lib.inspectStats.queueDrainedDrops or 0) + 1
+                        end
+                        break
+                    end
+                end
+            end
+        end
+    end
+
+    if (holdingRetry) then
+        scheduleQueueWakeup(inspectBufferHoldUntil)
+        return
+    end
+
+    -- Priority 2: Current player target.
     if (safeUnitExists("target")) then
         local guid = safeUnitGUID("target")
         if (guid and not isSecretValue(guid) and not isCacheFresh(lib.cache[guid])
@@ -6391,31 +6508,7 @@ local function inspectQueueTickImpl()
         end
     end
 
-    -- Active hover priority: serve a queued "mouseover" whose unit is STILL under
-    -- the cursor before spending ticks pre-scanning 40-man raid/party rosters.
-    if (#queue > 0 and safeUnitExists("mouseover")) then
-        local moGUID = safeUnitGUID("mouseover")
-        if (moGUID and not isSecretValue(moGUID)) then
-            for i = #queue, 1, -1 do
-                local item = queue[i]
-                if (type(item) == "table" and item.unit == "mouseover" and safeEquals(item.guid, moGUID)) then
-                    table.remove(queue, i)
-                    if (not isCacheFresh(lib.cache[moGUID])
-                            and isCloseEnoughToAsk("mouseover") and lib:CanInspect("mouseover")) then
-                        if (requestInspect("mouseover", true)) then
-                            return
-                        end
-                    end
-                    if (lib.inspectStats) then
-                        lib.inspectStats.queueDrainedDrops = (lib.inspectStats.queueDrainedDrops or 0) + 1
-                    end
-                    break
-                end
-            end
-        end
-    end
-
-    -- Priority 2: In-group members prioritized by role: Tank > Healer > DPS.
+    -- Priority 3: In-group members prioritized by role: Tank > Healer > DPS.
     if (type(IsInGroup) == "function" and IsInGroup()) then
         local selfGUID = safeUnitGUID("player")
         for r = 1, 4 do
@@ -6452,7 +6545,7 @@ local function inspectQueueTickImpl()
         end
     end
 
-    -- Priority 3: Queued inspects (open-world mouseovers and proximity scan candidates)
+    -- Priority 4: Queued inspects (open-world mouseovers and proximity scan candidates)
     if (#queue > 0) then
         for i = #queue, 1, -1 do
             local item = queue[i]
@@ -6562,7 +6655,7 @@ local function tryScanPlate(plate, selfGUID)
             local cached = lib.cache and lib.cache[guid]
             local fresh = isCacheFresh(cached)
             if (not fresh and isCloseEnoughToAsk(unit) and lib:CanInspect(unit)) then
-                if (lib:DoInspect(unit)) then
+                if (doInspectInternal(unit, true)) then
                     if (lib.inspectStats) then
                         lib.inspectStats.scanEnqueued = (lib.inspectStats.scanEnqueued or 0) + 1
                     end
@@ -6610,11 +6703,27 @@ local function runScanSlice(plates, startIndex, maxSteps, budget)
     return platesWithUnit, scanned, idx
 end
 
+local function hasQueuedActiveMouseover()
+    if (#queue == 0 or not safeUnitExists("mouseover")) then return false end
+    local moGUID = safeUnitGUID("mouseover")
+    if (not moGUID or isSecretValue(moGUID)) then return false end
+    if (isCacheFresh(lib.cache and lib.cache[moGUID])) then return false end
+    for i = 1, #queue do
+        local item = queue[i]
+        local g = type(item) == "table" and item.guid or item
+        if (g and not isSecretValue(g) and safeEquals(g, moGUID)) then
+            return true
+        end
+    end
+    return false
+end
+
 local function scanNearbySlice(remaining)
     scanNearbyContinuePending = false
     if (not lib.scanEnabled) then return end
     if (type(InCombatLockdown) == "function" and InCombatLockdown()) then return end
-    if (inspectPendingUnit == "mouseover" or #queue >= 15) then return end
+    if (isHoldingRetryBuffer(uptimeSeconds())) then return end
+    if (inspectPendingUnit == "mouseover" or hasQueuedActiveMouseover() or #queue >= 15) then return end
     local ok, plates = pcall(_G.GetNamePlates)
     if (not ok or type(plates) ~= "table") then return end
     local totalPlates = #plates
@@ -6635,7 +6744,8 @@ end
 local function scanNearby()
     if (not lib.scanEnabled) then return end
     if (type(InCombatLockdown) == "function" and InCombatLockdown()) then return end
-    if (inspectPendingUnit == "mouseover" or #queue >= 15) then return end
+    if (isHoldingRetryBuffer(uptimeSeconds())) then return end
+    if (inspectPendingUnit == "mouseover" or hasQueuedActiveMouseover() or #queue >= 15) then return end
     local ok, plates = pcall(_G.GetNamePlates)
     if (not ok or type(plates) ~= "table") then
         if (scanFallbackUnits()) then
@@ -6783,45 +6893,27 @@ local function cloneTalentPoints(tp)
 end
 
 local function cloneForeverTalents(ft)
-    if (type(ft) ~= "table" or isSecretValue(ft) or type(ft.groups) ~= "table") then return nil end
-    local groupsOut = {}
-    for g = 1, 2 do
-        local grp = ft.groups[g]
-        if (type(grp) == "table" and not isSecretValue(grp)) then
-            local copyGrp = {
-                active = grp.active == true,
-                points = {},
+    if (type(ft) ~= "table" or isSecretValue(ft) or type(ft.entries) ~= "table" or isSecretValue(ft.entries)) then
+        return nil
+    end
+    local entriesOut = {}
+    for i = 1, math.min(#ft.entries, 2) do
+        local e = ft.entries[i]
+        if (type(e) == "table" and not isSecretValue(e)) then
+            entriesOut[#entriesOut + 1] = {
+                index = clonePlainNum(e.index) or i,
+                name = clonePlainString(e.name),
+                icon = clonePlainIcon(e.icon),
+                p1 = clonePlainNum(e.p1) or 0,
+                p2 = clonePlainNum(e.p2) or 0,
+                p3 = clonePlainNum(e.p3) or 0,
             }
-            if (type(grp.points) == "table") then
-                copyGrp.points[1] = clonePlainNum(grp.points[1]) or 0
-                copyGrp.points[2] = clonePlainNum(grp.points[2]) or 0
-                copyGrp.points[3] = clonePlainNum(grp.points[3]) or 0
-            else
-                copyGrp.points = { 0, 0, 0 }
-            end
-            if (type(grp.trees) == "table") then
-                local treesOut = {}
-                for t = 1, 3 do
-                    local tr = grp.trees[t]
-                    if (type(tr) == "table" and not isSecretValue(tr)) then
-                        treesOut[t] = {
-                            name = clonePlainString(tr.name),
-                            icon = clonePlainIcon(tr.icon),
-                            points = clonePlainNum(tr.points) or 0,
-                        }
-                    end
-                end
-                if (#treesOut > 0) then
-                    copyGrp.trees = treesOut
-                end
-            end
-            groupsOut[g] = copyGrp
         end
     end
-    if (#groupsOut == 0) then return nil end
+    if (#entriesOut == 0) then return nil end
     return {
-        numGroups = clonePlainNum(ft.numGroups) or #groupsOut,
-        groups = groupsOut,
+        active = clonePlainNum(ft.active) or 1,
+        entries = entriesOut,
     }
 end
 

@@ -171,13 +171,14 @@ end
 -- harness that loads this file without Locale/ gets. The fallback keeps the
 -- header readable in that case and in game.
 local COLUMNS = {
-    { key = "rank", x = 8, width = 40, justify = "LEFT", label = "LB_COL_RANK", fallback = "RANK", template = "GameFontHighlightSmall" },
-    { key = "name", x = 56, width = 232, justify = "LEFT", label = "LB_COL_PLAYER", fallback = "PLAYER", template = "GameFontNormal" },
-    { key = "spec", x = 296, width = 184, justify = "LEFT", label = "LB_COL_SPECCLASS", headerText = "GUILD", fallback = "GUILD", template = "GameFontHighlightSmall" },
-    { key = "level", x = 488, width = 40, justify = "RIGHT", label = "LB_COL_LEVEL", fallback = "LEVEL", template = "GameFontHighlightSmall" },
-    { key = "gs", x = 536, width = 70, justify = "RIGHT", label = "LB_COL_GS", fallback = "GEARSCORE", template = "GameFontHighlight" },
-    { key = "ilvl", x = 614, width = 58, justify = "RIGHT", label = "LB_COL_ILVL", fallback = "iLVL", template = "GameFontHighlightSmall" },
-    { key = "seen", x = 680, width = 76, justify = "RIGHT", label = "LB_COL_LASTSEEN", fallback = "LAST SEEN", template = "GameFontDisableSmall" },
+    { key = "rank",  x = 8,   width = 32,  justify = "LEFT",  label = "LB_COL_RANK",      fallback = "RANK",      template = "GameFontHighlightSmall" },
+    { key = "name",  x = 64,  width = 148, justify = "LEFT",  label = "LB_COL_PLAYER",    fallback = "PLAYER",    template = "GameFontNormal" },
+    { key = "guild", x = 218, width = 144, justify = "LEFT",  label = "LB_GUILD",         headerText = "GUILD",   fallback = "GUILD",     template = "GameFontHighlightSmall" },
+    { key = "spec",  x = 388, width = 120, justify = "LEFT",  label = "LB_COL_SPECCLASS", headerText = "SPEC",    fallback = "SPEC",      template = "GameFontHighlightSmall" },
+    { key = "level", x = 514, width = 36,  justify = "RIGHT", label = "LB_COL_LEVEL",     fallback = "LEVEL",     template = "GameFontHighlightSmall" },
+    { key = "gs",    x = 556, width = 70,  justify = "RIGHT", label = "LB_COL_GS",        fallback = "GEARSCORE", template = "GameFontHighlight" },
+    { key = "ilvl",  x = 632, width = 56,  justify = "RIGHT", label = "LB_COL_ILVL",      fallback = "iLVL",      template = "GameFontHighlightSmall" },
+    { key = "seen",  x = 694, width = 82,  justify = "RIGHT", label = "LB_COL_LASTSEEN",  fallback = "LAST SEEN", template = "GameFontDisableSmall" },
 }
 
 -- Column lookup by key, so the row's ICONS are placed relative to the column
@@ -549,24 +550,72 @@ local function classAtlasOf(classToken)
     return nil
 end
 
--- Spec identity from the numeric specID the wire carries. Resolved through
--- the engine's GetSpecializationInfoByID (a global on all five branches --
--- Blizzard's own SharedXML/UnitUtil.lua calls it as such on every one), so
--- the name is localized at render instead of at sync. Feature-detected with
--- a pcall: a client without the global (or a harness that has not mocked it)
--- degrades silently to the stored specName/class fallbacks below.
+local function isForeverClient()
+    local core = namespace.Core
+    if type(core) == "table" and type(core.IsForeverClient) == "function" then
+        local ok, val = pcall(core.IsForeverClient)
+        if ok and type(val) == "boolean" then
+            return val
+        end
+    end
+    return false
+end
+
+local function isClassDisplayName(name, entry)
+    if isSecretValue(name) or type(name) ~= "string" or name == "" then
+        return false
+    end
+    local classToken = classTokenOf(entry)
+    if classToken == "UNKNOWN" then
+        return false
+    end
+    local lowerName = string.lower(name)
+    if lowerName == string.lower(classToken) then
+        return true
+    end
+    local clsLocal = L["CLASS_" .. classToken]
+    if type(clsLocal) == "string" and clsLocal ~= "" and lowerName == string.lower(clsLocal) then
+        return true
+    end
+    local male = rawget(_G, "LOCALIZED_CLASS_NAMES_MALE")
+    if type(male) == "table" and type(male[classToken]) == "string" and lowerName == string.lower(male[classToken]) then
+        return true
+    end
+    local female = rawget(_G, "LOCALIZED_CLASS_NAMES_FEMALE")
+    if type(female) == "table" and type(female[classToken]) == "string" and lowerName == string.lower(female[classToken]) then
+        return true
+    end
+    return false
+end
+
+-- Spec identity from the numeric specID the wire carries on Retail/non-Forever.
+-- WoW Forever (Camelot, WOW_PROJECT_CAMELOT = 18) exposes class-level names
+-- from C_SpecializationInfo/GetSpecializationInfoByID (e.g. "Shaman"), so on
+-- Forever we only accept stored Camelot talent-tree spec names and never
+-- resolve Camelot class-spec IDs through GetSpecializationInfoByID.
 local function specDisplayOf(entry)
-    if type(entry) == "table" then
-        local specID = tonumber(entry.specID)
-        if specID and specID > 0 then
-            local byID = rawget(_G, "GetSpecializationInfoByID")
-            if type(byID) == "function" then
-                local ok, _, name, _, icon = pcall(byID, specID)
-                if ok and type(name) == "string"
-                    and not isSecretValue(name)
-                    and name ~= "" then
-                    return name, icon
-                end
+    if type(entry) ~= "table" then
+        return nil, nil
+    end
+    if isForeverClient() then
+        local sName = entry.specName
+        if type(sName) == "string"
+            and not isSecretValue(sName)
+            and sName ~= ""
+            and not isClassDisplayName(sName, entry) then
+            return sName, entry.specIcon
+        end
+        return nil, nil
+    end
+    local specID = tonumber(entry.specID)
+    if specID and specID > 0 then
+        local byID = rawget(_G, "GetSpecializationInfoByID")
+        if type(byID) == "function" then
+            local ok, _, name, _, icon = pcall(byID, specID)
+            if ok and type(name) == "string"
+                and not isSecretValue(name)
+                and name ~= "" then
+                return name, icon
             end
         end
     end
@@ -922,14 +971,20 @@ local function showRowTooltip(row, entry)
     add(entry.name or L["LB_TIP_UNKNOWN"], c[1], c[2], c[3])
 
     local resolvedName = specDisplayOf(entry)
-    local specName = resolvedName
-    if type(specName) ~= "string" or specName == "" then
-        specName = entry.specName
+    if isForeverClient() then
+        if type(resolvedName) == "string" and resolvedName ~= "" then
+            add(resolvedName, MUTED_R, MUTED_G, MUTED_B)
+        end
+    else
+        local specName = resolvedName
+        if type(specName) ~= "string" or specName == "" then
+            specName = entry.specName
+        end
+        if type(specName) ~= "string" or specName == "" then
+            specName = classTokenOf(entry)
+        end
+        add(specName ~= "" and specName or L["LB_TIP_UNKNOWNSPEC"], MUTED_R, MUTED_G, MUTED_B)
     end
-    if type(specName) ~= "string" or specName == "" then
-        specName = classTokenOf(entry)
-    end
-    add(specName ~= "" and specName or L["LB_TIP_UNKNOWNSPEC"], MUTED_R, MUTED_G, MUTED_B)
 
     -- Guild renders as its own muted line when known. "" is
     -- unguilded-or-unknown and renders nothing -- never "Unknown".
@@ -1005,17 +1060,16 @@ local function applySpecIcon(row, entry)
     local tex = row.specIconTexture
     if not tex then return end
 
-    if type(entry.guild) == "string" and entry.guild ~= "" then
-        tex:Hide()
-        row.hasSpecIcon = false
-        return
-    end
-
     -- A numeric specID resolves through the engine (localized name's icon);
     -- legacy rows carry a stored texture path instead. Either may be absent,
     -- and absence hides the texture -- never an error, never an empty box.
-    local _, resolvedIcon = specDisplayOf(entry)
-    local icon = resolvedIcon or entry.specIcon
+    local resolvedName, resolvedIcon = specDisplayOf(entry)
+    local icon
+    if isForeverClient() then
+        icon = resolvedName and (resolvedIcon or entry.specIcon) or nil
+    else
+        icon = resolvedIcon or entry.specIcon
+    end
     if isSecretValue(icon) then
         tex:Hide()
         row.hasSpecIcon = false
@@ -1084,29 +1138,32 @@ local function renderRow(row, entry, index, gsRank, myGUID)
     row.nameText:SetTextColor(c[1], c[2], c[3])
     row.classBar:SetColorTexture(c[1], c[2], c[3], 0.85)
 
-    -- Guild / Spec, muted so it reads as secondary to the name. When a guild
-    -- is present, display <GuildName>. Otherwise, fall back to spec/class.
-    local guildOrSpec
-    if type(entry.guild) == "string" and entry.guild ~= "" then
-        guildOrSpec = "<" .. entry.guild .. ">"
-    else
-        local specName = specDisplayOf(entry)
+    -- Dedicated Guild column: "<GuildName>" when guilded, always "" when unguilded.
+    local guildLabel = (type(entry.guild) == "string" and entry.guild ~= "")
+        and ("<" .. entry.guild .. ">") or ""
+    if row.guildText then
+        row.guildText:SetText(guildLabel)
+        row.guildText:SetTextColor(MUTED_R, MUTED_G, MUTED_B)
+    end
+
+    -- Dedicated Spec column: Camelot talent tree on Forever (never class name);
+    -- engine spec / stored spec / localized class fallback on non-Forever clients.
+    local specName = specDisplayOf(entry)
+    if not isForeverClient() then
         if type(specName) ~= "string" or specName == "" then
             specName = entry.specName
         end
         if type(specName) ~= "string" or specName == "" then
             local classToken = classTokenOf(entry)
             if classToken == "UNKNOWN" then
-                -- No class info at all: blank, exactly as before.
                 specName = (type(entry.class) == "string" and entry.class ~= "")
                     and entry.class or ""
             else
                 specName = L["CLASS_" .. classToken] or classToken
             end
         end
-        guildOrSpec = (type(specName) == "string" and specName ~= "") and specName or ""
     end
-    row.specText:SetText(guildOrSpec)
+    row.specText:SetText((type(specName) == "string" and specName ~= "") and specName or "")
     row.specText:SetTextColor(MUTED_R, MUTED_G, MUTED_B)
 
     -- GearScore and iLvl share the score's quality colour.

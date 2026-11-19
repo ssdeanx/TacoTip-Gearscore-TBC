@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.0.8"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.0.9"
 
 
 
@@ -493,6 +493,7 @@ local safeUnitIsPVP = TT.safeUnitIsPVP
 ---@field itemTooltip boolean|nil        -- Forever: tooltip currently holds item content from post-call
 ---@field itemStyledForShow boolean|nil  -- Forever: item post-call already styled fonts and border for pending Show()
 ---@field unitFontsAppliedForShow boolean|nil -- Forever: unit post-call already ran applyTooltipFonts for pending Show()
+---@field isFadingOut boolean|nil -- true while GameTooltip:FadeOut() is in progress
 
 -- Inert fallback state for getTooltipState(nil): keeps the documented
 -- "state is always a table" contract so no call site needs a nil check.
@@ -510,7 +511,7 @@ local function getTooltipState(tooltip)
     if (not tooltip) then
         return nilTooltipState --[[@as tacoTipTooltipState]]
     end
-    if (not tooltip._tacoTipState) then
+    if (type(tooltip._tacoTipState) ~= "table") then
         tooltip._tacoTipState = { generation = 0 }
     end
     return tooltip._tacoTipState
@@ -2825,6 +2826,20 @@ function TT.clearGearScoreMemo(guid)
     end
 end
 
+function TT.IsTooltipActiveForRefresh(tooltip)
+    if (not tooltip) then
+        return false
+    end
+    if (tooltip.IsShown and not tooltip:IsShown()) then
+        return false
+    end
+    local state = getTooltipState(tooltip)
+    if (state and state.isFadingOut) then
+        return false
+    end
+    return true
+end
+
 -- When the tooltip's owner is a Blizzard UnitFrame (PlayerFrame, TargetFrame,
 -- FocusFrame, PartyMemberFrame, CompactUnitFrame), refreshing via
 -- UnitFrame_UpdateTooltip(owner) preserves the post-SetUnit lines Blizzard
@@ -2833,6 +2848,9 @@ end
 -- inspect or item-load completion does not make the tooltip jump by two lines
 -- until the next 0.2s GameTooltip_OnUpdate tick.
 local function refreshUnitTooltip(ttUnit, useTooltipUpdater)
+    if (not TT.IsTooltipActiveForRefresh(GameTooltip)) then
+        return
+    end
     local owner = (GameTooltip and type(GameTooltip.GetOwner) == "function") and GameTooltip:GetOwner() or nil
     local unitUpdater = _G.UnitFrame_UpdateTooltip
     if (owner and owner.unit == ttUnit and type(unitUpdater) == "function" and owner.UpdateTooltip == unitUpdater) then
@@ -2840,6 +2858,25 @@ local function refreshUnitTooltip(ttUnit, useTooltipUpdater)
     end
     if (useTooltipUpdater and GameTooltip.UpdateTooltip) then
         return GameTooltip:UpdateTooltip()
+    end
+    -- Modern data-pipeline clients (Forever, Retail): RefreshData() rebuilds
+    -- from the tooltip's existing infoList (preserving GetWorldCursor and its
+    -- fadeOut flag so mousing off a 3D world player still dismisses the tip).
+    -- Calling GameTooltip:SetUnit() here would overwrite getterName="GetWorldCursor"
+    -- with getterName="GetUnit", breaking SetWorldCursor's mouse-off FadeOut/Hide.
+    local refreshDataFn = rawget(GameTooltip, "RefreshData") or GameTooltip["RefreshData"]
+    if (type(refreshDataFn) == "function") then
+        local getPrimaryInfoFn = rawget(GameTooltip, "GetPrimaryTooltipInfo") or GameTooltip["GetPrimaryTooltipInfo"]
+        if (type(getPrimaryInfoFn) == "function") then
+            local okInfo, primaryInfo = pcall(getPrimaryInfoFn, GameTooltip)
+            if (okInfo and type(primaryInfo) == "table") then
+                return refreshDataFn(GameTooltip)
+            elseif (okInfo and type(primaryInfo) == "nil") then
+                return
+            end
+        else
+            return refreshDataFn(GameTooltip)
+        end
     end
     -- Fallthrough: no owner unit-frame updater and no engine updater. A full
     -- SetUnit is the re-drive that clears the client's own rows before the
@@ -2907,6 +2944,8 @@ do
             TT.ev.pawnBackgroundWarm = (TT.ev.pawnBackgroundWarm or 0) + 1
         elseif (pReady == true) then
             TT.setPawnScoreMemo(guid, data.items, activeGroup, 0, pSpec or "", pColor or "|cffffffff")
+        elseif (pReady == false) then
+            TT:WarmGearItemData(guid)
         end
     end
 
@@ -2931,6 +2970,12 @@ do
     end
 
     local function runGSCallback(guid)
+        if (not TT.IsTooltipActiveForRefresh(GameTooltip)) then
+            TT.ev.gsCallbackNoUnit = (TT.ev.gsCallbackNoUnit or 0) + 1
+            warmGearScoreMemoForGUID(guid, false)
+            warmPawnScoreMemoForGUID(guid, false)
+            return
+        end
         local ttUnit = resolveTooltipUnit(GameTooltip)
         if (not ttUnit) then
             -- An item-load completion is not a render. "The tooltip no longer
@@ -3111,6 +3156,9 @@ local function clearTooltipVisuals(tooltip, preservePendingItem, keepModel, reas
         return
     end
     local state = getTooltipState(tooltip)
+    if (reason == "hide" or not keepModel) then
+        state.isFadingOut = nil
+    end
     -- Forever: the item post-call marks the tooltip as item content so OnShow
     -- knows not to read its tooltip info (see onTooltipShow). Every recycle
     -- clears it, so a unit, spell or map tooltip never inherits it.
@@ -3661,11 +3709,18 @@ function TT:ShouldHideInCombat()
     return not self:IsCombatModifierDown()
 end
 
+function TT:IsShiftWideSuppressed()
+    return (TacoTipConfig and TacoTipConfig.hide_in_combat == true
+        and TacoTipConfig.combat_modifier == "SHIFT"
+        and type(InCombatLockdown) == "function" and InCombatLockdown() == true) and true or false
+end
+
 local function onTooltipSetUnit(tooltip, data)
     TT.ev.unitRender = (TT.ev.unitRender or 0) + 1
     if (not tooltip) then
         return
     end
+    getTooltipState(tooltip).isFadingOut = nil
     if (TT:ShouldHideInCombat()) then
         clearTooltipVisuals(tooltip)
         if (type(tooltip.Hide) == "function") then
@@ -3833,7 +3888,8 @@ local function onTooltipSetUnit(tooltip, data)
         end
     end
 
-    local wide_style = (TacoTipConfig.tip_style == 1 or ((TacoTipConfig.tip_style == 2 or TacoTipConfig.tip_style == 4) and IsShiftKeyDown()))
+    local shiftWideAllowed = not TT:IsShiftWideSuppressed()
+    local wide_style = (TacoTipConfig.tip_style == 1 or ((TacoTipConfig.tip_style == 2 or TacoTipConfig.tip_style == 4) and shiftWideAllowed and IsShiftKeyDown()))
     local mini_style = (not wide_style and (TacoTipConfig.tip_style == 4 or TacoTipConfig.tip_style == 5))
     safeWipe(pooledTooltipText)
     safeWipe(pooledLinesToAdd)
@@ -4847,6 +4903,8 @@ local function onTooltipSetUnit(tooltip, data)
     local tipState = getTooltipState(tooltip)
     if (isForever and tooltip and tooltip.IsShown and not tooltip:IsShown()) then
         tipState.unitFontsAppliedForShow = true
+    else
+        tipState.unitFontsAppliedForShow = nil
     end
 
     local wideBottomPad = 0
@@ -5083,6 +5141,7 @@ local function itemToolTipHook(self, data)
     clearTooltipVisuals(self, nil, nil, "item")
 
     local state = getTooltipState(self)
+    state.isFadingOut = nil
     -- Diagnostics for the item path (see /tt diag). Cheap inline counters, the
     -- same shape as TT.ev elsewhere: no allocation beyond the table field, no
     -- client read, nothing that can perturb the render being measured.
@@ -5461,6 +5520,11 @@ local function onTooltipShow(tooltip)
     applyFrameScale(tooltip, scale)
 
     local state = getTooltipState(tooltip)
+    state.isFadingOut = nil
+    if (tooltip == GameTooltip and TacoTipConfig and TacoTipConfig.anchor_mouse
+            and TacoTipMouseAnchor and TT.UpdateMouseAnchorPosition) then
+        TT.UpdateMouseAnchorPosition(false)
+    end
     -- Forever: the item post-call marked this tooltip as item content. Its
     -- tooltip info is the client's payload, which may carry secret line data in
     -- instances; reading it from this tainted hook is exactly what Blizzard
@@ -5746,6 +5810,15 @@ for _, ttFrame in pairs({
     registerTooltipVisualClearing(ttFrame)
 end
 
+if (GameTooltip and type(GameTooltip.FadeOut) == "function" and type(hooksecurefunc) == "function") then
+    pcall(hooksecurefunc, GameTooltip, "FadeOut", function(tooltipFrame)
+        if (tooltipFrame) then
+            getTooltipState(tooltipFrame).isFadingOut = true
+            cancelDelayedTooltip(tooltipFrame)
+        end
+    end)
+end
+
 -- Ensure all visuals are cleared when the tooltip shows non-unit content
 -- like spells/buffs or custom non-unit lines. No varargs: a forwarded
 -- second arg would land in clearTooltipVisuals' preservePendingItem
@@ -5971,7 +6044,25 @@ local function CreateMouseAnchor()
     TacoTipMouseAnchor:SetSize(1, 1)
     TacoTipMouseAnchor:SetPoint("CENTER", UIParent, "BOTTOMLEFT", 0, 0)
     local lastCX, lastCY, lastScale
-    TacoTipMouseAnchor:SetScript("OnUpdate", function(self)
+    TT.UpdateMouseAnchorPosition = function(force)
+        if (not TacoTipMouseAnchor or type(GetCursorPosition) ~= "function"
+                or not UIParent or type(UIParent.GetEffectiveScale) ~= "function") then
+            return
+        end
+        local cx, cy = GetCursorPosition()
+        local scale = UIParent:GetEffectiveScale()
+        if (type(cx) ~= "number" or type(cy) ~= "number" or type(scale) ~= "number" or scale <= 0) then
+            return
+        end
+        if (not force and cx == lastCX and cy == lastCY and scale == lastScale) then
+            return
+        end
+        lastCX, lastCY, lastScale = cx, cy, scale
+        TacoTipMouseAnchor:ClearAllPoints()
+        TacoTipMouseAnchor:SetPoint("CENTER", UIParent, "BOTTOMLEFT", cx / scale, cy / scale)
+    end
+    TT.UpdateMouseAnchorPosition(true)
+    TacoTipMouseAnchor:SetScript("OnUpdate", function()
         -- The anchor persists for the whole session once created; skip all
         -- work while mouse anchoring is disabled or the tooltip is hidden, and
         -- skip ClearAllPoints/SetPoint when cursor coordinates did not change.
@@ -5979,14 +6070,7 @@ local function CreateMouseAnchor()
             lastCX = nil
             return
         end
-        local cx, cy = GetCursorPosition()
-        local scale = UIParent:GetEffectiveScale()
-        if (cx == lastCX and cy == lastCY and scale == lastScale) then
-            return
-        end
-        lastCX, lastCY, lastScale = cx, cy, scale
-        self:ClearAllPoints()
-        self:SetPoint("CENTER", UIParent, "BOTTOMLEFT", cx / scale, cy / scale)
+        TT.UpdateMouseAnchorPosition(false)
     end)
 end
 
@@ -6061,6 +6145,9 @@ local function onGameTooltipSetDefaultAnchor(tooltip, parent)
         if (not TacoTipConfig.anchor_mouse_world or TT:GetMouseFocus() == WorldFrame) then
             if (not TacoTipMouseAnchor) then
                 CreateMouseAnchor()
+            end
+            if (TT.UpdateMouseAnchorPosition) then
+                TT.UpdateMouseAnchorPosition(true)
             end
             tooltip:ClearAllPoints()
             tooltip:SetPoint("BOTTOMLEFT", TacoTipMouseAnchor, "CENTER", 10, 10)
@@ -8777,13 +8864,21 @@ local function onEvent(self, event, ...)
             or (mod == "ALT" and (key == "LALT" or key == "RALT"))
         if (matchesCombatMod and TacoTipConfig and TacoTipConfig.hide_in_combat and InCombatLockdown()) then
             if (TT:IsCombatModifierDown()) then
-                if (GameTooltip and type(GameTooltip.SetUnit) == "function" and safeUnitExists("mouseover")) then
-                    if (type(_G.GameTooltip_SetDefaultAnchor) == "function" and _G.UIParent) then
-                        pcall(_G.GameTooltip_SetDefaultAnchor, GameTooltip, _G.UIParent)
-                    end
-                    pcall(GameTooltip.SetUnit, GameTooltip, "mouseover")
-                    if (not GameTooltip:IsShown() and type(GameTooltip.Show) == "function") then
-                        pcall(GameTooltip.Show, GameTooltip)
+                if (GameTooltip and safeUnitExists("mouseover")) then
+                    local setWorldCursorFn = rawget(GameTooltip, "SetWorldCursor") or GameTooltip["SetWorldCursor"]
+                    local worldCursorAnchor = _G.Enum and _G.Enum.WorldCursorAnchorType
+                        and _G.Enum.WorldCursorAnchorType.Default
+                    if (TT:GetMouseFocus() == WorldFrame and type(setWorldCursorFn) == "function"
+                            and worldCursorAnchor ~= nil) then
+                        pcall(setWorldCursorFn, GameTooltip, worldCursorAnchor)
+                    elseif (type(GameTooltip.SetUnit) == "function") then
+                        if (type(_G.GameTooltip_SetDefaultAnchor) == "function" and _G.UIParent) then
+                            pcall(_G.GameTooltip_SetDefaultAnchor, GameTooltip, _G.UIParent)
+                        end
+                        pcall(GameTooltip.SetUnit, GameTooltip, "mouseover")
+                        if (not GameTooltip:IsShown() and type(GameTooltip.Show) == "function") then
+                            pcall(GameTooltip.Show, GameTooltip)
+                        end
                     end
                 end
             elseif (GameTooltip and GameTooltip:IsShown() and resolveTooltipUnit(GameTooltip)) then
@@ -8791,6 +8886,7 @@ local function onEvent(self, event, ...)
             end
         end
         if ((key == "LSHIFT" or key == "RSHIFT")
+                and not TT:IsShiftWideSuppressed()
                 and GameTooltip and GameTooltip:IsShown()
                 and (TacoTipConfig.tip_style == 2 or TacoTipConfig.tip_style == 4)) then
             local unit = resolveTooltipUnit(GameTooltip)
@@ -8960,7 +9056,7 @@ local function onEvent(self, event, ...)
                     TT:SaveRecentInspectEntry(guid)
                 end
             end
-            local ttUnit = resolveTooltipUnit(GameTooltip)
+            local ttUnit = TT.IsTooltipActiveForRefresh(GameTooltip) and resolveTooltipUnit(GameTooltip) or nil
             if (ttUnit and TT.safeEquals(TT.safeUnitGUID(ttUnit), guid)) then
                 -- The library fires INVENTORY_READY and TALENTS_READY back to back
                 -- for ONE completed inspect. Rebuilding on both ran the entire
@@ -9083,7 +9179,7 @@ do
                     end
                     local clientTag = (CI and CI.GetClientLabel and CI:GetClientLabel()) or "WoW"
                     tooltip:AddLine(string.format("|cff59f0dcTacoTip|r |cffffb81cv%s|r",
-                        tostring(addOnVersion or "1.0.8")))
+                        tostring(addOnVersion or "1.0.9")))
                     tooltip:AddLine("|cff9ca3af" .. tostring(clientTag) .. "|r", 0.7, 0.72, 0.75)
                     if (TT.GetPlayerProgression) then
                         local okProg, rec = pcall(TT.GetPlayerProgression, TT)

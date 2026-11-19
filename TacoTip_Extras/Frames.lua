@@ -828,28 +828,24 @@ local function setInteractiveState(context)
 end
 
 local function equipmentContextActive(context)
-    local checker = Adapter.IsEquipmentContextActive
-    if type(checker) == "function" then
-        local ok, active = pcall(checker, context.key)
+    if type(Adapter.IsEquipmentContextActive) == "function" then
+        local ok, active = pcall(Adapter.IsEquipmentContextActive, context.key)
         return ok and active == true
     end
-    checker = Adapter.IsEquipmentSurfaceActive
-    if type(checker) == "function" then
-        local ok, active = pcall(checker, context.key)
+    if type(Adapter.IsEquipmentSurfaceActive) == "function" then
+        local ok, active = pcall(Adapter.IsEquipmentSurfaceActive, context.key)
         return ok and active == true
     end
     return false
 end
 
 local function acquireEquipmentContext(context)
-    local acquire = Adapter.AcquireEquipmentContext
-    if type(acquire) == "function" then
-        local ok, active = pcall(acquire, context.key)
+    if type(Adapter.AcquireEquipmentContext) == "function" then
+        local ok, active = pcall(Adapter.AcquireEquipmentContext, context.key)
         return ok and active == true
     end
-    local setter = Adapter.SetEquipmentSurfaceEnabled
-    if type(setter) == "function" then
-        local ok, active = pcall(setter, context.key, true)
+    if type(Adapter.SetEquipmentSurfaceEnabled) == "function" then
+        local ok, active = pcall(Adapter.SetEquipmentSurfaceEnabled, context.key, true)
         if ok and active == true then
             return true
         end
@@ -858,14 +854,12 @@ local function acquireEquipmentContext(context)
 end
 
 local function releaseEquipmentContext(context, reason)
-    local release = Adapter.ReleaseEquipmentContext
-    if type(release) == "function" then
-        pcall(release, context.key, reason)
+    if type(Adapter.ReleaseEquipmentContext) == "function" then
+        pcall(Adapter.ReleaseEquipmentContext, context.key, reason)
         return
     end
-    local setter = Adapter.SetEquipmentSurfaceEnabled
-    if type(setter) == "function" then
-        pcall(setter, context.key, false)
+    if type(Adapter.SetEquipmentSurfaceEnabled) == "function" then
+        pcall(Adapter.SetEquipmentSurfaceEnabled, context.key, false)
     end
 end
 
@@ -1617,9 +1611,8 @@ local function onEvent(_, event, ...)
     elseif event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then
         reapplyPositions()
     elseif event == "PLAYER_REGEN_ENABLED" then
-        local resume = Adapter.HandlePlayerRegenEnabled
-        if type(resume) == "function" then
-            pcall(resume)
+        if type(Adapter.HandlePlayerRegenEnabled) == "function" then
+            pcall(Adapter.HandlePlayerRegenEnabled)
         end
         Frames.ApplySettings()
     end
@@ -1735,29 +1728,6 @@ function Frames.HandleCompatibilityChanged(contextKey)
     end
     hideForEquipmentFailure(context, "equipment-compatibility-changed")
     return true
-end
-
-function Frames.RefreshContext(contextKey)
-    if contextKey == "character" then
-        return renderLocal(Scanner.GetCurrent())
-    elseif contextKey == "inspect" then
-        local context = CONTEXTS.inspect
-        return context.guid and renderRemote(Cache.Get(context.guid)) or false
-    end
-    return false
-end
-
-function Frames.GetContextStatus(contextKey)
-    local context = CONTEXTS[contextKey]
-    if not context then
-        return nil
-    end
-    return context.state,
-        context.guid,
-        context.generation,
-        context.revisionID,
-        context.currentX,
-        context.currentY
 end
 
 function Frames.Shutdown()

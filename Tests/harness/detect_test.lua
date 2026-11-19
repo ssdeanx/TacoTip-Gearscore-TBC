@@ -3787,6 +3787,288 @@ do
         "timeouts=" .. tostring(abCI:GetInspectStats().timeouts) .. " sent=" .. tostring(#abSent))
 end
 
+-- ==========================================================================
+-- v1.0.9: Active mouseover priority ahead of target, party/raid, and nameplates
+-- ==========================================================================
+do
+    local moClock = 9000
+    local moSent = {}
+    local moTick = nil
+    local moScripts = {}
+    local moExist = {
+        player = true,
+        target = true,
+        focus = true,
+        mouseover = true,
+        raid1 = true,
+        nameplate1 = true,
+        nameplate2 = true,
+    }
+    local moGuids = {
+        player = "Player-self",
+        target = "Player-target",
+        focus = "Player-focus",
+        mouseover = "Player-mo",
+        raid1 = "Player-raid1",
+        nameplate1 = "Player-mo",
+        nameplate2 = "Player-np2",
+    }
+    local moCI = run(P.WOW_PROJECT_CAMELOT or P.WOW_PROJECT_MAINLINE, 16001, "slot4", CONSTS, {
+        CreateFrame = function()
+            return {
+                RegisterEvent = function() end,
+                SetScript = function(_, k, fn) moScripts[k] = fn end,
+            }
+        end,
+        UnitExists = function(u) return moExist[u] == true end,
+        UnitIsConnected = function() return true end,
+        UnitIsDeadOrGhost = function() return false end,
+        UnitIsPlayer = function() return true end,
+        UnitIsUnit = function(a, b) return a == b end,
+        UnitGUID = function(u) return moGuids[u] end,
+        CanInspect = function() return true end,
+        CheckInteractDistance = function() return true end,
+        NotifyInspect = function(u)
+            moSent[#moSent + 1] = u
+            return true
+        end,
+        GetTime = function() return moClock end,
+        IsInGroup = function() return true end,
+        IsInRaid = function() return true end,
+        GetNamePlates = function()
+            return {
+                { GetUnit = function() return "nameplate2" end },
+            }
+        end,
+        C_Timer = {
+            NewTicker = function(interval, cb)
+                if (interval == 0.5) then moTick = cb end
+            end,
+        },
+    })
+
+    -- 1. PlayerGUIDToUnitToken returns "mouseover" ahead of "target" when both match
+    moGuids.target = "Player-shared"
+    moGuids.mouseover = "Player-shared"
+    check("1.0.9 PlayerGUIDToUnitToken resolves mouseover before target",
+        moCI:PlayerGUIDToUnitToken("Player-shared") == "mouseover",
+        "tok=" .. tostring(moCI:PlayerGUIDToUnitToken("Player-shared")))
+    moGuids.target = "Player-target"
+    moGuids.mouseover = "Player-mo"
+
+    -- 2. Occupying pending slot with focus; enqueue nameplate2, then mouseover via nameplate1 token.
+    --    DoInspect("nameplate1") must promote to "mouseover", ScanNearby must yield while active
+    --    mouseover is queued, and on next tick mouseover must dispatch BEFORE uncached target,
+    --    raid1, and nameplate2.
+    moCI:SetScanEnabled(true)
+    moCI:DoInspect("focus")
+    moCI:DoInspect("nameplate2")
+    moCI:DoInspect("nameplate1") -- same GUID as current mouseover -> promoted
+    local scanBefore = moCI:GetInspectStats().scanEnqueued or 0
+    moCI.ScanNearby()
+    local scanAfter = moCI:GetInspectStats().scanEnqueued or 0
+    check("1.0.9 ScanNearby yields while active mouseover is queued",
+        scanAfter == scanBefore,
+        "before=" .. tostring(scanBefore) .. " after=" .. tostring(scanAfter))
+
+    moClock = moClock + 0.5
+    moCI.cache["Player-focus"] = { time = moClock, items = { [1] = "item:1" } }
+    moSent = {}
+    moScripts["OnEvent"](nil, "INSPECT_READY", "Player-focus")
+    check("1.0.9 queued active mouseover dispatches BEFORE uncached target, raid1, and nameplate2",
+        moSent[1] == "mouseover",
+        "sent=" .. table.concat(moSent, ","))
+
+    -- Complete mouseover -> next tick serves target (Priority 2) before raid1 (Priority 3)
+    moClock = moClock + 0.5
+    moCI.cache["Player-mo"] = { time = moClock, items = { [1] = "item:2" } }
+    moScripts["OnEvent"](nil, "INSPECT_READY", "Player-mo")
+    check("1.0.9 uncached target still dispatches after active mouseover",
+        moSent[2] == "target",
+        "sent=" .. table.concat(moSent, ","))
+    if (moTick) then moTick() end
+end
+
+-- ==========================================================================
+-- v1.0.9 async city hardening: retry buffer hold, vanished pending release,
+-- and cloneForeverTalents persistence round-trip
+-- ==========================================================================
+do
+    local hClock = 10000
+    local hEpoch = 1700000000
+    local hSent = {}
+    local hTimers = {}
+    local hTick = nil
+    local hScripts = {}
+    local hExist = {
+        player = true,
+        target = true,
+        focus = true,
+        raid1 = true,
+        nameplate2 = true,
+        mouseover = false,
+    }
+    local hGuids = {
+        player = "Player-self",
+        target = "Player-tgtA",
+        focus = "Player-focusB",
+        raid1 = "Player-raid1",
+        nameplate2 = "Player-np2",
+        mouseover = "Player-moNew",
+    }
+    local hLinks = {}
+    local hTex = {}
+    local hCI = run(P.WOW_PROJECT_CAMELOT or P.WOW_PROJECT_MAINLINE, 16001, "slot4", CONSTS, {
+        CreateFrame = function()
+            return {
+                RegisterEvent = function() end,
+                SetScript = function(_, k, fn) hScripts[k] = fn end,
+            }
+        end,
+        UnitExists = function(u) return hExist[u] == true end,
+        UnitIsConnected = function() return true end,
+        UnitIsDeadOrGhost = function() return false end,
+        UnitIsPlayer = function() return true end,
+        UnitIsUnit = function(a, b) return a == b end,
+        UnitGUID = function(u) return hGuids[u] end,
+        CanInspect = function() return true end,
+        CheckInteractDistance = function() return true end,
+        NotifyInspect = function(u)
+            hSent[#hSent + 1] = u
+            return true
+        end,
+        GetInventoryItemTexture = function(u, slot) return hTex[u] and hTex[u][slot] or nil end,
+        GetInventoryItemLink = function(u, slot) return hLinks[u] and hLinks[u][slot] or nil end,
+        GetTime = function() return hClock end,
+        GetServerTime = function() return hEpoch end,
+        IsInGroup = function() return true end,
+        IsInRaid = function() return true end,
+        GetNamePlates = function()
+            return {
+                { GetUnit = function() return "nameplate2" end },
+            }
+        end,
+        C_Timer = {
+            NewTicker = function(interval, cb)
+                if (interval == 0.5) then hTick = cb end
+            end,
+            After = function(delay, cb)
+                hTimers[#hTimers + 1] = { at = hClock + delay, cb = cb }
+            end,
+        },
+    })
+
+    local function runReadyTimers()
+        local ran = true
+        while (ran) do
+            ran = false
+            for i = 1, #hTimers do
+                local t = hTimers[i]
+                if (not t.done and t.at <= hClock + 1e-6) then
+                    t.done = true
+                    ran = true
+                    t.cb()
+                end
+            end
+        end
+    end
+
+    -- 1. Incomplete-gear retry buffer hold: INSPECT_READY at >= INSPECT_DELAY defers
+    --    queued raid1 and yields ScanNearby until the 0.15s retry runs and completes.
+    hCI:SetScanEnabled(true)
+    hTex.target = { [1] = 132394 }
+    hSent = {}
+    hCI:DoInspect("target")
+    hClock = hClock + 0.5 -- past INSPECT_DELAY (0.4s)
+    hScripts["OnEvent"](nil, "INSPECT_READY", "Player-tgtA")
+    check("1.0.9 retry buffer hold defers background raid1 dispatch on late INSPECT_READY",
+        #hSent == 1 and hSent[1] == "target" and hCI.cache["Player-tgtA"].retryPending == true,
+        "sent=" .. table.concat(hSent, ","))
+    local scanHoldBefore = hCI:GetInspectStats().scanEnqueued or 0
+    hCI.ScanNearby()
+    local scanHoldAfter = hCI:GetInspectStats().scanEnqueued or 0
+    check("1.0.9 ScanNearby yields while retry buffer hold is active",
+        scanHoldAfter == scanHoldBefore,
+        "before=" .. tostring(scanHoldBefore) .. " after=" .. tostring(scanHoldAfter))
+
+    -- Now fulfill the gear link at +0.15s and let timers run through the +0.20s wakeup
+    hLinks.target = { [1] = "|cffa335ee|Hitem:28773::::::::70|h[Gorehowl]|h|r" }
+    hClock = hClock + 0.25
+    runReadyTimers()
+    check("1.0.9 retry completes cleanly and held queue subsequently dispatches raid1",
+        not hCI.cache["Player-tgtA"].incomplete and hSent[2] == "raid1",
+        "incomplete=" .. tostring(hCI.cache["Player-tgtA"].incomplete) .. " sent=" .. table.concat(hSent, ","))
+
+    -- Complete raid1, then test active different mouseover preemption over an active retry hold
+    hClock = hClock + 0.5
+    hLinks.raid1 = { [1] = "|cffa335ee|Hitem:28773::::::::70|h[Gorehowl]|h|r" }
+    hScripts["OnEvent"](nil, "INSPECT_READY", "Player-raid1")
+
+    hTex.focus = { [1] = 132394 }
+    hSent = {}
+    hCI:DoInspect("focus")
+    hClock = hClock + 0.5
+    hScripts["OnEvent"](nil, "INSPECT_READY", "Player-focusB")
+    hExist.mouseover = true
+    local preempted = hCI:DoInspect("mouseover")
+    check("1.0.9 brand-new active mouseover preempts retry buffer hold immediately",
+        preempted == true and hSent[#hSent] == "mouseover",
+        "preempted=" .. tostring(preempted) .. " sent=" .. table.concat(hSent, ","))
+    hExist.mouseover = false
+    hClock = hClock + 0.5
+    hLinks.mouseover = { [1] = "|cffa335ee|Hitem:28773::::::::70|h[Gorehowl]|h|r" }
+    hScripts["OnEvent"](nil, "INSPECT_READY", "Player-moNew")
+
+    -- 2. Vanished non-mouseover pending slot releases early without timeout backoff
+    hClock = hClock + 0.5
+    local timeoutsBefore = hCI:GetInspectStats().timeouts or 0
+    hSent = {}
+    hCI:DoInspect("nameplate2")
+    -- Vanish nameplate2 after INSPECT_DELAY (0.45s) but BEFORE INSPECT_PENDING_TIMEOUT (1.2s)
+    hClock = hClock + 0.5
+    hExist.nameplate2 = false
+    hCI.cache["Player-raid1"].time = hClock
+    hExist.raid1 = false
+    hCI.cache["Player-focusB"].time = hClock
+    hExist.target = true
+    hCI.cache["Player-tgtA"].time = nil
+    hCI.cache["Player-tgtA"].incomplete = true
+    local disTarget = hCI:DoInspect("target")
+    check("1.0.9 vanished non-mouseover pending unit releases early without timeout backoff",
+        disTarget == true and hSent[#hSent] == "target"
+            and (hCI:GetInspectStats().timeouts or 0) == timeoutsBefore,
+        "disTarget=" .. tostring(disTarget) .. " timeouts=" .. tostring(hCI:GetInspectStats().timeouts))
+
+    -- 3. cloneForeverTalents round-trips { active, entries } through ExportRecentEntry / RestoreRecentCache
+    hCI.cache["Player-ft1"] = {
+        items = { [1] = "|cffa335ee|Hitem:28773::::::::70|h[Gorehowl]|h|r" },
+        _itemsRev = 2,
+        time = hClock,
+        savedAt = hEpoch,
+        class = "SHAMAN",
+        level = 60,
+        foreverTalents = {
+            active = 1,
+            entries = {
+                { index = 1, name = "Restoration", icon = 136052, p1 = 5, p2 = 0, p3 = 46 },
+            },
+        },
+    }
+    local exported = hCI:ExportRecentEntry("Player-ft1")
+    hCI.cache["Player-ft1"] = nil
+    local recentTbl = { ["Player-ft1"] = exported }
+    local restoredN = hCI:RestoreRecentCache(recentTbl, 1800)
+    local rEntry = hCI.cache["Player-ft1"]
+    local rFT = rEntry and rEntry.foreverTalents
+    local rE1 = rFT and rFT.entries and rFT.entries[1]
+    check("1.0.9 cloneForeverTalents preserves Forever { active, entries } across ExportRecentEntry / RestoreRecentCache",
+        restoredN == 1 and type(rFT) == "table" and rFT.active == 1
+            and type(rE1) == "table" and rE1.name == "Restoration"
+            and rE1.icon == 136052 and rE1.p1 == 5 and rE1.p3 == 46,
+        "restored=" .. tostring(restoredN) .. " name=" .. tostring(rE1 and rE1.name))
+    if (hTick) then hTick() end
+end
+
 STD.io.write(table.concat(results, "\n") .. "\n")
 STD.io.write("\n" .. (allok and "ALL PASS" or "*** FAILURES ***") .. "\n")
 STD.os.exit(allok and 0 or 1)

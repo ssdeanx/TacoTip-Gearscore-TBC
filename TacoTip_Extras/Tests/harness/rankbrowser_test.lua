@@ -3277,7 +3277,7 @@ do
         --
         -- The order mirrors RankBrowser's COLUMNS table -- the same order the
         -- row's font strings are created in.
-        local COLUMN_KEYS = { "rank", "name", "spec", "level", "gs", "ilvl", "seen" }
+        local COLUMN_KEYS = { "rank", "name", "guild", "spec", "level", "gs", "ilvl", "seen" }
         local misaligned = {}
         local rowOne = rows[1]
         for index, key in ipairs(COLUMN_KEYS) do
@@ -3298,7 +3298,7 @@ do
             "the column headers line up with the columns below them",
             table.concat(misaligned, ", "))
 
-        -- The plain column headers (rank, name, spec) and the sortable ones
+        -- The plain column headers (rank, name, guild, spec) and the sortable ones
         -- (level, GearScore, iLvl, last seen) must share ONE line. The
         -- sortable ones are Buttons whose text is centred in a 20px box; the
         -- plain ones are FontStrings. If the two do not line up, the header
@@ -3315,7 +3315,7 @@ do
         end
         local offLine = {}
         for index, key in ipairs(COLUMN_KEYS) do
-            if key == "rank" or key == "name" or key == "spec" then
+            if key == "rank" or key == "name" or key == "guild" or key == "spec" then
                 local top, bottom = verticalRange((frame.headerWidgets or {})[index])
                 if top and (top < sortableTop or bottom > sortableBottom) then
                     offLine[#offLine + 1] = key
@@ -3789,6 +3789,98 @@ do
         -- The window goes back to its normal state.
         state:Hide()
         pcall(RankBrowser.UpdateUI)
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- 19. v1.3.4: Separate Guild/Spec columns & WoW Forever (Camelot) spec handling
+-- ---------------------------------------------------------------------------
+do
+    local now134 = _G.time()
+    RankDB.StoreRecord({
+        guid = "Player-9-1340", name = "UnguildedSham",
+        class = "SHAMAN", classID = 7, specName = "Shaman", specID = 1444,
+        guild = "", gs = 1800, ilvl = 65, timestamp = now134,
+    })
+    RankDB.StoreRecord({
+        guid = "Player-9-1341", name = "GuildedSham",
+        class = "SHAMAN", classID = 7, specName = "Restoration", specID = 1444,
+        guild = "Ember Covenant", gs = 1850, ilvl = 66, timestamp = now134,
+    })
+    local gRec = RankDB.GetRecord("Player-9-1341")
+    if type(gRec) == "table" then
+        gRec.specIcon = 136052
+    end
+
+    local CoreMod = namespace.Core
+    local savedIsForever = CoreMod and CoreMod.IsForeverClient
+    local savedByID = _G.GetSpecializationInfoByID
+    local savedLocaleShaman = _G.TACOEXTRAS_LOCALE and _G.TACOEXTRAS_LOCALE["CLASS_SHAMAN"]
+    if _G.TACOEXTRAS_LOCALE then
+        _G.TACOEXTRAS_LOCALE["CLASS_SHAMAN"] = "Shaman"
+    end
+    _G.GetSpecializationInfoByID = function(id)
+        if id == 1444 then
+            return 1444, "Shaman", "", 136048, "DAMAGER", "SHAMAN", "Shaman"
+        end
+        return nil
+    end
+    if CoreMod then
+        CoreMod.IsForeverClient = function() return true end
+    end
+
+    local curFrame = RankBrowser.CreateUI()
+    if curFrame and not curFrame:IsShown() then
+        RankBrowser.Toggle()
+    end
+    local curSearchBox = curFrame and childrenOf(curFrame, "EditBox")[1]
+    local curRows = {}
+    if curFrame then
+        for _, child in ipairs(childrenOf(curFrame, "Button")) do
+            if child.rankText and child.specText then
+                curRows[#curRows + 1] = child
+            end
+        end
+    end
+
+    RankBrowser.UpdateUI()
+    curSearchBox:SetText("UnguildedSham")
+    curSearchBox.Fire("OnTextChanged", curSearchBox)
+    check(curRows[1] ~= nil and curRows[1].guildText ~= nil
+            and curRows[1].guildText:GetText() == ""
+            and curRows[1].specText:GetText() == "",
+        "v1.3.4 unguilded row keeps Guild blank and Forever filters polluted class-name specName",
+        ("guild='%s' spec='%s'"):format(
+            tostring(curRows[1] and curRows[1].guildText and curRows[1].guildText:GetText()),
+            tostring(curRows[1] and curRows[1].specText and curRows[1].specText:GetText())))
+
+    curRows[1].Fire("OnEnter")
+    local unguildTip = table.concat(tooltipLines, " | ")
+    curRows[1].Fire("OnLeave")
+    check(unguildTip:find("| Shaman |", 1, true) == nil and unguildTip:find("Shaman", 1, true) == nil,
+        "v1.3.4 Forever row tooltip omits polluted class name in spec line",
+        unguildTip)
+
+    curSearchBox:SetText("GuildedSham")
+    curSearchBox.Fire("OnTextChanged", curSearchBox)
+    check(curRows[1] ~= nil and curRows[1].guildText ~= nil
+            and curRows[1].guildText:GetText() == "<Ember Covenant>"
+            and curRows[1].specText:GetText() == "Restoration"
+            and curRows[1].specIconTexture:IsShown() == true,
+        "v1.3.4 guilded Forever row shows <Guild> in Guild column, Camelot talent tree in Spec column (not class name), and keeps spec icon",
+        ("guild='%s' spec='%s' icon=%s"):format(
+            tostring(curRows[1] and curRows[1].guildText and curRows[1].guildText:GetText()),
+            tostring(curRows[1] and curRows[1].specText and curRows[1].specText:GetText()),
+            tostring(curRows[1] and curRows[1].specIconTexture and curRows[1].specIconTexture:IsShown())))
+
+    curSearchBox:SetText("")
+    curSearchBox.Fire("OnTextChanged", curSearchBox)
+    if CoreMod then
+        CoreMod.IsForeverClient = savedIsForever
+    end
+    _G.GetSpecializationInfoByID = savedByID
+    if _G.TACOEXTRAS_LOCALE then
+        _G.TACOEXTRAS_LOCALE["CLASS_SHAMAN"] = savedLocaleShaman
     end
 end
 

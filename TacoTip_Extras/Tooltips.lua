@@ -30,6 +30,12 @@ local REQUIRED_SLOTS = {
     11, 12, 13, 14, 15, 16, 17, 18,
 }
 
+local PARTY_UNITS = { "party1", "party2", "party3", "party4" }
+local RAID_UNITS = {}
+for i = 1, 40 do
+    RAID_UNITS[i] = "raid" .. i
+end
+
 local settings
 local tooltip
 local binding
@@ -38,6 +44,8 @@ local rendering = false
 local refreshing = false
 local localListener
 local remoteListener
+local isFadingOut = false
+local hookedFadeTooltip = nil
 
 -- ---------------------------------------------------------------------------
 -- Tooltip driver state
@@ -223,12 +231,50 @@ local function shiftIsDown()
     return ok and down == true
 end
 
+local function isShiftDetailedSuppressed()
+    local cfg = rawget(_G, "TacoTipConfig")
+    if type(cfg) ~= "table"
+        or cfg.hide_in_combat ~= true
+        or (cfg.combat_modifier or "NONE") ~= "SHIFT" then
+        return false
+    end
+    local inCombat = rawget(_G, "InCombatLockdown")
+    if type(inCombat) ~= "function" then
+        return false
+    end
+    local ok, locked = pcall(inCombat)
+    return ok and locked == true
+end
+
+local function shiftExpandActive()
+    return shiftIsDown() and not isShiftDetailedSuppressed()
+end
+
+local function mainTipStyle()
+    local cfg = rawget(_G, "TacoTipConfig")
+    if type(cfg) == "table" and type(cfg.tip_style) == "number" then
+        return cfg.tip_style
+    end
+    return nil
+end
+
+local function isMainWideStyle()
+    local style = mainTipStyle()
+    if style == 1 then
+        return true
+    end
+    if (style == 2 or style == 4) and shiftExpandActive() then
+        return true
+    end
+    return false
+end
+
 local function effectiveMode()
     local mode = currentMode()
     local tooltipSettings = settings and settings.tooltip
     if tooltipSettings
         and tooltipSettings.shiftToDetailed == true
-        and shiftIsDown()
+        and shiftExpandActive()
         and (mode == "Minimal" or mode == "Compact") then
         return "Detailed"
     end
@@ -249,7 +295,22 @@ local function clearBinding()
     -- is the exact thing the poll driver must not have.
     pollArmed = false
     postCallRenderedThisShow = false
+    isFadingOut = false
     resetEnhancementStatus()
+end
+
+local function tooltipDataReadable(data)
+    if type(data) ~= "table" or Core.IsSecretValue(data) then
+        return false
+    end
+    local canAccessTbl = rawget(_G, "canaccesstable")
+    if type(canAccessTbl) == "function" then
+        local ok, accessible = pcall(canAccessTbl, data)
+        if not ok or accessible == false then
+            return false
+        end
+    end
+    return true
 end
 
 local function resolveUnitFromGUID(guid)
@@ -274,12 +335,49 @@ local function resolveUnitFromGUID(guid)
             end
         end
     end
+    if type(_G.UnitGUID) == "function" and type(_G.UnitExists) == "function" then
+        local isInRaid = rawget(_G, "IsInRaid")
+        local isInGroup = rawget(_G, "IsInGroup")
+        local inRaid = false
+        if type(isInRaid) == "function" then
+            local okR, rVal = pcall(isInRaid)
+            inRaid = okR and rVal == true
+        end
+        local inGroup = false
+        if not inRaid and type(isInGroup) == "function" then
+            local okG, gVal = pcall(isInGroup)
+            inGroup = okG and gVal == true
+        end
+        local groupList = inRaid and RAID_UNITS or (inGroup and PARTY_UNITS) or nil
+        if groupList then
+            for i = 1, #groupList do
+                local u = groupList[i]
+                local okE, exists = pcall(_G.UnitExists, u)
+                if okE and not Core.IsSecretValue(exists) and exists == true then
+                    local okUG, ug = pcall(_G.UnitGUID, u)
+                    if okUG and ug and not Core.IsSecretValue(ug) and Core.SafeEquals(ug, guid) then
+                        return u
+                    end
+                end
+            end
+        end
+    end
     return nil
 end
 
-local function tooltipUnit(target)
+local function tooltipUnit(target, data)
     if type(target) ~= "table" then
         return nil
+    end
+
+    if tooltipDataReadable(data) then
+        local dataGUID = data.guid
+        if type(dataGUID) == "string" and not Core.IsSecretValue(dataGUID) and dataGUID ~= "" then
+            local resolvedFromData = resolveUnitFromGUID(dataGUID)
+            if resolvedFromData then
+                return resolvedFromData
+            end
+        end
     end
 
     local tooltipUtil = _G.TooltipUtil
@@ -324,6 +422,38 @@ local function tooltipUnit(target)
         end
     end
 
+    if type(target.GetOwner) == "function" and type(_G.UnitExists) == "function" then
+        local okOwner, owner = pcall(target.GetOwner, target)
+        if okOwner and type(owner) == "table" and not Core.IsSecretValue(owner) then
+            local forbidden = false
+            if type(owner.IsForbidden) == "function" then
+                local okForb, isForb = pcall(owner.IsForbidden, owner)
+                forbidden = (not okForb) or (isForb == true)
+            end
+            if not forbidden then
+                local ownerUnit = owner.unit or owner.displayedUnit
+                if not ownerUnit and type(owner.GetAttribute) == "function" then
+                    local okAttr, attrUnit = pcall(owner.GetAttribute, owner, "unit")
+                    if okAttr then
+                        ownerUnit = attrUnit
+                    end
+                end
+                if type(ownerUnit) == "string" and not Core.IsSecretValue(ownerUnit) and ownerUnit ~= "" then
+                    local okO, exists = pcall(_G.UnitExists, ownerUnit)
+                    if okO and not Core.IsSecretValue(exists) and exists == true then
+                        if data ~= nil or type(target.IsUnit) ~= "function" then
+                            return ownerUnit
+                        end
+                        local okIsU, isU = pcall(target.IsUnit, target, ownerUnit)
+                        if okIsU and not Core.IsSecretValue(isU) and isU == true then
+                            return ownerUnit
+                        end
+                    end
+                end
+            end
+        end
+    end
+
     if type(target.IsUnit) == "function" and type(_G.UnitExists) == "function" then
         local okE, exists = pcall(_G.UnitExists, "mouseover")
         if okE and not Core.IsSecretValue(exists) and exists == true then
@@ -337,8 +467,8 @@ local function tooltipUnit(target)
     return nil
 end
 
-local function validatePlayerUnit(target)
-    local unit = tooltipUnit(target)
+local function validatePlayerUnit(target, data)
+    local unit = tooltipUnit(target, data)
     if not unit
         or Core.IsSecretValue(unit)
         or type(_G.UnitExists) ~= "function"
@@ -838,7 +968,7 @@ local function serverRankEnabled()
     return true
 end
 
-local function getRankRow(guid, unit, mode)
+local function getRankRow(guid, unit, mode, wide)
     if not serverRankEnabled() then
         return nil
     end
@@ -929,14 +1059,18 @@ local function getRankRow(guid, unit, mode)
                 end
             end
         end
-        text = labelText(L["TOOLTIP_LABEL_RANK"]) .. " "
-            .. colorText("#" .. tostring(overall), orr, org, orb) .. " "
-            .. colorText("[", 1, 1, 1)
+        local leftPart = labelText(L["TOOLTIP_LABEL_RANK"]) .. " "
+            .. colorText("#" .. tostring(overall), orr, org, orb)
+        local rightPart = colorText("[", 1, 1, 1)
             .. colorText("#" .. tostring(classRank), crr, crg, crb) .. " "
             .. (classColored
                 and colorText(classDisplay, classRed, classGreen, classBlue)
                 or classDisplay)
             .. colorText("]", 1, 1, 1)
+        if wide then
+            return { text = leftPart, rightText = rightPart }
+        end
+        text = leftPart .. " " .. rightPart
     else
         text = labelText(L["TOOLTIP_LABEL_RANK"]) .. " "
             .. colorText("#" .. tostring(overall), orr, org, orb)
@@ -981,23 +1115,23 @@ local function formatRankAge(timestamp, now)
     return string.format(L["TIME_DAY_AGO"] or "%d d ago", days)
 end
 
-local function rankLineTimestamp(guid)
+local function rankRenderState(guid)
     if type(guid) ~= "string" or guid == "" then
-        return 0
+        return false, 0, 0
     end
     local ranks = namespace.RankDB
     if type(ranks) ~= "table" then
-        return 0
+        return false, 0, 0
     end
     if type(ranks.GetRecord) == "function" then
         local okRec, record = pcall(ranks.GetRecord, guid)
         if okRec and type(record) == "table" then
-            return tonumber(record.timestamp) or 0
+            return true, tonumber(record.gs) or 0, tonumber(record.timestamp) or 0
         elseif not okRec then
             noteRankRecordError(record)
         end
     end
-    return 0
+    return false, 0, 0
 end
 
 -- Debug accessor for the Adapter M-NEW1 score-colour fallback counters
@@ -1053,7 +1187,7 @@ function Tooltips.GetRankExtraLines(guid)
     return lines
 end
 
-local function makeRows(mode, revision, result, unit, scope, guid)
+local function makeRows(mode, revision, result, unit, scope, guid, wide)
     local rows = {}
     local metrics = result.metrics
     local suppressed = enhancementMetricsSuppressed(revision)
@@ -1080,21 +1214,23 @@ local function makeRows(mode, revision, result, unit, scope, guid)
     if mode == "Minimal" then
         local parts = {}
         if fieldEnabled("gearScore") and type(current) == "number" then
-            parts[#parts + 1] = currentText(current, "GS")
+            parts[#parts + 1] = currentText(current, wide and "GS:" or "GS")
         end
         if fieldEnabled("averageItemLevel") and type(averageDisplay) == "number" then
             parts[#parts + 1] = inlineMetric(
-                "iLvl",
+                wide and "iLvl:" or "iLvl",
                 displayNumber(averageDisplay),
                 iLvlRed,
                 iLvlGreen,
                 iLvlBlue
             )
         end
-        if #parts > 0 then
+        if wide and #parts == 2 then
+            rows[1] = { text = parts[1], rightText = parts[2] }
+        elseif #parts > 0 then
             rows[1] = { text = table.concat(parts, "   ") }
         end
-        local rankRow = getRankRow(guid, unit, mode)
+        local rankRow = getRankRow(guid, unit, mode, wide)
         if rankRow then
             rows[#rows + 1] = rankRow
         end
@@ -1107,18 +1243,20 @@ local function makeRows(mode, revision, result, unit, scope, guid)
     if mode == "Compact" then
         local primary = {}
         if fieldEnabled("gearScore") and type(current) == "number" then
-            primary[#primary + 1] = currentText(current, "GS")
+            primary[#primary + 1] = currentText(current, wide and "GS:" or "GS")
         end
         if fieldEnabled("averageItemLevel") and type(averageDisplay) == "number" then
             primary[#primary + 1] = inlineMetric(
-                "iLvl",
+                wide and "iLvl:" or "iLvl",
                 displayNumber(averageDisplay),
                 iLvlRed,
                 iLvlGreen,
                 iLvlBlue
             )
         end
-        if #primary > 0 then
+        if wide and #primary == 2 then
+            rows[#rows + 1] = { text = primary[1], rightText = primary[2] }
+        elseif #primary > 0 then
             rows[#rows + 1] = { text = table.concat(primary, "   ") }
         end
 
@@ -1132,7 +1270,7 @@ local function makeRows(mode, revision, result, unit, scope, guid)
             and type(delta) == "number"
             and delta > 0 then
             secondary[#secondary + 1] = inlineMetric(
-                COMPACT_DELTA_LABEL,
+                wide and (COMPACT_DELTA_LABEL .. ":") or COMPACT_DELTA_LABEL,
                 signedNumber(delta),
                 POSITIVE_RED,
                 POSITIVE_GREEN,
@@ -1141,15 +1279,17 @@ local function makeRows(mode, revision, result, unit, scope, guid)
         end
         if not suppressed and fieldEnabled("completion") and completion then
             secondary[#secondary + 1] = inlineMetric(
-                L["COMPLETE"],
+                wide and (L["COMPLETE"] .. ":") or L["COMPLETE"],
                 completion.compactText,
                 completionColor(completion.ratio)
             )
         end
-        if #secondary > 0 then
+        if wide and #secondary == 2 then
+            rows[#rows + 1] = { text = secondary[1], rightText = secondary[2] }
+        elseif #secondary > 0 then
             rows[#rows + 1] = { text = table.concat(secondary, "   ") }
         end
-        local rankRow = getRankRow(guid, unit, mode)
+        local rankRow = getRankRow(guid, unit, mode, wide)
         if rankRow then
             rows[#rows + 1] = rankRow
         end
@@ -1183,25 +1323,36 @@ local function makeRows(mode, revision, result, unit, scope, guid)
         end
     end
 
+    local detailedByKey = {}
+    local detailedOrder = {}
+    local function addDetailedCell(key, text)
+        if type(text) ~= "string" or text == "" then
+            return
+        end
+        if not detailedByKey[key] then
+            detailedOrder[#detailedOrder + 1] = key
+        end
+        detailedByKey[key] = text
+    end
+
     local function addMetric(label, field, value, metric, formatter, red, green, blue)
         if not fieldEnabled(field) then
             return
         end
         if value ~= nil then
             local text = formatter and formatter(value) or displayNumber(value)
-            rows[#rows + 1] = {
-                text = inlineMetric(label .. ":", text, red, green, blue),
-            }
+            addDetailedCell(field, inlineMetric(label .. ":", text, red, green, blue))
         elseif type(metric) == "table" then
-            rows[#rows + 1] = {
-                text = labelText(label .. ":") .. " "
+            addDetailedCell(
+                field,
+                labelText(label .. ":") .. " "
                     .. colorText(
                         L["UNAVAILABLE"],
                         NEUTRAL_RED,
                         NEUTRAL_GREEN,
                         NEUTRAL_BLUE
-                    ),
-            }
+                    )
+            )
         end
     end
 
@@ -1211,19 +1362,20 @@ local function makeRows(mode, revision, result, unit, scope, guid)
             return
         end
         analysisAdded = true
-        rows[#rows + 1] = {
-            text = labelText(L["TOOLTIP_LABEL_ENHANCEMENT"]) .. " "
+        addDetailedCell(
+            "analysisUnavailable",
+            labelText(L["TOOLTIP_LABEL_ENHANCEMENT"]) .. " "
                 .. colorText(
                     L["UNAVAILABLE"],
                     NEUTRAL_RED,
                     NEUTRAL_GREEN,
                     NEUTRAL_BLUE
-                ),
-        }
+                )
+        )
     end
 
     if fieldEnabled("gearScore") and type(current) == "number" then
-        rows[#rows + 1] = { text = currentText(current, "Current GS:") }
+        addDetailedCell("gearScore", currentText(current, "Current GS:"))
     elseif fieldEnabled("gearScore") and type(currentMetric) == "table" then
         addMetric(
             L["CURRENT_GS"],
@@ -1306,26 +1458,31 @@ local function makeRows(mode, revision, result, unit, scope, guid)
     end
     if not suppressed and fieldEnabled("completion") then
         if completion then
-            rows[#rows + 1] = {
-                text = inlineMetric(
+            local cr, cg, cb = completionColor(completion.ratio)
+            addDetailedCell(
+                "completion",
+                inlineMetric(
                     L["COMPLETION"] .. ":",
                     completion.detailedText,
-                    completionColor(completion.ratio)
-                ),
-            }
+                    cr,
+                    cg,
+                    cb
+                )
+            )
         elseif sharedReason and metricReason(completionMetric) == sharedReason then
             addUnavailableAnalysis()
         elseif type(completionMetric) == "table"
             and completionMetric.status == "complete" then
-            rows[#rows + 1] = {
-                text = labelText(L["TOOLTIP_LABEL_COMPLETION"]) .. " "
+            addDetailedCell(
+                "completion",
+                labelText(L["TOOLTIP_LABEL_COMPLETION"]) .. " "
                     .. colorText(
                         L["GEAR_NO_OPPORTUNITIES"],
                         NEUTRAL_RED,
                         NEUTRAL_GREEN,
                         NEUTRAL_BLUE
-                    ),
-            }
+                    )
+            )
         elseif type(completionMetric) == "table" then
             addMetric(
                 L["COMPLETION"],
@@ -1359,7 +1516,54 @@ local function makeRows(mode, revision, result, unit, scope, guid)
         classGreen,
         classBlue
     )
-    local rankRow = getRankRow(guid, unit, mode)
+
+    if wide then
+        -- Pair related metrics across the two Wide columns just like Main
+        -- TacoTip's "GearScore: 200      (iLvl: 26)" rows:
+        --   Row 1: Current GS    | Average iLvl
+        --   Row 2: Potential GS  | Delta
+        --   Row 3: Unenhanced GS | Completion
+        -- Any remaining cells pair left-to-right so toggling individual fields
+        -- or level-cap suppression never leaves sparse single-column gaps.
+        local used = {}
+        local preferredPairs = {
+            { "gearScore", "averageItemLevel" },
+            { "potentialGS", "delta" },
+            { "baseGS", "completion" },
+        }
+        for _, pair in ipairs(preferredPairs) do
+            local leftKey, rightKey = pair[1], pair[2]
+            if detailedByKey[leftKey] and detailedByKey[rightKey] then
+                rows[#rows + 1] = {
+                    text = detailedByKey[leftKey],
+                    rightText = detailedByKey[rightKey],
+                }
+                used[leftKey] = true
+                used[rightKey] = true
+            end
+        end
+        local leftover = {}
+        for _, key in ipairs(detailedOrder) do
+            if not used[key] and detailedByKey[key] then
+                leftover[#leftover + 1] = detailedByKey[key]
+            end
+        end
+        local idx = 1
+        while idx <= #leftover do
+            if leftover[idx + 1] then
+                rows[#rows + 1] = { text = leftover[idx], rightText = leftover[idx + 1] }
+                idx = idx + 2
+            else
+                rows[#rows + 1] = { text = leftover[idx] }
+                idx = idx + 1
+            end
+        end
+    else
+        for _, key in ipairs(detailedOrder) do
+            rows[#rows + 1] = { text = detailedByKey[key] }
+        end
+    end
+    local rankRow = getRankRow(guid, unit, mode, wide)
     if rankRow then
         rows[#rows + 1] = rankRow
     end
@@ -1367,6 +1571,28 @@ local function makeRows(mode, revision, result, unit, scope, guid)
         rows[#rows + 1] = extraLine
     end
     return rows
+end
+
+local function getTooltipLeftLineText(target, lineIndex)
+    if type(target) ~= "table" or type(lineIndex) ~= "number" or lineIndex < 1 then
+        return nil
+    end
+    if type(target.GetName) ~= "function" then
+        return nil
+    end
+    local okName, tipName = pcall(target.GetName, target)
+    if not okName or Core.IsSecretValue(tipName) or type(tipName) ~= "string" or tipName == "" then
+        return nil
+    end
+    local lineFrame = rawget(_G, tipName .. "TextLeft" .. tostring(lineIndex))
+    if type(lineFrame) ~= "table" or type(lineFrame.GetText) ~= "function" then
+        return nil
+    end
+    local okText, text = pcall(lineFrame.GetText, lineFrame)
+    if not okText or Core.IsSecretValue(text) or type(text) ~= "string" then
+        return nil
+    end
+    return text
 end
 
 local function numberOfLines(target)
@@ -1384,14 +1610,38 @@ local function addRows(target, rows)
     if type(target.AddLine) ~= "function" then
         return false
     end
+    local hasDouble = type(target.AddDoubleLine) == "function"
     for _, row in ipairs(rows) do
-        target:AddLine(
-            row.text,
-            row.red or 1,
-            row.green or 1,
-            row.blue or 1,
-            false
-        )
+        if row.rightText ~= nil then
+            if hasDouble then
+                target:AddDoubleLine(
+                    row.text,
+                    row.rightText,
+                    row.red or 1,
+                    row.green or 1,
+                    row.blue or 1,
+                    row.rightRed or 1,
+                    row.rightGreen or 1,
+                    row.rightBlue or 1
+                )
+            else
+                target:AddLine(
+                    row.text .. " " .. row.rightText,
+                    row.red or 1,
+                    row.green or 1,
+                    row.blue or 1,
+                    false
+                )
+            end
+        else
+            target:AddLine(
+                row.text,
+                row.red or 1,
+                row.green or 1,
+                row.blue or 1,
+                false
+            )
+        end
     end
     return true
 end
@@ -1414,7 +1664,8 @@ local function captureRenderInputs(into, guid, source, mode, unit)
     into.generation = source.generation
     into.revisionID = source.revisionID
     into.mode = mode
-    into.shiftDown = shiftIsDown()
+    into.shiftDown = shiftExpandActive()
+    into.wideLayout = isMainWideStyle()
     into.classToken = classToken
     into.classRed = classRed
     into.classGreen = classGreen
@@ -1429,10 +1680,10 @@ local function captureRenderInputs(into, guid, source, mode, unit)
     into.warningColors = t.warningColors == true
     into.restrictToLevel70 = level70RestrictionEnabled()
     into.showServerRank = serverRankEnabled()
-    -- Stage 5 trailing line: the rank timestamp.
-    -- Same input the line renders from, so a repaint only happens when the
-    -- line itself could have changed.
-    into.rankTimestamp = rankLineTimestamp(guid)
+    -- Stage 5 trailing line: the rank availability, score, and timestamp.
+    -- Same O(1) inputs the line renders from, so a repaint happens as soon
+    -- as a rank record arrives even with timestamp 0 or same-second updates.
+    into.hasRankRecord, into.rankGS, into.rankTimestamp = rankRenderState(guid)
 end
 
 local function renderInputsUnchanged(current, target, guid, source, mode, unit)
@@ -1448,7 +1699,9 @@ local function renderInputsUnchanged(current, target, guid, source, mode, unit)
     end
 
     local classRed, classGreen, classBlue, classToken = playerClassColor(unit)
-    return current.shiftDown == shiftIsDown()
+    local hasRankRecord, rankGS, rankTimestamp = rankRenderState(guid)
+    return current.shiftDown == shiftExpandActive()
+        and current.wideLayout == isMainWideStyle()
         and Core.SafeEquals(current.classToken, classToken)
         and current.classRed == classRed
         and current.classGreen == classGreen
@@ -1462,13 +1715,15 @@ local function renderInputsUnchanged(current, target, guid, source, mode, unit)
         and current.warningColors == (settings.tooltip.warningColors == true)
         and current.restrictToLevel70 == level70RestrictionEnabled()
         and current.showServerRank == serverRankEnabled()
-        and current.rankTimestamp == rankLineTimestamp(guid)
+        and current.hasRankRecord == hasRankRecord
+        and current.rankGS == rankGS
+        and current.rankTimestamp == rankTimestamp
 end
 
 -- The render BODY. It owns no latch: the wrapper below owns that, so the
 -- latch cannot be stranded by a raise anywhere in here.
-local function renderPlayerTooltipBody(target)
-    local unit, guid = validatePlayerUnit(target)
+local function renderPlayerTooltipBody(target, data, fromPostCall)
+    local unit, guid = validatePlayerUnit(target, data)
     if not unit or not Adapter.IsTooltipSurfaceActive() then
         clearBinding()
         return false
@@ -1483,7 +1738,23 @@ local function renderPlayerTooltipBody(target)
     if binding and renderInputsUnchanged(binding, target, guid, metaSource, mode, unit) then
         local currentLines = numberOfLines(target)
         if currentLines ~= nil and currentLines == binding.lineCountAfter then
-            return true
+            if fromPostCall then
+                if binding.lastAddedText ~= nil and currentLines > 0 then
+                    local actualLast = getTooltipLeftLineText(target, currentLines)
+                    if type(actualLast) == "string" and Core.SafeEquals(actualLast, binding.lastAddedText) then
+                        return true
+                    end
+                end
+            else
+                if binding.lastAddedText ~= nil and currentLines > 0 then
+                    local actualLast = getTooltipLeftLineText(target, currentLines)
+                    if actualLast == nil or Core.SafeEquals(actualLast, binding.lastAddedText) then
+                        return true
+                    end
+                else
+                    return true
+                end
+            end
         end
     end
 
@@ -1495,6 +1766,8 @@ local function renderPlayerTooltipBody(target)
     captureRenderInputs(candidate, guid, source, mode, unit)
     binding = candidate
 
+    local wide = isMainWideStyle()
+    local addedRows = nil
     local rendered = false
     if mode ~= "Disabled"
         and source.state == "complete"
@@ -1505,10 +1778,8 @@ local function renderPlayerTooltipBody(target)
             clearBinding()
             return false
         end
-        rendered = addRows(
-            target,
-            makeRows(mode, source.revision, source.result, unit, source.source, guid)
-        )
+        addedRows = makeRows(mode, source.revision, source.result, unit, source.source, guid, wide)
+        rendered = addRows(target, addedRows)
     elseif mode ~= "Disabled" then
         setEnhancementStatus({
             status = tostring(source.state or "unavailable"),
@@ -1517,17 +1788,23 @@ local function renderPlayerTooltipBody(target)
         })
         local confirmOK, currentGUID = pcall(_G.UnitGUID, unit)
         if confirmOK and Core.SafeEquals(currentGUID, guid) then
-            local rankRow = getRankRow(guid, unit, mode)
+            local rankRow = getRankRow(guid, unit, mode, wide)
             if rankRow then
                 local fallbackRows = { rankRow }
                 for _, extraLine in ipairs(Tooltips.GetRankExtraLines(guid)) do
                     fallbackRows[#fallbackRows + 1] = extraLine
                 end
+                addedRows = fallbackRows
                 rendered = addRows(target, fallbackRows)
             end
         end
     end
     binding.lineCountAfter = numberOfLines(target)
+    if rendered and type(addedRows) == "table" and #addedRows > 0 then
+        binding.lastAddedText = addedRows[#addedRows].text
+    else
+        binding.lastAddedText = nil
+    end
     if rendered then
         renderRows = renderRows + 1
     end
@@ -1545,19 +1822,25 @@ end
 -- disarmed -- the tooltip is still on screen, and the point of the boundary
 -- is that the surface can render again on the very next tick.
 local activeRenderTarget
+local activeRenderData
+local activeRenderFromPostCall
 
 local function invokeRenderPlayerTooltipBody()
-    return renderPlayerTooltipBody(activeRenderTarget)
+    return renderPlayerTooltipBody(activeRenderTarget, activeRenderData, activeRenderFromPostCall)
 end
 
-local function renderPlayerTooltip(target)
+local function renderPlayerTooltip(target, data, fromPostCall)
     if not initialized or rendering then
         return false
     end
     rendering = true
     activeRenderTarget = target
+    activeRenderData = data
+    activeRenderFromPostCall = fromPostCall == true
     local ok, rendered = xpcall(invokeRenderPlayerTooltipBody, noteRenderError)
     activeRenderTarget = nil
+    activeRenderData = nil
+    activeRenderFromPostCall = nil
     rendering = false
     if not ok then
         binding = nil
@@ -1587,7 +1870,7 @@ local function refreshBinding()
     if not current then
         return false
     end
-    if refreshing or rendering then
+    if refreshing or rendering or isFadingOut then
         return false
     end
     if current.tooltip ~= tooltip then
@@ -1615,6 +1898,15 @@ local function refreshBinding()
     if owner and Core.SafeEquals(owner.unit, current.unit)
         and type(unitUpdater) == "function" and owner.UpdateTooltip == unitUpdater then
         ok = pcall(unitUpdater, owner)
+    elseif type(tooltip.RefreshData) == "function" then
+        if type(tooltip.GetPrimaryTooltipInfo) == "function" then
+            local okInfo, info = pcall(tooltip.GetPrimaryTooltipInfo, tooltip)
+            if okInfo and type(info) == "table" then
+                ok = pcall(tooltip.RefreshData, tooltip)
+            end
+        else
+            ok = pcall(tooltip.RefreshData, tooltip)
+        end
     elseif type(tooltip.SetUnit) == "function" then
         ok = pcall(tooltip.SetUnit, tooltip, current.unit)
     end
@@ -1668,6 +1960,7 @@ local function remotePublished(guid, state)
 end
 
 local function onTooltipSetUnit(target)
+    isFadingOut = false
     renderPlayerTooltip(target)
 end
 
@@ -1728,6 +2021,7 @@ local function onTooltipUpdatePoll(target)
 end
 
 local function onTooltipShow()
+    isFadingOut = false
     -- On Mainline (Forever/Retail), TooltipDataProcessor.AddTooltipPostCall
     -- runs before Show(), and Blizzard's UnitFrame_UpdateTooltip appends 2
     -- trailing instruction lines right after SetUnit returns. Arming the
@@ -1921,6 +2215,20 @@ function Tooltips.Initialize(runtimeSettings)
         Cache.Subscribe(remoteListener)
     end
 
+    if type(_G.hooksecurefunc) == "function"
+        and type(tooltip.FadeOut) == "function"
+        and hookedFadeTooltip ~= tooltip then
+        hookedFadeTooltip = tooltip
+        pcall(
+            _G.hooksecurefunc,
+            tooltip,
+            "FadeOut",
+            contained(function()
+                isFadingOut = true
+            end)
+        )
+    end
+
     if type(_G.TooltipDataProcessor) == "table"
         and type(_G.TooltipDataProcessor.AddTooltipPostCall) == "function"
         and type(_G.Enum) == "table"
@@ -1929,11 +2237,12 @@ function Tooltips.Initialize(runtimeSettings)
         pcall(
             _G.TooltipDataProcessor.AddTooltipPostCall,
             _G.Enum.TooltipDataType.Unit,
-            function(tip)
+            function(tip, data)
                 if initialized and tip == tooltip then
+                    isFadingOut = false
                     postCallRenderedThisShow = true
                     pollArmed = false
-                    renderPlayerTooltip(tip)
+                    renderPlayerTooltip(tip, data, true)
                 end
             end
         )
@@ -1963,14 +2272,19 @@ function Tooltips.HandleModifierStateChanged(key)
         return false
     end
     local mode = currentMode()
-    if mode ~= "Minimal" and mode ~= "Compact" then
+    if mode == "Disabled" then
         return false
     end
-    if settings.tooltip.shiftToDetailed ~= true then
+    local style = mainTipStyle()
+    local mainShiftWide = (style == 2 or style == 4)
+    local extrasShiftDetailed = (mode == "Minimal" or mode == "Compact")
+        and settings.tooltip.shiftToDetailed == true
+    if not mainShiftWide and not extrasShiftDetailed then
         return false
     end
-    local nowDown = shiftIsDown()
-    if binding.shiftDown == nowDown then
+    local nowDown = shiftExpandActive()
+    local nowWide = isMainWideStyle()
+    if binding.shiftDown == nowDown and binding.wideLayout == nowWide then
         return false
     end
     return refreshBinding()

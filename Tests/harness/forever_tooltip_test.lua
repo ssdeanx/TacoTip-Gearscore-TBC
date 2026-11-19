@@ -4363,6 +4363,159 @@ do
         REALG.BetterBlizzFramesDB = prevBBFDB
         TT._bbfHookedTable = prevHooked
     end
+
+    -- 8. v1.0.9: Forever SetWorldCursor + RefreshData preservation, FadeOut suppression
+    -- (including delayedTooltipTimer cancellation), combat reveal via SetWorldCursor,
+    -- synchronous TacoTipMouseAnchor update, and combat-Shift wide suppression.
+    do
+        local savedGetUnit = GT.GetUnit
+        local savedGetOwner = GT.GetOwner
+        local savedUpdateTooltip = GT.UpdateTooltip
+        local savedSetUnit = GT.SetUnit
+        local savedRefreshData = GT.RefreshData
+        local savedGetPrimaryInfo = GT.GetPrimaryTooltipInfo
+        local savedSetWorldCursor = GT.SetWorldCursor
+        local savedDisp = REALG.TooltipUtil and REALG.TooltipUtil.GetDisplayedUnit or nil
+        local savedUnit, savedShown = GT.__unit, GT.__shown
+        local savedDelay = C.tooltip_delay
+        local savedHide = C.hide_in_combat
+        local savedMod = C.combat_modifier
+        local savedStyle = C.tip_style
+        local savedInCombat = REALG.InCombatLockdown
+        local savedShift = REALG.IsShiftKeyDown
+        local savedFoci = REALG.GetMouseFoci
+        local savedCursorPos = REALG.GetCursorPosition
+        local savedScale = REALG.UIParent and REALG.UIParent.GetEffectiveScale or nil
+        local savedAnchorMouse = C.anchor_mouse
+        local savedAnchorWorld = C.anchor_mouse_world
+        local savedCustomPos = C.custom_pos
+        local savedEnumWorld = REALG.Enum and REALG.Enum.WorldCursorAnchorType or nil
+
+        local fGuid = UNITS.mouseover.guid
+        local prevFCache = CI.cache[fGuid]
+        CI.cache[fGuid] = { items = { [1] = GEAR_LINK }, time = 100 }
+
+        local refreshCount, setUnitCount, worldCursorCalls = 0, 0, 0
+        local primaryInfo = { getterName = "GetWorldCursor", fadeOut = true }
+        GT.__unit = "mouseover"
+        GT.__shown = true
+        GT.GetUnit = function() return UNITS.mouseover.name, "mouseover" end
+        GT.GetOwner = function() return REALG.UIParent end
+        GT.UpdateTooltip = nil
+        GT.SetUnit = function() setUnitCount = setUnitCount + 1 end
+        GT.RefreshData = function() refreshCount = refreshCount + 1 end
+        GT.GetPrimaryTooltipInfo = function() return primaryInfo end
+        REALG.TooltipUtil.GetDisplayedUnit = function() return UNITS.mouseover.name, "mouseover", fGuid end
+        if (GT._tacoTipState) then
+            GT._tacoTipState.isFadingOut = nil
+            GT._tacoTipState.inspectRenderGUID = nil
+            GT._tacoTipState.inspectRenderTime = nil
+            GT._tacoTipState.inspectRenderRev = nil
+            GT._tacoTipState.inspectRenderComplete = nil
+        end
+
+        CI.callbacks:Fire("INVENTORY_READY", fGuid, true, "mouseover")
+        check("v1.0.9 Forever INVENTORY_READY uses RefreshData and preserves GetWorldCursor",
+            refreshCount == 1 and setUnitCount == 0 and primaryInfo.getterName == "GetWorldCursor",
+            "refresh=" .. tostring(refreshCount) .. " setUnit=" .. tostring(setUnitCount))
+
+        -- Delayed tooltip timer armed during hover is cancelled when FadeOut begins
+        C.tooltip_delay = 0.5
+        if (POSTCALLS.unit) then
+            POSTCALLS.unit(GT, { guid = fGuid })
+        end
+        local armedTimer = GT._tacoTipState and GT._tacoTipState.delayedTooltipTimer
+        local timerCancelled = false
+        if (armedTimer) then
+            local origCancel = armedTimer.Cancel
+            armedTimer.Cancel = function(self)
+                timerCancelled = true
+                if (origCancel) then origCancel(self) end
+            end
+        end
+        GT:FadeOut()
+        check("v1.0.9 Forever FadeOut marks isFadingOut and cancels pending delayedTooltipTimer",
+            TT.IsTooltipActiveForRefresh(GT) == false and timerCancelled == true
+                and (GT._tacoTipState and GT._tacoTipState.delayedTooltipTimer == nil),
+            "active=" .. tostring(TT.IsTooltipActiveForRefresh(GT)) .. " cancelled=" .. tostring(timerCancelled))
+
+        CI.callbacks:Fire("TALENTS_READY", fGuid, "mouseover")
+        check("v1.0.9 Forever TALENTS_READY skips refresh while tooltip is fading out",
+            refreshCount == 1 and setUnitCount == 0,
+            "refresh=" .. tostring(refreshCount) .. " setUnit=" .. tostring(setUnitCount))
+        C.tooltip_delay = savedDelay
+
+        -- Combat reveal over WorldFrame uses SetWorldCursor(Default) when present
+        if (GT.__hooks and GT.__hooks.OnHide) then GT.__hooks.OnHide(GT) end
+        GT.__shown = false
+        C.hide_in_combat = true
+        C.combat_modifier = "SHIFT"
+        REALG.InCombatLockdown = function() return true end
+        REALG.IsShiftKeyDown = function() return true end
+        REALG.GetMouseFoci = function() return {} end
+        REALG.Enum.WorldCursorAnchorType = { Default = 0, Cursor = 1 }
+        local gotAnchorArg = nil
+        GT.SetWorldCursor = function(_, anchorType)
+            worldCursorCalls = worldCursorCalls + 1
+            gotAnchorArg = anchorType
+            GT.__shown = true
+        end
+        local onEv = TT.frame and TT.frame.GetScript and TT.frame:GetScript("OnEvent")
+        if (onEv) then
+            onEv(TT.frame, "MODIFIER_STATE_CHANGED", "LSHIFT", 1)
+        end
+        check("v1.0.9 Forever combat reveal over 3D world uses SetWorldCursor instead of SetUnit",
+            worldCursorCalls == 1 and gotAnchorArg == 0 and setUnitCount == 0,
+            "wc=" .. tostring(worldCursorCalls) .. " arg=" .. tostring(gotAnchorArg) .. " setUnit=" .. tostring(setUnitCount))
+
+        -- Combat-hide Shift reveal keeps Compact+Shift compact on Forever
+        C.tip_style = 2
+        if (POSTCALLS.unit) then
+            POSTCALLS.unit(GT, { guid = fGuid })
+        end
+        local foreverWide = GT._tacoTipState and GT._tacoTipState.wideBottomPadding ~= nil
+        check("v1.0.9 Forever combat Shift reveal suppresses Compact->Wide expansion",
+            TT:IsShiftWideSuppressed() == true and foreverWide == false,
+            "suppressed=" .. tostring(TT:IsShiftWideSuppressed()) .. " wide=" .. tostring(foreverWide))
+
+        -- Synchronous TacoTipMouseAnchor positioning on Forever
+        local anchorHook = SECURE_HOOKS["GameTooltip_SetDefaultAnchor"]
+        if (type(anchorHook) == "function") then
+            C.anchor_mouse = true
+            C.anchor_mouse_world = false
+            C.custom_pos = nil
+            local mx, my = 500, 300
+            REALG.GetCursorPosition = function() return mx, my end
+            if (REALG.UIParent) then
+                REALG.UIParent.GetEffectiveScale = function() return 1 end
+            end
+            GT.__shown = false
+            pcall(anchorHook, GT, REALG.UIParent)
+            local ma = REALG.TacoTipMouseAnchor
+            local p = ma and ma.__points and ma.__points[1]
+            mx, my = 960, 540
+            pcall(anchorHook, GT, REALG.UIParent)
+            local p2 = ma and ma.__points and ma.__points[1]
+            check("v1.0.9 Forever GameTooltip_SetDefaultAnchor synchronously tracks cursor",
+                p ~= nil and p[4] == 500 and p[5] == 300 and p2 ~= nil and p2[4] == 960 and p2[5] == 540,
+                "p2=" .. tostring(p2 and p2[4]) .. "," .. tostring(p2 and p2[5]))
+        end
+
+        CI.cache[fGuid] = prevFCache
+        GT.GetUnit, GT.GetOwner, GT.UpdateTooltip = savedGetUnit, savedGetOwner, savedUpdateTooltip
+        GT.SetUnit, GT.RefreshData = savedSetUnit, savedRefreshData
+        GT.GetPrimaryTooltipInfo, GT.SetWorldCursor = savedGetPrimaryInfo, savedSetWorldCursor
+        if (REALG.TooltipUtil) then REALG.TooltipUtil.GetDisplayedUnit = savedDisp end
+        GT.__unit, GT.__shown = savedUnit, savedShown
+        C.tooltip_delay = savedDelay
+        C.hide_in_combat, C.combat_modifier, C.tip_style = savedHide, savedMod, savedStyle
+        REALG.InCombatLockdown, REALG.IsShiftKeyDown = savedInCombat, savedShift
+        REALG.GetMouseFoci = savedFoci
+        REALG.GetCursorPosition = savedCursorPos
+        if (REALG.UIParent and savedScale) then REALG.UIParent.GetEffectiveScale = savedScale end
+        C.anchor_mouse, C.anchor_mouse_world, C.custom_pos = savedAnchorMouse, savedAnchorWorld, savedCustomPos
+        REALG.Enum.WorldCursorAnchorType = savedEnumWorld
+    end
 end
 
 --------------------------------------------------------------------------

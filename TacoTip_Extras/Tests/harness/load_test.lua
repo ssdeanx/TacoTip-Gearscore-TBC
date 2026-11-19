@@ -1807,8 +1807,8 @@ end
 check(REALG.io.open(ROOT .. "/" .. ADDON_NAME .. ".toc", "r") ~= nil,
     "TOC filename equals add-on folder name",
     "WoW requires it; a mismatch means the add-on never loads at all")
-check(tocMeta.Version == "1.3.3",
-    "TOC ## Version is 1.3.3", "got " .. tostring(tocMeta.Version))
+check(tocMeta.Version == "1.3.4",
+    "TOC ## Version is 1.3.4", "got " .. tostring(tocMeta.Version))
 check(tocMeta.Dependencies == "TacoTip",
     "TOC ## Dependencies is TacoTip", "got " .. tostring(tocMeta.Dependencies))
 check(tocMeta.SavedVariables == "TacoTipExtrasDB",
@@ -11230,12 +11230,11 @@ do
             return
         end
 
-        -- (1) captureSpecID: GetSpecialization returns a 1-based INDEX on
-        -- Forever (SpecializationInfoDocumentation.lua:237-251) and live
-        -- (:213-227). The real specID is GetSpecializationInfo's first return.
-        -- HandleTalentsReady runs snapshotRemoteMeta + queueRankSync with a
-        -- live unit token, which is where captureSpecID is consumed; the row
-        -- must carry 71, never the index 2.
+        -- (1) captureSpecID: on Retail/non-Forever, GetSpecialization returns a
+        -- 1-based INDEX and GetSpecializationInfo resolves the real specID (71).
+        -- On WoW Forever (Camelot), C_SpecializationInfo returns class-level
+        -- specIDs, so captureSpecID returns 0 and Camelot specs come from
+        -- LibForeverInspector:GetForeverTalentData instead.
         local savedCSI = REALG.C_SpecializationInfo
         REALG.C_SpecializationInfo = {
             GetSpecialization = function(_, _, _, _)
@@ -11271,13 +11270,39 @@ do
             if g == specGuid then return "WARRIOR", "Warrior", nil, "Alliance" end
             return nil
         end
-        local talentsOK = ScannerV107.HandleTalentsReady("TALENTS_READY", specGuid, "target")
-        local specRec = RankDBV107.GetRecord(specGuid)
-        check(talentsOK == true and type(specRec) == "table"
-                and specRec.specID == 71 and specRec.specID ~= 2,
-            "v1.0.7 captureSpecID converts Forever's GetSpecialization index (2) to a real specID (71)",
-            ("handled=%s specID=%s"):format(tostring(talentsOK),
-                tostring(specRec and specRec.specID)))
+        if CLIENT == "forever" then
+            local insp107F = REALG.LibStub and REALG.LibStub.libs
+                and (REALG.LibStub.libs["LibForeverInspector"] or REALG.LibStub.libs["LibClassicInspector"])
+            local savedGetFT = insp107F and insp107F.GetForeverTalentData
+            if insp107F then
+                insp107F.GetForeverTalentData = function(_, _)
+                    return {
+                        active = 1,
+                        entries = {
+                            { index = 1, name = "Arms", icon = 132355, p1 = 31, p2 = 20, p3 = 0 },
+                        },
+                    }
+                end
+            end
+            local talentsOK = ScannerV107.HandleTalentsReady("TALENTS_READY", specGuid, "target")
+            local specRec = RankDBV107.GetRecord(specGuid)
+            check(talentsOK == true and type(specRec) == "table"
+                    and specRec.specID == 0 and specRec.specName == "Arms",
+                "v1.3.4 Forever Camelot: HandleTalentsReady captures talent-tree specName with specID=0",
+                ("handled=%s specID=%s specName=%s"):format(tostring(talentsOK),
+                    tostring(specRec and specRec.specID), tostring(specRec and specRec.specName)))
+            if insp107F then
+                insp107F.GetForeverTalentData = savedGetFT
+            end
+        else
+            local talentsOK = ScannerV107.HandleTalentsReady("TALENTS_READY", specGuid, "target")
+            local specRec = RankDBV107.GetRecord(specGuid)
+            check(talentsOK == true and type(specRec) == "table"
+                    and specRec.specID == 71 and specRec.specID ~= 2,
+                "v1.0.7 captureSpecID converts GetSpecialization index (2) to a real specID (71)",
+                ("handled=%s specID=%s"):format(tostring(talentsOK),
+                    tostring(specRec and specRec.specID)))
+        end
 
         REALG.C_SpecializationInfo = savedCSI
         REALG.UnitExists = savedExistsS
@@ -11978,6 +12003,603 @@ do
         pcall(RankDBFH.PurgeDatabase)
     end)
     runFirstHoverAuditPins()
+
+    local runV134AuditPins = (function()
+        out(("\n-- v1.3.4 GS Rank reliability, Forever Camelot spec, RefreshData & coalescing pins --\n"))
+        local Scanner134 = namespace and namespace.Scanner
+        local Cache134 = namespace and namespace.Cache
+        local RankDB134 = namespace and namespace.RankDB
+        local RankSync134 = namespace and namespace.RankSync
+        local Tooltips134 = namespace and namespace.Tooltips
+        local Adapter134 = namespace and namespace.TacoTipAdapter
+        local Core134 = namespace and namespace.Core
+        if not (Scanner134 and Cache134 and RankDB134 and RankSync134) then
+            return
+        end
+
+        local insp134 = REALG.LibStub and REALG.LibStub.libs
+            and (REALG.LibStub.libs["LibForeverInspector"] or REALG.LibStub.libs["LibClassicInspector"])
+        local savedServerTime = REALG.GetServerTime
+        local savedTime = REALG.GetTime
+        local savedExists = REALG.UnitExists
+        local savedIsPlayer = REALG.UnitIsPlayer
+        local savedUnitGUID = REALG.UnitGUID
+        local savedGUIDIsPlayer = REALG.GUIDIsPlayer
+        local savedUnitClass = REALG.UnitClass
+        local savedUnitLevel = REALG.UnitLevel
+        local savedUnitName = REALG.UnitName
+        local savedUnitFaction = REALG.UnitFactionGroup
+        local savedTokenFromGUID = REALG.UnitTokenFromGUID
+        local savedSameServer = REALG.UnitIsSameServer
+        local savedCPlayerInfo = REALG.C_PlayerInfo
+        local savedPlayerLoc = REALG.PlayerLocation
+        local savedGetPInfo = REALG.GetPlayerInfoByGUID
+        local savedGetInvID = REALG.GetInventoryItemID
+        local savedGetInvLink = REALG.GetInventoryItemLink
+        local savedCItem = REALG.C_Item
+        local savedGetItemInfo = REALG.GetItemInfo
+        local savedGetDetailed = REALG.GetDetailedItemLevelInfo
+        local savedCTimerAfter = REALG.C_Timer and REALG.C_Timer.After
+        local savedInCombat = REALG.InCombatLockdown
+        local savedIsShift = REALG.IsShiftKeyDown
+        local savedHookSecure = REALG.hooksecurefunc
+        local savedCSI = REALG.C_SpecializationInfo
+        local savedInspCache = insp134 and insp134.cache
+        local savedLastInspGUID = insp134 and insp134.lastInspectGUID
+        local savedGetUnitData = insp134 and insp134.GetUnitData
+        local savedGetFTData = insp134 and insp134.GetForeverTalentData
+        local savedGetSpecName = insp134 and insp134.GetLocalizedSpecName
+
+        local tClock = 3000
+        local tEpoch = 2500000
+        REALG.GetTime = function() return tClock end
+        REALG.GetServerTime = function() return tEpoch end
+        pcall(RankDB134.PurgeDatabase)
+
+        -- 1. RankSync.recordIsSameRealm: same serverID & offline GUID not dropped by PlayerLocation:CreateFromGUID(false)
+        REALG.UnitTokenFromGUID = nil
+        REALG.UnitGUID = function(u)
+            if u == "player" then return "Player-1407-00000001" end
+            return nil
+        end
+        REALG.GetPlayerInfoByGUID = function() return nil end
+        REALG.C_PlayerInfo = {
+            UnitIsSameServer = function() return false end,
+        }
+        REALG.PlayerLocation = {
+            CreateFromGUID = function()
+                return { IsValid = function() return true end }
+            end,
+            CreateFromUnit = function()
+                return { IsValid = function() return true end }
+            end,
+        }
+        REALG.UnitIsSameServer = function() return false end
+
+        local foreignBefore = ((RankSync134.GetDebugState().outcomes or {}).scanForeignRealm) or 0
+        RankSync134.QueueInspectRecord({
+            guid = "Player-1407-00009901",
+            name = "SameServerCity",
+            class = "MAGE",
+            gs = 2100,
+            timestamp = tEpoch - 2,
+        })
+        RankSync134.QueueInspectRecord({
+            guid = "Player-9999-00009902",
+            name = "OfflineWalkedAway",
+            class = "PRIEST",
+            gs = 2050,
+            timestamp = tEpoch - 2,
+        })
+        local foreignMid = ((RankSync134.GetDebugState().outcomes or {}).scanForeignRealm) or 0
+        REALG.UnitTokenFromGUID = function(g)
+            if g == "Player-41-00009903" then return "nameplate1" end
+            return nil
+        end
+        RankSync134.QueueInspectRecord({
+            guid = "Player-41-00009903",
+            name = "GenuineForeign",
+            class = "WARRIOR",
+            gs = 9500,
+            timestamp = tEpoch - 2,
+        })
+        local foreignAfter = ((RankSync134.GetDebugState().outcomes or {}).scanForeignRealm) or 0
+        check(RankDB134.GetRecord("Player-1407-00009901") ~= nil
+                and RankDB134.GetRecord("Player-9999-00009902") ~= nil
+                and foreignMid == foreignBefore
+                and RankDB134.GetRecord("Player-41-00009903") == nil
+                and foreignAfter == foreignBefore + 1,
+            "v1.3.4 RankSync.recordIsSameRealm preserves same-serverID and unresolved offline GUIDs while rejecting live foreign unit",
+            ("sameSrv=%s off=%s foreign=%s skip=%s->%s->%s"):format(
+                tostring(RankDB134.GetRecord("Player-1407-00009901") ~= nil),
+                tostring(RankDB134.GetRecord("Player-9999-00009902") ~= nil),
+                tostring(RankDB134.GetRecord("Player-41-00009903") == nil),
+                tostring(foreignBefore), tostring(foreignMid), tostring(foreignAfter)))
+
+        -- 2. RankDB: single-sort BuildSortedIndices parity & expired-row same-state refresh re-indexing
+        RankDB134.StoreRecord({
+            guid = "Player-1407-00008801", name = "TopAlly", faction = "Alliance",
+            class = "WARRIOR", gs = 3000, timestamp = tEpoch,
+        })
+        RankDB134.StoreRecord({
+            guid = "Player-1407-00008802", name = "SecondAlly", faction = "Alliance",
+            class = "WARRIOR", gs = 2500, timestamp = tEpoch,
+        })
+        local rAll1, rFac1, rCls1 = RankDB134.GetPlayerRank("Player-1407-00008802")
+        check(rAll1 ~= nil and rAll1 >= 2 and rFac1 == 2 and rCls1 == 2,
+            "v1.3.4 RankDB single-sort BuildSortedIndices preserves overall, faction, and class ranks",
+            ("all=%s fac=%s cls=%s"):format(tostring(rAll1), tostring(rFac1), tostring(rCls1)))
+
+        -- Insert an expired entry, build indices without it, then refresh with same state
+        local realmName134 = (type(REALG.GetRealmName) == "function" and REALG.GetRealmName()) or "DefaultRealm"
+        local realmTbl = REALG.TacoTipExtrasDB and REALG.TacoTipExtrasDB.ranks and REALG.TacoTipExtrasDB.ranks[realmName134]
+        if type(realmTbl) == "table" then
+            realmTbl["Player-1407-00008803"] = {
+                guid = "Player-1407-00008803", name = "ReturningExp", faction = "Alliance",
+                class = "MAGE", classID = 8, specName = "", specID = 0, guild = "",
+                level = 70, pvpRank = 0, arena = 0,
+                gs = 2400, ilvl = 120, timestamp = 1,
+            }
+            RankDB134.BuildSortedIndices()
+            local rankBeforeExp = RankDB134.GetPlayerRank("Player-1407-00008803")
+            RankDB134.StoreRecord({
+                guid = "Player-1407-00008803", name = "ReturningExp", faction = "Alliance",
+                class = "MAGE", classID = 8, specName = "", specID = 0, guild = "",
+                level = 70, pvpRank = 0, arena = 0,
+                gs = 2400, ilvl = 120, timestamp = tEpoch,
+            })
+            local rankAfterExp = RankDB134.GetPlayerRank("Player-1407-00008803")
+            check(rankBeforeExp == nil and type(rankAfterExp) == "number",
+                "v1.3.4 RankDB same-state refresh re-indexes previously expired returning player",
+                ("before=%s after=%s"):format(tostring(rankBeforeExp), tostring(rankAfterExp)))
+        end
+
+        -- 3. Scanner: scoringItemLevel fallback, multi-item coalescing, transient failure tolerance,
+        --    PromotePendingRemote on cached pending items, and Forever Camelot spec capture
+        local ITEM134_A = "|cffa335ee|Hitem:31001::::::::70|h[HelmA]|h|r"
+        local ITEM134_B = "|cffa335ee|Hitem:31002::::::::70|h[WeaponB]|h|r"
+        local cachedA, cachedB = false, false
+        local scGuid = "Player-1407-00007701"
+        local scUnit = "target"
+        local scTimers = {}
+        REALG.UnitExists = function(u) return u == "player" or u == "target" end
+        REALG.UnitIsPlayer = function(u) return u == "player" or u == "target" end
+        REALG.UnitGUID = function(u)
+            if u == "player" then return "Player-1407-00000001" end
+            if u == "target" then return scGuid end
+            return nil
+        end
+        REALG.GUIDIsPlayer = function(g) return g == scGuid or g == "Player-1407-00000001" end
+        REALG.UnitClass = MOCKC.unitClassMock(function() return "Shaman", "SHAMAN" end, function() return 7 end)
+        REALG.UnitLevel = function() return 60 end
+        REALG.UnitFactionGroup = function() return "Alliance" end
+        REALG.UnitName = function(u)
+            if u == "player" then return "SelfPlayer", "" end
+            return "TotemHero", ""
+        end
+        REALG.UnitTokenFromGUID = function(g) return g == scGuid and "target" or nil end
+        REALG.UnitIsSameServer = function() return true end
+        REALG.GetPlayerInfoByGUID = function(g)
+            return "SHAMAN", "SHAMAN", "Draenei", "Draenei", nil, g
+        end
+        REALG.C_Timer = REALG.C_Timer or {}
+        REALG.C_Timer.After = function(delay, cb)
+            if type(cb) == "function" then
+                scTimers[#scTimers + 1] = { delay = delay, cb = cb }
+            end
+            return true
+        end
+        REALG.GetInventoryItemID = function(_, slot)
+            if slot == 1 then return 31001 end
+            if slot == 16 then return 31002 end
+            return nil
+        end
+        REALG.GetInventoryItemLink = function(_, slot)
+            if slot == 1 then return ITEM134_A end
+            if slot == 16 then return ITEM134_B end
+            return nil
+        end
+        local detailCalls = 0
+        if REALG.C_Item then
+            REALG.C_Item = {
+                IsItemDataCachedByID = function(id)
+                    if id == 31001 then return cachedA end
+                    if id == 31002 then return cachedB end
+                    return false
+                end,
+                RequestLoadItemDataByID = function() return true end,
+                GetItemInfo = function(arg)
+                    local s = tostring(arg)
+                    if s:find("31001", 1, true) then
+                        return "HelmA", ITEM134_A, 4, 120, 70, "Armor", "Mail", 1, "INVTYPE_HEAD", 132394, 0, 4, 3
+                    end
+                    if s:find("31002", 1, true) then
+                        return "WeaponB", ITEM134_B, 4, 125, 70, "Weapon", "Maces", 1, "INVTYPE_2HWEAPON", 132394, 0, 2, 5
+                    end
+                    return nil
+                end,
+                GetDetailedItemLevelInfo = function()
+                    detailCalls = detailCalls + 1
+                    return nil -- test scoringItemLevel fallback!
+                end,
+                GetItemNumSockets = function() return 0 end,
+            }
+        end
+        REALG.GetItemInfo = REALG.C_Item and REALG.C_Item.GetItemInfo or savedGetItemInfo
+        REALG.GetDetailedItemLevelInfo = REALG.C_Item and REALG.C_Item.GetDetailedItemLevelInfo or savedGetDetailed
+        if type(insp134) == "table" then
+            insp134.cache = savedInspCache or {}
+            insp134.cache[scGuid] = {
+                items = { [1] = ITEM134_A, [16] = ITEM134_B },
+                _itemsRev = 11,
+                time = tClock,
+                name = "TotemHero",
+                class = "SHAMAN",
+                level = 60,
+                faction = "Alliance",
+            }
+            insp134.lastInspectGUID = scGuid
+        end
+
+        Scanner134.HandleInventoryReady("INVENTORY_READY", scGuid, true, scUnit)
+        -- Transient failure on 31001 while retry steps remain keeps entry pending
+        Scanner134.HandleItemDataLoad(31001, false)
+        local stAfterFail = Cache134.GetMeta(scGuid)
+        -- Item 31001 succeeds while 31002 is still uncached -> stays pending (coalesced, no thrash)
+        cachedA = true
+        Scanner134.HandleItemDataLoad(31001, true)
+        local stAfterFirst = Cache134.GetMeta(scGuid)
+        -- Now 31002 becomes cached -> PromotePendingRemote finishes without waiting for 0.25s/0.75s timer
+        cachedB = true
+        local promotedNow = Scanner134.PromotePendingRemote(scGuid, scUnit)
+        local stAfterProm = Cache134.GetMeta(scGuid)
+        local scCache = Cache134.Get(scGuid)
+        local scoredIlvl = scCache and type(scCache.revision) == "table"
+            and scCache.revision.slots and scCache.revision.slots[1]
+            and scCache.revision.slots[1].effectiveItemLevel
+            and scCache.revision.slots[1].effectiveItemLevel.value or nil
+        check(stAfterFail == "pending"
+                and stAfterFirst == "pending"
+                and promotedNow == true
+                and stAfterProm == "complete"
+                and detailCalls > 0
+                and scoredIlvl == 120,
+            "v1.3.4 Scanner coalesces multi-item loads, tolerates transient failures, falls back to scoringItemLevel, and promotes cached pending contexts",
+            ("fail=%s first=%s prom=%s final=%s ilvl=%s"):format(
+                tostring(stAfterFail), tostring(stAfterFirst),
+                tostring(promotedNow), tostring(stAfterProm), tostring(scoredIlvl)))
+
+        -- Forever Camelot: capture real talent-tree specName with specID=0 and heal polluted "Shaman" row
+        if CLIENT == "forever" and type(insp134) == "table" then
+            local camGuid = "Player-1407-00007702"
+            RankDB134.StoreRecord({
+                guid = camGuid, name = "PollutedShaman", faction = "Alliance",
+                class = "SHAMAN", classID = 7, specName = "Shaman", specID = 1444,
+                gs = 1000, ilvl = 60, timestamp = tEpoch - 50,
+            })
+            REALG.C_SpecializationInfo = {
+                GetSpecialization = function() return 1 end,
+                GetSpecializationInfo = function() return 1444, "Shaman" end,
+            }
+            insp134.GetLocalizedSpecName = function() return "Shaman" end
+            insp134.GetForeverTalentData = function(_, _)
+                return {
+                    active = 1,
+                    entries = {
+                        { index = 1, name = "Restoration", icon = 136052, p1 = 5, p2 = 0, p3 = 46 },
+                    },
+                }
+            end
+            insp134.cache[camGuid] = {
+                items = { [1] = ITEM134_A },
+                _itemsRev = 1,
+                time = tClock,
+                name = "PollutedShaman",
+                class = "SHAMAN",
+                level = 60,
+                faction = "Alliance",
+            }
+            insp134.lastInspectGUID = camGuid
+            REALG.UnitGUID = function(u)
+                if u == "player" then return "Player-1407-00000001" end
+                if u == "target" then return camGuid end
+                return nil
+            end
+            REALG.GUIDIsPlayer = function(g) return g == camGuid end
+            Scanner134.HandleInventoryReady("INVENTORY_READY", camGuid, true, "target")
+            local healed = RankDB134.GetRecord(camGuid)
+            check(type(healed) == "table" and healed.specName == "Restoration" and healed.specID == 0,
+                "v1.3.4 Forever Scanner captures Camelot talent tree specName ('Restoration'), forces specID=0, and heals polluted class-name rows",
+                ("specName=%s specID=%s"):format(
+                    tostring(healed and healed.specName), tostring(healed and healed.specID)))
+        end
+
+        -- 4. Tooltips: RefreshData preference, FadeOut suppression, line-count collision re-append, combat Shift suppression
+        if SURFACE_ACTIVE and type(Tooltips134) == "table" and type(GameTooltipFrame) == "table" then
+            local rfGuid = "Player-1407-00007703"
+            REALG.UnitExists = function(u) return u == "player" or u == "target" end
+            REALG.UnitIsPlayer = function(u) return u == "player" or u == "target" end
+            REALG.UnitGUID = function(u)
+                if u == "player" then return "Player-1407-00000001" end
+                if u == "target" then return rfGuid end
+                return nil
+            end
+            REALG.GUIDIsPlayer = function(g) return g == rfGuid end
+            REALG.UnitName = function() return "RefreshTarget", "" end
+            if type(insp134) == "table" then
+                insp134.cache[rfGuid] = {
+                    items = { [1] = ITEM134_A, [16] = ITEM134_B },
+                    _itemsRev = 4,
+                    time = tClock,
+                    name = "RefreshTarget",
+                    class = "SHAMAN",
+                    level = 60,
+                    faction = "Alliance",
+                }
+                insp134.lastInspectGUID = rfGuid
+            end
+            RankSync134.QueueInspectRecord({
+                guid = rfGuid, name = "RefreshTarget", faction = "Alliance",
+                class = "SHAMAN", gs = 2900, ilvl = 122, timestamp = tEpoch,
+            })
+
+            local rfHooks = {}
+            REALG.hooksecurefunc = function(target, method, cb)
+                if type(target) == "table" and type(method) == "string" and type(cb) == "function" then
+                    rfHooks[target] = rfHooks[target] or {}
+                    rfHooks[target][method] = cb
+                end
+            end
+            local prevSetUnitRF = GameTooltipFrame.SetUnit
+            local prevRefreshRF = GameTooltipFrame.RefreshData
+            local prevPrimaryRF = GameTooltipFrame.GetPrimaryTooltipInfo
+            local prevFadeRF = GameTooltipFrame.FadeOut
+            local setUnitCalls, refreshCalls = 0, 0
+            local primaryInfoVal = { getterName = "GetUnit" }
+            GameTooltipFrame.SetUnit = function(self, u)
+                setUnitCalls = setUnitCalls + 1
+                return prevSetUnitRF(self, u)
+            end
+            GameTooltipFrame.GetPrimaryTooltipInfo = function()
+                return primaryInfoVal
+            end
+            GameTooltipFrame.RefreshData = function()
+                refreshCalls = refreshCalls + 1
+            end
+            GameTooltipFrame.FadeOut = function(self)
+                if rfHooks[self] and rfHooks[self].FadeOut then
+                    rfHooks[self].FadeOut(self)
+                end
+            end
+            local savedNameRF = rawget(GameTooltipFrame, "__name")
+            rawset(GameTooltipFrame, "__name", "GameTooltip")
+
+            -- Re-initialize Tooltips once so hooksecurefunc captures GameTooltipFrame.FadeOut
+            Tooltips134.Shutdown()
+            Tooltips134.Initialize(Core134.GetSettings())
+            local drive134 = (EXPECTED_DRIVER == "unit-hook") and "OnTooltipSetUnit" or "OnUpdate"
+
+            fireScript(GameTooltipFrame, "OnHide")
+            fireScript(GameTooltipFrame, "OnTooltipCleared")
+            prevSetUnitRF(GameTooltipFrame, "target")
+            GameTooltipFrame:AddLine("RefreshTarget")
+            GameTooltipFrame:AddLine("Level 60")
+            GameTooltipFrame:Show()
+            fireScript(GameTooltipFrame, "OnShow")
+            if TOOLTIP_SHAPE == "mainline" and type(REALG.__ttUnitPostCalls) == "table" and #REALG.__ttUnitPostCalls > 0 then
+                REALG.__ttUnitPostCalls[#REALG.__ttUnitPostCalls](GameTooltipFrame, { guid = rfGuid })
+            else
+                fireScript(GameTooltipFrame, drive134)
+            end
+
+            -- 4a. RefreshIfBound prefers RefreshData() over SetUnit() when GetPrimaryTooltipInfo returns a table
+            setUnitCalls, refreshCalls = 0, 0
+            local didRefresh = Tooltips134.RefreshIfBound(rfGuid)
+
+            -- 4a2. Inbound "R" sync for the currently bound player triggers RefreshIfBound
+            local rCallsBefore = refreshCalls
+            local rWire = RankSync134.SerializeRecord({
+                guid = rfGuid, name = "RefreshTarget", classID = 7, specID = 0,
+                gs = 2950, ilvl = 123, timestamp = tEpoch + 5,
+            })
+            RankSync134.HandlePayload(rWire or "", "GUILD", "WirePeer")
+            check(refreshCalls == rCallsBefore + 1,
+                "v1.3.4 RankSync inbound R record notifies bound tooltip via RefreshIfBound",
+                ("before=%s after=%s"):format(tostring(rCallsBefore), tostring(refreshCalls)))
+
+            primaryInfoVal = nil
+            local skippedNilInfo = Tooltips134.RefreshIfBound(rfGuid)
+            primaryInfoVal = { getterName = "GetUnit" }
+            check(didRefresh == true and setUnitCalls == 0 and skippedNilInfo == false,
+                "v1.3.4 Tooltips.refreshBinding uses RefreshData() instead of SetUnit() and bails on nil GetPrimaryTooltipInfo()",
+                ("did=%s refresh=%s setUnit=%s nilSkip=%s"):format(
+                    tostring(didRefresh), tostring(refreshCalls), tostring(setUnitCalls), tostring(skippedNilInfo)))
+
+            -- Re-bind tooltip before FadeOut check (since skippedNilInfo cleared the stale binding)
+            fireScript(GameTooltipFrame, "OnHide")
+            fireScript(GameTooltipFrame, "OnTooltipCleared")
+            prevSetUnitRF(GameTooltipFrame, "target")
+            GameTooltipFrame:AddLine("RefreshTarget")
+            GameTooltipFrame:AddLine("Level 60")
+            GameTooltipFrame:Show()
+            fireScript(GameTooltipFrame, "OnShow")
+            if TOOLTIP_SHAPE == "mainline" and type(REALG.__ttUnitPostCalls) == "table" and #REALG.__ttUnitPostCalls > 0 then
+                REALG.__ttUnitPostCalls[#REALG.__ttUnitPostCalls](GameTooltipFrame, { guid = rfGuid })
+            else
+                fireScript(GameTooltipFrame, drive134)
+            end
+
+            -- 4b. FadeOut suppresses subsequent RefreshIfBound resurrection
+            local fadeCalls = refreshCalls
+            GameTooltipFrame:FadeOut()
+            local suppressedFade = Tooltips134.RefreshIfBound(rfGuid)
+            check(suppressedFade == false and refreshCalls == fadeCalls,
+                "v1.3.4 Tooltips.FadeOut hook suppresses async RefreshIfBound tooltip resurrection",
+                ("suppressed=%s before=%s after=%s"):format(
+                    tostring(suppressedFade), tostring(fadeCalls), tostring(refreshCalls)))
+
+            -- 4c. RefreshData() line-count collision inside AddTooltipPostCall still re-appends GS Rank:
+            if TOOLTIP_SHAPE == "mainline" and type(REALG.__ttUnitPostCalls) == "table" and #REALG.__ttUnitPostCalls > 0 then
+                fireScript(GameTooltipFrame, "OnHide")
+                fireScript(GameTooltipFrame, "OnTooltipCleared")
+                prevSetUnitRF(GameTooltipFrame, "target")
+                GameTooltipFrame:AddLine("RefreshTarget")
+                GameTooltipFrame:AddLine("Level 60")
+                GameTooltipFrame:Show()
+                fireScript(GameTooltipFrame, "OnShow")
+                local linesBefore1 = #GAME_TOOLTIP_ADDED
+                REALG.__ttUnitPostCalls[#REALG.__ttUnitPostCalls](GameTooltipFrame, { guid = rfGuid })
+                local nLinesAfter = GameTooltipFrame:NumLines()
+                local lastAdded = GAME_TOOLTIP_ADDED[#GAME_TOOLTIP_ADDED]
+                local savedFontObj = rawget(REALG, "GameTooltipTextLeft" .. tostring(nLinesAfter))
+                rawset(REALG, "GameTooltipTextLeft" .. tostring(nLinesAfter), {
+                    GetText = function() return lastAdded end,
+                })
+                -- Simulate RebuildFromTooltipInfo clearing lines and placing Blizzard's own line at the exact same line count
+                prevSetUnitRF(GameTooltipFrame, "target")
+                for idx = 1, nLinesAfter - 1 do
+                    GameTooltipFrame:AddLine("Base" .. tostring(idx))
+                end
+                GameTooltipFrame:AddLine("Talents: Elemental (30/0/21)")
+                rawset(REALG, "GameTooltipTextLeft" .. tostring(nLinesAfter), {
+                    GetText = function() return "Talents: Elemental (30/0/21)" end,
+                })
+                local linesBeforeRe = #GAME_TOOLTIP_ADDED
+                REALG.__ttUnitPostCalls[#REALG.__ttUnitPostCalls](GameTooltipFrame, { guid = rfGuid })
+                local sawReRank = false
+                for idx = linesBeforeRe + 1, #GAME_TOOLTIP_ADDED do
+                    if tostring(GAME_TOOLTIP_ADDED[idx]):find("GS Rank:", 1, true) then
+                        sawReRank = true
+                        break
+                    end
+                end
+                rawset(REALG, "GameTooltipTextLeft" .. tostring(nLinesAfter), savedFontObj)
+                check(linesBefore1 > 0 and sawReRank == true,
+                    "v1.3.4 Tooltips post-call re-appends GS Rank on RefreshData() line-count collision",
+                    "sawReRank=" .. tostring(sawReRank))
+            end
+
+            -- 4d. Combat Shift-to-Detailed suppression synced with main TacoTip hide_in_combat + SHIFT
+            local savedMode = Core134.GetSettings().tooltip.mode
+            local savedShiftDet = Core134.GetSettings().tooltip.shiftToDetailed
+            Core134.GetSettings().tooltip.mode = "Compact"
+            Core134.GetSettings().tooltip.shiftToDetailed = true
+            local savedTTCfg = rawget(REALG, "TacoTipConfig")
+            rawset(REALG, "TacoTipConfig", { hide_in_combat = true, combat_modifier = "SHIFT" })
+            REALG.InCombatLockdown = function() return true end
+            REALG.IsShiftKeyDown = function() return true end
+            fireScript(GameTooltipFrame, "OnHide")
+            fireScript(GameTooltipFrame, "OnTooltipCleared")
+            prevSetUnitRF(GameTooltipFrame, "target")
+            GameTooltipFrame:AddLine("RefreshTarget")
+            GameTooltipFrame:Show()
+            fireScript(GameTooltipFrame, "OnShow")
+            local lBeforeCbt = #GAME_TOOLTIP_ADDED
+            if TOOLTIP_SHAPE == "mainline" and type(REALG.__ttUnitPostCalls) == "table" and #REALG.__ttUnitPostCalls > 0 then
+                REALG.__ttUnitPostCalls[#REALG.__ttUnitPostCalls](GameTooltipFrame, { guid = rfGuid })
+            else
+                fireScript(GameTooltipFrame, drive134)
+            end
+            local sawDetailedCbt = false
+            for idx = lBeforeCbt + 1, #GAME_TOOLTIP_ADDED do
+                if tostring(GAME_TOOLTIP_ADDED[idx]):find("Unenhanced GS:", 1, true) then
+                    sawDetailedCbt = true
+                end
+            end
+            local modHandled = Tooltips134.HandleModifierStateChanged("LSHIFT")
+            check(sawDetailedCbt == false and modHandled == false,
+                "v1.3.4 Tooltips suppresses Compact-to-Detailed Shift expansion in combat when TacoTip hide_in_combat=SHIFT",
+                ("sawDetailed=%s mod=%s"):format(tostring(sawDetailedCbt), tostring(modHandled)))
+            Core134.GetSettings().tooltip.mode = savedMode
+            Core134.GetSettings().tooltip.shiftToDetailed = savedShiftDet
+            rawset(REALG, "TacoTipConfig", savedTTCfg)
+
+            -- Restore Tooltips & GameTooltipFrame
+            fireScript(GameTooltipFrame, "OnHide")
+            fireScript(GameTooltipFrame, "OnTooltipCleared")
+            rawset(GameTooltipFrame, "__name", savedNameRF)
+            GameTooltipFrame.SetUnit = prevSetUnitRF
+            GameTooltipFrame.RefreshData = prevRefreshRF
+            GameTooltipFrame.GetPrimaryTooltipInfo = prevPrimaryRF
+            GameTooltipFrame.FadeOut = prevFadeRF
+            REALG.hooksecurefunc = savedHookSecure
+            Tooltips134.Shutdown()
+            Tooltips134.Initialize(Core134.GetSettings())
+        end
+
+        -- 5. TacoTipAdapter: hasSourceInspectionPath stays true for TacoTip >= 1.0.0 with show_talents=false
+        if VARIANT == "ok" and type(Adapter134) == "table" then
+            local savedCAddOnsMeta = REALG.C_AddOns and REALG.C_AddOns.GetAddOnMetadata
+            local savedGlobalMeta = REALG.GetAddOnMetadata
+            local cfg134 = rawget(REALG, "TacoTipConfig")
+            local savedShowTalents = type(cfg134) == "table" and cfg134.show_talents or nil
+            local savedShowPawn = type(cfg134) == "table" and cfg134.show_pawn_player or nil
+            if type(cfg134) == "table" then
+                cfg134.show_talents = false
+                cfg134.show_pawn_player = false
+            end
+            if REALG.C_AddOns then
+                REALG.C_AddOns.GetAddOnMetadata = function(name, key)
+                    if key == "Version" then return "1.0.9" end
+                    return savedCAddOnsMeta and savedCAddOnsMeta(name, key) or nil
+                end
+            end
+            REALG.GetAddOnMetadata = function(name, key)
+                if key == "Version" then return "1.0.9" end
+                return savedGlobalMeta and savedGlobalMeta(name, key) or nil
+            end
+            Adapter134.SetTooltipSurfaceEnabled(false)
+            local leasedNoTalents = Adapter134.SetTooltipSurfaceEnabled(true)
+            check(leasedNoTalents == true and Adapter134.IsTooltipSurfaceActive() == true,
+                "v1.3.4 TacoTipAdapter keeps tooltip surface active for TacoTip >= 1.0.0 even when show_talents is false",
+                ("leased=%s active=%s"):format(tostring(leasedNoTalents), tostring(Adapter134.IsTooltipSurfaceActive())))
+            Adapter134.SetTooltipSurfaceEnabled(false)
+            if REALG.C_AddOns then
+                REALG.C_AddOns.GetAddOnMetadata = savedCAddOnsMeta
+            end
+            REALG.GetAddOnMetadata = savedGlobalMeta
+            if type(cfg134) == "table" then
+                cfg134.show_talents = savedShowTalents
+                cfg134.show_pawn_player = savedShowPawn
+            end
+            Adapter134.SetTooltipSurfaceEnabled(SURFACE_ACTIVE)
+        end
+
+        if insp134 then
+            insp134.lastInspectGUID = savedLastInspGUID
+            insp134.GetUnitData = savedGetUnitData
+            insp134.GetForeverTalentData = savedGetFTData
+            insp134.GetLocalizedSpecName = savedGetSpecName
+            insp134.cache = savedInspCache
+        end
+        REALG.C_SpecializationInfo = savedCSI
+        REALG.InCombatLockdown = savedInCombat
+        REALG.IsShiftKeyDown = savedIsShift
+        REALG.hooksecurefunc = savedHookSecure
+        if REALG.C_Timer then REALG.C_Timer.After = savedCTimerAfter end
+        REALG.GetInventoryItemID = savedGetInvID
+        REALG.GetInventoryItemLink = savedGetInvLink
+        if savedCItem then REALG.C_Item = savedCItem end
+        REALG.GetItemInfo = savedGetItemInfo
+        REALG.GetDetailedItemLevelInfo = savedGetDetailed
+        REALG.GetPlayerInfoByGUID = savedGetPInfo
+        REALG.PlayerLocation = savedPlayerLoc
+        REALG.C_PlayerInfo = savedCPlayerInfo
+        REALG.UnitIsSameServer = savedSameServer
+        REALG.UnitTokenFromGUID = savedTokenFromGUID
+        REALG.UnitFactionGroup = savedUnitFaction
+        REALG.UnitName = savedUnitName
+        REALG.UnitLevel = savedUnitLevel
+        REALG.UnitClass = savedUnitClass
+        REALG.GUIDIsPlayer = savedGUIDIsPlayer
+        REALG.UnitGUID = savedUnitGUID
+        REALG.UnitIsPlayer = savedIsPlayer
+        REALG.UnitExists = savedExists
+        REALG.GetTime = savedTime
+        REALG.GetServerTime = savedServerTime
+        pcall(RankDB134.PurgeDatabase)
+    end)
+    runV134AuditPins()
 end
 
 out(("\n-------------------------------------------------------------\n"))

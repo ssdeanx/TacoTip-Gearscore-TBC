@@ -7301,6 +7301,271 @@ do
     GT.__shown = prevShown
 end
 
+-- ==========================================================================
+-- v1.0.9 regression pins:
+--   1) Stuck tooltip prevention: RefreshData preserves GetWorldCursor; FadeOut
+--      and hidden tooltips suppress async refreshes while warming memos.
+--   2) Synchronous TacoTipMouseAnchor positioning on GameTooltip_SetDefaultAnchor.
+--   3) Combat-hide Shift reveal suppresses Compact/Mini -> Wide expansion.
+-- ==========================================================================
+do
+    local CFG = REALG.TacoTipConfig
+    -- 1. Stuck tooltip prevention (RefreshData + FadeOut + hidden guard)
+    if (type(_G.TacoTip_GSCallback) == "function") then
+        local savedGetUnit = GT.GetUnit
+        local savedGetOwner = GT.GetOwner
+        local savedAbsent = rawget(GT, "__absent")
+        local savedUpdateTooltip = rawget(GT, "UpdateTooltip")
+        local savedSetUnit = GT.SetUnit
+        local savedRefreshData = GT.RefreshData
+        local savedGetPrimaryInfo = GT.GetPrimaryTooltipInfo
+        local savedUnit, savedShown = GT.__unit, GT.__shown
+        local savedDisp = REALG.TooltipUtil and REALG.TooltipUtil.GetDisplayedUnit or nil
+        local savedGetScore = REALG.TT_GS and REALG.TT_GS.GetScore or nil
+        local savedShowGS = CFG.show_gs_player
+        local savedClock = REALG.__testClock
+        local pinCI = REALG.LibStub and REALG.LibStub("LibForeverInspector")
+        local gMo = UNITS.mouseover.guid
+        local prevMoCache = pinCI and pinCI.cache[gMo] or nil
+        local savedMemo, savedMemoCount = TT._gsMemo, TT._gsMemoCount
+
+        if (pinCI) then
+            pinCI.cache[gMo] = { items = { [1] = "item:19019" }, time = 5000 }
+        end
+        CFG.show_gs_player = true
+        if (REALG.TT_GS) then
+            REALG.TT_GS.GetScore = function() return 1450, 85 end
+        end
+        TT.clearGearScoreMemo(gMo)
+        if (GT._tacoTipState) then
+            GT._tacoTipState.isFadingOut = nil
+            GT._tacoTipState.inspectRenderGUID = nil
+            GT._tacoTipState.inspectRenderTime = nil
+            GT._tacoTipState.inspectRenderRev = nil
+            GT._tacoTipState.inspectRenderComplete = nil
+        end
+
+        local refreshCalls, setUnitCalls = 0, 0
+        local primaryInfo = { getterName = "GetWorldCursor", fadeOut = true }
+        GT.__unit = "mouseover"
+        GT.__shown = true
+        GT.GetUnit = mockGetUnit("mouseover")
+        GT.GetOwner = function() return { unit = "mouseover" } end
+        GT.__absent = { UpdateTooltip = true }
+        GT.UpdateTooltip = nil
+        GT.SetUnit = function() setUnitCalls = setUnitCalls + 1 end
+        GT.RefreshData = function() refreshCalls = refreshCalls + 1 end
+        GT.GetPrimaryTooltipInfo = function() return primaryInfo end
+        if (REALG.TooltipUtil) then
+            REALG.TooltipUtil.GetDisplayedUnit = function() return "n", "mouseover", gMo end
+        end
+
+        pcall(_G.TacoTip_GSCallback, gMo)
+        check("1.0.9 GetWorldCursor refresh uses RefreshData and preserves handler info instead of SetUnit",
+            refreshCalls == 1 and setUnitCalls == 0 and primaryInfo.getterName == "GetWorldCursor",
+            "refresh=" .. tostring(refreshCalls) .. " setUnit=" .. tostring(setUnitCalls))
+
+        primaryInfo = nil
+        pcall(_G.TacoTip_GSCallback, gMo)
+        check("1.0.9 nil GetPrimaryTooltipInfo aborts refresh instead of calling SetUnit",
+            refreshCalls == 1 and setUnitCalls == 0,
+            "refresh=" .. tostring(refreshCalls) .. " setUnit=" .. tostring(setUnitCalls))
+
+        primaryInfo = { getterName = "GetWorldCursor", fadeOut = true }
+        if (type(GT.FadeOut) == "function") then
+            GT:FadeOut()
+        end
+        check("1.0.9 FadeOut marks tooltip inactive for async refresh",
+            TT.IsTooltipActiveForRefresh(GT) == false)
+        pcall(_G.TacoTip_GSCallback, gMo)
+        if (pinCI and pinCI.callbacks) then
+            REALG.__testClock = 5100
+            pinCI.callbacks:Fire("INVENTORY_READY", gMo, true, "mouseover")
+        end
+        local warmedMemo = TT.getGearScoreMemo(gMo, pinCI and pinCI.cache[gMo].items or {})
+        check("1.0.9 fading tooltip skips GSCallback/INVENTORY_READY refresh while still warming memo",
+            refreshCalls == 1 and setUnitCalls == 0 and warmedMemo == 1450,
+            "refresh=" .. tostring(refreshCalls) .. " setUnit=" .. tostring(setUnitCalls)
+                .. " warmed=" .. tostring(warmedMemo))
+
+        if (GT.__hooks and GT.__hooks.OnHide) then
+            GT.__hooks.OnHide(GT)
+        end
+        GT.__shown = false
+        check("1.0.9 OnHide clears fading state while hidden tooltip remains inactive",
+            GT._tacoTipState and GT._tacoTipState.isFadingOut == nil and TT.IsTooltipActiveForRefresh(GT) == false)
+        pcall(_G.TacoTip_GSCallback, gMo)
+        if (pinCI and pinCI.callbacks) then
+            REALG.__testClock = 5101
+            pinCI.callbacks:Fire("INVENTORY_READY", gMo, true, "mouseover")
+        end
+        check("1.0.9 hidden tooltip with stale owner.unit is not resurrected by async refresh",
+            refreshCalls == 1 and setUnitCalls == 0,
+            "refresh=" .. tostring(refreshCalls) .. " setUnit=" .. tostring(setUnitCalls))
+
+        GT.__shown = true
+        pcall(_G.TacoTip_GSCallback, gMo)
+        check("1.0.9 active tooltip resumes RefreshData after hide/re-show",
+            refreshCalls == 2 and setUnitCalls == 0,
+            "refresh=" .. tostring(refreshCalls) .. " setUnit=" .. tostring(setUnitCalls))
+
+        TT._gsMemo, TT._gsMemoCount = savedMemo, savedMemoCount
+        if (pinCI) then pinCI.cache[gMo] = prevMoCache end
+        if (REALG.TT_GS) then REALG.TT_GS.GetScore = savedGetScore end
+        CFG.show_gs_player = savedShowGS
+        REALG.__testClock = savedClock
+        GT.GetUnit, GT.GetOwner, GT.UpdateTooltip = savedGetUnit, savedGetOwner, savedUpdateTooltip
+        GT.__absent = savedAbsent
+        GT.SetUnit, GT.RefreshData, GT.GetPrimaryTooltipInfo = savedSetUnit, savedRefreshData, savedGetPrimaryInfo
+        GT.__unit, GT.__shown = savedUnit, savedShown
+        if (REALG.TooltipUtil) then REALG.TooltipUtil.GetDisplayedUnit = savedDisp end
+    end
+
+    -- 2. Synchronous TacoTipMouseAnchor positioning on GameTooltip_SetDefaultAnchor
+    local anchorHook = SECURE_HOOKS["GameTooltip_SetDefaultAnchor"]
+    if (type(anchorHook) == "function") then
+        local savedAnchorMouse = CFG.anchor_mouse
+        local savedAnchorWorld = CFG.anchor_mouse_world
+        local savedCustomPos = CFG.custom_pos
+        local savedCursorPos = REALG.GetCursorPosition
+        local savedGetScale = REALG.UIParent and REALG.UIParent.GetEffectiveScale or nil
+        local savedShown = GT.__shown
+
+        local curX, curY = 640, 480
+        REALG.GetCursorPosition = function() return curX, curY end
+        if (REALG.UIParent) then
+            REALG.UIParent.GetEffectiveScale = function() return 0.8 end
+        end
+        CFG.anchor_mouse = true
+        CFG.anchor_mouse_world = false
+        CFG.custom_pos = nil
+
+        GT.__shown = true
+        pcall(anchorHook, GT, REALG.UIParent)
+        local mouseAnchor = REALG.TacoTipMouseAnchor
+        local _, _, _, ax1, ay1
+        if (mouseAnchor and mouseAnchor.GetPoint) then
+            _, _, _, ax1, ay1 = mouseAnchor:GetPoint(1)
+        end
+        check("1.0.9 cursor anchor: first SetDefaultAnchor synchronously positions TacoTipMouseAnchor",
+            mouseAnchor ~= nil and ax1 == 800 and ay1 == 600,
+            "ax=" .. tostring(ax1) .. " ay=" .. tostring(ay1))
+
+        -- Hide tooltip, let OnUpdate early-return, move cursor, re-hover -> anchor moves BEFORE OnUpdate
+        GT.__shown = false
+        local onUpd = mouseAnchor and mouseAnchor.GetScript and mouseAnchor:GetScript("OnUpdate")
+        if (type(onUpd) == "function") then pcall(onUpd, mouseAnchor, 0.016) end
+        curX, curY = 1200, 720
+        pcall(anchorHook, GT, REALG.UIParent)
+        local _, _, _, ax2, ay2
+        if (mouseAnchor and mouseAnchor.GetPoint) then
+            _, _, _, ax2, ay2 = mouseAnchor:GetPoint(1)
+        end
+        check("1.0.9 cursor anchor: subsequent SetDefaultAnchor updates position synchronously before OnUpdate",
+            ax2 == 1500 and ay2 == 900,
+            "ax2=" .. tostring(ax2) .. " ay2=" .. tostring(ay2))
+
+        GT.__shown = savedShown
+        REALG.GetCursorPosition = savedCursorPos
+        if (REALG.UIParent and savedGetScale) then
+            REALG.UIParent.GetEffectiveScale = savedGetScale
+        end
+        CFG.anchor_mouse = savedAnchorMouse
+        CFG.anchor_mouse_world = savedAnchorWorld
+        CFG.custom_pos = savedCustomPos
+    end
+
+    -- 3. Combat-hide with Shift reveal disables Compact/Mini -> Wide expansion
+    do
+        local savedStyle = CFG.tip_style
+        local savedHide = CFG.hide_in_combat
+        local savedMod = CFG.combat_modifier
+        local savedInCombat = REALG.InCombatLockdown
+        local savedShift = REALG.IsShiftKeyDown
+        local savedCtrl = REALG.IsControlKeyDown
+        local savedUnit, savedShown = GT.__unit, GT.__shown
+        local savedGetUnit = GT.GetUnit
+        local savedGetOwner = GT.GetOwner
+        local savedDisp = REALG.TooltipUtil and REALG.TooltipUtil.GetDisplayedUnit or nil
+
+        local function renderMouseoverUnit()
+            GT:ClearLines()
+            GT:AddLine(UNITS.mouseover.name)
+            GT:AddLine("<Testguild>")
+            GT:AddLine("Level 59 Orc Mage")
+            GT.__unit = "mouseover"
+            GT.__shown = true
+            GT.GetUnit = mockGetUnit("mouseover")
+            GT.GetOwner = function() return REALG.UIParent end
+            if (REALG.TooltipUtil) then
+                REALG.TooltipUtil.GetDisplayedUnit = function() return "n", "mouseover", UNITS.mouseover.guid end
+            end
+            if (usePipeline and POSTCALLS and POSTCALLS[#POSTCALLS]) then
+                -- Trigger unit post-call via SetUnit on pipeline, or directly search unit postcall
+                for _, pc in ipairs(POSTCALLS) do
+                    if (pc.typ == REALG.Enum.TooltipDataType.Unit) then
+                        pc.fn(GT, { guid = UNITS.mouseover.guid })
+                    end
+                end
+            elseif (GT.__hooks and GT.__hooks.OnTooltipSetUnit) then
+                GT.__hooks.OnTooltipSetUnit(GT)
+            end
+            local isWide = false
+            for i = 2, GT:NumLines() do
+                local line = GT:GetLeftLine(i)
+                if (line and line._tacoTipWideAnchor) then
+                    isWide = true
+                    break
+                end
+            end
+            return isWide or (GT._tacoTipState and GT._tacoTipState.wideBottomPadding ~= nil)
+        end
+
+        CFG.hide_in_combat = true
+        CFG.combat_modifier = "SHIFT"
+        REALG.InCombatLockdown = function() return true end
+        REALG.IsShiftKeyDown = function() return true end
+        REALG.IsControlKeyDown = function() return false end
+
+        CFG.tip_style = 2
+        local wideCompactCombat = renderMouseoverUnit()
+        check("1.0.9 combat Shift reveal keeps Compact+Shift compact instead of Wide",
+            TT:IsShiftWideSuppressed() == true and wideCompactCombat == false,
+            "suppressed=" .. tostring(TT:IsShiftWideSuppressed()) .. " wide=" .. tostring(wideCompactCombat))
+
+        CFG.tip_style = 4
+        local wideMiniCombat = renderMouseoverUnit()
+        check("1.0.9 combat Shift reveal keeps Mini+Shift mini instead of Wide",
+            TT:IsShiftWideSuppressed() == true and wideMiniCombat == false,
+            "suppressed=" .. tostring(TT:IsShiftWideSuppressed()) .. " wide=" .. tostring(wideMiniCombat))
+
+        REALG.InCombatLockdown = function() return false end
+        CFG.tip_style = 2
+        local wideOutOfCombat = renderMouseoverUnit()
+        check("1.0.9 out of combat Shift still expands Compact+Shift to Wide",
+            TT:IsShiftWideSuppressed() == false and wideOutOfCombat == true,
+            "suppressed=" .. tostring(TT:IsShiftWideSuppressed()) .. " wide=" .. tostring(wideOutOfCombat))
+
+        REALG.InCombatLockdown = function() return true end
+        CFG.combat_modifier = "CTRL"
+        REALG.IsControlKeyDown = function() return true end
+        local wideCtrlCombat = renderMouseoverUnit()
+        check("1.0.9 combat Ctrl reveal still allows Shift to expand Compact+Shift to Wide",
+            TT:IsShiftWideSuppressed() == false and wideCtrlCombat == true,
+            "suppressed=" .. tostring(TT:IsShiftWideSuppressed()) .. " wide=" .. tostring(wideCtrlCombat))
+
+        CFG.tip_style = savedStyle
+        CFG.hide_in_combat = savedHide
+        CFG.combat_modifier = savedMod
+        REALG.InCombatLockdown = savedInCombat
+        REALG.IsShiftKeyDown = savedShift
+        REALG.IsControlKeyDown = savedCtrl
+        GT.__unit, GT.__shown = savedUnit, savedShown
+        GT.GetUnit, GT.GetOwner = savedGetUnit, savedGetOwner
+        if (REALG.TooltipUtil) then REALG.TooltipUtil.GetDisplayedUnit = savedDisp end
+    end
+end
+
 local fails = 0
 for _, c in ipairs(checks) do
     if (not c[2]) then

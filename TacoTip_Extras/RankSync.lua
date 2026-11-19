@@ -904,57 +904,64 @@ local function recordIsSameRealm(record)
     if mine and guid == mine then
         return true
     end
+    -- Same numeric serverID inside a "Player-<serverID>-..." GUID guarantees the
+    -- player belongs to our physical realm without risking Nilable=false misses
+    -- from C_PlayerInfo/PlayerLocation on Forever or uncached bystanders.
+    -- Mismatched serverIDs fall through to live checks (connected realms).
+    local myServer = type(mine) == "string" and mine:match("^Player%-(%d+)%-") or nil
+    local targetServer = guid:match("^Player%-(%d+)%-")
+    if myServer and targetServer and myServer == targetServer then
+        return true
+    end
 
-    -- 1. Modern client: C_PlayerInfo.UnitIsSameServer with PlayerLocation
-    local plObj = rawget(_G, "PlayerLocation")
-    local cPlayerInfo = rawget(_G, "C_PlayerInfo")
-    if type(cPlayerInfo) == "table" and type(cPlayerInfo.UnitIsSameServer) == "function"
-            and type(plObj) == "table" and type(plObj.CreateFromGUID) == "function" then
-        local okLoc, loc = pcall(plObj.CreateFromGUID, plObj, guid)
-        if okLoc and loc and type(loc.IsValid) == "function" and loc:IsValid() then
-            local okSame, isSame = pcall(cPlayerInfo.UnitIsSameServer, loc)
-            if okSame and type(isSame) == "boolean" and not Core.IsSecretValue(isSame) then
-                return isSame == true
+    -- 1. Prefer a live unit token over GUID-only PlayerLocation lookups, because
+    --    PlayerLocation:CreateFromGUID(guid):IsValid() is always true while
+    --    C_PlayerInfo.UnitIsSameServer returns false (Nilable=false) whenever C++
+    --    has no cached realm record for an off-target bystander or recent-restore.
+    local unit = nil
+    local resolve = rawget(_G, "UnitTokenFromGUID")
+    if type(resolve) == "function" then
+        local ok, tok = pcall(resolve, guid)
+        -- UnitTokenFromGUID's return is SecretWhenUnitIdentityRestricted, and
+        -- type() reports "string" for a secret string -- test secrecy before
+        -- comparing against "".
+        if ok and not Core.IsSecretValue(tok) and type(tok) == "string" and tok ~= "" then
+            unit = tok
+        end
+    end
+    if not unit and type(rawget(_G, "UnitGUID")) == "function" then
+        for _, candidate in ipairs({ "mouseover", "target", "focus" }) do
+            local okUG, ug = pcall(_G.UnitGUID, candidate)
+            if okUG and not Core.IsSecretValue(ug) and type(ug) == "string" and ug == guid then
+                unit = candidate
+                break
             end
         end
     end
 
-    -- 2. Global UnitIsSameServer and UnitTokenFromGUID
-    local resolve = rawget(_G, "UnitTokenFromGUID")
-    local sameServer = rawget(_G, "UnitIsSameServer")
-    if type(resolve) == "function" and type(sameServer) == "function" then
-        local ok, unit = pcall(resolve, guid)
-        -- UnitTokenFromGUID's return is SecretWhenUnitIdentityRestricted, and
-        -- type() reports "string" for a secret string -- so the type test alone
-        -- is NOT a secrecy test, and `unit ~= ""` is a comparison that raises
-        -- on a secret. Test secrecy first: this function is the door every
-        -- locally scanned record passes through, so a raise here means the
-        -- record is silently never stored and the player never gets a rank.
-        if ok and not Core.IsSecretValue(unit) and type(unit) == "string" and unit ~= "" then
-            local uName = rawget(_G, "UnitName")
-            local targetName = nil
-            local targetRealm = nil
-            if type(uName) == "function" then
-                local okName, name, realm = pcall(uName, unit)
-                -- UnitName is SecretWhenUnitNameIdentityRestricted: same trap on
-                -- both returns. A secret realm must not be compared, and must
-                -- not be read as "different server" either -- fall through to
-                -- the client's same-server verdict below.
-                if okName and not Core.IsSecretValue(realm) and type(realm) == "string" and realm ~= "" then
-                    targetRealm = realm
-                end
-                if okName and not Core.IsSecretValue(name) and type(name) == "string" and name ~= "" then
-                    targetName = name
-                end
-            end
-            if not targetName and type(record.name) == "string" and record.name ~= "" and record.name ~= "Unknown" then
-                targetName = record.name
-            end
+    local getNormRealm = rawget(_G, "GetNormalizedRealmName")
+    local localRealm = (type(getNormRealm) == "function" and getNormRealm())
+        or (rawget(_G, "GetRealmName") and _G.GetRealmName()) or nil
 
-            -- UnitIsSameServer takes a unit token (matching main.lua / Blizzard FrameXML);
-            -- passing a character name outside the player's group returns false, which
-            -- would drop valid local-realm hovers as foreign. Fall back to character
-            -- name or normalized realm comparison only if the unit-token query returns nil.
+    if unit then
+        local uName = rawget(_G, "UnitName")
+        local targetName = nil
+        local targetRealm = nil
+        if type(uName) == "function" then
+            local okName, name, realm = pcall(uName, unit)
+            if okName and not Core.IsSecretValue(realm) and type(realm) == "string" and realm ~= "" then
+                targetRealm = realm
+            end
+            if okName and not Core.IsSecretValue(name) and type(name) == "string" and name ~= "" then
+                targetName = name
+            end
+        end
+        if not targetName and type(record.name) == "string" and record.name ~= "" and record.name ~= "Unknown" then
+            targetName = record.name
+        end
+
+        local sameServer = rawget(_G, "UnitIsSameServer")
+        if type(sameServer) == "function" then
             local okSame, verdict = pcall(sameServer, unit)
             if (not okSame or verdict == nil) and targetName then
                 okSame, verdict = pcall(sameServer, targetName)
@@ -962,13 +969,30 @@ local function recordIsSameRealm(record)
             if okSame and type(verdict) == "boolean" and not Core.IsSecretValue(verdict) then
                 return verdict == true
             end
-            if targetRealm then
-                local getNormRealm = rawget(_G, "GetNormalizedRealmName")
-                local localRealm = (type(getNormRealm) == "function" and getNormRealm())
-                    or (rawget(_G, "GetRealmName") and _G.GetRealmName()) or nil
-                if localRealm and localRealm ~= "" and targetRealm ~= localRealm then
-                    return false
+        end
+
+        local plObj = rawget(_G, "PlayerLocation")
+        local cPlayerInfo = rawget(_G, "C_PlayerInfo")
+        if type(cPlayerInfo) == "table" and type(cPlayerInfo.UnitIsSameServer) == "function"
+                and type(plObj) == "table" and type(plObj.CreateFromUnit) == "function" then
+            local okLoc, loc = pcall(plObj.CreateFromUnit, plObj, unit)
+            if okLoc and loc and type(loc.IsValid) == "function" and loc:IsValid() then
+                local okSame, isSame = pcall(cPlayerInfo.UnitIsSameServer, loc)
+                if okSame and type(isSame) == "boolean" and not Core.IsSecretValue(isSame) then
+                    return isSame == true
                 end
+            end
+        end
+
+        if targetRealm and localRealm and localRealm ~= "" and targetRealm ~= localRealm then
+            return false
+        end
+    else
+        local getPlayerInfo = rawget(_G, "GetPlayerInfoByGUID")
+        if type(getPlayerInfo) == "function" and localRealm and localRealm ~= "" then
+            local okInfo, _, _, _, _, _, _, gRealm = pcall(getPlayerInfo, guid)
+            if okInfo and not Core.IsSecretValue(gRealm) and type(gRealm) == "string" and gRealm ~= "" then
+                return gRealm == localRealm
             end
         end
     end
@@ -1053,6 +1077,16 @@ local function pruneRecentInspectBroadcasts(now)
     end
 end
 
+local function notifyTooltipsForGUID(guid)
+    if type(guid) ~= "string" or Core.IsSecretValue(guid) or guid == "" then
+        return
+    end
+    local tooltips = namespace.Tooltips
+    if type(tooltips) == "table" and type(tooltips.RefreshIfBound) == "function" then
+        pcall(tooltips.RefreshIfBound, guid)
+    end
+end
+
 function RankSync.QueueInspectRecord(record)
     if type(record) ~= "table" then return end
     if not recordIsSameRealm(record) then
@@ -1066,6 +1100,9 @@ function RankSync.QueueInspectRecord(record)
         if ok and status ~= "up-to-date" then
             scheduleLiveLeaderboardRefresh()
             local guid = type(record.guid) == "string" and not Core.IsSecretValue(record.guid) and record.guid or nil
+            if record.deferTooltipRefresh ~= true then
+                notifyTooltipsForGUID(guid)
+            end
             if guid then
                 local now = type(_G.GetTime) == "function" and _G.GetTime() or 0
                 local sig = string.format("%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s",
@@ -1898,6 +1935,9 @@ local function ingestRecords(payload)
             local storedOK, storeReason = namespace.RankDB.StoreRecord(record)
             if storedOK then
                 stored = stored + 1
+                if storeReason ~= "up-to-date" then
+                    notifyTooltipsForGUID(record.guid)
+                end
             else
                 -- M-5: a record that fails RankDB.ValidateRecord used to be
                 -- dropped with nothing said and nothing counted -- while the
@@ -1943,6 +1983,9 @@ local function handlePayload(payload, chatType, sender)
             local storedOK, storeReason = namespace.RankDB.StoreRecord(rec)
             recordSessionReceive(1, storedOK and 1 or 0)
             if storedOK then
+                if storeReason ~= "up-to-date" then
+                    notifyTooltipsForGUID(rec.guid)
+                end
                 refreshAllLeaderboardUI()
                 local browser = namespace.RankBrowser
                 if browser and type(browser.AnnounceSyncReceived) == "function" then

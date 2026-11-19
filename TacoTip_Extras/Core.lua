@@ -512,26 +512,6 @@ function Core.ClientHasSockets()
     return false
 end
 
-function Core.GetTargetEnhancementLevel()
-    local adapter = namespace.TacoTipAdapter
-    if type(adapter) == "table" and type(adapter.GetInspector) == "function" then
-        local ok, inspector = pcall(adapter.GetInspector)
-        if ok and type(inspector) == "table" then
-            if type(inspector.IsForever) == "function" and inspector:IsForever() then
-                return 60
-            end
-        end
-    end
-    if type(_G.GetBuildInfo) == "function" then
-        local _, _, _, ret4 = _G.GetBuildInfo()
-        local iface = (type(ret4) == "number" and ret4) or 0
-        if iface >= 16000 and iface < 20000 then
-            return 60
-        end
-    end
-    return 70
-end
-
 -- THE PvP WIRE RULE'S MARKER.
 --
 -- Retail and WoW Forever never render inspected PvP data -- both fields are
@@ -1402,7 +1382,7 @@ local function averageText(metric)
         .. " display=" .. formatNumber(value.display)
 end
 
-local function printDebugSnapshot()
+local function collectDebugSnapshotLines(emit)
     local scanner = namespace.Scanner
     local state = scanner and scanner.GetCurrent and scanner.GetCurrent() or nil
     state = type(state) == "table" and state or { status = "unavailable", generation = 0 }
@@ -1414,7 +1394,7 @@ local function printDebugSnapshot()
     local pendingCount = type(state.pendingItemCount) == "number"
         and state.pendingItemCount or 0
 
-    addChatLine("/ex debug local snapshot")
+    emit("/ex debug local snapshot")
     -- The family split the PvP wire rule depends on. It is printed because it
     -- is otherwise invisible: `Core.UsesModernPvPSurface` decides from the
     -- library's project identity, and a client whose identity cannot be read
@@ -1424,12 +1404,12 @@ local function printDebugSnapshot()
         local classicFamily = Core.IsClassicFamilyClient()
         local familyText = classicFamily == nil and "unknown"
             or (classicFamily and "classic" or "mainline")
-        addChatLine(
+        emit(
             "client-family=" .. familyText
             .. " pvp-surface=" .. (Core.UsesModernPvPSurface() and "modern" or "classic")
         )
     end
-    addChatLine(
+    emit(
         "state=" .. tostring(state.status or "unknown")
         .. " generation=" .. tostring(state.generation or 0)
         .. " reason=" .. tostring(state.reason or "none")
@@ -1438,22 +1418,22 @@ local function printDebugSnapshot()
         .. " unknown/pending=" .. unknown
         .. " pending-item-ids=" .. pendingCount
     )
-    addChatLine(
+    emit(
         metricText("Unenhanced GS", metrics.baseGS) .. " "
         .. metricText("Current GS", metrics.gearScore) .. " "
         .. metricText("Potential GS", metrics.potentialGS) .. " "
         .. metricText("Delta", metrics.delta)
     )
-    addChatLine(completionText(metrics.completion) .. " "
+    emit(completionText(metrics.completion) .. " "
         .. averageText(metrics.averageItemLevel))
-    addChatLine(weaponText("main-hand", rawSlot(revision, 16)))
-    addChatLine(weaponText("off-hand", rawSlot(revision, 17)))
+    emit(weaponText("main-hand", rawSlot(revision, 16)))
+    emit(weaponText("off-hand", rawSlot(revision, 17)))
     local function outcomeCount(counts, name)
         return tostring((counts and counts[name]) or 0)
     end
 
     for _, slotID in ipairs(REQUIRED_SLOTS) do
-        addChatLine(slotText(slotID, rawSlot(revision, slotID)))
+        emit(slotText(slotID, rawSlot(revision, slotID)))
     end
     -- RankSync delivery telemetry (rawSend outcome buckets, the channel
     -- probe/dead state machine, queue pressure, counted skips). Every
@@ -1464,14 +1444,14 @@ local function printDebugSnapshot()
     if rankSync and type(rankSync.GetDebugState) == "function" then
         syncState = rankSync.GetDebugState()
         counts = syncState.outcomes
-        addChatLine("/ex debug rank sync")
-        addChatLine("channel=" .. tostring(syncState.channelState)
+        emit("/ex debug rank sync")
+        emit("channel=" .. tostring(syncState.channelState)
             .. "(" .. tostring(syncState.channelId) .. ")"
             .. " channel-failures=" .. tostring(syncState.channelFailures)
             .. " token-bucket=" .. tostring(syncState.tokenBucket)
             .. " queue=" .. tostring(syncState.queueDepth)
             .. " self-broadcast-pending=" .. tostring(syncState.selfBroadcastPending))
-        addChatLine("sends success=" .. outcomeCount(counts, "sendSuccess")
+        emit("sends success=" .. outcomeCount(counts, "sendSuccess")
             .. " no-info=" .. outcomeCount(counts, "sendNoInfo")
             .. " addon-throttle=" .. outcomeCount(counts, "sendThrottle")
             .. " channel-throttle=" .. outcomeCount(counts, "sendChannelThrottle")
@@ -1482,7 +1462,7 @@ local function printDebugSnapshot()
             .. " oversize-dropped=" .. outcomeCount(counts, "enqueueOversize")
             .. " probes=" .. outcomeCount(counts, "probes")
             .. " self-rebroadcast=" .. outcomeCount(counts, "selfRebroadcast"))
-        addChatLine("skipped no-transport=" .. outcomeCount(counts, "answerNoTransport")
+        emit("skipped no-transport=" .. outcomeCount(counts, "answerNoTransport")
             .. " version-rejected=" .. outcomeCount(counts, "versionReject")
             .. " foreign-realm=" .. outcomeCount(counts, "scanForeignRealm")
             .. " inbound-rate-limited=" .. outcomeCount(counts, "inboundRateLimited"))
@@ -1520,26 +1500,26 @@ local function printDebugSnapshot()
     local optionsDebug = (options and type(options.GetDebugState) == "function")
         and options.GetDebugState() or nil
 
-    addChatLine("/ex debug surfaces")
-    addChatLine("driver mode=" .. tostring(driver and driver.mode)
+    emit("/ex debug surfaces")
+    emit("driver mode=" .. tostring(driver and driver.mode)
         .. " renders=" .. tostring(driver and driver.renders)
         .. " rows=" .. tostring(driver and driver.rows)
         .. " poll-ticks=" .. tostring(driver and driver.pollTicks)
         .. " poll-work-ticks=" .. tostring(driver and driver.pollWorkTicks))
-    addChatLine("render-errors=" .. tostring(driver and driver.renderErrors)
+    emit("render-errors=" .. tostring(driver and driver.renderErrors)
         .. " render-errors-suppressed=" .. tostring(driver and driver.renderErrorsSuppressed)
         .. " last-render-error=" .. tostring(driver and driver.lastRenderError))
-    addChatLine("rank-record-errors=" .. tostring(tooltipDebug and tooltipDebug.rankRecordErrors)
+    emit("rank-record-errors=" .. tostring(tooltipDebug and tooltipDebug.rankRecordErrors)
         .. " last-rank-record-error=" .. tostring(tooltipDebug and tooltipDebug.lastRankRecordError))
-    addChatLine("row-tooltip-errors=" .. tostring(browserDebug and browserDebug.rowTooltipErrors)
+    emit("row-tooltip-errors=" .. tostring(browserDebug and browserDebug.rowTooltipErrors)
         .. " last-row-tooltip-error=" .. tostring(browserDebug and browserDebug.lastRowTooltipError))
-    addChatLine("score-colour-fallbacks=" .. tostring(tooltipDebug and tooltipDebug.scoreColorFallbacks)
+    emit("score-colour-fallbacks=" .. tostring(tooltipDebug and tooltipDebug.scoreColorFallbacks)
         .. " last-score-colour-reason=" .. tostring(tooltipDebug and tooltipDebug.lastScoreColorReason))
-    addChatLine("cache-listener-errors=" .. tostring(cacheDebug and cacheDebug.listenerErrors)
+    emit("cache-listener-errors=" .. tostring(cacheDebug and cacheDebug.listenerErrors)
         .. " last-cache-listener-error=" .. tostring(cacheDebug and cacheDebug.lastListenerError))
-    addChatLine("scanner-listener-errors=" .. tostring(scannerDebug and scannerDebug.listenerErrors)
+    emit("scanner-listener-errors=" .. tostring(scannerDebug and scannerDebug.listenerErrors)
         .. " last-scanner-listener-error=" .. tostring(scannerDebug and scannerDebug.lastListenerError))
-    addChatLine("scanner-capture-errors=" .. tostring(scannerDebug and scannerDebug.captureErrors)
+    emit("scanner-capture-errors=" .. tostring(scannerDebug and scannerDebug.captureErrors)
         .. " last-scanner-capture-error=" .. tostring(scannerDebug and scannerDebug.lastCaptureError))
     -- The library-callback ledger (the guarded INVENTORY_READY consumer) and
     -- the ENGINE's own ledger for the same boundary.
@@ -1548,7 +1528,7 @@ local function printDebugSnapshot()
     -- showing scores": a raise inside the inspect-ready handler used to leave
     -- the library's pending inspect slot set, and the queue then issued no
     -- further inspect at all until the client was reloaded.
-    addChatLine("inventory-ready-errors=" .. tostring(Core.GetConsumerErrors())
+    emit("inventory-ready-errors=" .. tostring(Core.GetConsumerErrors())
         .. " last-inventory-ready-error=" .. tostring(Core.GetLastConsumerError()))
     local engineStats = nil
     local inspector = namespace.TacoTipAdapter
@@ -1560,39 +1540,142 @@ local function printDebugSnapshot()
             engineStats = stats
         end
     end
-    addChatLine("inspect-ready-errors=" .. tostring(engineStats and engineStats.inspectReadyErrors)
+    emit("inspect-ready-errors=" .. tostring(engineStats and engineStats.inspectReadyErrors)
         .. " last-inspect-ready-error=" .. tostring(engineStats and engineStats.lastInspectReadyError))
-    addChatLine("scanner-reevaluate-errors=" .. tostring(scannerDebug and scannerDebug.reevaluateErrors)
+    emit("scanner-reevaluate-errors=" .. tostring(scannerDebug and scannerDebug.reevaluateErrors)
         .. " last-scanner-reevaluate-error=" .. tostring(scannerDebug and scannerDebug.lastReevaluateError)
         .. " remote-seeded=" .. tostring(scannerDebug and scannerDebug.remoteSeededCount)
         .. " stale-contexts-pruned=" .. tostring(scannerDebug and scannerDebug.staleContextsPruned)
         .. " async-queue=" .. tostring(scannerDebug and scannerDebug.asyncQueueDepth)
         .. " async-processed=" .. tostring(scannerDebug and scannerDebug.asyncProcessedCount))
-    addChatLine("records-rejected=" .. outcomeCount(counts, "recordRejected")
+    emit("records-rejected=" .. outcomeCount(counts, "recordRejected")
         .. " last-record-rejected-reason="
         .. tostring(syncState and syncState.lastRecordRejectedReason))
-    addChatLine("queue-evicted=" .. outcomeCount(counts, "queueEvicted")
+    emit("queue-evicted=" .. outcomeCount(counts, "queueEvicted")
         .. " last-evicted-kind=" .. tostring(syncState and syncState.lastEvictedKind))
     local initializeFailures = Core.GetInitializeFailures()
     local initializeDetails = Core.GetInitializeFailureDetails()
-    addChatLine("initialize-failures=" .. tostring(#initializeFailures)
+    emit("initialize-failures=" .. tostring(#initializeFailures)
         .. " [" .. table.concat(initializeDetails, " | ") .. "]")
     -- The bounded-callback boundary (final hardening pass). Every callback
     -- this add-on registers on a Blizzard frame or on a Blizzard function is
     -- wrapped, so a raise inside one cannot unwind through the client's own
     -- frame script. These counters are what the player (or the operator) sees
     -- when a surface stops working.
-    addChatLine("frame-hook-errors=" .. tostring(framesDebug and framesDebug.hookCallbackErrors)
+    emit("frame-hook-errors=" .. tostring(framesDebug and framesDebug.hookCallbackErrors)
         .. " last-frame-hook-error=" .. tostring(framesDebug and framesDebug.lastHookCallbackError))
     -- The hooks this add-on did NOT install, and the ones that refused to
     -- install. A hook that is skipped is silent by nature -- the frame simply
     -- does not refresh -- so the count and the reason have to be visible
     -- here, or the surface is "working" and doing nothing.
-    addChatLine("frame-hooks-skipped=" .. tostring(framesDebug and framesDebug.hookSkipped)
+    emit("frame-hooks-skipped=" .. tostring(framesDebug and framesDebug.hookSkipped)
         .. " frame-hooks-failed=" .. tostring(framesDebug and framesDebug.hookFailed)
         .. " last-frame-hook-failure=" .. tostring(framesDebug and framesDebug.lastHookFailure))
-    addChatLine("options-action-failures=" .. tostring(optionsDebug and optionsDebug.actionFailures)
+    emit("options-action-failures=" .. tostring(optionsDebug and optionsDebug.actionFailures)
         .. " last-options-action-failure=" .. tostring(optionsDebug and optionsDebug.lastActionFailure))
+end
+
+local function printDebugSnapshot()
+    collectDebugSnapshotLines(addChatLine)
+end
+
+local function buildExtrasDiagnosticsReport()
+    local lines = {}
+    local function push(line)
+        lines[#lines + 1] = tostring(line or "")
+    end
+
+    local addOnVersion = nil
+    local cAddOns = rawget(_G, "C_AddOns")
+    local legacyGetMeta = rawget(_G, "GetAddOnMetadata")
+    if type(cAddOns) == "table" and type(cAddOns.GetAddOnMetadata) == "function" then
+        local okV, v = pcall(cAddOns.GetAddOnMetadata, addonName, "Version")
+        if okV and type(v) == "string" and v ~= "" then
+            addOnVersion = v
+        end
+    elseif type(legacyGetMeta) == "function" then
+        local okV, v = pcall(legacyGetMeta, addonName, "Version")
+        if okV and type(v) == "string" and v ~= "" then
+            addOnVersion = v
+        end
+    end
+
+    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.3.4") .. ") ===")
+
+    local adapter = namespace.TacoTipAdapter
+    if type(adapter) == "table" and type(adapter.GetCapabilityReport) == "function" then
+        local okCap, cap = pcall(adapter.GetCapabilityReport)
+        if okCap and type(cap) == "table" then
+            push("[Compatibility & Adapter]")
+            push("supported=" .. tostring(cap.supported)
+                .. " reason=" .. tostring(cap.reason)
+                .. " tacotip-version=" .. tostring(cap.tacoTipVersion)
+                .. " (min=" .. tostring(cap.minTacoTipVersion) .. ")"
+                .. " resolved-as=" .. tostring(cap.tacoTipResolvedAs))
+            local missingTT = type(cap.tacoTipCapabilitiesMissing) == "table"
+                and table.concat(cap.tacoTipCapabilitiesMissing, ",") or ""
+            local missingInsp = type(cap.inspectorCapabilitiesMissing) == "table"
+                and table.concat(cap.inspectorCapabilitiesMissing, ",") or ""
+            push("missing-tacotip-caps=[" .. missingTT .. "]"
+                .. " missing-inspector-caps=[" .. missingInsp .. "]"
+                .. " score-color-fallbacks=" .. tostring(cap.scoreColorFallbacks or 0))
+        end
+    end
+
+    if type(adapter) == "table" and type(adapter.GetEquipmentSurfaceDiagnostics) == "function" then
+        push("[Equipment Surfaces]")
+        for _, ctx in ipairs({ "character", "inspect" }) do
+            local okEq, eq = pcall(adapter.GetEquipmentSurfaceDiagnostics, ctx)
+            if okEq and type(eq) == "table" then
+                push(ctx .. ": supported=" .. tostring(eq.supported)
+                    .. " active=" .. tostring(eq.active)
+                    .. " lease=" .. tostring(eq.leaseHeld)
+                    .. " ready=" .. tostring(eq.ready)
+                    .. " deferred=" .. tostring(eq.deferred)
+                    .. " reason=" .. tostring(eq.reason)
+                    .. " fonts=" .. tostring(eq.capturedFontStrings) .. "/" .. tostring(eq.expectedFontStrings)
+                    .. " movers=" .. tostring(eq.capturedMovers) .. "/" .. tostring(eq.expectedMovers))
+            end
+        end
+    end
+
+    push("")
+    collectDebugSnapshotLines(push)
+    return table.concat(lines, "\n")
+end
+
+local function syncTooltipStyleFromMain(tipStyle)
+    local styleNum = tonumber(tipStyle)
+    if not styleNum then
+        return false
+    end
+    local runtime = Core.GetSettings()
+    if type(runtime) ~= "table" or type(runtime.tooltip) ~= "table" then
+        return false
+    end
+    if runtime.tooltip.mode == "Disabled" then
+        return false
+    end
+    if styleNum == 1 then
+        runtime.tooltip.mode = "Detailed"
+        runtime.tooltip.shiftToDetailed = true
+    elseif styleNum == 2 then
+        runtime.tooltip.mode = "Compact"
+        runtime.tooltip.shiftToDetailed = true
+    elseif styleNum == 3 then
+        runtime.tooltip.mode = "Compact"
+        runtime.tooltip.shiftToDetailed = false
+    elseif styleNum == 4 then
+        runtime.tooltip.mode = "Minimal"
+        runtime.tooltip.shiftToDetailed = true
+    elseif styleNum == 5 then
+        runtime.tooltip.mode = "Minimal"
+        runtime.tooltip.shiftToDetailed = false
+    else
+        return false
+    end
+    Core.ApplySettings()
+    return true
 end
 
 -- The debug snapshot, published on a plain global.
@@ -1616,6 +1699,12 @@ end
 local function publishDebugSnapshot()
     if type(rawget(_G, "TacoTipExtrasPrintDebugSnapshot")) ~= "function" then
         rawset(_G, "TacoTipExtrasPrintDebugSnapshot", printDebugSnapshot)
+    end
+    if type(rawget(_G, "TacoTipExtrasGetDiagnosticsReport")) ~= "function" then
+        rawset(_G, "TacoTipExtrasGetDiagnosticsReport", buildExtrasDiagnosticsReport)
+    end
+    if type(rawget(_G, "TacoTipExtrasSyncTooltipStyle")) ~= "function" then
+        rawset(_G, "TacoTipExtrasSyncTooltipStyle", syncTooltipStyleFromMain)
     end
 end
 

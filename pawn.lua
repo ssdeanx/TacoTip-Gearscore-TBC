@@ -230,8 +230,15 @@ function TT_PAWN:GetScore(unitorguid, useCallback, specGroup)
             spec = 1
         end
         local ppOk, _, PlayerEnglishClass = pcall(GetPlayerInfoByGUID, guid)
-        local class = (ppOk and not isSecretValue(PlayerEnglishClass) and type(PlayerEnglishClass) == "string")
-            and PlayerEnglishClass or nil
+        local class = (ppOk and not isSecretValue(PlayerEnglishClass) and type(PlayerEnglishClass) == "string"
+            and PlayerEnglishClass ~= "") and PlayerEnglishClass or nil
+        if (not class and CI and type(CI.GetUnitData) == "function") then
+            local okU, uData = pcall(CI.GetUnitData, CI, guid)
+            if (okU and type(uData) == "table" and not isSecretValue(uData.class)
+                    and type(uData.class) == "string" and uData.class ~= "") then
+                class = uData.class
+            end
+        end
         local pawnScore = 0
         local IsReady = true
 

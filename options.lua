@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.0.8"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.0.9"
 local addOnTitle = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Title")) or
     (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Title")) or addOnName
 local LoadAddOn = _G.LoadAddOn
@@ -2069,6 +2069,13 @@ end
 -- Interactive Frame-based flat button. Using a Frame with OnMouseDown rather
 -- than a Button on the Blizzard root canvas keeps the harness button-probe
 -- walk untouched while providing crisp modern hover/click states in-game.
+local function syncExtrasTooltipStyle(styleValue)
+    local syncFn = rawget(_G, "TacoTipExtrasSyncTooltipStyle")
+    if (type(syncFn) == "function") then
+        pcall(syncFn, styleValue)
+    end
+end
+
 local function createFlatActionCard(parent, width, height, labelText, variant, onClick, tooltipTitle, tooltipDesc)
     local card = CreateFrame("Frame", nil, parent)
     card:SetSize(width, height)
@@ -2261,6 +2268,7 @@ local function buildRootPage()
         "Choose how much detail TacoTip shows by default.",
         modernStyleOptions, function(value)
             TacoTipConfig.tip_style = value
+            syncExtrasTooltipStyle(value)
             if (TT and TT.RefreshOpenUnitTooltip) then
                 TT:RefreshOpenUnitTooltip()
             end
@@ -2589,6 +2597,7 @@ local function buildTooltipsPage()
         L["OPTIONS_TOOLTIP_STYLE_DESC"] or "Choose how much detail TacoTip shows by default.",
         modernStyleOptions, function(value)
             TacoTipConfig.tip_style = value
+            syncExtrasTooltipStyle(value)
             if (TT and TT.RefreshOpenUnitTooltip) then
                 TT:RefreshOpenUnitTooltip()
             end
@@ -4886,6 +4895,7 @@ local function createDashboard()
             end)
             card:SetScript("OnMouseDown", function()
                 TacoTipConfig.tip_style = preset.value
+                syncExtrasTooltipStyle(preset.value)
                 onSettingChanged()
                 refreshStyleCards()
             end)
@@ -6688,6 +6698,47 @@ local function createDashboard()
             return 0.62, 0.62, 0.62
         end
 
+        local function isClassSpecValue(text, classToken)
+            if (type(text) ~= "string" or text == "") then
+                return false
+            end
+            local lowerText = string.lower(text)
+            if (type(classToken) == "string" and classToken ~= "" and lowerText == string.lower(classToken)) then
+                return true
+            end
+            local male = _G.LOCALIZED_CLASS_NAMES_MALE
+            if (type(male) == "table" and type(male[classToken]) == "string"
+                    and lowerText == string.lower(male[classToken])) then
+                return true
+            end
+            local female = _G.LOCALIZED_CLASS_NAMES_FEMALE
+            if (type(female) == "table" and type(female[classToken]) == "string"
+                    and lowerText == string.lower(female[classToken])) then
+                return true
+            end
+            return false
+        end
+
+        local function formatEntrySpecText(entry)
+            local isForever = CI and CI.IsForever and CI:IsForever() == true
+            local rawSpec = entry.specName
+            if (type(rawSpec) == "string" and rawSpec ~= "" and rawSpec ~= "Unknown") then
+                if (not isForever or not isClassSpecValue(rawSpec, entry.class)) then
+                    return rawSpec
+                end
+            end
+            if (not isForever) then
+                local sid = tonumber(entry.specID)
+                if (sid and sid > 0 and type(_G.GetSpecializationInfoByID) == "function") then
+                    local okSpec, _, sName = pcall(_G.GetSpecializationInfoByID, sid)
+                    if (okSpec and type(sName) == "string" and sName ~= "") then
+                        return sName
+                    end
+                end
+            end
+            return "--"
+        end
+
         local function updateRows()
             local total = #cachedLeaderboardList
             local maxScroll = math.max(0, total - visibleRowsCount)
@@ -6731,11 +6782,7 @@ local function createDashboard()
                     row.guildTxt:SetText(entry.guild and entry.guild ~= "" and ("<" .. entry.guild .. ">") or "")
                     row.lvlTxt:SetText(tostring(entry.level or ""))
 
-                    local specOrClass = entry.specName
-                    if (not specOrClass or specOrClass == "" or specOrClass == "Unknown") then
-                        specOrClass = entry.class or "--"
-                    end
-                    row.specTxt:SetText(specOrClass)
+                    row.specTxt:SetText(formatEntrySpecText(entry))
 
                     local gsVal = entry.gs or 0
                     local gr, gg, gb = getGsQualityColor(gsVal)
@@ -7049,13 +7096,78 @@ local function createDashboard()
         diagBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
         diagScroll:SetScrollChild(diagBox)
 
-        local showingTraces = false
+        local diagView = "summary" -- "summary" | "traces" | "extras"
         local diagActionStatus = diag:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        diagActionStatus:SetPoint("BOTTOMRIGHT", diag, "BOTTOMRIGHT", -6, 10)
+        diagActionStatus:SetPoint("TOPRIGHT", diag, "TOPRIGHT", -6, -4)
         diagActionStatus:SetJustifyH("RIGHT")
         diagActionStatus:SetText("")
 
+        local function isExtrasDiagnosticsAvailable()
+            if (type(rawget(_G, "TacoTipExtrasGetDiagnosticsReport")) == "function") then
+                return true
+            end
+            return hasExtras == true
+        end
+
+        local traceToggleCard
+        local extrasDiagCard
+
+        local function updateDiagButtonVisuals()
+            local extrasEnabled = isExtrasDiagnosticsAvailable()
+            if (traceToggleCard and traceToggleCard.text) then
+                if (diagView == "traces") then
+                    traceToggleCard.text:SetText("View Summary Report")
+                else
+                    traceToggleCard.text:SetText("Error & Warning Traces")
+                end
+            end
+            if (extrasDiagCard) then
+                if (not extrasEnabled) then
+                    extrasDiagCard:SetAlpha(0.55)
+                    if (extrasDiagCard.SetFlatColors) then
+                        extrasDiagCard:SetFlatColors({ 0.10, 0.10, 0.11, 0.65 }, { 0.24, 0.24, 0.26, 0.70 })
+                    end
+                    if (extrasDiagCard.text) then
+                        extrasDiagCard.text:SetText("|cff6b7280Extras Diagnostics|r")
+                    end
+                else
+                    extrasDiagCard:SetAlpha(1.0)
+                    if (extrasDiagCard.SetFlatColors) then
+                        if (diagView == "extras") then
+                            extrasDiagCard:SetFlatColors(DASH_THEME.cardActiveBg, DASH_THEME.borderGold)
+                        else
+                            extrasDiagCard:SetFlatColors({ 0.15, 0.17, 0.21, 0.96 }, DASH_THEME.borderDiscord)
+                        end
+                    end
+                    if (extrasDiagCard.text) then
+                        extrasDiagCard.text:SetText(diagView == "extras" and "View Main Report" or "Extras Diagnostics")
+                    end
+                end
+            end
+        end
+
         frame.RefreshDiagnostics = function()
+            if (diagView == "extras" and not isExtrasDiagnosticsAvailable()) then
+                diagView = "summary"
+            end
+            updateDiagButtonVisuals()
+
+            if (diagView == "extras") then
+                verdictText:SetText("Status: |cff9a78d1[TACOTIP EXTRAS]|r Companion addon diagnostics snapshot")
+                local getExtrasDiag = rawget(_G, "TacoTipExtrasGetDiagnosticsReport")
+                if (type(getExtrasDiag) == "function") then
+                    local okEx, exReport = pcall(getExtrasDiag)
+                    if (okEx and type(exReport) == "string" and exReport ~= "") then
+                        diagBox:SetText(exReport)
+                    else
+                        diagBox:SetText("TacoTip Extras diagnostics failed: " .. tostring(exReport))
+                    end
+                else
+                    diagBox:SetText("TacoTip Extras is loaded, but its diagnostics snapshot API is unavailable.")
+                end
+                return
+            end
+
             local report, verdict = buildDiagnosticsReport()
             local statusLabel
             if (not verdict) then
@@ -7071,7 +7183,7 @@ local function createDashboard()
             end
             verdictText:SetText("Status: " .. statusLabel)
 
-            if (showingTraces) then
+            if (diagView == "traces") then
                 local traces = (TT and TT.FormatDiagnosticTraces) and TT:FormatDiagnosticTraces() or "No detailed traces available."
                 diagBox:SetText(traces)
             else
@@ -7090,47 +7202,77 @@ local function createDashboard()
             end
         end
 
-        local copyCard = createFlatActionCard(diag, 100, 26, "Select (Ctrl+C)", "emerald", function()
+        local copyCard = createFlatActionCard(diag, 96, 26, "Select (Ctrl+C)", "emerald", function()
             diagBox:SetFocus()
             diagBox:HighlightText()
             diagActionStatus:SetText("|cffb4e634Text selected (Ctrl+C)|r")
         end, "Copy report", "Selects the whole report. Press Ctrl+C, then paste it into Discord or a bug report.")
         copyCard:SetPoint("BOTTOMLEFT", diag, "BOTTOMLEFT", 0, 4)
 
-        local exportCard = createFlatActionCard(diag, 115, 26, "Export Markdown", "emerald", function()
+        local exportCard = createFlatActionCard(diag, 108, 26, "Export Markdown", "emerald", function()
             if (frame.ExportDiagnostics) then
                 frame:ExportDiagnostics()
             end
         end, "Export Markdown", "Generate a clean Markdown diagnostic bundle ready for Discord or GitHub.")
         exportCard:SetPoint("LEFT", copyCard, "RIGHT", 6, 0)
 
-        local refreshCard = createFlatActionCard(diag, 70, 26, "Refresh", "plain", function()
+        local refreshCard = createFlatActionCard(diag, 64, 26, "Refresh", "plain", function()
             frame:RefreshDiagnostics()
             diagActionStatus:SetText("|cff9ba3aeDiagnostics refreshed|r")
         end, "Refresh", "Re-run system diagnostics collection.")
         refreshCard:SetPoint("LEFT", exportCard, "RIGHT", 6, 0)
 
-        local traceToggleCard
-        traceToggleCard = createFlatActionCard(diag, 175, 26, "View Error & Warning Traces", "gold", function()
-            showingTraces = not showingTraces
-            if (showingTraces) then
-                traceToggleCard.text:SetText("View Summary Report")
+        traceToggleCard = createFlatActionCard(diag, 140, 26, "Error & Warning Traces", "gold", function()
+            if (diagView == "traces") then
+                diagView = "summary"
             else
-                traceToggleCard.text:SetText("View Error & Warning Traces")
+                diagView = "traces"
             end
             diagActionStatus:SetText("")
             frame:RefreshDiagnostics()
         end, "Toggle Traces", "Switch between the full diagnostic summary and detailed error/warning stack traces.")
         traceToggleCard:SetPoint("LEFT", refreshCard, "RIGHT", 6, 0)
 
-        local clearCard = createFlatActionCard(diag, 85, 26, "Clear Logs", "danger", function()
+        extrasDiagCard = createFlatActionCard(diag, 128, 26, "Extras Diagnostics", "discord", function()
+            if (not isExtrasDiagnosticsAvailable()) then
+                return
+            end
+            if (diagView == "extras") then
+                diagView = "summary"
+            else
+                diagView = "extras"
+            end
+            diagActionStatus:SetText("")
+            frame:RefreshDiagnostics()
+        end, "TacoTip Extras Diagnostics", "Inspect TacoTip Extras compatibility, surfaces, sync telemetry, and counters.")
+        extrasDiagCard:SetPoint("LEFT", traceToggleCard, "RIGHT", 6, 0)
+        extrasDiagCard:SetScript("OnEnter", function(self)
+            if (not isExtrasDiagnosticsAvailable()) then
+                showHoverTooltip(self, "TacoTip Extras Diagnostics (Disabled)",
+                    "Enable the TacoTip Extras companion addon to view Extras diagnostics here.")
+                return
+            end
+            if (self.SetFlatColors) then
+                self:SetFlatColors({ 0.20, 0.23, 0.28, 1.00 }, { 0.60, 0.68, 0.78, 1.00 })
+            end
+            showHoverTooltip(self, "TacoTip Extras Diagnostics",
+                "View TacoTip Extras compatibility, equipment surfaces, P2P sync telemetry, and live diagnostic counters.")
+        end)
+        extrasDiagCard:SetScript("OnLeave", function()
+            updateDiagButtonVisuals()
+            GameTooltip:Hide()
+        end)
+
+        local clearCard = createFlatActionCard(diag, 74, 26, "Clear Logs", "danger", function()
             if (TT and TT.ClearDiagnosticLogs) then
                 TT:ClearDiagnosticLogs()
             end
             frame:RefreshDiagnostics()
             diagActionStatus:SetText("|cffffd100Trace logs cleared|r")
         end, "Clear Logs", "Clear the in-memory error and warning trace logs.")
-        clearCard:SetPoint("LEFT", traceToggleCard, "RIGHT", 6, 0)
+        clearCard:SetPoint("LEFT", extrasDiagCard, "RIGHT", 6, 0)
+
+        updateDiagButtonVisuals()
     end
 
     -- ========================================================================
