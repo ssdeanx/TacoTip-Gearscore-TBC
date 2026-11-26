@@ -80,7 +80,7 @@ re-learn them the hard way.
   true acceptance.
 - **verification that never ran.** a lane changed behaviour, stopped, and left
   the tree red; nobody knew until the next lane ran the suite. **the fix:** a
-  lane reports only after test suites (`run_all.sh`), static analysis (`luacheck .`),
+  lane reports only after test suites (`run_all.sh`), static analysis (`wowlua_ls check .`),
   and release package verifiers (`verify_release.sh --worktree`) are 100% green.
 - **attempting to re-enable scan when scan crashes both addons.** an agent
   assumed disabled scan code was a bug and attempted to re-enable it. Scan in

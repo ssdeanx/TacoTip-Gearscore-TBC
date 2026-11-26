@@ -5481,6 +5481,70 @@ do
         GT.__shown = savedShown
     end
 
+    -- D1b (v1.1.0): the Forever secret-unit-token case.
+    --
+    -- GameTooltip:GetUnit()'s second return is UnitTokenFromGUID(guid), which is
+    -- SecretWhenUnitIdentityRestricted, so on WoW Forever it is a SECRET STRING
+    -- for any unit outside the player/party/raid. Comparing it raises inside the
+    -- event handler, where the xpcall swallows the raise into the error sink --
+    -- so these pins observe the error sink and the guard, never a pcall result.
+    --
+    -- The sentinel is a table on purpose: Lua only consults __eq when BOTH
+    -- operands are tables, so a table can never raise from `token == "string"`.
+    -- The raise is therefore modelled the only way a mock can model it -- the
+    -- value is marked secret and the secrecy predicate is what must be consulted
+    -- before any decision. That is exactly what the pre-fix code never did.
+    do
+        if (TT.clearTooltipVisuals) then TT.clearTooltipVisuals(GT) end
+        local savedFade = REALG.TacoTipConfig.instant_fade
+        local savedIsUnit = GT.IsUnit
+        local savedGetUnit = GT.GetUnit
+        local savedShown = GT.__shown
+        local savedIsSecret = REALG.issecretvalue
+        local SECRET_TOKEN = {}
+        local secretChecks = 0
+        REALG.issecretvalue = function(v)
+            if (v == SECRET_TOKEN) then
+                secretChecks = secretChecks + 1
+                return true
+            end
+            return false
+        end
+        GT.IsUnit = false -- Forever exposes no Lua-side GameTooltip:IsUnit
+        GT.GetUnit = function() return "n", SECRET_TOKEN end
+        GT.__shown = true
+        REALG.TacoTipConfig.instant_fade = true
+        local frame = TT.frame
+        local handler = frame and frame.__scripts and frame.__scripts.OnEvent or nil
+        check("D1b: event handler present", type(handler) == "function")
+        local errBefore = #ERRORS
+        if (type(handler) == "function") then
+            pcall(handler, frame, "UPDATE_MOUSEOVER_UNIT")
+        end
+        check("D1b: a secret unit token is established as secret before any decision",
+            secretChecks > 0, "secretChecks=" .. tostring(secretChecks))
+        check("D1b: ...and no comparison error reaches the sink",
+            #ERRORS == errBefore, "errors=" .. tostring(#ERRORS - errBefore))
+        local stSecret = GT._tacoTipState
+        check("D1b: ...and an unknown identity skips instant fade (no timer, still shown)",
+            (not (stSecret and stSecret.fadeTimer)) and GT:IsShown() == true,
+            "fadeTimer=" .. tostring(stSecret and stSecret.fadeTimer ~= nil)
+                .. " shown=" .. tostring(GT:IsShown()))
+        -- The readable case must still drive the same decision as before.
+        GT.GetUnit = function() return "n", "mouseover" end
+        if (type(handler) == "function") then
+            pcall(handler, frame, "UPDATE_MOUSEOVER_UNIT")
+        end
+        local stPlain = GT._tacoTipState
+        check("D1b: a readable mouseover token still arms instant fade",
+            stPlain and stPlain.fadeTimer ~= nil,
+            "fadeTimer=" .. tostring(stPlain and stPlain.fadeTimer ~= nil))
+        GT.IsUnit, GT.GetUnit = savedIsUnit, savedGetUnit
+        REALG.issecretvalue = savedIsSecret
+        REALG.TacoTipConfig.instant_fade = savedFade
+        GT.__shown = savedShown
+    end
+
     -- H6: not-ready GearScore counts as pending-hidden, never as silent absent.
     -- NOTE: TT_GS:CountPendingHidden and its call sites were intentionally reverted per
     -- bench/audits/2026-10-19-final-docs.md #33 to protect the standing gearscore.lua invariant.
@@ -7542,9 +7606,16 @@ do
         REALG.InCombatLockdown = function() return false end
         CFG.tip_style = 2
         local wideOutOfCombat = renderMouseoverUnit()
-        check("1.0.9 out of combat Shift still expands Compact+Shift to Wide",
-            TT:IsShiftWideSuppressed() == false and wideOutOfCombat == true,
+        check("1.0.9 hide_in_combat + SHIFT disables Shift-to-Wide out of combat too",
+            TT:IsShiftWideSuppressed() == true and wideOutOfCombat == false,
             "suppressed=" .. tostring(TT:IsShiftWideSuppressed()) .. " wide=" .. tostring(wideOutOfCombat))
+
+        CFG.hide_in_combat = false
+        local wideHideOff = renderMouseoverUnit()
+        check("1.0.9 disabling hide_in_combat re-enables Shift-to-Wide",
+            TT:IsShiftWideSuppressed() == false and wideHideOff == true,
+            "suppressed=" .. tostring(TT:IsShiftWideSuppressed()) .. " wide=" .. tostring(wideHideOff))
+        CFG.hide_in_combat = true
 
         REALG.InCombatLockdown = function() return true end
         CFG.combat_modifier = "CTRL"

@@ -985,6 +985,7 @@ local function captureEquipmentSnapshot(contextKey)
         foreverFooter = tacoTip.foreverStatsFooter
     end
     local fontParent = parents[spec.fontParentName]
+    local paperDollItems = contextKey == "character" and _G.PaperDollItemsFrame or nil
     if contextKey == "character" and not _G.CharacterModelFrame and parents["PaperDollFrame"] then
         fontParent = parents["PaperDollFrame"]
     end
@@ -993,7 +994,10 @@ local function captureEquipmentSnapshot(contextKey)
         local object = _G[name]
         local expectedParent = fontParent
         if not validateVisibilityObject(object, "FontString", expectedParent) then
-            if contextKey == "character" and parents["PaperDollFrame"] and validateVisibilityObject(object, "FontString", parents["PaperDollFrame"]) then
+            if contextKey == "character" and paperDollItems ~= nil and validateVisibilityObject(object, "FontString", paperDollItems) then
+                expectedParent = paperDollItems
+                fontParent = expectedParent
+            elseif contextKey == "character" and parents["PaperDollFrame"] and validateVisibilityObject(object, "FontString", parents["PaperDollFrame"]) then
                 expectedParent = parents["PaperDollFrame"]
                 fontParent = expectedParent
             elseif contextKey == "character" and foreverBadge ~= nil and validateVisibilityObject(object, "FontString", foreverBadge) then

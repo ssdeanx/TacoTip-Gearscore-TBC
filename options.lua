@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.0.9"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.1.0"
 local addOnTitle = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Title")) or
     (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Title")) or addOnName
 local LoadAddOn = _G.LoadAddOn
@@ -130,7 +130,7 @@ local DEFAULTS = {
     tooltip_bar_texture = "Interface\\TargetingFrame\\UI-TargetingFrame-BarFill",
     instant_fade = false,
     anchor_mouse = false,
-    anchor_mouse_world = true,
+    anchor_mouse_world = false,
     anchor_mouse_spells = true,
     inspect_gs_offset_x = 0,
     inspect_gs_offset_y = 0,
@@ -3210,7 +3210,10 @@ local function buildPositioningPage()
             TacoTipConfig.anchor_mouse = value
             if (value) then
                 TacoTipConfig.custom_pos = nil
+                TacoTipConfig.anchor_mouse_world = false
                 if (TacoTipDragButton) then TacoTipDragButton:_Disable(true) end
+            else
+                TacoTipConfig.anchor_mouse_world = false
             end
             modernGetConfig()
         end)
@@ -5467,7 +5470,10 @@ local function createDashboard()
                 TacoTipConfig.anchor_mouse = v
                 if (v) then
                     TacoTipConfig.custom_pos = nil
+                    TacoTipConfig.anchor_mouse_world = false
                     if (TacoTipDragButton) then TacoTipDragButton:_Disable(true) end
+                else
+                    TacoTipConfig.anchor_mouse_world = false
                 end
                 onSettingChanged()
                 if (frame.RefreshAll) then frame:RefreshAll() end

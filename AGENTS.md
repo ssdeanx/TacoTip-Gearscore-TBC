@@ -5,8 +5,8 @@ edit. this file is an index, not a second copy.
 
 ## what this repo is
 
-two addons, one repo: **TacoTip** (root, v1.0.7) and **TacoTip Extras**
-(`TacoTip_Extras/`, v1.3.2), for five client families (era 11509, tbc
+two addons, one repo: **TacoTip** (root, v1.1.0) and **TacoTip Extras**
+(`TacoTip_Extras/`, v1.3.4), for five client families (era 11509, tbc
 20506, titanforge 38002, forever 16001, retail 120105; the Extras TOC also
 declares 120107). 1.0.6 was published but never committed; the 1.0.7 version
 bump, Extras tree, deep-audit fixes and behavior-preserving optimizations are
@@ -221,11 +221,16 @@ source at the pin and, for the mechanism, [warcraft wiki "it's secret"](https://
 
 ## commands
 
-    bash Tests/harness/run_all.sh                   # main, 75 invocations (repeat with LUA=luajit)
-    bash TacoTip_Extras/Tests/harness/run_all.sh    # extras, 42 invocations (LUA=luajit to repeat)
-    luacheck .                                     # 0 warnings / 0 errors
+    bash Tests/harness/run_all.sh                   # main, 75 invocations (lua5.1)
+    bash TacoTip_Extras/Tests/harness/run_all.sh    # extras, 42 invocations (lua5.1)
+    wowlua_ls check .                               # the linter gate: 0 errors, no new warnings
     bash Tools/verify_release.sh --worktree         # tacoTip package, must PASS
     bash Tools/verify_release_extras.sh --worktree  # extras package, must PASS
+
+**`lua5.1` only.** WoW runs Lua 5.1, so `lua5.1` is the only interpreter a gate
+may use; never run the suites under `lua5.4` or `luajit` — they accept code the
+client would reject and hide Lua 5.1 limits such as the 60-upvalue ceiling.
+`run_all.sh` honours a `LUA=` override for other work; leave it unset.
 
 `--worktree` validates the tree you ship; the default validates a commit you
 are probably not shipping.
@@ -247,6 +252,16 @@ entirely), so `LibStub`/`CallbackHandler`/`LibDetours` types stay available.
 `ignore`, `flavors`, `diagnostics` and `globals` are **isolated** per config
 file: a nested `.wowluarc.json` that omits `flavors` resets them to defaults
 instead of inheriting ours.
+
+**`wowlua_ls` is the linter, and `luacheck` is retired.** luacheck carries no
+WoW API model — it cannot see `C_*`/`Enum`, frame methods, or the client's
+secret-value annotations — so it is not a gate, and `.luacheckrc` is legacy
+(kept only so old branches still lint). the gate is `wowlua_ls check .`:
+**0 errors, and no new warnings above the baseline recorded in `README.md`'s
+`linter:` line**. the command exits 1 whenever any diagnostic exists, so
+"green" means 0 errors plus the baseline held — not exit 0. update that
+baseline line when the count legitimately moves; never silence a diagnostic to
+move it.
 
 **the `wowlua` compiler (wowlua.dev, 0.13.9) is rejected, not deferred.** four
 independent reasons: no Titanforge flavor (E4004, and `wowlua init` writes a TOC

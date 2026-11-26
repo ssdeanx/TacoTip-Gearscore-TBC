@@ -7559,14 +7559,25 @@ RankSync.QueueInspectRecord({
     class = "WARRIOR", gs = 9999, timestamp = testNow - 5,
 })
 local gateAfter = RankSync.GetDebugState().outcomes or {}
-check(RankDB.GetRecord("Player-41-F1") == nil,
-    "Stage2: a positively-foreign scan record does not file",
-    "filed=" .. tostring(type(RankDB.GetRecord("Player-41-F1")) == "table"))
-check((gateAfter.scanForeignRealm or 0) > (gateBefore.scanForeignRealm or 0),
-    "Stage2: the foreign-realm skip is counted for /ex debug",
-    ("before=%s after=%s"):format(
-        tostring(gateBefore.scanForeignRealm),
-        tostring(gateAfter.scanForeignRealm)))
+if CLIENT == "forever" then
+    check(RankDB.GetRecord("Player-41-F1") ~= nil,
+        "Stage2: WoW Forever (Camelot) single-realm cluster accepts visible players even when UnitIsSameServer returns false",
+        "filed=" .. tostring(type(RankDB.GetRecord("Player-41-F1")) == "table"))
+    check((gateAfter.scanForeignRealm or 0) == (gateBefore.scanForeignRealm or 0),
+        "Stage2: WoW Forever (Camelot) records no spurious foreign-realm skips",
+        ("before=%s after=%s"):format(
+            tostring(gateBefore.scanForeignRealm),
+            tostring(gateAfter.scanForeignRealm)))
+else
+    check(RankDB.GetRecord("Player-41-F1") == nil,
+        "Stage2: a positively-foreign scan record does not file",
+        "filed=" .. tostring(type(RankDB.GetRecord("Player-41-F1")) == "table"))
+    check((gateAfter.scanForeignRealm or 0) > (gateBefore.scanForeignRealm or 0),
+        "Stage2: the foreign-realm skip is counted for /ex debug",
+        ("before=%s after=%s"):format(
+            tostring(gateBefore.scanForeignRealm),
+            tostring(gateAfter.scanForeignRealm)))
+end
 REALG.UnitTokenFromGUID = savedResolve
 REALG.UnitIsSameServer = savedSameServer
 
@@ -12104,17 +12115,30 @@ do
             timestamp = tEpoch - 2,
         })
         local foreignAfter = ((RankSync134.GetDebugState().outcomes or {}).scanForeignRealm) or 0
-        check(RankDB134.GetRecord("Player-1407-00009901") ~= nil
-                and RankDB134.GetRecord("Player-9999-00009902") ~= nil
-                and foreignMid == foreignBefore
-                and RankDB134.GetRecord("Player-41-00009903") == nil
-                and foreignAfter == foreignBefore + 1,
-            "v1.3.4 RankSync.recordIsSameRealm preserves same-serverID and unresolved offline GUIDs while rejecting live foreign unit",
-            ("sameSrv=%s off=%s foreign=%s skip=%s->%s->%s"):format(
-                tostring(RankDB134.GetRecord("Player-1407-00009901") ~= nil),
-                tostring(RankDB134.GetRecord("Player-9999-00009902") ~= nil),
-                tostring(RankDB134.GetRecord("Player-41-00009903") == nil),
-                tostring(foreignBefore), tostring(foreignMid), tostring(foreignAfter)))
+        if CLIENT == "forever" then
+            check(RankDB134.GetRecord("Player-1407-00009901") ~= nil
+                    and RankDB134.GetRecord("Player-9999-00009902") ~= nil
+                    and RankDB134.GetRecord("Player-41-00009903") ~= nil
+                    and foreignAfter == foreignBefore,
+                "v1.3.4 RankSync.recordIsSameRealm accepts all visible players on WoW Forever (Camelot) despite shard serverID/UnitIsSameServer mismatch",
+                ("sameSrv=%s off=%s shard=%s skip=%s->%s->%s"):format(
+                    tostring(RankDB134.GetRecord("Player-1407-00009901") ~= nil),
+                    tostring(RankDB134.GetRecord("Player-9999-00009902") ~= nil),
+                    tostring(RankDB134.GetRecord("Player-41-00009903") ~= nil),
+                    tostring(foreignBefore), tostring(foreignMid), tostring(foreignAfter)))
+        else
+            check(RankDB134.GetRecord("Player-1407-00009901") ~= nil
+                    and RankDB134.GetRecord("Player-9999-00009902") ~= nil
+                    and foreignMid == foreignBefore
+                    and RankDB134.GetRecord("Player-41-00009903") == nil
+                    and foreignAfter == foreignBefore + 1,
+                "v1.3.4 RankSync.recordIsSameRealm preserves same-serverID and unresolved offline GUIDs while rejecting live foreign unit",
+                ("sameSrv=%s off=%s foreign=%s skip=%s->%s->%s"):format(
+                    tostring(RankDB134.GetRecord("Player-1407-00009901") ~= nil),
+                    tostring(RankDB134.GetRecord("Player-9999-00009902") ~= nil),
+                    tostring(RankDB134.GetRecord("Player-41-00009903") == nil),
+                    tostring(foreignBefore), tostring(foreignMid), tostring(foreignAfter)))
+        end
 
         -- 2. RankDB: single-sort BuildSortedIndices parity & expired-row same-state refresh re-indexing
         RankDB134.StoreRecord({

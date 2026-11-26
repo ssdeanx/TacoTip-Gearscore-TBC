@@ -894,9 +894,31 @@ end
 -- only a positive "different server" verdict skips. Which is also why the
 -- harness mocks (UnitIsSameServer true, UnitTokenFromGUID nil) behave
 -- exactly like the unresolved case that passes.
+local function normalizeRealmKey(name)
+    if type(name) ~= "string" or name == "" then
+        return nil
+    end
+    local stripped = name:gsub("[%s%-']", "")
+    if stripped == "" then
+        return nil
+    end
+    return string.lower(stripped)
+end
+
 local function recordIsSameRealm(record)
-    local guid = type(record) == "table" and type(record.guid) == "string"
-        and record.guid or nil
+    if type(record) ~= "table" then
+        return false
+    end
+    -- WoW Forever (Camelot) has one realm per type (PvE / PvP / RP-PvP) and no
+    -- connected/cross-realm clusters: every visible player is already on your
+    -- own server, while Forever sharding assigns different Player-<serverID>
+    -- prefixes and UnitIsSameServer returns false (matching main.lua:4186-4192;
+    -- live diagnostics showed foreign-realm=36 vs sends=7 without this gate).
+    if type(Core.IsForeverClient) == "function" and Core.IsForeverClient() then
+        return true
+    end
+    local guid = type(record.guid) == "string" and not Core.IsSecretValue(record.guid)
+        and record.guid ~= "" and record.guid or nil
     if not guid then
         return true
     end
@@ -984,15 +1006,23 @@ local function recordIsSameRealm(record)
             end
         end
 
-        if targetRealm and localRealm and localRealm ~= "" and targetRealm ~= localRealm then
-            return false
+        if targetRealm and localRealm and localRealm ~= "" then
+            local normTarget = normalizeRealmKey(targetRealm)
+            local normLocal = normalizeRealmKey(localRealm)
+            if normTarget and normLocal and normTarget ~= normLocal then
+                return false
+            end
         end
     else
         local getPlayerInfo = rawget(_G, "GetPlayerInfoByGUID")
         if type(getPlayerInfo) == "function" and localRealm and localRealm ~= "" then
             local okInfo, _, _, _, _, _, _, gRealm = pcall(getPlayerInfo, guid)
             if okInfo and not Core.IsSecretValue(gRealm) and type(gRealm) == "string" and gRealm ~= "" then
-                return gRealm == localRealm
+                local normG = normalizeRealmKey(gRealm)
+                local normLocal = normalizeRealmKey(localRealm)
+                if normG and normLocal then
+                    return normG == normLocal
+                end
             end
         end
     end

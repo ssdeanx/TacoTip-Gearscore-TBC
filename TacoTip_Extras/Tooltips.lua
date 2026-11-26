@@ -233,17 +233,9 @@ end
 
 local function isShiftDetailedSuppressed()
     local cfg = rawget(_G, "TacoTipConfig")
-    if type(cfg) ~= "table"
-        or cfg.hide_in_combat ~= true
-        or (cfg.combat_modifier or "NONE") ~= "SHIFT" then
-        return false
-    end
-    local inCombat = rawget(_G, "InCombatLockdown")
-    if type(inCombat) ~= "function" then
-        return false
-    end
-    local ok, locked = pcall(inCombat)
-    return ok and locked == true
+    return type(cfg) == "table"
+        and cfg.hide_in_combat == true
+        and (cfg.combat_modifier or "NONE") == "SHIFT"
 end
 
 local function shiftExpandActive()

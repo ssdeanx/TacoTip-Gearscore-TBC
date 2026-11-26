@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.0.9"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.1.0"
 
 
 
@@ -533,6 +533,48 @@ local function getTooltipOwnerUnit(tooltip)
         return nil
     end
     return unit
+end
+
+-- Does the shown tooltip belong to the unit under the cursor?
+--
+-- WoW Forever: GameTooltip:GetUnit() forwards to TooltipUtil.GetDisplayedUnit
+-- (Blizzard_GameTooltip/Mainline/GameTooltip.lua:1035), whose second return is
+-- UnitTokenFromGUID(guid) (Blizzard_SharedXMLGame/Tooltip/TooltipUtil.lua:34-38).
+-- UnitTokenFromGUID is SecretWhenUnitIdentityRestricted
+-- (UnitDocumentation.lua:3296), so for any unit outside the player/party/raid
+-- that token is a SECRET STRING, and comparing it -- even with == -- raises
+-- "attempt to compare a secret string value". No client API accepts such a
+-- token from tainted addon code either: UnitIsUnit and
+-- C_Secrets.CanCompareUnitTokens are both SecretArguments =
+-- "AllowedWhenUntainted" (UnitDocumentation.lua:2410,
+-- SecretPredicateAPIDocumentation.lua:12).
+--
+-- So neither probe's answer is read raw or compared here. The secret value is
+-- handed to the client and the answer tested; a refused or secret answer means
+-- "unknown" (false), which skips the instant-fade shortcut and leaves the
+-- tooltip to Blizzard's own fade. The token itself is never coerced, compared,
+-- cached or stored.
+function TT.tooltipIsMouseoverUnit(tooltip)
+    if (not tooltip) then
+        return false
+    end
+    -- Classic family: the engine method exists and answers a plain bool.
+    local isUnitFn = tooltip.IsUnit
+    if (type(isUnitFn) == "function") then
+        local ok, isU = pcall(isUnitFn, tooltip, "mouseover")
+        if (ok and not isSecretValue(isU)) then
+            return isU == true
+        end
+    end
+    local getUnitFn = tooltip.GetUnit
+    if (type(getUnitFn) ~= "function") then
+        return false
+    end
+    local okGet, _, tooltipUnit = pcall(getUnitFn, tooltip)
+    if (not okGet or type(tooltipUnit) == "nil" or isSecretValue(tooltipUnit)) then
+        return false
+    end
+    return safeEquals(tooltipUnit, "mouseover")
 end
 
 -- The owner frame's unit is the strongest identity a unit tooltip has. It is
@@ -3711,8 +3753,7 @@ end
 
 function TT:IsShiftWideSuppressed()
     return (TacoTipConfig and TacoTipConfig.hide_in_combat == true
-        and TacoTipConfig.combat_modifier == "SHIFT"
-        and type(InCombatLockdown) == "function" and InCombatLockdown() == true) and true or false
+        and TacoTipConfig.combat_modifier == "SHIFT") and true or false
 end
 
 local function onTooltipSetUnit(tooltip, data)
@@ -8995,7 +9036,8 @@ local function onEvent(self, event, ...)
             suppressBBFColorTooltips()
         end
     elseif (event == "UPDATE_MOUSEOVER_UNIT") then
-        if (TacoTipConfig.instant_fade and GameTooltip and GameTooltip:IsShown() and ((GameTooltip.IsUnit and GameTooltip:IsUnit("mouseover")) or (GameTooltip.GetUnit and select(2, GameTooltip:GetUnit()) == "mouseover"))) then
+        if (TacoTipConfig.instant_fade and GameTooltip and GameTooltip:IsShown()
+                and TT.tooltipIsMouseoverUnit(GameTooltip)) then
             cancelFadeTimer(GameTooltip)
             local state = getTooltipState(GameTooltip)
             local timer
@@ -9005,7 +9047,8 @@ local function onEvent(self, event, ...)
                         state.fadeTimer = nil
                     end
                     safeCall(function()
-                        if (TacoTipConfig.instant_fade and not safeUnitExists("mouseover") and GameTooltip and GameTooltip:IsShown() and ((GameTooltip.IsUnit and GameTooltip:IsUnit("mouseover")) or (GameTooltip.GetUnit and select(2, GameTooltip:GetUnit()) == "mouseover"))) then
+                        if (TacoTipConfig.instant_fade and not safeUnitExists("mouseover") and GameTooltip
+                                and GameTooltip:IsShown() and TT.tooltipIsMouseoverUnit(GameTooltip)) then
                             GameTooltip:Hide()
                         end
                     end)
@@ -9179,7 +9222,7 @@ do
                     end
                     local clientTag = (CI and CI.GetClientLabel and CI:GetClientLabel()) or "WoW"
                     tooltip:AddLine(string.format("|cff59f0dcTacoTip|r |cffffb81cv%s|r",
-                        tostring(addOnVersion or "1.0.9")))
+                        tostring(addOnVersion or "1.1.0")))
                     tooltip:AddLine("|cff9ca3af" .. tostring(clientTag) .. "|r", 0.7, 0.72, 0.75)
                     if (TT.GetPlayerProgression) then
                         local okProg, rec = pcall(TT.GetPlayerProgression, TT)

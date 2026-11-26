@@ -12,7 +12,7 @@ __              _____ _____
 
 ```yaml
 name: TacoTip
-version: 1.0.9
+version: 1.1.0
 author: AcidBomb
 maintainer: AcidBomb (Pilsung)
 upstream: TacoTip (GearScore & Talents & Item Level) by kebabstorm
@@ -24,11 +24,11 @@ clients: [Classic Era / SoD, TBC Anniversary, WotLK Titanforge, WoW Forever, Ret
 interfaces: ["11509", "20506", "38002", "16001", "120105"]
 tags: [tooltip, gearscore, gear-score, 3d-portrait, class-colors, talents, pawn, inspect, enhancement, cross-engine]
 requires: [LibStub, CallbackHandler-1.0, LibDetours-1.0, LibDataBroker-1.1, LibDBIcon-1.0, Pawn, LibSharedMedia-3.0, SharedMedia]
-status: 1.0.8 complete; 1.0.9 cursor-anchor, stuck-tooltip, city async inspect pipeline, leaderboard Spec column, and combat-Shift suppression fixes, pending in-game verification
-linter: wowlua_ls check — 70 warnings / 0 errors (build 0.0.0), no new warnings; luacheck 0/0 on core files (2026-11-18)
+status: 1.0.9 complete; 1.1.0 Forever instant-fade secret-token fix, pending in-game verification
+linter: wowlua_ls check — 59 warnings / 0 errors (build 0.0.0), no new warnings; luacheck retired, it has no WoW API model (2026-11-25)
 contract audit: 119 Unit/Item call sites audited, 22 corrected, independent review PASS (2026-11-10); shape-first return-shape review PASS on 1.0.7 diffs (2026-11-17)
-gates: main run_all 75/75 (lua5.1/luajit), FOREVER 295/295, verify_release --worktree PASS (2026-11-18)
-updated: 2026-11-18
+gates: main run_all 75/75 (lua5.1), forever_tooltip 295/295, tooltip FOREVER 267/267, verify_release --worktree PASS (2026-11-25)
+updated: 2026-11-25
 ```
 
 # ⚡ <span style="color:#b4e634">**_**TacoTip**_**</span> ⚡
@@ -37,7 +37,7 @@ updated: 2026-11-18
 
 <p align="center">
   <a href="https://www.curseforge.com/wow/addons/tacotip-gearscore"><img src="https://img.shields.io/badge/Downloads-300%2C000%2B-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white" alt="Downloads" /></a>
-  <a href="https://www.curseforge.com/wow/addons/tacotip-gearscore"><img src="https://img.shields.io/badge/Release-v1.0.9-gold?style=for-the-badge&logo=worldofwarcraft&logoColor=white" alt="Version" /></a>
+  <a href="https://www.curseforge.com/wow/addons/tacotip-gearscore"><img src="https://img.shields.io/badge/Release-v1.1.0-gold?style=for-the-badge&logo=worldofwarcraft&logoColor=white" alt="Version" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="License" /></a>
   <a href="https://discord.gg/JuVJBwXqv"><img src="https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord" /></a>
 </p>
@@ -122,6 +122,12 @@ _Your passionate feedback, bug reports, and community support have powered TacoT
 | `/tt minimap` or `/tt icon` | Toggle the **LibDBIcon minimap launcher button** |
 | `/tt default` | Reset tooltip placement back to stock game default |
 | `/tt help` | Display full in-game command reference |
+
+---
+
+## <span style="color:#e67e23">What's New in v1.1.0</span>
+
+🛡️ **<span style="color:#b4e634">WoW Forever: Instant Fade no longer compares a secret unit token (`main.lua`, `TT.tooltipIsMouseoverUnit`):</span>** Bumped TacoTip to `1.1.0`. The `UPDATE_MOUSEOVER_UNIT` instant-fade path asked `GameTooltip:GetUnit()` for the tooltip's unit and compared it with `== "mouseover"`. On WoW Forever that second return is `UnitTokenFromGUID(guid)`, which the client documents as `SecretWhenUnitIdentityRestricted`: for any unit outside the player/party/raid it is a **secret string**, and comparing it raises `attempt to compare a secret string value` — the TacoTip error BugSack kept reporting. Both probes are now answered by the client and only the **answer** is tested (`issecretvalue`); a secret or refused answer counts as "unknown" and the shortcut is skipped, leaving the tooltip to Blizzard's own fade. The token itself is never compared, coerced, cached or stored, and no client API that accepts a secret token from tainted code is involved.
 
 ---
 

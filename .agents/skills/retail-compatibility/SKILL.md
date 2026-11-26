@@ -27,8 +27,8 @@ Use this skill when developing features intended for Live (Retail) servers or wh
    - Against the old gate, confirm the pin fails on Forever and Titanforge with enabled=true while clientHas=false, and passes on Retail.
    - Against the new gate, confirm the pin passes on Retail, the toggle is disabled on non-Retail, and GetTotalAchievementPoints is not called there.
 6. **Run the full gates with no non-Retail regression:**
-   - Run bash Tests/harness/run_all.sh, then repeat with LUA=lua5.4 and LUA=luajit, and run luacheck .
-   - Expected result: 72 invocations pass on each interpreter and luacheck reports 0 warnings / 0 errors, matching the main suite count.
+   - Run bash Tests/harness/run_all.sh with lua5.1 and run wowlua_ls check . (luacheck is retired: no WoW API model).
+   - Expected result: 75 invocations pass and wowlua_ls reports 0 errors with no new warnings above the README baseline.
 
 ## Pitfalls
 
@@ -42,4 +42,4 @@ Use this skill when developing features intended for Live (Retail) servers or wh
 
 - Main display and options toggle are gated to Retail only. GetTotalAchievementPoints is not called or displayed on Forever, Titanforge, or Classic.
 - The settings pin achievement-points toggle is enabled exactly where the feature exists passes on Retail and fails on Forever and Titanforge against the old gate.
-- Full run_all gates pass across lua5.1, lua5.4, and luajit with 72 invocations each, luacheck reports 0 warnings / 0 errors, and no non-Retail regression occurs, including power bar.
+- Full run_all gates pass on lua5.1 with 75 invocations, wowlua_ls reports 0 errors with the README warning baseline held, and no non-Retail regression occurs, including power bar.

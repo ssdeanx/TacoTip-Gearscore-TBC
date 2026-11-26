@@ -1,7 +1,7 @@
 ---
 name: wow-unit-tester
-description: Best practices for writing and validating TacoTip WoW harness tests — run the full gate matrix (main harness 75/75, `luacheck .` 0/0, Extras harness 42/42, both `--worktree` release verifiers and `wowlua_ls check .`), call tooltip_test.lua with its canonical `<mockArity> <interface> <family>` arguments, read the harness SetPoint append behaviour when pinning anchors, prove updated pins catch removed behaviour with a temporary-reintroduction red proof, mock and restore client-state globals, verify pins on all five clients, sync CHANGELOG/README and the desk journal, plus mocking load-captured globals such as C_Map, harness-specific string helpers, TooltipDataProcessor post-call records, one-shot InitInspectFrame verification, and targeted main.lua revert discipline without git.
-whenToUse: Use when creating or modifying WoWUnit harness tests in Tests/harness, when a harness suite goes red after a code edit, when a behavior change removed code and its pins must be proven to catch a regression via temporary reintroduction, when running the complete gate matrix (main harness, luacheck, Extras harness, both release verifiers, the wowlua_ls LSP gate), when adding a tooltip_test geometry or anchor pin (power bar, health bar, appended rows), when a pin fails on all five clients, when mocking C_Map or other load-captured globals, asserting post-call records, exercising InitInspectFrame one-shot behaviour, fixing pane frame mocks, restoring unauthorized main.lua edits without git, or syncing CHANGELOG/README/desk journal after a behavior change.
+description: Best practices for writing and validating TacoTip WoW harness tests — run the full gate matrix (main harness 75/75 on lua5.1, `wowlua_ls check .` with 0 errors and the README warning baseline held, Extras harness 42/42, both `--worktree` release verifiers), call tooltip_test.lua with its canonical `<mockArity> <interface> <family>` arguments, read the harness SetPoint append behaviour when pinning anchors, prove updated pins catch removed behaviour with a temporary-reintroduction red proof, mock and restore client-state globals, verify pins on all five clients, sync CHANGELOG/README and the desk journal, plus mocking load-captured globals such as C_Map, harness-specific string helpers, TooltipDataProcessor post-call records, one-shot InitInspectFrame verification, and targeted main.lua revert discipline without git.
+whenToUse: Use when creating or modifying WoWUnit harness tests in Tests/harness, when a harness suite goes red after a code edit, when a behavior change removed code and its pins must be proven to catch a regression via temporary reintroduction, when running the complete gate matrix (main harness, wowlua_ls, Extras harness, both release verifiers), when adding a tooltip_test geometry or anchor pin (power bar, health bar, appended rows), when a pin fails on all five clients, when mocking C_Map or other load-captured globals, asserting post-call records, exercising InitInspectFrame one-shot behaviour, fixing pane frame mocks, restoring unauthorized main.lua edits without git, or syncing CHANGELOG/README/desk journal after a behavior change.
 ---
 
 # WoW Unit Tester Skill
@@ -14,17 +14,16 @@ Use this skill when writing or modifying WoWUnit harness tests for TacoTip in `T
    ```bash
    cd /home/sam/TacoTip-Gearscore-TBC
    bash Tests/harness/run_all.sh 2>&1 | tail -4
-   luacheck . 2>&1 | tail -2
+   wowlua_ls check . 2>&1 | tail -3
    bash TacoTip_Extras/Tests/harness/run_all.sh 2>&1 | tail -4
    bash Tools/verify_release.sh --worktree 2>&1 | tail -2
    bash Tools/verify_release_extras.sh --worktree 2>&1 | tail -2
-   timeout 240 wowlua_ls check . 2>&1 | tail -3
    ```
 
    | gate | command | green means |
    | :--- | :--- | :--- |
    | main harness | `bash Tests/harness/run_all.sh` | `TOTAL 75 invocations: 75 passed, 0 failed` |
-   | linter | `luacheck .` | `Total: 0 warnings / 0 errors in N files` |
+   | linter | `wowlua_ls check .` | 0 errors and no new warnings above the README baseline (exit 1 is normal while warnings exist) |
    | Extras harness | `bash TacoTip_Extras/Tests/harness/run_all.sh` | `TOTAL 42 invocations: 42 passed, 0 failed` |
    | root package | `bash Tools/verify_release.sh --worktree` | `verify_release: PASS` |
    | Extras package | `bash Tools/verify_release_extras.sh --worktree` | `verify_release_extras: PASS` |
@@ -121,10 +120,10 @@ Use this skill when writing or modifying WoWUnit harness tests for TacoTip in `T
    rawset(REALG, "UnitPowerMax", savedUnitPowerMax)
    CFG.show_power_bar = prevShowPower
    ```
-   Use `rawset(REALG, ...)` for globals so luacheck does not flag an unexpected field (`REALG = _G` is defined at the top of `tooltip_test.lua`). Read `CFG` fresh (`REALG.TacoTipConfig`) at the point of use rather than caching it once.
+   Use `rawset(REALG, ...)` for globals so wowlua_ls does not report an undeclared-field diagnostic (`REALG = _G` is defined at the top of `tooltip_test.lua`). Read `CFG` fresh (`REALG.TacoTipConfig`) at the point of use rather than caching it once.
 
-8. **Clear luacheck warnings by renaming, never by ignoring.**
-   A re-used local name in a copied pin raises `shadowing definition of variable 'x' on line N`. Rename the new local (`basePad` → `geoBasePad`) and re-run `luacheck <file>`. Never add `-- luacheck: ignore` or disable a check to pass the gate.
+8. **Clear a shadowing diagnostic by renaming, never by suppressing it.**
+   A re-used local name in a copied pin raises a shadowing diagnostic naming the variable and line. Rename the new local (`basePad` → `geoBasePad`) and re-run `wowlua_ls check .` from the repository root. Never add a suppression comment or disable a diagnostic to pass the gate.
 
 9. **Verify a new pin on all five clients, then the full suite.**
    ```bash
@@ -133,10 +132,10 @@ Use this skill when writing or modifying WoWUnit harness tests for TacoTip in `T
        lua5.1 Tests/harness/tooltip_test.lua $c 2>&1 | grep -c 'FAIL'
    done
    ```
-   Every line must print `0`. Then run the gates from step 1 again (`luacheck .` → 0 warnings, `run_all.sh` → 75/75). Confirm the new checks appear on every family, not only FOREVER.
+   Every line must print `0`. Then run the gates from step 1 again (`wowlua_ls check .` → 0 errors and baseline held, `run_all.sh` → 75/75). Confirm the new checks appear on every family, not only FOREVER.
 
 10. **Avoid static-analysis warnings when mocking globals.**
-    - Never use `-- luacheck: ignore` for field mutations on globals.
+    - Never add a suppression comment for field mutations on globals.
     - Mock a method with dynamic table access, then restore it:
       ```lua
       local originalGetUnit = GameTooltip.GetUnit
@@ -311,7 +310,7 @@ Use this skill when writing or modifying WoWUnit harness tests for TacoTip in `T
 
 ## Pitfalls
 
-- A code edit handed back without the gate matrix is unfinished: `luacheck .` 0 warnings, `run_all.sh` 75/75, Extras 42/42, both verifiers `PASS`, and the LSP exit code all have to be seen on the tree you are shipping — report the numbers, not "all green".
+- A code edit handed back without the gate matrix is unfinished: `wowlua_ls check .` 0 errors with the README warning baseline held, `run_all.sh` 75/75, Extras 42/42, both verifiers `PASS`, and the LSP exit code all have to be seen on the tree you are shipping — report the numbers, not "all green".
 - `wowlua_ls check main.lua` fails with `[ERROR wowlua_ls::cli::check] Not a directory: /home/sam/TacoTip-Gearscore-TBC/main.lua`. The headless check takes a **directory**: run `wowlua_ls check .` from the repo root (and never bake the `Not a directory` failure into the report as a code diagnostic).
 - `lsp_diagnostics` may fail because no language server is configured for `main.lua`; the project gate is `wowlua_ls check .` on the repository root, and that tool failure is not a code diagnostic.
 - `lua5.1 Tests/harness/tooltip_test.lua FOREVER` fails with `bad argument #2 to '?' (string expected, got nil)`; the family is the third argument — use the canonical `<mockArity> <interface> <family> [pipeline]` form from step 3, read out of `run_all.sh`.
@@ -321,8 +320,8 @@ Use this skill when writing or modifying WoWUnit harness tests for TacoTip in `T
 - The harness `SetPoint` mock appends anchors instead of replacing them, so the creation-time anchor sits at index 1. A power-bar pin that reads the first anchor reports the wrong `y` and fails on every client until it reads the latest `TOPLEFT`.
 - A pin that goes red on all five clients at once is almost always a harness/mock assumption, not five simultaneous addon defects — inspect the mock before touching `main.lua`.
 - Do not "fix" a red geometry pin by reverting the intended behaviour change; split it into the no-bar and bar-on cases. Check `git diff --stat -- main.lua` first — if it is empty, the committed code is what the pin must describe.
-- `CFG.show_power_bar` and `REALG.UnitPowerMax` left overridden leak into later pins; restore both in teardown, and use `rawset(REALG, ...)`/dynamic indexing so luacheck stays quiet.
-- Re-using a local name in a copied pin raises a luacheck shadowing warning; rename it (`basePad` → `geoBasePad`) rather than suppressing the warning.
+- `CFG.show_power_bar` and `REALG.UnitPowerMax` left overridden leak into later pins; restore both in teardown, and use `rawset(REALG, ...)`/dynamic indexing so wowlua_ls stays quiet.
+- Re-using a local name in a copied pin raises a shadowing diagnostic; rename it (`basePad` → `geoBasePad`) rather than suppressing the warning.
 - `REALG.C_Map` field replacement after `main.lua` has loaded does not change what the addon calls; use `REALG.__bestMapForUnit` indirection instead.
 - `STD.gsub` does not exist; use `STD.string.gsub` in Forever pins or `string.gsub` in shared pins.
 - `itemPost` extracted from `POSTCALLS` is already `rec.fn`; calling `itemPost.fn` fails with "attempt to index ... (a function value)".
@@ -349,8 +348,7 @@ git diff --stat -- main.lua            # only the intended fix
 
 # 2. full gate matrix
 timeout 240 wowlua_ls check . 2>&1 | tail -3    # exit 0, no [ERROR] lines
-luacheck .                                      # 0 warnings / 0 errors
-luacheck main.lua Tests/harness/forever_tooltip_test.lua Tests/harness/tooltip_test.lua
+wowlua_ls check .                              # 0 errors, README warning baseline held
 lua5.1 Tests/harness/batch8_pane_test.lua 2 11509 CLASSIC_ERA
 lua5.1 Tests/harness/forever_tooltip_test.lua
 lua5.1 Tests/harness/tooltip_test.lua 1 16001 FOREVER pipeline
@@ -365,4 +363,4 @@ grep -n "count-driven bottom pad\|count-driven pad\|rows below the border" CHANG
 grep -n "linesToAddCount \*\|fontSize + 2" main.lua options.lua | head
 ```
 
-Confirm the red proof quoted a concrete failing pin and the shipped file was restored and green again before the matrix; the repo-wide `luacheck .` run is 0 warnings / 0 errors; the main harness is 75/75 and Extras 42/42; both `--worktree` verifiers print `PASS`; `wowlua_ls check .` exits 0 with no diagnostics (and `wowlua_ls check <file>.lua` is never used); all 9 batch8 pane checks pass; Forever pins and the shared FOREVER tooltip harness pass with no guild-guard regressions; CHANGELOG/README no longer describe the removed behaviour and the desk journal records the change; and no temporary override, red-proof block, `/tmp` backup, or edited gate remains in the shipped tree. Confirm `InitInspectFrame` remains callable after a failed registration attempt.
+Confirm the red proof quoted a concrete failing pin and the shipped file was restored and green again before the matrix; `wowlua_ls check .` reports 0 errors with no new warnings above the README baseline (it exits 1 while warnings exist, so green is not exit 0, and `wowlua_ls check <file>.lua` is never used because the command takes a directory); the main harness is 75/75 and Extras 42/42; both `--worktree` verifiers print `PASS`; all 9 batch8 pane checks pass; Forever pins and the shared FOREVER tooltip harness pass with no guild-guard regressions; CHANGELOG/README no longer describe the removed behaviour and the desk journal records the change; and no temporary override, red-proof block, `/tmp` backup, or edited gate remains in the shipped tree. Confirm `InitInspectFrame` remains callable after a failed registration attempt.

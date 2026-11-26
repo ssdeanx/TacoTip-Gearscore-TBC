@@ -21,8 +21,8 @@ current version state lives in `README.md`, `CHANGELOG.md`, both TOCs, the
 `main.lua`/`options.lua` fallbacks and the `load_test.lua` pins. 1.0.6 was
 published but never committed; the 1.0.7 version bump, deep-audit fixes and
 behavior-preserving optimizations are committed at `353131e`, pending in-game
-verification. final offline gates: main 75/75 (lua5.1/5.4/luajit), FOREVER
-279/279, Extras 42/42, luacheck 0/0, both --worktree verifiers PASS;
+verification. final offline gates: main 75/75 (lua5.1 only — WoW is Lua 5.1), FOREVER
+295/295, wowlua_ls 0 errors, both --worktree verifiers PASS;
 `wowlua_ls check .` reports 69 warnings / 0 errors (build 0.0.0), unsuppressed.
 
 ## the invariants — do not touch
@@ -125,12 +125,15 @@ not style choices. each one has a release behind it.
 - **standalone companion addon boundary** — `TacoTip_Extras/` is a separate addon
   with its own versioning, TOC, and release verifier (`verify_release_extras.sh`).
   Never edit or bundle it during core TacoTip tasks.
-- **zero-warning luacheck and clean verifiers** — `luacheck .` must report 0 warnings
-  and 0 errors, and both `verify_release.sh --worktree` and `verify_release_extras.sh --worktree`
-  must report PASS before any lane is finished. observed 2026-11-16 baseline at
-  v1.0.6/1.3.2: `run_all.sh` 75/75 under lua5.1, lua5.4 and luajit (Extras 42/42),
-  `luacheck .` 0/0 in 70 files, both verifiers PASS, Forever pins 217/217, font
-  and locale suites ALL PASS. `lua5.1 Tests/harness/load_test.lua` alone is NOT a
+- **zero-error wowlua_ls and clean verifiers** — `wowlua_ls check .` must report
+  0 errors and no new warnings above the `README.md` `linter:` baseline, and both
+  `verify_release.sh --worktree` and `verify_release_extras.sh --worktree` must
+  report PASS before any lane is finished. **`luacheck` is retired**: it has no
+  WoW API model (no `C_*`/`Enum`, no frame methods, no secret annotations), so it
+  is not a gate and `.luacheckrc` is legacy. observed 2026-11-25 baseline at
+  v1.1.0: `run_all.sh` 75/75 (lua5.1), `wowlua_ls check .` 59 warnings / 0
+  errors, both verifiers PASS, Forever pins 295/295, font and locale suites ALL
+  PASS. `lua5.1 Tests/harness/load_test.lua` alone is NOT a
   gate: the script needs `<projectId> <interface> <layout> <expectFamily> <expectBracket>`
   and a bare call raises at line 637. use `run_all.sh` or pass all five args.
 - **no state-changing git** — nothing is staged or committed by design; the two
@@ -388,7 +391,7 @@ the pins span the 0.8.4 release through the v1.0.6 audit (2026-11-16).
 - **`UnitDistanceSquared(unit)` vs `UnitDistance`:** `UnitDistance` does not exist
   on any client; `_G.UnitDistanceSquared(unit)` exists on modern clients and returns
   `(distSquared, checked)`. If `checked` is true, live yardage is `math.sqrt(distSquared)`.
-  Access through `_G.UnitDistanceSquared` to maintain zero-warning luacheck on Classic Era.
+  Access through `_G.UnitDistanceSquared` so `wowlua_ls` does not report an undeclared global on Classic Era.
 - **`C_SpecializationInfo.GetSpecialization` answers an INDEX on the modern pair.**
   `origin/forever` and `origin/live` generated API docs return `specializationIndex`
   (not a specID); Blizzard passes it straight to `GetSpecializationInfo` (e.g.
