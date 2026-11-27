@@ -1,12 +1,14 @@
 ---
 name: wow-api-auditor
 description: Verifies Blizzard WoW API signatures, generated-documentation entries, presence, return shapes, argument taint classifications, secret-value annotations and cross-client gating across Classic Era, Anniversary, Titan, Forever and Live using read-only origin/<branch> reads of the local FrameXML checkout, including a blocking return-shape-first gate that establishes every Unit*/item call's nilable, MayReturnNothing, scalar or multi-return shape and ConditionalSecret fields at its documentation pin before the value is used, treats nilability and secrecy as independent, and trusts the pin over any hand-written allow-list (UnitName is AllowedWhenTainted with a secret-string return, UnitNameUnmodified is the untainted variant), plus secret-value power-bar handling, combat-restricted aura tooltip passthrough, awk Name-to-close range reads for nested generated docs, and Forever ClassTalentsFrame/PlayerSpells inspect paths.
-whenToUse: Use when you need to confirm an API's signature, return shape, generated-documentation entry, availability, secret annotation, or aura tooltip passthrough behavior differs across WoW client families; to trace Forever inspect/trait-config paths (ClassTalentsFrame RefreshConfigID, PlayerSpells inspectUnit, INSPECT_TRAIT_CONFIG_ID/TraitConsts, TraitConfigInfo); when grep -A truncates or returns no output for nested documentation blocks and an awk Name-to-close range read is needed; to audit addon code for unsafe secret/combat handling and direct protected-function calls (CanInspect, CheckInteractDistance); to fix or audit the tooltip power bar that shows when UnitPowerMax/UnitPower are secret values on Forever/Live; to verify that issecretvalue, canaccessvalue, and canaccesstable are present and ungated on all five client families before using them without client guards; when harness and release-gate evidence is required before allowing unconditional use; when auditing or reviewing addon diffs for secret-value return-shape correctness and a blocking pass/fail verdict is required; when a Unit*/item call's argument taint class or return shape must be established at the documentation pin before use, including UnitName versus UnitNameUnmodified; or when luacheck reports W113 for issecretvalue, without mutating the checkout.
+whenToUse: Use when you need to confirm an API's signature, return shape, generated-documentation entry, availability, secret annotation, or aura tooltip passthrough behavior differs across WoW client families; to trace Forever inspect/trait-config paths (ClassTalentsFrame RefreshConfigID, PlayerSpells inspectUnit, INSPECT_TRAIT_CONFIG_ID/TraitConsts, TraitConfigInfo); when grep -A truncates or returns no output for nested documentation blocks and an awk Name-to-close range read is needed; to audit addon code for unsafe secret/combat handling and direct protected-function calls (CanInspect, CheckInteractDistance); to fix or audit the tooltip power bar that shows when UnitPowerMax/UnitPower are secret values on Forever/Live; to verify that issecretvalue, canaccessvalue, and canaccesstable are present and ungated on all five client families before using them without client guards; when harness and release-gate evidence is required before allowing unconditional use; when auditing or reviewing addon diffs for secret-value return-shape correctness and a blocking pass/fail verdict is required; when a Unit*/item call's argument taint class or return shape must be established at the documentation pin before use, including UnitName versus UnitNameUnmodified; when a WoW tooltip/backdrop/visual change is proposed and the lifecycle (reset event, existing handler, its installer, target-frame coverage, ordering, content exclusions) must be traced read-only before any edit, because API evidence alone never authorizes a new script hook or repaint machinery; or when luacheck reports W113 for issecretvalue, without mutating the checkout.
 ---
 
 # WoW API Auditor Skill
 
 Use this skill whenever you need to verify how a Blizzard API function works, what its signature and return shape are, whether it is present or behaves differently across the five supported client families (Classic Era, Anniversary, Titan, Forever, Live), whether it carries secret-value or combat-restriction annotations, whether addon code safely handles secret/combat aura tooltip text and protected Blizzard functions, or whether a power-bar gate is secret-safe when UnitPowerMax/UnitPower are secret values on Forever/Live. Every `Unit*`/item read is additionally gated on its documented return shape and argument taint class at the pin (step 5b) before the value is used or reviewed.
+
+An API verdict is evidence about a signature, not permission to change addon architecture. When the work touches tooltip painting, backdrop colour, or any client-repainted visual, step 5c's lifecycle trace is mandatory and blocking **before** the first edit.
 
 ## Steps
 
@@ -113,6 +115,33 @@ Use this skill whenever you need to verify how a Blizzard API function works, wh
 
    **The pin outranks every hand-written list.** If a governance note, an allow-list, or memory of the API disagrees with the generated documentation at the pin, re-read the pin and correct the list before the review continues; cite the pin `path:line` for the corrected claim. Worked example: `UnitName` is `AllowedWhenTainted` with a secret-string return at `UnitDocumentation.lua:2489` (under `Interface/AddOns/Blizzard_APIDocumentationGenerated/`); `UnitNameUnmodified` is the untainted variant (read its own block in the same file and cite the line before relying on it). A list that marks `UnitName` as `AllowedWhenUntainted` is wrong at the pin, and a review built on it misjudges both the argument rule and the secret-string return handling.
 
+5c. **Before-edit lifecycle trace (blocking, read-only, for every tooltip/visual change).** Before touching addon code that paints, recolours, resizes, or otherwise styles a tooltip (backdrop/NineSlice centre colour, texture, font, scale), prove the mechanism end to end **read-only** and report it as a table. Nothing in steps 3-5 authorizes the edit: a documented `AllowedWhenTainted` signature or a working `SetVertexColor` call says the API is *legal*, not that a hook, repaint path, or architecture change is *approved*. Required trace, each row tied to `file:line` evidence from your own reads:
+
+   a. **The reset event** — find the client code path that overwrites the visual, and the exact call that does it. Locate it in `wow-ui-source` with `git show`/`git grep` on the actual ref; never assert it from memory:
+      ```bash
+      cd /home/sam/wow-ui-source
+      git grep -n 'SharedTooltip_SetBackdropStyle' origin/<branch> -- '*.lua'
+      git show origin/<branch>:Interface/AddOns/Blizzard_SharedXML/Tooltips/SharedTooltipTemplates.lua | sed -n '40,70p'
+      git grep -n 'GameTooltip_OnHide\|SetCenterColor' origin/<branch> -- '*.lua'
+      ```
+      Record which event fires the repaint (`OnHide` vs `OnShow` vs `OnTooltipCleared`) and the literal colour it writes.
+   b. **The existing handler in the addon** — prove the handler you intend to use already exists and is called, rather than assuming it: `grep -n 'onTooltipShow\|OnShow' main.lua`, then read the body (`sed -n '<start>,<end>p' main.lua`).
+   c. **Its installer and target-frame coverage** — trace the function that registers the hook, its call sites, and the actual frame list it loops over, and confirm the frame you care about (`GameTooltip`, plus any other tooltip frames) is in that list:
+      ```bash
+      grep -n 'registerTooltipVisualClearing\|tooltipFrame\|installTooltipHooks' main.lua
+      sed -n '<frame-list-start>,<frame-list-end>p' main.lua
+      ```
+      "The addon already hooks OnShow" is only proven when the installer, its call site, and the frame table all show up in your own output.
+   d. **Ordering** — establish that your write lands after the client's reset and before the frame is presented, naming the events in order. If the reset is on `OnHide` and the write on `OnShow`, say so and cite both.
+   e. **Content exclusions** — for every exclusion you claim (item tooltips, non-unit tooltips, fading state), prove where the marker is **set** and where it is **cleared**, and that the set site covers all the content you are excluding:
+      ```bash
+      grep -n 'itemTooltip' main.lua
+      sed -n '<set-site>p;<clear-site>p' main.lua
+      ```
+   f. **Placement** — show the inserted call sits above every early `return` in the handler (re-read the handler after insertion and check).
+
+   Report the trace as a table of `Fact | Evidence (file:line)` rows **before** editing, then state plainly whether the change needs a new hook or can ride an existing one. If a row cannot be evidenced, do not edit — report the missing evidence and ask. A new script hook (`GameTooltip:HookScript("OnShow", ...)` or any other) is a separate architectural decision that needs explicit user approval; see step 8.
+
 6. **Read implementation or call sites via `git show` / `git grep` on the ref.** Determine the client-specific source path first (paths differ by family), then read a section:
    ```bash
    cd /home/sam/wow-ui-source
@@ -162,7 +191,9 @@ Use this skill whenever you need to verify how a Blizzard API function works, wh
 
 7. **Parallel branch comparison.** Run the same `git show ... | sed` / `grep -A` extraction for all five branches and compare outputs side by side; record behavioural deltas (e.g. an API absent on some branches, extra parameters, different return shapes). Do not rely on one branch as representative of the others.
 
-8. **Apply findings.** Use only exact signatures, argument classifications and return shapes verified above (step 5b must have passed for every call before its value is used) in codebase modifications. Do not guess parameters from wikis, which are often outdated. Report a table: branch -> PRESENT/ABSENT, documentation file path, signature/notes.
+8. **Apply findings.** Use only exact signatures, argument classifications and return shapes verified above (step 5b must have passed for every call before its value is used, and step 5c must be complete before any tooltip/visual edit) in codebase modifications. Do not guess parameters from wikis, which are often outdated. Report a table: branch -> PRESENT/ABSENT, documentation file path, signature/notes.
+
+   **Scope discipline.** Touch only the files the user asked about. An audit never authorizes a second change surface: if you were asked about tooltip backdrop colour, item paths, aura paths, hooks you were not asked for, and unrelated files stay untouched. If a fix seems to need an item-path write or a new hook, stop and ask instead of adding it.
 
 9. **Audit secret-value annotations.** For any API whose combat or restriction behavior matters, read the same generated documentation block and capture every annotation line, not only arguments and returns:
    ```bash
@@ -343,11 +374,19 @@ Use this skill whenever you need to verify how a Blizzard API function works, wh
 - **Generated docs are branch-specific.** A documentation file present on one branch may be absent or differently named on another; cite the path actually returned for that branch.
 - **Absence is a result.** Report ABSENT explicitly per branch; never infer presence from another branch. `C_TooltipInfo.GetUnitAura` is absent on the Classic families.
 - **Signature blocks are multi-line.** Use `-A20` or more; truncating hides Returns/Arguments and annotation differences.
+- **A local `grep`/`cat` is not the pin.** A working-tree grep of `Blizzard_APIDocumentationGenerated` locates a file but does not satisfy steps 3-5: the evidence must be `git grep`/`git show` on the five remote refs, per branch, with the exact path. Reading the local checkout is a shortcut that flips results when the working tree sits on another branch.
 - **`grep -A` can return no output or truncate nested docs.** For nested `SpecializationInfoDocumentation`, `SharedTraitsDocumentation`, and `TraitConstantsDocumentation` blocks, use the awk Name-to-close range reads in step 5a and cite the full block. The Forever `GetSpecialization` block includes both `isInspect` and `isPet`; if either is missing from your output, the extraction was truncated — re-run the awk range, never reconstruct the block from memory.
 - **A hand-written allow-list is not a pin.** A short list once marked `UnitName` as `AllowedWhenUntainted`; at the pin it is `AllowedWhenTainted` with a secret-string return (`UnitDocumentation.lua:2489`), and `UnitNameUnmodified` is the untainted variant. Re-read the pin, cite `path:line`, and correct the list before review continues — never let a hand-written classification override the generated documentation.
 - **Nilability and secrecy are independent.** `Nilable`/`MayReturnNothing` answer whether a value can be absent; `SecretWhen…`/`ConditionalSecret`/`NeverSecret` answer whether it can be secret. A secret value can be nil and a nil value can be secret, so each needs its own guard and one flag never proves the other.
 - **Do not treat shape violations as style notes.** A review that says "use exact names" or defers to "run before sign-off" has issued no verdict. Each call needs a blocking PASS/FAIL tied to its pin path:line, its `SecretArguments`, its return shape and its shape-specific guard.
 - **Do not guess multi-return shapes.** `UnitInRaid` returns a nilable index, not a bool; `UnitClass` may return nothing (`MayReturnNothing`), so read the `pcall` ok flag before any return and never destructure without it.
+- **API legality is not edit authorization.** A documented `AllowedWhenTainted` signature (for example `SetVertexColor`) proves the call is permitted, nothing more. It does not authorize a new `HookScript`, a repaint path, or a change to where the addon paints. That is an architecture decision that needs explicit user approval.
+- **Never edit a tooltip/visual before the step 5c trace is complete.** Editing first and tracing after is the failure mode this skill exists to prevent: an unproven hook was added to `main.lua` and reverted by the user. Trace `onTooltipShow`/its installer/frame list/order/content markers read-only, present the table, then edit.
+- **"The addon already hooks OnShow" is a claim, not evidence.** Prove the installer function, its call site and the loop's frame table (`GameTooltip` in it) from your own `sed`/`grep` output. An enclosing-function name alone does not establish which frames receive the hook.
+- **Do not assume an exclusion marker exists.** `state.itemTooltip` only excludes item tooltips if you have shown both where it is set (covering every item path) and where it is cleared on recycle. Otherwise the write can bleed into item content you were told not to touch.
+- **Do not let a fix expand scope.** If the request is a tooltip visual and your change starts adding guards, hooks, or item-path writes, stop: you are no longer implementing the requested change. Revert the extra surface and ask.
+- **Green gates are not acceptance.** A full harness (75/75), linter and package verifiers passing did not stop the user from restoring the published build. Complete evidence without approval does not ship either; state the gates as evidence, present the open decision, and let the user call it.
+- **Do not combine the final gate matrix into one truncating command.** A single chained `run_all.sh; wowlua_ls check; verify_release.sh` invocation aborted twice with no result. Run each gate so its own exit status and tail are visible.
 - **No placeholder audit tables.** A protected-call audit with placeholder text and no file:line entries, or a generic guard claim untied to any call, is a failed audit even when the prose sounds correct. If grep output is unavailable, re-run step 11 until every hit has a concrete file:line and a tied guard or skip.
 - **Never paraphrase documentation field names.** Report groupIndex, tier, and all other field Names exactly as the awk output spells them; normalizing them to talentGroup or moving tier out of the query corrupts the contract.
 - **Forever inspect paths are client-specific.** Use `Blizzard_PlayerSpells/ClassTalents/Blizzard_ClassTalentsFrame.lua` and `Blizzard_PlayerSpells/Blizzard_PlayerSpellsFrame.lua` on `origin/forever`; do not substitute Classic or Retail paths or refs.
@@ -372,11 +411,12 @@ Use this skill whenever you need to verify how a Blizzard API function works, wh
 
 - `git -C /home/sam/wow-ui-source status --short` is empty (working tree untouched).
 - The report covers all five branches with an explicit PRESENT/ABSENT value each.
-- Every PRESENT branch cites the exact `Interface/AddOns/...Documentation.lua` path returned by `git grep -l`.
+- Every PRESENT branch cites the exact `Interface/AddOns/...Documentation.lua` path returned by `git grep -l`, from `git show`/`git grep` on the ref — never from a working-tree `cat`/`grep`.
 - No `git checkout` (or other state-changing git) command was executed.
 - Signatures and annotations applied to code match the generated documentation blocks read from `origin/<branch>:path`.
 - Every audited `Unit*`/item call has its return shape and argument classification established at the pin (`path:line`) before the value is used, with per-value secrecy; `UnitName` is reported as `AllowedWhenTainted` with a secret-string return at `UnitDocumentation.lua:2489` and `UnitNameUnmodified` as the untainted variant, and the pin overrides any hand-written list.
 - Shape violations are reported as blocking pass/fail per call, not as style advice. Presence uses `type(v) == "nil"`; `MayReturnNothing`/multi-return reads the `pcall` ok flag before any return; `UnitInRaid` is treated as a nilable index and `UnitClass` as ok-first.
+- Where an API owns a method (for example `GetColorAlpha` on `SimpleColorSelect` / `ColorPickerFrame.Content.ColorPicker`), the owning object is reported as the pin documents it, not as assumed on the frame.
 - The Forever `GetSpecialization` block is read with the awk range and reports `isInspect` and `isPet` plus the full return shape; no block is reported from memory or reconstructed.
 - `C_TooltipInfo.GetUnitAura` is reported with `SecretWhenUnitAuraRestricted = true` where present, and ABSENT on Classic Era, Anniversary, and Titan.
 - Secret aura tooltip text is documented as forward-only: untouched, never compared or string-processed.
@@ -392,3 +432,6 @@ Use this skill whenever you need to verify how a Blizzard API function works, wh
 - Cross-client secret helper verification lists all five branches with presence counts `1` for `issecretvalue`, `canaccessvalue`, and `canaccesstable`, reports zero `SecretArguments` and zero `SecretWhen` on Classic Era, Anniversary, and Titan, and reports `AllowedWhenUntainted` gating plus `SecretWhen` annotations on Forever and Live.
 - Secret helper definitions in `main.lua` have no `isForever`, `isRetail`, `isClassic`, or `isTitan` guards.
 - Focused harness, full suite on three interpreters, `luacheck`, and `Tools/verify_release.sh --worktree` all pass before claiming that the secret helpers may be used unconditionally.
+- **Before-edit lifecycle trace:** for any tooltip/visual change, step 5c produced a table with `file:line` evidence for (a) the reset event and the literal it writes, (b) the existing handler, (c) its installer, its call site and the frame list containing `GameTooltip`, (d) the order of reset versus write, (e) where the content marker is set and cleared, and (f) the inserted call's placement above all early returns — all read before the first edit.
+- **No unapproved hook:** if the change needed a new script hook, the report says so and asks, and no `HookScript` line exists in the diff without explicit user approval; API findings are reported as evidence, never as permission.
+- **Scope unchanged:** the diff touches only the files the user named, with no item-path, aura-path or unrelated writes added to make the fix “safer”.
