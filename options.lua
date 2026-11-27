@@ -7198,6 +7198,22 @@ local function createDashboard()
         end
 
         frame.ExportDiagnostics = function()
+            -- Shift-click exports the machine-readable form. Same card, same
+            -- layout: a fifth button did not fit the row and a hidden modifier
+            -- costs nothing for the people who never press it.
+            local wantsJSON = (type(IsShiftKeyDown) == "function") and IsShiftKeyDown() == true
+            if (wantsJSON and TT and TT.FormatDiagnosticJSON) then
+                local okJSON, json = pcall(TT.FormatDiagnosticJSON, TT)
+                if (okJSON and type(json) == "string") then
+                    diagBox:SetText(json)
+                    diagBox:SetFocus()
+                    diagBox:HighlightText()
+                    diagActionStatus:SetText("|cffb4e634JSON selected (Ctrl+C)|r")
+                    print("|cff59f0dcTacoTip:|r JSON diagnostic report generated & selected! Press |cffffd100Ctrl+C|r to copy.")
+                    return
+                end
+                print("|cff59f0dcTacoTip:|r JSON export failed: " .. tostring(json))
+            end
             if (TT and TT.FormatDiagnosticExport) then
                 local exp = TT:FormatDiagnosticExport()
                 diagBox:SetText(exp)
@@ -7219,7 +7235,7 @@ local function createDashboard()
             if (frame.ExportDiagnostics) then
                 frame:ExportDiagnostics()
             end
-        end, "Export Markdown", "Generate a clean Markdown diagnostic bundle ready for Discord or GitHub.")
+        end, "Export Markdown", "Generate a clean Markdown diagnostic bundle ready for Discord or GitHub. Shift-click exports schema-versioned JSON for a triage pipeline.")
         exportCard:SetPoint("LEFT", copyCard, "RIGHT", 6, 0)
 
         local refreshCard = createFlatActionCard(diag, 64, 26, "Refresh", "plain", function()

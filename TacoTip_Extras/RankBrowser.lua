@@ -1118,7 +1118,12 @@ local function applyClassIcon(row, entry)
     end
 end
 
+---@param entry table<string, any> Score entry being rendered.
+---@param index number Position of the entry in the current view.
+---@param gsRank number? GearScore rank (falls back to the row index).
+---@param myGUID string? Player's own GUID, for the "YOU" marker.
 local function renderRow(row, entry, index, gsRank, myGUID)
+    if not row then return end
     row.isPlayer = (myGUID ~= nil and entry.guid == myGUID)
     row.gsRank = gsRank
     row.entry = entry
@@ -1180,7 +1185,7 @@ local function renderRow(row, entry, index, gsRank, myGUID)
     -- Level renders blank when unknown (0) -- old rows stay clean.
     local rawLevel = entry.level
     local level = (not isSecretValue(rawLevel)) and tonumber(rawLevel) or 0
-    row.levelText:SetText((level and level > 0) and tostring(level) or "")
+    row.levelText:SetText((level > 0) and tostring(level) or "")
     row.levelText:SetTextColor(MUTED_R, MUTED_G, MUTED_B)
 
     -- Last seen, muted.

@@ -130,10 +130,10 @@ not style choices. each one has a release behind it.
   `verify_release.sh --worktree` and `verify_release_extras.sh --worktree` must
   report PASS before any lane is finished. **`luacheck` is retired**: it has no
   WoW API model (no `C_*`/`Enum`, no frame methods, no secret annotations), so it
-  is not a gate and `.luacheckrc` is legacy. observed 2026-11-25 baseline at
-  v1.1.1: `run_all.sh` 75/75 (lua5.1), `wowlua_ls check .` 59 warnings / 0
-  errors, both verifiers PASS, Forever pins 295/295, font and locale suites ALL
-  PASS. `lua5.1 Tests/harness/load_test.lua` alone is NOT a
+  is not a gate and `.luacheckrc` is legacy. observed 2026-11-27 baseline at
+  v1.1.1: `run_all.sh` 75/75 (lua5.1), `wowlua_ls check .` (0.39) 70 warnings /
+  0 errors, contract pins 72/72, both verifiers PASS, Forever pins 295/295, font
+  and locale suites ALL PASS. `lua5.1 Tests/harness/load_test.lua` alone is NOT a
   gate: the script needs `<projectId> <interface> <layout> <expectFamily> <expectBracket>`
   and a bare call raises at line 637. use `run_all.sh` or pass all five args.
 - **no state-changing git** — nothing is staged or committed by design; the two

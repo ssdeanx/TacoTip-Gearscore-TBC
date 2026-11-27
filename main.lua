@@ -472,6 +472,7 @@ local safeUnitIsPVP = TT.safeUnitIsPVP
 -- All handles are cleared or invalidated by clearTooltipVisuals on every
 -- clear/hide transition.
 ---@class tacoTipTooltipState
+---@field itemBorderColor nil
 ---@field generation integer           -- clear/hide epoch; stale callbacks bail on mismatch
 ---@field currentUnitGUID string|nil   -- GUID of the unit currently rendered
 ---@field currentItemLink string|nil   -- item link currently rendered
@@ -2206,6 +2207,10 @@ local function safePortraitUnitVisible(unit)
 end
 
 local function applyPortrait3DUnit(tooltip, portrait, unit, source)
+    if (type(portrait) ~= "table") then
+        -- No model frame on this client/tooltip: nothing to apply.
+        return true
+    end
     local uGuid = (unit and safeUnitGUID(unit)) or nil
     local modelKey = (uGuid and not isSecretValue(uGuid)) and uGuid or unit
     portrait._tacoTipPendingSetUnit = nil
@@ -2669,6 +2674,9 @@ do
         return memoSeq
     end
 
+    ---@param memo table
+    ---@param count any
+    ---@return any
     local function evictScoreMemoHalf(memo, count)
         local remaining = count or 0
         if (remaining < GS_SCORE_MEMO_CAP) then
@@ -6168,10 +6176,16 @@ local function isUnitHoverTarget(tooltip, parent)
     return false
 end
 
+---@param tooltip table? GameTooltip passed in by the hook; guard it anyway
+---@param parent table? Frame that requested the tooltip
 local function onGameTooltipSetDefaultAnchor(tooltip, parent)
+    if (not tooltip) then
+        return
+    end
     if (TacoTipConfig.anchor_mouse_spells) then
-        local parentparent = parent and parent:GetParent()
-        if (parent and (parent.action or parent.spellId or (parentparent and parentparent.action) or (parentparent and parentparent.spellId))) then
+        local parentparent = parent and parent.GetParent and parent:GetParent()
+        if (type(tooltip.SetOwner) == "function" and parent
+                and (parent.action or parent.spellId or (parentparent and parentparent.action) or (parentparent and parentparent.spellId))) then
             if (parentparent == MultiBarBottomRight or parentparent == MultiBarRight or parentparent == MultiBarLeft) then
                 tooltip:SetOwner(parent, "ANCHOR_LEFT")
             else
@@ -6195,25 +6209,35 @@ local function onGameTooltipSetDefaultAnchor(tooltip, parent)
     end
     if (TacoTipConfig.anchor_mouse) then
         if (not TacoTipConfig.anchor_mouse_world or TT:GetMouseFocus() == WorldFrame) then
-            if (not TacoTipMouseAnchor) then
+            -- TacoTipMouseAnchor is created lazily, so the global is genuinely
+            -- nil until the first anchor is requested; snapshot it so the nil
+            -- checks below are not treated as dead branches.
+            ---@type any
+            local mouseAnchor = TacoTipMouseAnchor
+            if (not mouseAnchor) then
                 CreateMouseAnchor()
+                mouseAnchor = TacoTipMouseAnchor
             end
-            if (TT.UpdateMouseAnchorPosition) then
-                TT.UpdateMouseAnchorPosition(true)
+            if (mouseAnchor) then
+                if (TT.UpdateMouseAnchorPosition) then
+                    TT.UpdateMouseAnchorPosition(true)
+                end
+                tooltip:ClearAllPoints()
+                tooltip:SetPoint("BOTTOMLEFT", mouseAnchor, "CENTER", 10, 10)
+                TT.ev.anchorMouse = (TT.ev.anchorMouse or 0) + 1
             end
-            tooltip:ClearAllPoints()
-            tooltip:SetPoint("BOTTOMLEFT", TacoTipMouseAnchor, "CENTER", 10, 10)
-            TT.ev.anchorMouse = (TT.ev.anchorMouse or 0) + 1
         end
     else
         if (TacoTipConfig.custom_pos) then
-            if (not TacoTipDragButton and TacoTip_CustomPosEnable) then
+            ---@type any
+            local dragButton = TacoTipDragButton
+            if (not dragButton and TacoTip_CustomPosEnable) then
                 TacoTip_CustomPosEnable(false)
             end
-            if (TacoTipDragButton) then
+            if (dragButton) then
                 tooltip:ClearAllPoints()
                 local anchorPoint = TacoTipConfig.custom_anchor or "TOPLEFT"
-                tooltip:SetPoint(anchorPoint, TacoTipDragButton, anchorPoint)
+                tooltip:SetPoint(anchorPoint, dragButton, anchorPoint)
                 TT.ev.anchorCustomPos = (TT.ev.anchorCustomPos or 0) + 1
             end
         elseif (TacoTipConfig.show_hp_bar and TacoTipConfig.show_power_bar) then

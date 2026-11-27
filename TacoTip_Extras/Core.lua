@@ -1404,7 +1404,7 @@ local function weaponText(label, slot)
         return label .. " item=unknown enchant=unknown gems=unknown sockets=unknown temporary=unknown"
     end
 
-    local itemID, itemKnown = cellValue(slot.itemID)
+    local itemID, itemKnown = cellValue(slot and slot.itemID)
     return label
         .. " item=" .. (itemKnown and formatNumber(itemID) or "unknown")
         .. " enchant=" .. permanentState(slot)
@@ -1417,6 +1417,10 @@ local function slotText(slotID, slot)
     local state = rawState(slot)
     local line = "slot=" .. slotID .. " state=" .. state
     if state ~= "occupied" then
+        return line
+    end
+
+    if slot == nil then
         return line
     end
 

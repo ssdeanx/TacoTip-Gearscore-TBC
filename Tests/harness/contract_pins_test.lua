@@ -1874,6 +1874,56 @@ do
 end
 
 --------------------------------------------------------------------------
+-- v1.1.1 phase-1 diagnostics: the report is machine-readable, redactable and
+-- carries the new completeness sections. These pins exist because the export
+-- is the artifact that leaves the machine -- a broken JSON body or a leaked
+-- character name is a real defect, not a cosmetic one.
+--------------------------------------------------------------------------
+do
+    local okCollect, diag = STD.pcall(TT.CollectDiagnostics, TT)
+    local ids = {}
+    if (okCollect and type(diag) == "table") then
+        for i = 1, #(diag.sections or {}) do ids[#ids + 1] = diag.sections[i].id end
+    end
+    local function has(id)
+        for i = 1, #ids do if (ids[i] == id) then return true end end
+        return false
+    end
+    check("diagnostics: phase-1 sections are collected",
+        has("session") and has("capabilities") and has("integrations")
+            and has("configuration") and has("saved-variables") and has("self-checks"),
+        table.concat(ids, ","))
+
+    local okJson, json = STD.pcall(TT.FormatDiagnosticJSON, TT)
+    check("diagnostics: JSON export is a schema-versioned object",
+        okJson and type(json) == "string"
+            and json:sub(1, 1) == "{" and json:sub(-1) == "}"
+            and json:find('"formatVersion":2', 1, true) ~= nil
+            and json:find('"sections":[', 1, true) ~= nil
+            and json:find('"problems":[', 1, true) ~= nil,
+        "ok=" .. describe(okJson) .. " head=" .. describe(type(json) == "string" and json:sub(1, 48)))
+
+    local identity = TT.diagIdentity or {}
+    local okRedacted, redacted = STD.pcall(TT.FormatDiagnosticJSON, TT, { redact = true })
+    local leaks = false
+    if (okRedacted and type(redacted) == "string") then
+        if (type(identity.name) == "string" and #identity.name > 1
+                and redacted:find(identity.name, 1, true)) then leaks = true end
+        if (type(identity.realm) == "string" and #identity.realm > 1
+                and redacted:find(identity.realm, 1, true)) then leaks = true end
+    end
+    check("diagnostics: redacted export carries no character or realm name",
+        okRedacted and type(redacted) == "string" and not leaks,
+        "ok=" .. describe(okRedacted) .. " name=" .. describe(identity.name)
+            .. " realm=" .. describe(identity.realm) .. " leaked=" .. describe(leaks))
+
+    local okMd, md = STD.pcall(TT.FormatDiagnosticExport, TT, { redact = true })
+    check("diagnostics: markdown export accepts the redact option",
+        okMd and type(md) == "string" and #md > 0,
+        "ok=" .. describe(okMd) .. " bytes=" .. describe(type(md) == "string" and #md))
+end
+
+--------------------------------------------------------------------------
 -- Report.
 --------------------------------------------------------------------------
 local fails = 0

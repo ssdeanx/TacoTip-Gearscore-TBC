@@ -24,19 +24,20 @@ clients: [Classic Era / SoD, TBC Anniversary, WotLK Titanforge, WoW Forever, Ret
 interfaces: ["11509", "20506", "38002", "16001", "120105"]
 tags: [tooltip, gearscore, gear-score, 3d-portrait, class-colors, talents, pawn, inspect, enhancement, cross-engine]
 requires: [LibStub, CallbackHandler-1.0, LibDetours-1.0, LibDataBroker-1.1, LibDBIcon-1.0, Pawn, LibSharedMedia-3.0, SharedMedia]
-status: 1.1.1 Zone row on every client, pending in-game verification
-linter: wowlua_ls check — 59 warnings / 0 errors (build 0.0.0), no new warnings; luacheck retired, it has no WoW API model (2026-11-25)
+status: 1.1.1 Zone row on every client + enterprise diagnostics, pending in-game verification
+linter: wowlua_ls check — 70 warnings / 0 errors (build 0.39), no new errors; luacheck retired, it has no WoW API model (2026-11-27)
 contract audit: 119 Unit/Item call sites audited, 22 corrected, independent review PASS (2026-11-10); shape-first return-shape review PASS on 1.0.7 diffs (2026-11-17)
-gates: main run_all 75/75 (lua5.1), forever_tooltip 295/295, tooltip CLASSIC_ERA/TBC_ANNIV/TITANFORGE 261/261, FOREVER 268/268, RETAIL 267/267, verify_release --worktree PASS (2026-11-27)
+gates: main run_all 75/75 (lua5.1), forever_tooltip 295/295, contract pins 72/72, tooltip CLASSIC_ERA/TBC_ANNIV/TITANFORGE 261/261, FOREVER 268/268, RETAIL 267/267, verify_release --worktree PASS (2026-11-27)
 updated: 2026-11-27
 ```
 
 # ⚡ <span style="color:#b4e634">**_**TacoTip**_**</span> ⚡
 
 ![tbc-ss1](https://media.forgecdn.net/attachments/2178/795/1-png.png)
+![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)
 
 <p align="center">
-  <a href="https://www.curseforge.com/wow/addons/tacotip-gearscore"><img src="https://img.shields.io/badge/Downloads-300%2C000%2B-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white" alt="Downloads" /></a>
+  <a href="https://www.curseforge.com/wow/addons/tacotip-gearscore"><img src="https://img.shields.io/badge/Downloads-350%2C000%2B-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white" alt="Downloads" /></a>
   <a href="https://www.curseforge.com/wow/addons/tacotip-gearscore"><img src="https://img.shields.io/badge/Release-v1.1.1-gold?style=for-the-badge&logo=worldofwarcraft&logoColor=white" alt="Version" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="License" /></a>
   <a href="https://discord.gg/JuVJBwXqv"><img src="https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord" /></a>
@@ -56,9 +57,9 @@ updated: 2026-11-27
 
 <div align="center">
 
-## 🏆 300,000+ Downloads Milestone & Community Celebration
+## 🏆 350,000+ Downloads Milestone & Community Celebration
 
-**A monumental thank you to over 300,000 World of Warcraft players and guild leaders worldwide!**
+**A monumental thank you to over 350,000 World of Warcraft players and guild leaders worldwide!**
 _Your passionate feedback, bug reports, and community support have powered TacoTip from a Classic tooltip tweak into the definitive cross-engine tooltip suite._
 **[Join our official Discord community](https://discord.gg/JuVJBwXqv)** to share your ideas, get instant support, and shape the next generation of features!
 
@@ -128,6 +129,14 @@ _Your passionate feedback, bug reports, and community support have powered TacoT
 ## <span style="color:#e67e23">What's New in v1.1.1</span>
 
 🌍 **<span style="color:#b4e634">The `Zone:` row now works on every client, not just WoW Forever (`main.lua`):</span>** Bumped TacoTip to `1.1.1`. Hover a **player, target, party or raid** unit frame and the tooltip gains a `Zone:` line showing where that character stands — Elwynn Forest, Orgrimmar, wherever the client can place them. Until now the row was switched on for **WoW Forever only**, so Classic Era, TBC Anniversary, WotLK Titanforge and Retail never showed it, even though the client has exposed the same map API on all five. It is now drawn everywhere, and the **only** things that take it away are **combat and instance encounters** — exactly as it should be. The label is the game's own localized `ZONE` string, so it is already translated in every language TacoTip supports. If the client cannot say where a unit is (for example a target who is not in your group), the row is simply left out rather than guessed. Hover in game with `/tt diag` open and the new `zone row` line tells you the owner unit, whether it is eligible, and the zone it resolved.
+
+🩺 **<span style="color:#b4e634">Enterprise diagnostics — `/tt diag` now tells you everything needed to explain a bug (`diagnostics.lua`):</span>** The report grew five new sections, and every one of them is read-only:
+- **Session & identity** — a session id, uptime, character-realm, client build/version/toc and client locale, so a pasted report can be matched to a specific load.
+- **Client capabilities** — which of 24 client APIs this client actually exposes, with the missing ones listed by name. On a five-client addon, that is the first question every bug report starts with.
+- **Integrations** — Pawn, TacoTip Extras (version and whether its report API is present), FojjiCore, BetterBlizzFrames and its suppression state, and the six libraries, each present or absent.
+- **Effective configuration** — the settings that actually drive what you see (layout, border, background, portrait, row toggles), grouped and de-duplicated, so a report reproduces your rendering.
+- **Saved variables** — config key count and version, inspect-cache size, progression history against its cap, and the Extras database row counts when Extras is loaded. That separates "my settings reset" from "my settings never saved".
+On top of that, six **self-checks** run at report time (GearScore module, bracket sanity, config version, tooltip hook, counters, identity) and any failure becomes a real problem in the verdict rather than a silent pass. The report is also available as **JSON** with a schema version, and both the JSON and the markdown export can be **redacted** — your character name, realm and GUIDs are scrubbed, so a report can be shared without leaking identity. In the `/tt` dashboard, **Export Markdown** copies the human-readable report — **Shift-click** the same button for the JSON form.
 
 ---
 

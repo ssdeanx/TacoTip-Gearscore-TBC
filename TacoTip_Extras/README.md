@@ -25,10 +25,13 @@ clients: [Classic Era / SoD, TBC Anniversary, WotLK Titanforge, WoW Forever, Ret
 interfaces: ["11509", "20506", "38002", "16001", "120105", "120107"]
 tags: [tacotip, gearscore, leaderboard, ranking, p2p, audit, inspect, enhancements, companion]
 status: 1.3.6 fixes the PvP chat-restriction error and faction views; pending in-game verification
-linter: wowlua_ls check . — 59 warnings / 0 errors repo-wide (2026-11-25)
-updated: 2026-11-26
+linter: wowlua_ls check . — 70 warnings / 0 errors repo-wide, wowlua_ls 0.39 (2026-11-27)
+updated: 2026-11-27
 ```
 
+# **___TacoTip Extras___**
+
+![TacoTip Extras](https://media.forgecdn.net/attachments/2065/485/2-png.png)
 
 **TacoTip Extras** is an optional companion add-on for [TacoTip](https://www.curseforge.com/wow/addons/tacotip-gearscore). It adds enhancement-aware GearScore information to genuine player tooltips, summaries in the Character and Inspect equipment windows, and a Server-Wide GearScore Leaderboard with peer-to-peer sync. TacoTip stays separately installed and keeps providing everything else it does.
 

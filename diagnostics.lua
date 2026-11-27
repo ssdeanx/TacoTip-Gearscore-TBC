@@ -75,15 +75,17 @@ end
 -- asserts the table, not chat text.
 --
 -- A row is { label = string, value = string, status = "ok"|"info"|"warn"|"error" }.
--- Section ids are stable and their order is fixed by DIAG_SECTION_ORDER.
+-- Section ids are stable. The order is fixed by DIAG_SECTION_BUILDERS below,
+-- which pairs each id with its collector -- one list, so an inserted section
+-- cannot silently mislabel the failures of every section after it.
 local DIAG_STATUS = { ok = true, info = true, warn = true, error = true }
-local DIAG_SECTION_ORDER = {
-    "environment", "active-unit", "tooltip", "inspect",
-    "events", "inspect-frame", "errors", "problems",
-}
 local DIAG_MAX_ERROR_ROWS = 10
 local DIAG_MAX_PROBLEM_ROWS = 12
 local DIAG_ZERO_RENDER_WARN_SECONDS = 120
+-- Bumped whenever the shape of the report changes (sections, row semantics,
+-- export format). A pasted report carries it, so a report from an older build
+-- is never parsed with this build's assumptions.
+local DIAG_FORMAT_VERSION = 2
 
 local function diagValue(value)
     if (value == nil) then return "unknown" end
@@ -969,23 +971,389 @@ local function collectErrorsSection()
     return s
 end
 
+
+-- ============================================================================
+-- PHASE 1 — information completeness.
+--
+-- These collectors are pure reads: no client call that mutates state, no
+-- allocation on the tooltip path, nothing cached. They answer the four
+-- questions a report has to answer before anyone can act on it:
+--   * what is this client capable of?        (capabilities)
+--   * what else is installed and talking?    (integrations)
+--   * how is this character actually set up? (configuration)
+--   * is the saved data intact?              (saved-variables, self-checks)
+-- ============================================================================
+
+-- One session identifier, stable for the life of this load. Deliberately not
+-- persisted: writing a counter into TacoTipConfig would change a shipped
+-- saved-variable shape for a cosmetic field.
+local diagSessionId = nil
+local function diagEnsureSessionId()
+    if (diagSessionId) then return diagSessionId end
+    local now = (type(GetServerTime) == "function") and GetServerTime() or 0
+    local up = (type(GetTime) == "function") and GetTime() or 0
+    diagSessionId = string.format("%08X-%04X",
+        math.floor(tonumber(now) or 0) % 4294967296,
+        math.floor((tonumber(up) or 0) * 1000) % 65536)
+    return diagSessionId
+end
+
+local function diagPlainString(value)
+    if (isSecretValue(value) or type(value) ~= "string" or value == "") then
+        return nil
+    end
+    return value
+end
+
+local function collectSessionSection()
+    local s = diagSection("session", "session & identity")
+    diagRow(s, "session id", diagEnsureSessionId(), "info")
+    local elapsed, uptimeText = diagUptime()
+    diagRow(s, "session started", (elapsed and elapsed > 0)
+        and ("uptime " .. uptimeText) or "unknown", "info")
+
+    local name, realm
+    if (type(UnitName) == "function") then
+        local okN, n, r = pcall(UnitName, "player")
+        if (okN) then name, realm = diagPlainString(n), diagPlainString(r) end
+    end
+    if (not realm and type(GetRealmName) == "function") then
+        local okR, r = pcall(GetRealmName)
+        if (okR) then realm = diagPlainString(r) end
+    end
+    TT.diagIdentity = { name = name, realm = realm }
+    diagRow(s, "character", name and (realm and (name .. "-" .. realm) or name) or "unknown", "info")
+
+    local build
+    if (type(GetBuildInfo) == "function") then
+        local okB, version, buildNo, buildDate, toc = pcall(GetBuildInfo)
+        if (okB) then
+            build = string.format("%s build %s (%s), toc %s",
+                tostring(version), tostring(buildNo), tostring(buildDate), tostring(toc))
+        end
+    end
+    diagRow(s, "client build", build or "unknown", "info")
+    local loc = (type(GetLocale) == "function") and select(1, GetLocale()) or nil
+    diagRow(s, "client locale", tostring(loc or "?"), "info")
+    diagRow(s, "report format", "v" .. tostring(DIAG_FORMAT_VERSION)
+        .. " (markdown + json export)", "info")
+    return s
+end
+
+-- Every client API whose PRESENCE changes what the addon can do. A missing one
+-- on a report explains a whole class of "it does nothing here" without asking
+-- the user anything.
+local DIAG_CAPABILITIES = {
+    "C_Map.GetBestMapForUnit",
+    "C_Map.GetMapInfo",
+    "TooltipDataProcessor.AddTooltipPostCall",
+    "Enum.TooltipDataType.Unit",
+    "C_RestrictedActions.IsAddOnRestrictionActive",
+    "Enum.AddOnRestrictionType.Chat",
+    "C_Secrets.CanCompareUnitTokens",
+    "C_Traits.GetGroupDisplayInfoByTreeID",
+    "C_Traits.GetGroupCurrencyInfo",
+    "C_SpecializationInfo.GetSpecializationInfo",
+    "C_SpecializationInfo.GetTalentInfo",
+    "C_Item.GetItemInfo",
+    "C_Item.RequestLoadItemDataByID",
+    "C_Item.GetItemNumSockets",
+    "C_AddOns.GetAddOnMetadata",
+    "C_AddOns.IsAddOnLoaded",
+    "C_ChatInfo.SendAddonMessage",
+    "GameTooltip.FadeOut",
+    "GetMouseFoci",
+    "GetItemStats",
+    "canaccesstable",
+    "issecretvalue",
+    "canaccessvalue",
+    "debugprofilestop",
+}
+
+local function diagResolvePath(path)
+    local node = _G
+    for part in string.gmatch(path, "[^%.]+") do
+        if (node == nil or (type(node) ~= "table" and type(node) ~= "userdata")) then
+            return nil
+        end
+        node = node[part]
+        if (node == nil or node == false) then return nil end
+    end
+    return node
+end
+
+local function collectCapabilitySection()
+    local s = diagSection("capabilities", "client capabilities")
+    local missing = {}
+    for i = 1, #DIAG_CAPABILITIES do
+        if (diagResolvePath(DIAG_CAPABILITIES[i]) == nil) then
+            missing[#missing + 1] = DIAG_CAPABILITIES[i]
+        end
+    end
+    local present = #DIAG_CAPABILITIES - #missing
+    diagRow(s, "apis probed", string.format("%d present, %d absent (of %d)",
+        present, #missing, #DIAG_CAPABILITIES), #missing > 0 and "info" or "ok")
+    diagRow(s, "absent apis", #missing > 0 and table.concat(missing, ", ") or "none",
+        #missing > 0 and "warn" or "ok")
+    return s
+end
+
+local function diagAddonVersion(addon)
+    local fn = (_G.C_AddOns and type(_G.C_AddOns.GetAddOnMetadata) == "function")
+        and _G.C_AddOns.GetAddOnMetadata or _G.GetAddOnMetadata
+    if (type(fn) ~= "function") then return "?" end
+    local ok, v = pcall(fn, addon, "Version")
+    return (ok and diagPlainString(v)) or "?"
+end
+
+local function diagAddonLoaded(addon)
+    local fn = (_G.C_AddOns and type(_G.C_AddOns.IsAddOnLoaded) == "function")
+        and _G.C_AddOns.IsAddOnLoaded or _G.IsAddOnLoaded
+    if (type(fn) ~= "function") then return nil end
+    local ok, loaded = pcall(fn, addon)
+    if (not ok) then return nil end
+    return loaded == true
+end
+
+local function collectIntegrationSection()
+    local s = diagSection("integrations", "integrations & libraries")
+    local role = "absent"
+    if (type(_G.TT_PAWN) == "table") then
+        role = "loaded v" .. diagAddonVersion("Pawn")
+    elseif (diagAddonLoaded("Pawn") == true) then
+        role = "loaded (no API table)"
+    end
+    diagRow(s, "Pawn", role, (type(_G.TT_PAWN) == "table") and "ok" or "info")
+
+    local extrasLoaded = diagAddonLoaded("TacoTip_Extras")
+    local extrasReport = type(_G.TacoTipExtrasGetDiagnosticsReport) == "function"
+    diagRow(s, "TacoTip Extras", extrasLoaded == nil and "unknown"
+        or (extrasLoaded and ("loaded v" .. diagAddonVersion("TacoTip_Extras")
+            .. (extrasReport and ", report api" or ", NO report api"))
+            or "not loaded"),
+        extrasLoaded == nil and "info" or ((extrasLoaded and extrasReport) and "ok" or "info"))
+
+    local fojji = diagAddonLoaded("FojjiCore")
+    diagRow(s, "FojjiCore row block", fojji == nil and "unknown"
+        or (fojji and "installed (BiS option switched off at source)" or "not installed"),
+        "info")
+    local bbf = diagAddonLoaded("BetterBlizzFrames")
+    diagRow(s, "BetterBlizzFrames", bbf == nil and "unknown"
+        or (bbf and "installed" or "not installed"), "info")
+    diagRow(s, "BBF suppression", tostring((TT.ev or {}).bbfTooltipsSuppressed or "not triggered"), "info")
+
+    local libs = {}
+    local function addLib(name)
+        local present = false
+        if (type(LibStub) == "table" and type(LibStub.GetLibrary) == "function") then
+            local ok, lib = pcall(LibStub.GetLibrary, LibStub, name, true)
+            present = (ok and type(lib) == "table")
+        end
+        libs[#libs + 1] = name .. (present and "=present" or "=absent")
+    end
+    addLib("LibForeverInspector")
+    addLib("LibDetours-1.0")
+    addLib("CallbackHandler-1.0")
+    addLib("LibDataBroker-1.1")
+    addLib("LibDBIcon-1.0")
+    addLib("LibSharedMedia-3.0")
+    diagRow(s, "LibStub libraries", table.concat(libs, ", "), "info")
+    diagRow(s, "inspector", string.format("family=%s, interface=%s",
+        tostring(CI and CI.family or "?"), tostring(CI and CI.interfaceVersion or "?")), "info")
+    return s
+end
+
+-- The effective configuration, grouped, deterministic, and truncated: a report
+-- that cannot reproduce the player's rendering is not actionable.
+local CONFIG_LAYOUT_KEYS = {
+    "tip_style", "tooltip_scale", "tooltip_font", "tooltip_font_size",
+    "tooltip_max_width", "tooltip_delay", "class_icon_size",
+}
+local CONFIG_BORDER_KEYS = {
+    "tooltip_border_texture", "tooltip_border_alpha", "tooltip_border_edge_size",
+    "tooltip_border_use_class", "tooltip_border_item_quality",
+    "tooltip_border_color_r", "tooltip_border_color_g", "tooltip_border_color_b",
+}
+local CONFIG_BACKGROUND_KEYS = {
+    "tooltip_background_texture", "tooltip_background_alpha",
+    "tooltip_background_use_class", "tooltip_background_color_r",
+    "tooltip_background_color_g", "tooltip_background_color_b",
+}
+local CONFIG_PORTRAIT_KEYS = {
+    "tooltip_portrait", "tooltip_portrait_3d", "tooltip_portrait_scale",
+    "tooltip_portrait_zoom", "tooltip_portrait_invert_side",
+}
+local CONFIG_BEHAVIOR_KEYS = {
+    "hide_in_combat", "combat_modifier", "instant_fade",
+    "anchor_mouse", "anchor_mouse_spells", "anchor_mouse_world",
+    "custom_anchor", "show_power_bar", "show_hp_bar", "show_separators",
+    "shaman_blue", "show_gs_player", "show_gs_character", "show_gs_items",
+    "show_ilvl_inline", "show_talents", "show_avg_ilvl", "show_guild_name",
+    "show_guild_rank", "show_realm", "show_titles", "show_achievement_points",
+    "show_pawn_player", "show_team", "show_pvp_icon", "show_role_icon",
+    "show_class_icon", "show_item_level", "color_class", "minimap",
+}
+
+local function diagConfigPart(key)
+    local cfg = _G.TacoTipConfig
+    if (type(cfg) ~= "table") then return nil end
+    local value = cfg[key]
+    if (value == nil) then return key .. "=nil" end
+    local kind = type(value)
+    if (kind == "string") then
+        if (value == "") then return key .. "=''" end
+        -- Texture/font paths: keep only the basename, the report stays readable
+        -- and a localized client still identifies the face.
+        local base = value:match("([^\\/]+)$") or value
+        return key .. "=" .. base
+    elseif (kind == "number") then
+        if (value == math.floor(value)) then return key .. "=" .. tostring(value) end
+        return string.format("%s=%.3f", key, value)
+    elseif (kind == "boolean") then
+        return key .. "=" .. tostring(value)
+    end
+    return key .. "=<" .. kind .. ">"
+end
+
+local function diagConfigLine(keys)
+    local parts = {}
+    for i = 1, #keys do
+        local part = diagConfigPart(keys[i])
+        if (part) then parts[#parts + 1] = part end
+    end
+    if (#parts == 0) then return "unavailable" end
+    return table.concat(parts, " ")
+end
+
+local function collectConfigurationSection()
+    local s = diagSection("configuration", "effective configuration")
+    local cfg = _G.TacoTipConfig
+    if (type(cfg) ~= "table") then
+        diagRow(s, "config", "TacoTipConfig is not a table", "error")
+        return s
+    end
+    diagRow(s, "layout", diagConfigLine(CONFIG_LAYOUT_KEYS), "info")
+    diagRow(s, "border", diagConfigLine(CONFIG_BORDER_KEYS), "info")
+    diagRow(s, "background", diagConfigLine(CONFIG_BACKGROUND_KEYS), "info")
+    diagRow(s, "portrait", diagConfigLine(CONFIG_PORTRAIT_KEYS), "info")
+    diagRow(s, "behavior & rows", diagConfigLine(CONFIG_BEHAVIOR_KEYS), "info")
+    local customPos = cfg.custom_pos
+    if (type(customPos) == "table") then
+        diagRow(s, "custom pos", string.format("[%s, rel=%s, x=%s, y=%s] (#%d)",
+            tostring(customPos[1]), tostring(customPos[2]),
+            tostring(customPos[3]), tostring(customPos[4]), #customPos), "info")
+    end
+    return s
+end
+
+local function diagCountKeys(tbl)
+    if (type(tbl) ~= "table") then return "absent" end
+    local n = 0
+    for _ in pairs(tbl) do n = n + 1 end
+    return n
+end
+
+local function collectSavedVariablesSection()
+    local s = diagSection("saved-variables", "saved variables")
+    local cfg = _G.TacoTipConfig
+    if (type(cfg) ~= "table") then
+        diagRow(s, "TacoTipConfig", "not a table -- settings will not persist", "error")
+        return s
+    end
+    diagRow(s, "TacoTipConfig", string.format("%s top-level keys, conf_version=%s",
+        tostring(diagCountKeys(cfg)), tostring(cfg.conf_version or "nil")),
+        (cfg.conf_version == addOnVersion) and "ok" or "warn")
+    local recent = cfg.recent
+    diagRow(s, "inspect cache", type(recent) == "table"
+        and (tostring(diagCountKeys(recent)) .. " players") or "absent",
+        type(recent) == "table" and "ok" or "warn")
+    local hist = cfg.progression_history
+    diagRow(s, "progression history", type(hist) == "table"
+        and (tostring(#hist) .. " entries, cap " .. tostring(cfg.progression_history_cap or "?")) or "absent", "info")
+    local extrasDB = _G.TacoTipExtrasDB
+    if (type(extrasDB) == "table") then
+        local ranks = 0
+        if (type(extrasDB.ranks) == "table") then
+            for _, realmTbl in pairs(extrasDB.ranks) do
+                if (type(realmTbl) == "table") then
+                    for _ in pairs(realmTbl) do ranks = ranks + 1 end
+                end
+            end
+        end
+        diagRow(s, "TacoTipExtrasDB", string.format("schema=%s, %d rank rows, %d gear rows",
+            tostring(extrasDB.schema or "?"), ranks,
+            (type(extrasDB.gear) == "table") and diagCountKeys(extrasDB.gear) or 0), "info")
+    end
+    return s
+end
+
+-- Self-checks: invariants the addon relies on, evaluated at report time. A
+-- failure is a real finding, so each one also lands in `problems`.
+local function collectSelfCheckSection(problems)
+    local s = diagSection("self-checks", "self-checks")
+    local failures = 0
+    local function check(name, ok, detail)
+        diagRow(s, name, ok and "pass" or ("FAIL: " .. tostring(detail)), ok and "ok" or "error")
+        if (not ok) then
+            failures = failures + 1
+            if (type(problems) == "table") then
+                problems[#problems + 1] = {
+                    severity = "error",
+                    text = "self-check failed: " .. tostring(name) .. " (" .. tostring(detail) .. ")",
+                }
+            end
+        end
+    end
+    local gs = _G.TT_GS
+    check("GearScore module loaded", type(gs) == "table" and type(gs.GetScore) == "function",
+        "TT_GS missing")
+    check("GearScore bracket sane", type(gs) == "table" and type(gs.BRACKET_SIZE) == "number"
+        and gs.BRACKET_SIZE > 0, "BRACKET_SIZE=" .. tostring(type(gs) == "table" and gs.BRACKET_SIZE))
+    local cfgVersion = type(_G.TacoTipConfig) == "table" and _G.TacoTipConfig.conf_version or nil
+    if (cfgVersion == nil) then
+        diagRow(s, "config version", "not written yet (fresh profile)", "info")
+    else
+        check("config version matches addon", cfgVersion == addOnVersion,
+            tostring(cfgVersion) .. " vs " .. tostring(addOnVersion))
+    end
+    check("tooltip unit hook installed", TT.HookedTooltipScripts
+        and TT.HookedTooltipScripts.Unit ~= nil,
+        "TT.HookedTooltipScripts.Unit is nil")
+    check("event counters table present", type(TT.ev) == "table", "TT.ev missing")
+    check("diagnostics identity captured", type(TT.diagIdentity) == "table",
+        "session identity not collected")
+    diagRow(s, "summary", failures == 0 and "all checks passed"
+        or (failures .. " failed"), failures == 0 and "ok" or "error")
+    return s
+end
+
+-- Section id + builder pairs, in report order. Paired rather than two parallel
+-- arrays on purpose: the previous shape indexed DIAG_SECTION_ORDER by builder
+-- position, so inserting a section silently mislabelled every later failure.
+local DIAG_SECTION_BUILDERS = {
+    { "environment", collectEnvironmentSection },
+    { "session", collectSessionSection },
+    { "capabilities", collectCapabilitySection },
+    { "integrations", collectIntegrationSection },
+    { "configuration", collectConfigurationSection },
+    { "saved-variables", collectSavedVariablesSection },
+    { "active-unit", collectActiveUnitSection },
+    { "tooltip", collectTooltipSection },
+    { "inspect", collectInspectSection },
+    { "events", collectEventSection },
+    { "inspect-frame", collectInspectFrameSection },
+    { "errors", collectErrorsSection },
+    { "self-checks", collectSelfCheckSection },
+}
+
 local function collectDiagnosticSections(problems)
-    local builders = {
-        collectEnvironmentSection,
-        collectActiveUnitSection,
-        collectTooltipSection,
-        collectInspectSection,
-        collectEventSection,
-        collectInspectFrameSection,
-        collectErrorsSection,
-    }
     local sections = {}
-    for i = 1, #builders do
-        local ok, section = pcall(builders[i])
+    for i = 1, #DIAG_SECTION_BUILDERS do
+        local id, builder = DIAG_SECTION_BUILDERS[i][1], DIAG_SECTION_BUILDERS[i][2]
+        local ok, section = pcall(builder, problems)
         if (ok and type(section) == "table") then
             sections[#sections + 1] = section
         else
-            local id = DIAG_SECTION_ORDER[i] or ("section-" .. i)
             local failed = diagSection(id, id)
             diagRow(failed, "section failed", tostring(section), "error")
             sections[#sections + 1] = failed
@@ -1032,6 +1400,8 @@ function TT:CollectDiagnostics()
     local sections = collectDiagnosticSections(problems)
     sections[#sections + 1] = collectProblemSection(problems)
     return {
+        formatVersion = DIAG_FORMAT_VERSION,
+        sessionId = diagEnsureSessionId(),
         version = addOnVersion,
         uptime = elapsed,
         uptimeText = uptimeText,
@@ -1198,7 +1568,12 @@ function TT:FormatDiagnosticTraces()
     return table.concat(lines, "\n")
 end
 
-function TT:FormatDiagnosticExport()
+-- Forward declaration: the export below calls this, and a plain `local
+-- function` defined later in the file would leave that call reading a
+-- GLOBAL of the same name (nil at runtime) -- a raise, not a redaction.
+local diagRedact
+
+function TT:FormatDiagnosticExport(opts)
     local lines = {}
     lines[#lines + 1] = "```markdown"
     lines[#lines + 1] = "# TacoTip System Diagnostic Report"
@@ -1279,5 +1654,101 @@ function TT:FormatDiagnosticExport()
     end
 
     lines[#lines + 1] = "```"
-    return table.concat(lines, "\n")
+    local text = table.concat(lines, "\n")
+    if (type(opts) == "table" and opts.redact == true) then
+        text = diagRedact(text)
+    end
+    return text
+end
+
+-- ============================================================================
+-- Machine-readable export.
+--
+-- The markdown report is for a human reading a chat paste; this is for a
+-- triage pipeline. Same collected table, same section order, explicit schema
+-- version so an older report is never parsed with a newer contract. Redaction
+-- is the caller's choice and replaces the character, realm and any GUID-like
+-- token -- the rest of the report carries no personal data by construction.
+-- ============================================================================
+TT.DIAG_FORMAT_VERSION = DIAG_FORMAT_VERSION
+
+diagRedact = function(text)
+    if (type(text) ~= "string") then return text end
+    local identity = TT.diagIdentity or {}
+    local out = text
+    local function scrub(value)
+        if (type(value) ~= "string" or value == "" or #value < 2) then return end
+        local plain = string.gsub(value, "(%W)", "%%%1")
+        out = string.gsub(out, plain, "<redacted>")
+    end
+    scrub(identity.name)
+    scrub(identity.realm)
+    -- GUIDs (Player-1234-00ABCDEF and friends) are stable identifiers.
+    out = string.gsub(out, "Player%-%d+%-%x+", "<guid>")
+    return out
+end
+
+-- JSON string escaping. Lua 5.1 has no %q-equivalent that is JSON-safe, so the
+-- control characters are mapped explicitly and everything else passes through.
+-- Single-quoted Lua strings keep the backslashes readable.
+local JSON_ESCAPE_TABLE = {
+    ['"'] = '\\"',
+    ['\\'] = '\\\\',
+    ['\n'] = '\\n',
+    ['\r'] = '\\r',
+    ['\t'] = '\\t',
+    ['/'] = '/',
+}
+local function diagJsonEscape(value)
+    local text = tostring(value == nil and "" or value)
+    return (string.gsub(text, '[%z\1-\31\\"]', function(ch)
+        return JSON_ESCAPE_TABLE[ch] or string.format("\\u%04X", string.byte(ch))
+    end))
+end
+
+---@param opts {redact: boolean}?
+---@return string
+function TT:FormatDiagnosticJSON(opts)
+    local ok, diag = pcall(function() return TT:CollectDiagnostics() end)
+    if (not ok or type(diag) ~= "table") then
+        return string.format(
+            '{"formatVersion":%d,"error":%s}',
+            DIAG_FORMAT_VERSION, diagJsonEscape(tostring(diag)))
+    end
+    local parts = {}
+    parts[#parts + 1] = '{"formatVersion":' .. tostring(DIAG_FORMAT_VERSION)
+    parts[#parts + 1] = ',"addon":"TacoTip"'
+    parts[#parts + 1] = ',"version":"' .. diagJsonEscape(diag.version) .. '"'
+    parts[#parts + 1] = ',"sessionId":"' .. diagJsonEscape(diag.sessionId) .. '"'
+    parts[#parts + 1] = ',"uptimeSeconds":' .. tostring(tonumber(diag.uptime) or 0)
+    local verdict = diag.verdict or {}
+    parts[#parts + 1] = ',"verdict":{"status":"' .. diagJsonEscape(verdict.status or "?")
+        .. '","summary":"' .. diagJsonEscape(verdict.summary or "") .. '"}'
+    parts[#parts + 1] = ',"sections":['
+    for i = 1, #(diag.sections or {}) do
+        local section = diag.sections[i]
+        if (i > 1) then parts[#parts + 1] = "," end
+        parts[#parts + 1] = string.format('{"id":"%s","title":"%s","rows":[',
+            diagJsonEscape(section.id), diagJsonEscape(section.title))
+        for j = 1, #(section.rows or {}) do
+            local row = section.rows[j]
+            if (j > 1) then parts[#parts + 1] = "," end
+            parts[#parts + 1] = string.format('{"label":"%s","value":"%s","status":"%s"}',
+                diagJsonEscape(row.label), diagJsonEscape(row.value), diagJsonEscape(row.status))
+        end
+        parts[#parts + 1] = "]}"
+    end
+    parts[#parts + 1] = '],"problems":['
+    for i = 1, #(diag.problems or {}) do
+        local problem = diag.problems[i]
+        if (i > 1) then parts[#parts + 1] = "," end
+        parts[#parts + 1] = string.format('{"severity":"%s","text":"%s"}',
+            diagJsonEscape(problem.severity), diagJsonEscape(problem.text))
+    end
+    parts[#parts + 1] = "]}"
+    local json = table.concat(parts)
+    if (type(opts) == "table" and opts.redact == true) then
+        json = diagRedact(json)
+    end
+    return json
 end

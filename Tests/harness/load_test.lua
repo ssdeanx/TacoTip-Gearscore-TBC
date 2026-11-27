@@ -1478,9 +1478,15 @@ do
         local okCollect, diag = pcall(TT.CollectDiagnostics, TT)
         check("0.8.8: TT:CollectDiagnostics returns a table", okCollect and type(diag) == "table")
         if (okCollect and type(diag) == "table") then
+            -- v1.1.1 phase-1 diagnostics: session/capabilities/integrations/
+            -- configuration/saved-variables were added ahead of active-unit, and
+            -- self-checks before problems. The ORDER is the contract this pin
+            -- exists to freeze, not the count.
             local expected = {
-                "environment", "active-unit", "tooltip", "inspect",
-                "events", "inspect-frame", "errors", "problems",
+                "environment", "session", "capabilities", "integrations",
+                "configuration", "saved-variables", "active-unit", "tooltip",
+                "inspect", "events", "inspect-frame", "errors", "self-checks",
+                "problems",
             }
             local idsOK = type(diag.sections) == "table" and #diag.sections == #expected
             local ids = {}

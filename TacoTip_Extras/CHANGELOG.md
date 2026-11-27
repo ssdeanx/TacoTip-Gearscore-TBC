@@ -28,7 +28,12 @@ All notable changes to TacoTip Extras are documented in this file.
 
 ## [1.3.6] — 2026-11-26
 
-### PvP Chat Restriction, Faction-Correct Views & Tooltip Border Ownership
+### PvP Chat Restriction, Faction-Correct Views, Tooltip Border Ownership & Analyzer Nil-Safety
+
+- **`wowlua_ls` 0.36 → 0.39: nil-safety findings fixed at the point of use (`Core.lua`, `RankBrowser.lua`).** The newer analyzer proves more values may be nil; both findings were closed by guarding rather than suppressing, and no `diagnostic disable` was added:
+  - `buildExtrasDiagnosticsReport` reads `cellValue(slot and slot.itemID)` and returns the line early when `slot` is nil, so a slot that vanished between the revision snapshot and the report cannot raise inside the diagnostic itself.
+  - `renderRankRow` returns early on a nil `row`, and the level cell test is `level > 0` (the redundant `and level` is gone now that the analyzer narrows the value).
+- **Repo-wide analyzer baseline is now 70 warnings / 0 errors** (was 59/0 under 0.36); the count moved because the newer analyzer reports more warnings, not because anything was silenced.
 
 - **Protected channel join under an active addon chat restriction (`RankSync.lua`, `Tests/harness/load_test.lua`).** Reported in game entering a PvP match:
 
