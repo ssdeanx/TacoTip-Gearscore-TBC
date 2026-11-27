@@ -285,7 +285,7 @@ local HELP = {
     equipmentMode = {
         heading = "Character & Inspect summary",
         lines = {
-            "Choose what the enhancer shows in both equipment windows. Disabled restores TacoTip's native GearScore and iLvl display. Basic shows Current GS and Average iLvl. Detailed adds conclusive enhancement metrics.",
+            "Choose what the enhancer shows in the inspect window. On Classic Era, TBC Anniversary, WotLK Titanforge and Retail it also replaces the character window summary; on WoW Forever the character window keeps TacoTip's native stats-pane GearScore and iLvl display. Disabled restores TacoTip's native display. Basic shows Current GS and Average iLvl. Detailed adds conclusive enhancement metrics.",
         },
     },
     EquipmentShowUnenhanced = {

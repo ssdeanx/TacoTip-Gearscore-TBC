@@ -526,7 +526,7 @@ local order = {
     "Locale/deDE.lua", "Locale/esES.lua", "Locale/esMX.lua", "Locale/frFR.lua",
     "Locale/itIT.lua", "Locale/koKR.lua", "Locale/ptBR.lua", "Locale/ruRU.lua",
     "Locale/zhCN.lua", "Locale/zhTW.lua", "Locale/enUS.lua",
-    "gearscore.lua", "pawn.lua", "textures.lua", "options.lua", "main.lua",
+    "gearscore.lua", "pawn.lua", "textures.lua", "options.lua", "main.lua", "diagnostics.lua",
 }
 
 -- Baseline for the "TacoTip never replaces a GameTooltip method" pin. rawget is
@@ -1166,8 +1166,8 @@ do
         tocFile:close()
         tocVer = content:match("## Version: ([^\r\n]+)")
     end
-    checks[#checks + 1] = { tocVer == "1.1.0",
-        "1.1.0: TacoTip.toc declares version 1.1.0 (got " .. tostring(tocVer) .. ")" }
+    checks[#checks + 1] = { tocVer == "1.1.1",
+        "1.1.1: TacoTip.toc declares version 1.1.1 (got " .. tostring(tocVer) .. ")" }
 
     -- Pin 5: LibDataBroker-1.1 + LibDBIcon-1.0 minimap launcher wiring
     local LDB = REALG.LibStub and REALG.LibStub("LibDataBroker-1.1", true) or nil
@@ -1626,7 +1626,7 @@ do
         local text7 = table.concat(lines7, "\n")
         check("0.8.8: collection failure still prints the minimal facts",
             okPrint7 and text7:find("diagnostics collection failed", 1, true) ~= nil
-            and text7:find("version: 1.1.0", 1, true) ~= nil
+            and text7:find("version: 1.1.1", 1, true) ~= nil
             and text7:find("load OK:", 1, true) ~= nil
             and text7:find("client family:", 1, true) ~= nil
             and text7:find("interface:", 1, true) ~= nil,

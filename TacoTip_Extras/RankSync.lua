@@ -236,8 +236,73 @@ end
 
 local channelRemovedByUser = false
 
+-- Is addon chat communication restricted RIGHT NOW?
+--
+-- JoinChannelByName and LeaveChannelByName are protected channel operations.
+-- AN ACTIVE CHAT RESTRICTION BLOCKS THEM, and pcall cannot prevent that: the
+-- engine raises ADDON_ACTION_BLOCKED (reported against "UNKNOWN()", because the
+-- protected target is not named for the add-on) before the Lua call returns.
+-- Reported in game entering a PvP match:
+--
+--   [ADDON_ACTION_BLOCKED] AddOn 'TacoTip_Extras' tried to call the protected
+--   function 'UNKNOWN()'.
+--   [TacoTip_Extras/RankSync.lua]:324 in function <RankSync.lua:310>
+--   [TacoTip_Extras/RankSync.lua]:2229 in function <RankSync.lua:2201>
+--
+-- which is exactly the pcall(JoinChannelByName) in joinSyncChannel. The only
+-- safe fix is to never MAKE the protected call while the restriction is
+-- active -- the same rule this repo already applies to _G.PlaySound detours
+-- and protected calls generally.
+--
+-- C_RestrictedActions.IsAddOnRestrictionActive is documented as returning
+-- false while ADDON_RESTRICTION_STATE_CHANGED is dispatching, so callers defer
+-- through a zero-delay timer instead of trusting an answer read mid-dispatch.
+-- A refusal or a secret answer is treated as RESTRICTED (fail closed): making
+-- the blocked call is worse than skipping one sync attempt.
+local ENUM_CHAT_RESTRICTION = nil
+
+-- Resolve lazily rather than once at file scope: the enum table is present on
+-- the modern clients and absent on the classic family, and a value cached as
+-- "absent" at load would never recover if the client exposes it later. In game
+-- this is a table lookup per sync attempt, not a per-frame cost.
+local function chatRestrictionType()
+    if (ENUM_CHAT_RESTRICTION ~= nil) then
+        return ENUM_CHAT_RESTRICTION
+    end
+    local enums = rawget(_G, "Enum")
+    local restrictionTypes = type(enums) == "table" and enums.AddOnRestrictionType or nil
+    if type(restrictionTypes) == "table" and type(restrictionTypes.Chat) == "number" then
+        ENUM_CHAT_RESTRICTION = restrictionTypes.Chat
+    end
+    return ENUM_CHAT_RESTRICTION
+end
+
+local function isChatRestricted()
+    local restrictionType = chatRestrictionType()
+    if restrictionType == nil then
+        return false
+    end
+    local restrictedActions = rawget(_G, "C_RestrictedActions")
+    if type(restrictedActions) ~= "table"
+        or type(restrictedActions.IsAddOnRestrictionActive) ~= "function" then
+        return false
+    end
+    local ok, active = pcall(restrictedActions.IsAddOnRestrictionActive, restrictionType)
+    if not ok or Core.IsSecretValue(active) then
+        return true
+    end
+    return active == true
+end
+
+RankSync.IsChatRestricted = isChatRestricted
+
 local function removeSyncChannelIfMade()
     local g = _G
+    -- A protected leave during an active chat restriction blocks and raises
+    -- ADDON_ACTION_BLOCKED, so skip the whole removal and retry later.
+    if (isChatRestricted()) then
+        return false
+    end
     local leaveByName = rawget(g, "LeaveChannelByName")
     local leaveById = rawget(g, "LeaveChannelByLocalID")
     local getChan = rawget(g, "GetChannelName")
@@ -314,9 +379,18 @@ local function joinSyncChannel()
     local getChan = rawget(g, "GetChannelName")
     local cChat = rawget(g, "C_ChatInfo")
 
+    -- Never issue the protected join while addon chat is restricted. Returns
+    -- false so the caller can pause the session instead of retrying into a
+    -- blocked call (see isChatRestricted above for the in-game report).
+    if (isChatRestricted()) then
+        channel.restricted = true
+        return false
+    end
+    channel.restricted = nil
+
     -- If the channel was already made before or purged, remove it and do not rejoin
     if removeSyncChannelIfMade() or channelRemovedByUser then
-        return
+        return true
     end
 
     local joinFunc = rawget(g, "JoinChannelByName")
@@ -357,6 +431,7 @@ local function joinSyncChannel()
     if resolved then
         suppressChannelFromChat(CHANNEL_NAME)
     end
+    return true
 end
 
 -- The channel participates only while its id is known and the state machine
@@ -2226,7 +2301,25 @@ local function joinThenQuery(retries, token, isManual)
         end
     end
 
-    joinSyncChannel()
+    -- A restricted chat state blocks the protected join. Pause this session
+    -- instead of scheduling the usual retry: retrying lands on the same blocked
+    -- call every time, and the ADDON_ACTION_BLOCKED report is worse than a
+    -- session that says why it stopped. ADDON_RESTRICTION_STATE_CHANGED
+    -- re-drives the sync once the restriction lifts, which is why lastSyncAt is
+    -- cleared here -- the ordinary 30 s throttle must not delay that retry.
+    local joined = joinSyncChannel()
+    if joined == false then
+        lastSyncAt = 0
+        if token == syncSession.token and syncSession.active then
+            syncSession.active = false
+            syncSession.status = "failed"
+            syncSession.reason = "chat_restricted"
+            syncSession.percent = 1
+            syncSession.message = "Sync paused: the client restricts addon chat right now."
+            notifySyncProgress(true)
+        end
+        return
+    end
     armChannelProbe()
     if token == syncSession.token and syncSession.active then
         syncSession.transports = countAvailableTransports()
@@ -2255,7 +2348,19 @@ local function joinThenQuery(retries, token, isManual)
             if token ~= syncSession.token or not syncSession.active then
                 return
             end
-            joinSyncChannel()
+            -- The deferral can land inside a restriction window (a PvP match
+            -- starting during the wait). Re-check before the protected join
+            -- and stop the session rather than retrying into a blocked call.
+            if joinSyncChannel() == false then
+                lastSyncAt = 0
+                syncSession.active = false
+                syncSession.status = "failed"
+                syncSession.reason = "chat_restricted"
+                syncSession.percent = 1
+                syncSession.message = "Sync paused: the client restricts addon chat right now."
+                notifySyncProgress(true)
+                return
+            end
             armChannelProbe()
             RankSync.RequestSync()
             scheduleFinishWindow(token, cTimer)
@@ -2401,6 +2506,23 @@ local function onEvent(_, event, arg1, arg2, arg3, arg4)
     elseif event == "CHAT_MSG_CHANNEL_NOTICE" or event == "CHANNEL_UI_UPDATE" then
         removeSyncChannelIfMade()
         suppressChannelFromChat(CHANNEL_NAME)
+    elseif event == "ADDON_RESTRICTION_STATE_CHANGED" then
+        -- The client documents IsAddOnRestrictionActive as ALWAYS FALSE while
+        -- this event is dispatching, so the answer must be read after the
+        -- dispatch completes. A zero-delay timer is enough: by the time it
+        -- runs the restriction state is live and the join can be re-driven.
+        local cTimer = rawget(_G, "C_Timer")
+        if type(cTimer) ~= "table" or type(cTimer.After) ~= "function" then
+            return
+        end
+        cTimer.After(0, function()
+            if (isChatRestricted()) then
+                return
+            end
+            -- lastSyncAt was cleared when the session paused, so this is not
+            -- held back by the ordinary 30 s re-broadcast throttle.
+            syncNow()
+        end)
     end
 end
 
@@ -2412,6 +2534,11 @@ if syncFrame then
     syncFrame:RegisterEvent("GROUP_ROSTER_UPDATE")
     pcall(function()
         syncFrame:RegisterEvent("PLAYER_GUILD_UPDATE")
+    end)
+    -- Not every client exposes the restriction API; the event is optional and
+    -- registration must never abort the rest of the wiring.
+    pcall(function()
+        syncFrame:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED")
     end)
     syncFrame:RegisterEvent("CHAT_MSG_CHANNEL_NOTICE")
     syncFrame:RegisterEvent("CHANNEL_UI_UPDATE")

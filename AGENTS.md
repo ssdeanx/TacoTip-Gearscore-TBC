@@ -5,8 +5,8 @@ edit. this file is an index, not a second copy.
 
 ## what this repo is
 
-two addons, one repo: **TacoTip** (root, v1.1.0) and **TacoTip Extras**
-(`TacoTip_Extras/`, v1.3.4), for five client families (era 11509, tbc
+two addons, one repo: **TacoTip** (root, v1.1.1) and **TacoTip Extras**
+(`TacoTip_Extras/`, v1.3.6), for five client families (era 11509, tbc
 20506, titanforge 38002, forever 16001, retail 120105; the Extras TOC also
 declares 120107). 1.0.6 was published but never committed; the 1.0.7 version
 bump, Extras tree, deep-audit fixes and behavior-preserving optimizations are
@@ -70,15 +70,23 @@ the five clients are two API worlds. never cross them.
   classic or retail path may shift. the old retail/classic talent block
   keeps its `show_talents and not isForever` gate byte-identical; the camelot
   readout is a separate `show_talents and isForever` branch.
-- **the forever zone row is a client-map read, not a zone scan.**
-  `C_Map.GetBestMapForUnit(unit)` is documented as *"Only works for the player
-  and party members"* (`MapDocumentation.lua:49-60`), so the row is drawn only
+- **the zone row is a client-map read, not a zone scan, and it is NOT
+  family-specific.** `C_Map.GetBestMapForUnit(unit)` is documented as *"Only
+  works for the player and party members"* (`MapDocumentation.lua:49-60` on
+  `origin/forever`/`origin/live`, `:25-32` on the three classic branches — the
+  API exists on all five with the same contract), so the row is drawn only
   where the client answers; `C_Map.GetMapInfo(mapID).name` is the localized
-  zone (`MapDocumentation.lua:312-325`, `UiMapDetails` at `:696-706`) and the
-  label is the client's own `ZONE` string (`FriendsFrame.lua:1135`). scope is
-  the owner frame's `unit`: player/target/party/raid only — nameplates, focus,
-  pets and target-of-target are excluded even for players. a unit the client
-  cannot place gets no row; never guess one.
+  zone (`MapDocumentation.lua:312-325`, `UiMapDetails` at `:696-706`, and it is
+  `MayReturnNothing` on the classic branches) and the label is the client's own
+  `ZONE` string (`FriendsFrame.lua:1135`). scope is the owner frame's `unit`:
+  player/target/party/raid only — nameplates, focus, pets and
+  target-of-target are excluded even for players. a unit the client cannot
+  place gets no row; never guess one. **the only suppression is combat and
+  instance encounters** (`TT:ShouldHideInCombat` plus
+  `C_RestrictedActions` `AddOnRestrictionType.Combat`/`.Encounter`, with
+  `InCombatLockdown` as the fallback where the restriction API is absent).
+  the `isForever` gate was removed on 2026-11-26 by operator direction — the
+  row renders on every client family.
 - **the forever loot-window tooltip is native and must stay native.** it is
   `GameTooltip:SetLootItem` through a secure tooltip-data delegate
   (`TooltipDataHandler.lua:495-517,537`), the loot element rebuilds it every
@@ -194,6 +202,16 @@ source at the pin and, for the mechanism, [warcraft wiki "it's secret"](https://
   a comment why it cannot be secret. `detect_test` pins the nameplate
   isolation separately from the token test — a refused token is *not* a
   distance skip.
+
+**`main.lua` is at Lua 5.1's 200-local chunk ceiling — watch it.** the client
+compiles a chunk with at most 200 LOCAL variables (measured: 200 loads, 201
+fails with "main function has more than 200 local variables"), and the 197th is
+already one address from a file that will not load at all — the tooltip layer
+disappears while every other file still works. the diagnostics report was split
+into `diagnostics.lua` on 2026-11-27 for exactly this reason: `main.lua` went
+199 → 174. `contract_pins_test` pins the budget and the TOC wiring. when it goes
+red, move a self-contained block into its own TOC-loaded file (the diagnostics
+split is the template), never delete a feature to make room.
 
 ## read these first
 

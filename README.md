@@ -12,7 +12,7 @@ __              _____ _____
 
 ```yaml
 name: TacoTip
-version: 1.1.0
+version: 1.1.1
 author: AcidBomb
 maintainer: AcidBomb (Pilsung)
 upstream: TacoTip (GearScore & Talents & Item Level) by kebabstorm
@@ -24,11 +24,11 @@ clients: [Classic Era / SoD, TBC Anniversary, WotLK Titanforge, WoW Forever, Ret
 interfaces: ["11509", "20506", "38002", "16001", "120105"]
 tags: [tooltip, gearscore, gear-score, 3d-portrait, class-colors, talents, pawn, inspect, enhancement, cross-engine]
 requires: [LibStub, CallbackHandler-1.0, LibDetours-1.0, LibDataBroker-1.1, LibDBIcon-1.0, Pawn, LibSharedMedia-3.0, SharedMedia]
-status: 1.0.9 complete; 1.1.0 Forever instant-fade secret-token fix, pending in-game verification
+status: 1.1.1 Zone row on every client, pending in-game verification
 linter: wowlua_ls check — 59 warnings / 0 errors (build 0.0.0), no new warnings; luacheck retired, it has no WoW API model (2026-11-25)
 contract audit: 119 Unit/Item call sites audited, 22 corrected, independent review PASS (2026-11-10); shape-first return-shape review PASS on 1.0.7 diffs (2026-11-17)
-gates: main run_all 75/75 (lua5.1), forever_tooltip 295/295, tooltip FOREVER 267/267, verify_release --worktree PASS (2026-11-25)
-updated: 2026-11-25
+gates: main run_all 75/75 (lua5.1), forever_tooltip 295/295, tooltip CLASSIC_ERA/TBC_ANNIV/TITANFORGE 261/261, FOREVER 268/268, RETAIL 267/267, verify_release --worktree PASS (2026-11-27)
+updated: 2026-11-27
 ```
 
 # ⚡ <span style="color:#b4e634">**_**TacoTip**_**</span> ⚡
@@ -37,7 +37,7 @@ updated: 2026-11-25
 
 <p align="center">
   <a href="https://www.curseforge.com/wow/addons/tacotip-gearscore"><img src="https://img.shields.io/badge/Downloads-300%2C000%2B-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white" alt="Downloads" /></a>
-  <a href="https://www.curseforge.com/wow/addons/tacotip-gearscore"><img src="https://img.shields.io/badge/Release-v1.1.0-gold?style=for-the-badge&logo=worldofwarcraft&logoColor=white" alt="Version" /></a>
+  <a href="https://www.curseforge.com/wow/addons/tacotip-gearscore"><img src="https://img.shields.io/badge/Release-v1.1.1-gold?style=for-the-badge&logo=worldofwarcraft&logoColor=white" alt="Version" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="License" /></a>
   <a href="https://discord.gg/JuVJBwXqv"><img src="https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord" /></a>
 </p>
@@ -103,7 +103,7 @@ _Your passionate feedback, bug reports, and community support have powered TacoT
 | **3D Character Model Portraits** | ✅ Fully Stabilized | ✅ Fully Stabilized | ✅ Fully Stabilized |
 | **Smooth Unit Power & Health Bars** | ✅ Smooth Fade-Out | ✅ Untainted Secret Values | ✅ AllowedWhenTainted |
 | **Group Role-Priority Inspects** | ✅ Tank > Healer > DPS | ✅ Tank > Healer > DPS | ✅ Tank > Healer > DPS |
-| **Dynamic Zone Tracking** | — | ✅ Native `C_Map` Readout | — |
+| **Dynamic Zone Tracking** | ✅ Native `C_Map` Readout | ✅ Native `C_Map` Readout | ✅ Native `C_Map` Readout |
 | **Enterprise Dashboard (`/tt`)** | ✅ `1000×600` Slate & Lime | ✅ `1000×600` Slate & Lime | ✅ `1000×600` Slate & Lime |
 | **Directly Embedded Leaderboard** | ✅ Realm Rankings from peer sync | ✅ Realm Rankings from peer sync | ✅ Realm Rankings from peer sync |
 | **1-Click Markdown Diagnostic Export** | ✅ `/tt report` | ✅ `/tt report` | ✅ `/tt report` |
@@ -122,6 +122,12 @@ _Your passionate feedback, bug reports, and community support have powered TacoT
 | `/tt minimap` or `/tt icon` | Toggle the **LibDBIcon minimap launcher button** |
 | `/tt default` | Reset tooltip placement back to stock game default |
 | `/tt help` | Display full in-game command reference |
+
+---
+
+## <span style="color:#e67e23">What's New in v1.1.1</span>
+
+🌍 **<span style="color:#b4e634">The `Zone:` row now works on every client, not just WoW Forever (`main.lua`):</span>** Bumped TacoTip to `1.1.1`. Hover a **player, target, party or raid** unit frame and the tooltip gains a `Zone:` line showing where that character stands — Elwynn Forest, Orgrimmar, wherever the client can place them. Until now the row was switched on for **WoW Forever only**, so Classic Era, TBC Anniversary, WotLK Titanforge and Retail never showed it, even though the client has exposed the same map API on all five. It is now drawn everywhere, and the **only** things that take it away are **combat and instance encounters** — exactly as it should be. The label is the game's own localized `ZONE` string, so it is already translated in every language TacoTip supports. If the client cannot say where a unit is (for example a target who is not in your group), the row is simply left out rather than guessed. Hover in game with `/tt diag` open and the new `zone row` line tells you the owner unit, whether it is eligible, and the zone it resolved.
 
 ---
 

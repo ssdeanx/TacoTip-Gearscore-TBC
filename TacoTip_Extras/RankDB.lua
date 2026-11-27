@@ -303,13 +303,17 @@ function RankDB.ValidateRecord(record)
     local timestamp = sanitizeNumber(record.timestamp, 0, now + 300) or now
 
     local factionRaw = sanitizeString(record.faction, 16)
-    -- Faction is storage-only and optional, written from local scans only
-    -- (UnitFactionGroup): only a positive Alliance/Horde verdict is kept.
-    -- Anything else -- absent, "Unknown", a legacy value -- stores as nil,
-    -- and the row tooltip renders the faction line only when present.
+    -- Faction is storage-only and optional. A local scan writes it from
+    -- UnitFactionGroup; a peer-synced row arrives without one because the
+    -- R;2 wire carries no faction field. Only a positive Alliance/Horde
+    -- verdict is ever stored -- anything else ("Unknown", a legacy value)
+    -- resolves through the client's English race token and otherwise stays
+    -- nil, and the row tooltip renders the faction line only when present.
     local faction = nil
     if factionRaw == "Alliance" or factionRaw == "Horde" then
         faction = factionRaw
+    elseif (type(Core.ResolveFactionForGUID) == "function") then
+        faction = Core.ResolveFactionForGUID(guid)
     end
 
     local class = sanitizeDisplayString(record.class, 32) or "UNKNOWN"
@@ -402,6 +406,15 @@ function RankDB.StoreRecord(record, realm)
     local existing = db[clean.guid]
 
     if existing and type(existing.timestamp) == "number" and existing.timestamp > clean.timestamp then
+        -- Backfill only the faction, and only when the stored row has none: a
+        -- leaderboard saved before factions were resolved for synced rows
+        -- otherwise stayed faction-less until the player's record aged out.
+        -- This is not a ranking-state change (faction is not part of the sort
+        -- key), so the time comparisons and the "up-to-date" verdict stand.
+        if existing.faction == nil and clean.faction ~= nil then
+            existing.faction = clean.faction
+            dirtyFlags[realmKey] = true
+        end
         return true, "up-to-date"
     end
 

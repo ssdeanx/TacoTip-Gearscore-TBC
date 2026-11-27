@@ -1168,7 +1168,7 @@ local order = {
     "Locale/deDE.lua", "Locale/esES.lua", "Locale/esMX.lua", "Locale/frFR.lua",
     "Locale/itIT.lua", "Locale/koKR.lua", "Locale/ptBR.lua", "Locale/ruRU.lua",
     "Locale/zhCN.lua", "Locale/zhTW.lua", "Locale/enUS.lua",
-    "gearscore.lua", "pawn.lua", "textures.lua", "options.lua", "main.lua",
+    "gearscore.lua", "pawn.lua", "textures.lua", "options.lua", "main.lua", "diagnostics.lua",
 }
 local loadFail
 for _, rel in ipairs(order) do
@@ -1365,11 +1365,12 @@ do
     end
 end
 
--- The Forever zone row is Forever-only. Drive a watched player frame with a
--- client that would happily answer the map query: only the Forever branch may
--- render the row, and the other four families must stay byte-identical.
+-- The Zone row is a unit-frame feature on EVERY client family, not a
+-- Forever-only row. Drive a watched player frame with a client that answers the
+-- map query: the row must render on all five families, because C_Map exists and
+-- documents the same answer everywhere. Only combat / instance encounters may
+-- suppress it (pinned in the block below).
 do
-    local isForeverClient = TT_INSPECTOR and TT_INSPECTOR.IsForever and TT_INSPECTOR:IsForever()
     REALG.__bestMapForUnit = function() return 84 end
     REALG.__mapInfo = function(mapID)
         if (mapID == 84) then return { name = "Elwynn Forest" } end
@@ -1386,16 +1387,38 @@ do
     elseif (GT.__hooks and GT.__hooks.OnTooltipSetUnit) then
         GT.__hooks.OnTooltipSetUnit(GT, REALG.UnitGUID("player"))
     end
-    if (isForeverClient) then
-        check("zone row renders on Forever",
-            string.find(allText(), "Elwynn Forest", 1, true) ~= nil,
-            string.gsub(allText(), "\n", " | "))
-    else
-        check("zone row is Forever-only (not rendered on this family)",
-            string.find(allText(), "Elwynn Forest", 1, true) == nil,
-            string.gsub(allText(), "\n", " | "))
-    end
+    check("zone row renders on this client family",
+        string.find(allText(), "Elwynn Forest", 1, true) ~= nil,
+        string.gsub(allText(), "\n", " | "))
 
+    -- ... and the ONLY suppression is combat / encounter. A combat restriction
+    -- active right now must still take the row away, so the gate cannot pass by
+    -- never suppressing at all.
+    local savedRestricted = REALG.C_RestrictedActions
+    local savedEnums = REALG.Enum
+    REALG.Enum = REALG.Enum or {}
+    REALG.Enum.AddOnRestrictionType = REALG.Enum.AddOnRestrictionType
+        or { Combat = 0, Encounter = 1, ChallengeMode = 2, PvPMatch = 3, Map = 4, Chat = 5 }
+    REALG.C_RestrictedActions = {
+        IsAddOnRestrictionActive = function(restrictionType)
+            return restrictionType == REALG.Enum.AddOnRestrictionType.Combat
+        end,
+    }
+
+    seedTooltip()
+    if (usePipeline) then
+        if (POSTCALLS and POSTCALLS[1]) then
+            POSTCALLS[1].fn(GT, { guid = REALG.UnitGUID("player") })
+        end
+    elseif (GT.__hooks and GT.__hooks.OnTooltipSetUnit) then
+        GT.__hooks.OnTooltipSetUnit(GT, REALG.UnitGUID("player"))
+    end
+    check("zone row is suppressed by an active combat restriction",
+        string.find(allText(), "Elwynn Forest", 1, true) == nil,
+        string.gsub(allText(), "\n", " | "))
+
+    REALG.C_RestrictedActions = savedRestricted
+    REALG.Enum = savedEnums
     GT.GetOwner = savedOwner
     REALG.__bestMapForUnit = nil
     REALG.__mapInfo = nil

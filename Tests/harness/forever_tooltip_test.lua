@@ -830,6 +830,7 @@ end
 -- throwaway copies for the red/green proof; gates always load the tree.
 --------------------------------------------------------------------------
 local MAIN_PATH = STD.getenv("TACOTIP_MAIN_OVERRIDE") or (ROOT .. "main.lua")
+local DIAG_PATH = STD.getenv("TACOTIP_DIAG_OVERRIDE") or (ROOT .. "diagnostics.lua")
 local LIB_PATH = STD.getenv("TACOTIP_LIB_OVERRIDE")
     or (ROOT .. "Libs/LibForeverInspector/LibForeverInspector.lua")
 local order = {
@@ -839,12 +840,14 @@ local order = {
     "Locale/itIT.lua", "Locale/koKR.lua", "Locale/ptBR.lua",
     "Locale/ruRU.lua", "Locale/zhCN.lua", "Locale/zhTW.lua", "Locale/enUS.lua",
     "gearscore.lua", "pawn.lua", "textures.lua", "options.lua", "__MAIN__",
+    "__DIAG__",
 }
 local loadFail
 for _, rel in STD.ipairs(order) do
     local path = rel
     if (rel == "__LIB__") then path = LIB_PATH
     elseif (rel == "__MAIN__") then path = MAIN_PATH
+    elseif (rel == "__DIAG__") then path = DIAG_PATH
     else path = ROOT .. rel end
     local chunk, err = STD.loadfile(path)
     if (not chunk) then loadFail = rel .. " -> " .. tostring(err); break end

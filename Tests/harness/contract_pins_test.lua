@@ -896,6 +896,7 @@ local LIB_PATH = STD.getenv("TACOTIP_LIB_OVERRIDE")
     or (ROOT .. "Libs/LibForeverInspector/LibForeverInspector.lua")
 local GS_PATH = STD.getenv("TACOTIP_GS_OVERRIDE") or (ROOT .. "gearscore.lua")
 local OPTIONS_PATH = STD.getenv("TACOTIP_OPTIONS_OVERRIDE") or (ROOT .. "options.lua")
+local DIAG_PATH = STD.getenv("TACOTIP_DIAG_OVERRIDE") or (ROOT .. "diagnostics.lua")
 
 local order = {
     ROOT .. "Libs/LibStub/LibStub.lua",
@@ -907,6 +908,7 @@ local order = {
     ROOT .. "Locale/ptBR.lua", ROOT .. "Locale/ruRU.lua", ROOT .. "Locale/zhCN.lua",
     ROOT .. "Locale/zhTW.lua", ROOT .. "Locale/enUS.lua",
     GS_PATH, ROOT .. "pawn.lua", ROOT .. "textures.lua", OPTIONS_PATH, MAIN_PATH,
+    DIAG_PATH,
 }
 local loadFail
 for _, path in STD.ipairs(order) do
@@ -1772,6 +1774,103 @@ do
 
     REALG.C_Item.GetItemInfo = saved
     clearSecret()
+end
+
+--------------------------------------------------------------------------
+-- Lua 5.1 local-variable budget for main.lua.
+--
+-- Lua 5.1 bounds a chunk to 200 LOCAL variables (measured: 201 fails to
+-- compile under lua5.1, 200 compiles). main.lua reached 196, i.e. four
+-- declarations of headroom for the entire addon, and the failure mode is
+-- brutal: the 197th local makes the file unloadable on the client while every
+-- other file still works, so the whole tooltip/addon layer silently disappears.
+-- The diagnostics report was split into diagnostics.lua on 2026-11-27 to move
+-- that number back to ~171.
+--
+-- This pin exists so the budget is STATED, not discovered by a user. If it
+-- fails, move a self-contained block into its own TOC-loaded file rather than
+-- deleting features; the split that created diagnostics.lua is the template.
+--
+-- MEASURED, not assumed: the real chunk count is found by padding the file with
+-- dummy locals until `lua5.1 -e "assert(loadfile(...))"` fails, which puts the
+-- true count at 174 after the split (and therefore 199 before it -- ONE local
+-- from the wall). A plain count of column-0 `local` lines reads 171, because
+-- three chunk-level locals sit inside top-level do-blocks; that constant delta
+-- is why the limit below is 193 and not 196.
+do
+    local NON_COLUMN0_CHUNK_LOCALS = 3
+    local COUNT_LIMIT = 196 - NON_COLUMN0_CHUNK_LOCALS   -- 193 column-0 lines
+    local fh = STD.io.open(MAIN_PATH, "r")
+    local count, reason = nil, "main.lua unreadable"
+    if (fh) then
+        local src = fh:read("*a")
+        fh:close()
+        count = 0
+        for line in (src .. "\n"):gmatch("([^\n]*)\n") do
+            if (line:sub(1, 6) == "local ") then
+                local decl = line:sub(7):match("^([^=]*)") or ""
+                if (decl:sub(1, 9) == "function ") then
+                    count = count + 1
+                else
+                    for _ in decl:gmatch("[A-Za-z_][A-Za-z0-9_]*") do
+                        count = count + 1
+                    end
+                end
+            end
+        end
+        reason = "column0=" .. describe(count) .. " (+" .. describe(NON_COLUMN0_CHUNK_LOCALS)
+            .. " in do-blocks) limit=" .. describe(COUNT_LIMIT)
+            .. "; real chunk total is capped at 200 by Lua 5.1"
+    end
+    check("main.lua stays under Lua 5.1's 200-local chunk ceiling",
+        type(count) == "number" and count <= COUNT_LIMIT, reason)
+
+    -- The split must stay wired: diagnostics.lua listed AFTER main.lua in the
+    -- TOC (it reads TT members main.lua publishes), and every diagnostic entry
+    -- point present after a full load.
+    local tocFh = STD.io.open(ROOT .. "TacoTip.toc", "r")
+    local mainIdx, diagIdx, tocSrc = nil, nil, nil
+    if (tocFh) then
+        tocSrc = tocFh:read("*a")
+        tocFh:close()
+        local idx = 0
+        for line in (tocSrc .. "\n"):gmatch("([^\n]*)\n") do
+            if (line:sub(1, 1) ~= "#" and line:match("%S")) then
+                idx = idx + 1
+                if (line:match("^main%.lua%s*$")) then mainIdx = idx end
+                if (line:match("^diagnostics%.lua%s*$")) then diagIdx = idx end
+            end
+        end
+    end
+    check("TacoTip.toc loads diagnostics.lua after main.lua",
+        mainIdx ~= nil and diagIdx ~= nil and diagIdx == mainIdx + 1,
+        "main=" .. describe(mainIdx) .. " diagnostics=" .. describe(diagIdx))
+    -- Every script the TOC lists must exist in the tree. A TOC line that names
+    -- a missing file is a silent partial load on the client (Blizzard logs it
+    -- and keeps going), and the release verifier cannot catch it: --worktree
+    -- archives TRACKED paths only, so a newly added file is invisible until it
+    -- is committed. This pin reads the working tree instead.
+    do
+        local missing = {}
+        for line in (tostring(tocSrc) .. "\n"):gmatch("([^\n]*)\n") do
+            local rel = line:gsub("^%s+", ""):gsub("%s+$", "")
+            if (rel ~= "" and rel:sub(1, 1) ~= "#" and rel:match("%.lua$")) then
+                local probe = STD.io.open(ROOT .. (rel:gsub("\\", "/")), "r")
+                if (probe) then probe:close() else missing[#missing + 1] = rel end
+            end
+        end
+        check("every .lua file listed in TacoTip.toc exists in the tree",
+            #missing == 0, #missing > 0 and table.concat(missing, ", ") or "all present")
+    end
+
+    check("the diagnostics entry points are defined after a full load",
+        type(TT.CollectDiagnostics) == "function"
+            and type(TT.PrintDiagnostics) == "function"
+            and type(TT.FormatDiagnosticTraces) == "function"
+            and type(TT.FormatDiagnosticExport) == "function",
+        "collect=" .. type(TT.CollectDiagnostics) .. " print=" .. type(TT.PrintDiagnostics)
+            .. " traces=" .. type(TT.FormatDiagnosticTraces)
+            .. " export=" .. type(TT.FormatDiagnosticExport))
 end
 
 --------------------------------------------------------------------------

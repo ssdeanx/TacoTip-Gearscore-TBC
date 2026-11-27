@@ -11,7 +11,7 @@ in the linked files, not here.
 | `hands-up.md` | escalation procedure — when each signal fires |
 | `desks/` | one desk per workstream; each owns a `journal.md`, its memory. start at `desks/README.md` |
 | `bench/` | shared workspace: findings, verdicts, drafts, reports. start at `bench/README.md` |
-| repo root | the shipped addon itself — `TacoTip.toc`, `main.lua`, `gearscore.lua`, `pawn.lua`, `textures.lua`, `options.lua`, `Locale/`, `Libs/` |
+| repo root | the shipped addon itself — `TacoTip.toc`, `main.lua`, `diagnostics.lua`, `gearscore.lua`, `pawn.lua`, `textures.lua`, `options.lua`, `Locale/`, `Libs/` |
 
 blizzard truth lives outside the repo at `/home/sam/wow-ui-source`, one
 `origin/`-qualified branch per client. it is the only acceptable source for
@@ -131,7 +131,7 @@ not style choices. each one has a release behind it.
   report PASS before any lane is finished. **`luacheck` is retired**: it has no
   WoW API model (no `C_*`/`Enum`, no frame methods, no secret annotations), so it
   is not a gate and `.luacheckrc` is legacy. observed 2026-11-25 baseline at
-  v1.1.0: `run_all.sh` 75/75 (lua5.1), `wowlua_ls check .` 59 warnings / 0
+  v1.1.1: `run_all.sh` 75/75 (lua5.1), `wowlua_ls check .` 59 warnings / 0
   errors, both verifiers PASS, Forever pins 295/295, font and locale suites ALL
   PASS. `lua5.1 Tests/harness/load_test.lua` alone is NOT a
   gate: the script needs `<projectId> <interface> <layout> <expectFamily> <expectBracket>`

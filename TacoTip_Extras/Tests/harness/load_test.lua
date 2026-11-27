@@ -1807,8 +1807,8 @@ end
 check(REALG.io.open(ROOT .. "/" .. ADDON_NAME .. ".toc", "r") ~= nil,
     "TOC filename equals add-on folder name",
     "WoW requires it; a mismatch means the add-on never loads at all")
-check(tocMeta.Version == "1.3.4",
-    "TOC ## Version is 1.3.4", "got " .. tostring(tocMeta.Version))
+check(tocMeta.Version == "1.3.6",
+    "TOC ## Version is 1.3.6", "got " .. tostring(tocMeta.Version))
 check(tocMeta.Dependencies == "TacoTip",
     "TOC ## Dependencies is TacoTip", "got " .. tostring(tocMeta.Dependencies))
 check(tocMeta.SavedVariables == "TacoTipExtrasDB",
@@ -3116,6 +3116,28 @@ local addedBefore = #GAME_TOOLTIP_ADDED
 -- `local securecall = securecall;`). The pin counts the calls that went
 -- through it, so it goes RED if the containment is removed.
 local secureCallsBefore = REALG.__secureCalls or 0
+
+-- Chrome guard, installed BEFORE the first render so the whole section's
+-- renders are covered. TacoTip OWNS the shared tooltip's border and backdrop
+-- (class/faction colours, NineSlice on the modern clients, the
+-- TacoTipBackdropFrame overlay on the legacy one); Extras contributes text
+-- rows only. A future edit that repainted the tooltip to "fix" a row would
+-- silently take TacoTip's border away, so it is counted, not assumed.
+local chromeCalls = 0
+local chromeNames = { "SetBackdrop", "SetBackdropColor", "SetBackdropBorderColor" }
+local savedChrome = {}
+for chromeIndex = 1, #chromeNames do
+    local chromeName = chromeNames[chromeIndex]
+    savedChrome[chromeName] = rawget(GameTooltipFrame, chromeName)
+    rawset(GameTooltipFrame, chromeName, function() chromeCalls = chromeCalls + 1 end)
+end
+local savedNineSlice = rawget(GameTooltipFrame, "NineSlice")
+rawset(GameTooltipFrame, "NineSlice", {
+    SetBorderColor = function() chromeCalls = chromeCalls + 1 end,
+    SetBackgroundColor = function() chromeCalls = chromeCalls + 1 end,
+    SetBorderBlendMode = function() chromeCalls = chromeCalls + 1 end,
+})
+
 fireScript(GameTooltipFrame, DRIVE_SCRIPT)
 check((REALG.__secureCalls or 0) > secureCallsBefore,
     "the shared GameTooltip's " .. DRIVE_SCRIPT .. " handler runs inside securecall",
@@ -3161,6 +3183,16 @@ check(afterExternal.renders == afterFirst.renders + 1,
     "the change gate is not vacuous: an externally added line forces a re-render",
     "renders " .. tostring(afterFirst.renders) .. " -> " .. tostring(afterExternal.renders)
         .. ", lines " .. tostring(addedBeforeExternal) .. " -> " .. tostring(#GAME_TOOLTIP_ADDED))
+
+-- 5b. Assert the chrome guard from the top of this section, then restore.
+rawset(GameTooltipFrame, "NineSlice", savedNineSlice)
+for chromeIndex = 1, #chromeNames do
+    local chromeName = chromeNames[chromeIndex]
+    rawset(GameTooltipFrame, chromeName, savedChrome[chromeName])
+end
+check(chromeCalls == 0,
+    "Extras appends tooltip rows without touching TacoTip's border or backdrop",
+    "chromeCalls=" .. tostring(chromeCalls))
 
 -- 6. Hide.
 local workBeforeHide = afterExternal.pollWorkTicks
@@ -11500,6 +11532,59 @@ do
             REALG.GUIDIsPlayer = prevGIPlayerTT
         end
 
+        -- (5a) On WoW Forever the character window's GearScore/iLvl is
+        --      TacoTip's own stats-pane footer. Extras must leave that surface
+        --      alone: no paper-doll summary and no lease that would hide the
+        --      footer. The paper-doll block is the Classic/Retail overlay
+        --      style; taking the Forever character window over with it is the
+        --      "made it look like Classic" report.
+        if CLIENT == "forever" and type(Adapter.AcquireEquipmentContext) == "function" then
+            local ttPriv = REALG[TT_GLOBAL]
+            if type(ttPriv) == "table" then
+                local prevFooter = ttPriv.foreverStatsFooter
+                local prevScrollBox = REALG.CharacterStatsPaneScrollBox
+                local fontParent = REALG.CharacterModelFrame or REALG.PaperDollFrame
+                local createdFonts = {}
+                for _, fname in ipairs({
+                    "PersonalGearScore", "PersonalGearScoreText",
+                    "PersonalAvgItemLvl", "PersonalAvgItemLvlText",
+                }) do
+                    if REALG[fname] == nil then
+                        local fs = newRegion("FontString", fname, fontParent)
+                        fs:Show()
+                        REALG[fname] = fs
+                        createdFonts[#createdFonts + 1] = fname
+                    end
+                end
+                local scrollBox = prevScrollBox
+                    or newRegion("Frame", "CharacterStatsPaneScrollBox", REALG.PaperDollFrame)
+                REALG.CharacterStatsPaneScrollBox = scrollBox
+                local footer = newRegion("Frame", nil, scrollBox)
+                footer:Show()
+                ttPriv.foreverStatsFooter = footer
+
+                pcall(Adapter.ReleaseEquipmentContext, "character")
+                fireScript(REALG.CharacterFrame, "OnShow")
+                local summary = REALG["TacoTip_ExtrasCharacterSummary"]
+                local summaryShown = type(summary) == "table"
+                    and type(summary.IsShown) == "function"
+                    and summary:IsShown() == true
+                local active = Adapter.IsEquipmentContextActive("character")
+                check(active == false and footer:IsShown() == true and summaryShown == false,
+                    "v1.3.5 WoW Forever keeps TacoTip's native stats-pane GS/iLvl and does not take over the character window",
+                    ("active=%s footerShown=%s summaryShown=%s reason=%s"):format(
+                        tostring(active), tostring(footer:IsShown()), tostring(summaryShown),
+                        tostring(Adapter.GetEquipmentSurfaceReason("character"))))
+
+                pcall(Adapter.ReleaseEquipmentContext, "character")
+                ttPriv.foreverStatsFooter = prevFooter
+                REALG.CharacterStatsPaneScrollBox = prevScrollBox
+                for _, fname in ipairs(createdFonts) do
+                    REALG[fname] = nil
+                end
+            end
+        end
+
         -- (5) TacoTipAdapter leases and restores TacoTip v1.0.3+ foreverStatsFooter
         --     parented to CharacterStatsPaneScrollBox alongside PersonalGearScore fonts.
         if EXPECT_SUPPORTED and type(Adapter.AcquireEquipmentContext) == "function" then
@@ -11652,8 +11737,9 @@ do
         REALG.GetTime = function() return fhClock end
         REALG.GetServerTime = function() return FH_NOW_SERVER end
 
-        -- 1. RankDB is populated BEFORE Cache.PublishComplete synchronously notifies tooltip listeners,
-        --    and UnitIsSameServer receives unit token before character name.
+        -- 1. RankDB is populated BEFORE Cache.PublishComplete synchronously notifies tooltip listeners.
+        --    Non-Forever clients pass the unit token to UnitIsSameServer; Forever intentionally
+        --    returns true before that call because every visible player is already on the local realm.
         local FH_G1 = "Player-1325-0000FA01"
         local FH_G2 = "Player-1325-0000FA02"
         local FH_G3 = "Player-1325-0000FA03"
@@ -11764,12 +11850,14 @@ do
         local c1 = CacheFH.Get(FH_G1)
         local c1Slot1 = type(c1) == "table" and type(c1.revision) == "table"
             and type(c1.revision.slots) == "table" and c1.revision.slots[1] or nil
+        local sameServerExpected = ((CLIENT == "forever") and #sameServerArgs == 0)
+            or ((CLIENT ~= "forever") and sameServerArgs[1] == "target")
         check(ok1 == true
                 and type(c1Slot1) == "table" and type(c1Slot1.slotID) == "table" and c1Slot1.slotID.value == 1
                 and rankInsidePublish ~= nil
-                and sameServerArgs[1] == "target"
+                and sameServerExpected
                 and RankDBFH.GetRecord(FH_G1) ~= nil,
-            "v1.3.2 audit: RankDB updates before Cache.PublishComplete notify, preserves occupied slotID, and UnitIsSameServer receives unit token",
+            "v1.3.2 audit: RankDB updates before Cache.PublishComplete notify, preserves occupied slotID, and honors the Forever same-realm bypass",
             ("ok=%s slotID=%s rankInCB=%s arg1=%s rec=%s"):format(
                 tostring(ok1), tostring(c1Slot1 and c1Slot1.slotID and c1Slot1.slotID.value),
                 tostring(rankInsidePublish), tostring(sameServerArgs[1]),
@@ -11786,7 +11874,8 @@ do
             ("before=%s after=%s"):format(tostring(selfSkipBefore), tostring(selfSkipAfter)))
         REALG.IsInGuild = savedIsInGuildFH
 
-        -- 2.recordIsSameRealm standalone pin: passing name would fail, unit token succeeds
+        -- 2. recordIsSameRealm standalone pin: non-Forever passes the unit token before
+        --    character name; Forever intentionally accepts the visible player without the call.
         sameServerArgs = {}
         activeTargetGUID = nil
         activeMouseGUID = FH_G2
@@ -11799,8 +11888,10 @@ do
             gs = 2400,
             timestamp = FH_NOW_SERVER - 1,
         })
-        check(sameServerArgs[1] == "mouseover" and RankDBFH.GetRecord(FH_G2) ~= nil,
-            "v1.3.2 audit: recordIsSameRealm passes unit token before character name to UnitIsSameServer",
+        local hoverSameServerExpected = ((CLIENT == "forever") and #sameServerArgs == 0)
+            or ((CLIENT ~= "forever") and sameServerArgs[1] == "mouseover")
+        check(hoverSameServerExpected and RankDBFH.GetRecord(FH_G2) ~= nil,
+            "v1.3.2 audit: recordIsSameRealm honors the Forever bypass or passes the live unit token on other clients",
             ("arg1=%s filed=%s"):format(tostring(sameServerArgs[1]), tostring(RankDBFH.GetRecord(FH_G2) ~= nil)))
 
         if inspFH and type(inspFH.cache) == "table" then
@@ -12150,9 +12241,13 @@ do
             class = "WARRIOR", gs = 2500, timestamp = tEpoch,
         })
         local rAll1, rFac1, rCls1 = RankDB134.GetPlayerRank("Player-1407-00008802")
-        check(rAll1 ~= nil and rAll1 >= 2 and rFac1 == 2 and rCls1 == 2,
-            "v1.3.4 RankDB single-sort BuildSortedIndices preserves overall, faction, and class ranks",
-            ("all=%s fac=%s cls=%s"):format(tostring(rAll1), tostring(rFac1), tostring(rCls1)))
+        local expectedAllRank = (CLIENT == "forever") and 3 or 2
+        local expectedClassRank = (CLIENT == "forever") and 3 or 2
+        check(rAll1 == expectedAllRank and rFac1 == 2 and rCls1 == expectedClassRank,
+            "v1.3.4 RankDB single-sort BuildSortedIndices preserves overall, faction, and class ranks under each client's realm policy",
+            ("all=%s fac=%s cls=%s expected=%s/%s/%s"):format(
+                tostring(rAll1), tostring(rFac1), tostring(rCls1),
+                tostring(expectedAllRank), tostring(2), tostring(expectedClassRank)))
 
         -- Insert an expired entry, build indices without it, then refresh with same state
         local realmName134 = (type(REALG.GetRealmName) == "function" and REALG.GetRealmName()) or "DefaultRealm"
@@ -12624,6 +12719,171 @@ do
         pcall(RankDB134.PurgeDatabase)
     end)
     runV134AuditPins()
+end
+
+-- ===========================================================================
+-- v1.3.6 — protected chat-channel join under an addon chat restriction.
+--
+-- In-game report (2026-11-26, entering a PvP match):
+--
+--   [ADDON_ACTION_BLOCKED] AddOn 'TacoTip_Extras' tried to call the protected
+--   function 'UNKNOWN()'.
+--   [TacoTip_Extras/RankSync.lua]:324: in function <RankSync.lua:310>
+--   [TacoTip_Extras/RankSync.lua]:2229: in function <RankSync.lua:2201>
+--   [TacoTip_Extras/RankSync.lua]:2328: in function <RankSync.lua:2327>
+--
+-- which is the pcall(JoinChannelByName) inside joinSyncChannel. A blocked
+-- PROTECTED call is not a Lua error: pcall cannot contain it, and the engine
+-- raises ADDON_ACTION_BLOCKED against the calling add-on. The only correct
+-- behaviour is to never issue the call while C_RestrictedActions reports the
+-- Chat restriction, then resume when it lifts.
+-- ===========================================================================
+do
+    local RankSyncR = namespace and namespace.RankSync
+    local RankDBR = namespace and namespace.RankDB
+    if RankSyncR and type(RankSyncR.SyncNow) == "function"
+            and type(RankSyncR.GetSyncProgress) == "function" then
+        local savedJoinR = REALG.JoinChannelByName
+        local savedGetChanR = REALG.GetChannelName
+        local savedChatR = REALG.C_ChatInfo
+        local savedAfterR = REALG.C_Timer and REALG.C_Timer.After
+        local savedRestrictedR = REALG.C_RestrictedActions
+        local savedEnumsR = REALG.Enum
+        local joins = 0
+
+        REALG.JoinChannelByName = function() joins = joins + 1; return 1 end
+        -- A real channel id: with 0 the "waiting for chat channels" gate would
+        -- return before joinSyncChannel and the pin would pass vacuously.
+        REALG.GetChannelName = function() return 7 end
+        REALG.C_Timer = REALG.C_Timer or {}
+        REALG.C_Timer.After = function(_, fn)
+            if type(fn) == "function" then fn() end
+            return true
+        end
+
+        local savedRestrictionTypes = type(savedEnumsR) == "table"
+            and savedEnumsR.AddOnRestrictionType or nil
+        REALG.Enum = (type(savedEnumsR) == "table") and savedEnumsR or {}
+        REALG.Enum.AddOnRestrictionType = (type(savedRestrictionTypes) == "table")
+            and savedRestrictionTypes or { Chat = 5 }
+
+        local restrictionActive = true
+        REALG.C_RestrictedActions = {
+            IsAddOnRestrictionActive = function() return restrictionActive end,
+        }
+
+        RankSyncR.SyncNow(true)
+        local pausedProgress = RankSyncR.GetSyncProgress()
+        check(joins == 0,
+            "an active addon chat restriction skips the protected JoinChannelByName entirely",
+            "joins=" .. tostring(joins))
+        check(type(pausedProgress) == "table" and pausedProgress.reason == "chat_restricted",
+            "a restricted sync reports chat_restricted instead of failing silently",
+            "reason=" .. tostring(type(pausedProgress) == "table" and pausedProgress.reason or pausedProgress))
+
+        -- Lifting the restriction must resume the protected join: the guard is a
+        -- gate, not a permanent disable.
+        restrictionActive = false
+        joins = 0
+        RankSyncR.SyncNow(true)
+        check(joins >= 1,
+            "the channel join is issued again once the chat restriction lifts",
+            "joins=" .. tostring(joins))
+
+        REALG.JoinChannelByName = savedJoinR
+        REALG.GetChannelName = savedGetChanR
+        REALG.C_ChatInfo = savedChatR
+        if REALG.C_Timer then REALG.C_Timer.After = savedAfterR end
+        REALG.C_RestrictedActions = savedRestrictedR
+        REALG.Enum = savedEnumsR
+
+        -- -------------------------------------------------------------------
+        -- v1.3.6 — faction for peer-synced rows.
+        --
+        -- The R;2 wire carries no faction: a record that arrives from another
+        -- client only ever had faction = nil, so it could never appear in the
+        -- Alliance or Horde view. The row now resolves faction from the
+        -- client's English race token at store time. Ambiguous races (Pandaren
+        -- and friends, playable on both factions) must stay nil rather than be
+        -- guessed into the wrong list.
+        -- -------------------------------------------------------------------
+        if RankDBR and type(RankDBR.StoreRecord) == "function"
+                and type(RankDBR.GetLeaderboard) == "function" then
+            local savedGetPInfoR = REALG.GetPlayerInfoByGUID
+            local savedServerTimeR = REALG.GetServerTime
+            REALG.GetServerTime = function() return 2500000 end
+            REALG.GetPlayerInfoByGUID = function(guid)
+                if guid == "Player-1407-0000FC01" then
+                    return "Human", "Human", "Human", "Human", nil, "AllySynced"
+                end
+                if guid == "Player-1407-0000FC02" then
+                    return "Scourge", "Scourge", "Scourge", "Scourge", nil, "HordeSynced"
+                end
+                if guid == "Player-1407-0000FC03" then
+                    return "Pandaren", "Pandaren", "Pandaren", "Pandaren", nil, "PandaSynced"
+                end
+                return nil
+            end
+
+            pcall(RankDBR.PurgeDatabase)
+            RankDBR.StoreRecord({
+                guid = "Player-1407-0000FC01", name = "AllySynced", class = "WARRIOR",
+                classID = 1, gs = 2900, timestamp = 2500000,
+            })
+            RankDBR.StoreRecord({
+                guid = "Player-1407-0000FC02", name = "HordeSynced", class = "WARRIOR",
+                classID = 1, gs = 2800, timestamp = 2500000,
+            })
+            RankDBR.StoreRecord({
+                guid = "Player-1407-0000FC03", name = "PandaSynced", class = "WARRIOR",
+                classID = 1, gs = 2700, timestamp = 2500000,
+            })
+
+            local allyRec = RankDBR.GetRecord("Player-1407-0000FC01")
+            local hordeRec = RankDBR.GetRecord("Player-1407-0000FC02")
+            local pandaRec = RankDBR.GetRecord("Player-1407-0000FC03")
+            check(type(allyRec) == "table" and allyRec.faction == "Alliance",
+                "a peer record with no faction resolves Alliance from the English race token",
+                "faction=" .. tostring(type(allyRec) == "table" and allyRec.faction or allyRec))
+            check(type(hordeRec) == "table" and hordeRec.faction == "Horde",
+                "a peer record with no faction resolves Horde from the English race token",
+                "faction=" .. tostring(type(hordeRec) == "table" and hordeRec.faction or hordeRec))
+            check(type(pandaRec) == "table" and pandaRec.faction == nil,
+                "a race playable on both factions is NOT guessed into a faction",
+                "faction=" .. tostring(type(pandaRec) == "table" and pandaRec.faction or pandaRec))
+
+            local function listHasGuid(list, guid)
+                if type(list) ~= "table" then return false end
+                for index = 1, #list do
+                    local entry = list[index]
+                    if type(entry) == "table" and entry.guid == guid then return true end
+                end
+                return false
+            end
+            local allyList = RankDBR.GetLeaderboard(nil, "alliance", "ALL", nil)
+            local hordeList = RankDBR.GetLeaderboard(nil, "horde", "ALL", nil)
+            check(listHasGuid(allyList, "Player-1407-0000FC01")
+                    and listHasGuid(hordeList, "Player-1407-0000FC02"),
+                "synced players land in their own faction view",
+                ("alliance=%s horde=%s"):format(
+                    tostring(listHasGuid(allyList, "Player-1407-0000FC01")),
+                    tostring(listHasGuid(hordeList, "Player-1407-0000FC02"))))
+            check(not listHasGuid(allyList, "Player-1407-0000FC02")
+                    and not listHasGuid(hordeList, "Player-1407-0000FC01")
+                    and not listHasGuid(allyList, "Player-1407-0000FC03")
+                    and not listHasGuid(hordeList, "Player-1407-0000FC03"),
+                "faction views never mix factions or list an unknown faction",
+                ("allyHorde=%s hordeAlly=%s allyUnknown=%s hordeUnknown=%s"):format(
+                    tostring(listHasGuid(allyList, "Player-1407-0000FC02")),
+                    tostring(listHasGuid(hordeList, "Player-1407-0000FC01")),
+                    tostring(listHasGuid(allyList, "Player-1407-0000FC03")),
+                    tostring(listHasGuid(hordeList, "Player-1407-0000FC03"))))
+
+            REALG.GetPlayerInfoByGUID = savedGetPInfoR
+            REALG.GetServerTime = savedServerTimeR
+            pcall(RankDBR.PurgeDatabase)
+        end
+    end
 end
 
 out(("\n-------------------------------------------------------------\n"))

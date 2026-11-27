@@ -30,6 +30,29 @@ local MAXIMUM_WIDTH = 210
 local HANDLE_HEIGHT = 14
 local POSITION_LIMIT = 4096
 
+-- WoW Forever's character window is TACOTIP'S OWN layout: a
+-- `foreverStatsFooter` parented to `CharacterStatsPaneScrollBox` that draws
+-- GearScore / iLvl at the top of the stats pane (main.lua
+-- RefreshForeverCharacterStatsFooter). The Extras character summary is a
+-- PAPER-DOLL block -- the Classic/Retail overlay style -- so on Forever it is
+-- the wrong surface: enabling it used to lease/hide TacoTip's stats-pane
+-- footer and replace it with the Classic-looking overlay, which is why the
+-- Forever character screen lost its native header and "looked like Classic".
+--
+-- So on Forever the character window is left entirely to TacoTip: no paper-doll
+-- block, no view lease, no footer hide. The inspect window keeps the Extras
+-- summary (TacoTip's inspect display is the same overlay on every client).
+-- Client identity is delegated like everywhere else here (Core ->
+-- LibForeverInspector), never derived from WOW_PROJECT_ID.
+local function characterUsesTacoTipForeverDisplay()
+    local core = namespace.Core
+    if type(core) ~= "table" or type(core.IsForeverClient) ~= "function" then
+        return false
+    end
+    local ok, isForever = pcall(core.IsForeverClient)
+    return ok and isForever == true
+end
+
 local BRAND_RED, BRAND_GREEN, BRAND_BLUE = 0.60, 0.46, 0.82
 local GOLD_RED, GOLD_GREEN, GOLD_BLUE = 0.83, 0.66, 0.29
 local POSITIVE_RED, POSITIVE_GREEN, POSITIVE_BLUE = 0.35, 0.82, 0.48
@@ -840,6 +863,12 @@ local function equipmentContextActive(context)
 end
 
 local function acquireEquipmentContext(context)
+    -- The Forever character window belongs to TacoTip (see the helper above).
+    -- Refuse the lease even if a caller reaches this function a different way;
+    -- the footer must never be hidden on that client.
+    if context.key == "character" and characterUsesTacoTipForeverDisplay() then
+        return false
+    end
     if type(Adapter.AcquireEquipmentContext) == "function" then
         local ok, active = pcall(Adapter.AcquireEquipmentContext, context.key)
         return ok and active == true
@@ -948,6 +977,10 @@ end
 
 local function renderLocal(state)
     local context = CONTEXTS.character
+    if characterUsesTacoTipForeverDisplay() then
+        hideContext(context, "tacotip-native-character-display")
+        return false
+    end
     if not context.bound or not frameVisible(context.host) or not featureRequested() then
         return false
     end
@@ -1155,6 +1188,12 @@ end
 
 local function onCharacterShow()
     local context = CONTEXTS.character
+    if characterUsesTacoTipForeverDisplay() then
+        -- Leave TacoTip's stats-pane GearScore / iLvl footer in place. This
+        -- also releases any stale view lease so the footer is restored.
+        hideContext(context, "tacotip-native-character-display")
+        return
+    end
     local host, model, reason = validHostIdentity(context)
     if not host or host ~= context.host or model ~= context.model then
         hideContext(context, reason or "blizzard-equipment-identity-changed")

@@ -81,6 +81,87 @@ function Core.SafeEquals(a, b)
     return ok and eq == true
 end
 
+-- Race -> faction, keyed by the ENGLISH race token from GetPlayerInfoByGUID.
+--
+-- The race tokens are the language-independent identity the client returns on
+-- every supported branch, so the map never depends on the player's locale.
+-- Deliberately absent: Pandaren, Dracthyr, Earthen and Haranir are playable on
+-- BOTH factions, so guessing would put a Horde player in the Alliance list.
+-- An unknown token resolves to nil and the row simply carries no faction, which
+-- is the same shape a local scan produces when UnitFactionGroup cannot answer.
+local RACE_FACTION_BY_ENGLISH = {
+    Human = "Alliance",
+    Dwarf = "Alliance",
+    NightElf = "Alliance",
+    Gnome = "Alliance",
+    Draenei = "Alliance",
+    Worgen = "Alliance",
+    DarkIronDwarf = "Alliance",
+    LightforgedDraenei = "Alliance",
+    VoidElf = "Alliance",
+    KulTiran = "Alliance",
+    Mechagnome = "Alliance",
+    Orc = "Horde",
+    Scourge = "Horde",
+    Undead = "Horde",
+    Tauren = "Horde",
+    Troll = "Horde",
+    Goblin = "Horde",
+    BloodElf = "Horde",
+    Nightborne = "Horde",
+    HighmountainTauren = "Horde",
+    MagharOrc = "Horde",
+    ZandalariTroll = "Horde",
+    Vulpera = "Horde",
+}
+
+-- Bounded memo for cost-ONE resolution: every GUID is asked at most once per
+-- session, including the ones the client cannot answer (stored as false, so a
+-- 5,000-row sync does not re-ask 5,000 times on the next payload). The sync
+-- ingest path turns thousands of wire records into rows in one burst; without
+-- the memo that burst repeated a client call per row per payload.
+local FACTION_MEMO_MAX = 4096
+local factionMemo = {}
+local factionMemoCount = 0
+
+-- Resolve a player's faction from a GUID when the wire carried none.
+--
+-- The R;2 record has no faction field, so every peer-synced row would
+-- otherwise store faction = nil and drop out of the Alliance/Horde views --
+-- the leaderboard looked correct overall while both faction tabs were nearly
+-- empty. GetPlayerInfoByGUID is the same call Scanner already uses for class
+-- and realm; its fourth return is the English race, which is stable across
+-- locales.
+--
+-- Fails closed to nil on every exceptional path: no client function, a
+-- refusal, a secret value, or an unknown race.
+---@return string|nil faction "Alliance", "Horde", or nil when unknown
+function Core.ResolveFactionForGUID(guid)
+    if (Core.IsSecretValue(guid) or type(guid) ~= "string" or guid == "") then
+        return nil
+    end
+    local memo = factionMemo[guid]
+    if (memo ~= nil) then
+        return memo or nil
+    end
+    local faction = nil
+    local getByGUID = rawget(_G, "GetPlayerInfoByGUID")
+    if (type(getByGUID) == "function") then
+        local ok, _, _, _, englishRace = pcall(getByGUID, guid)
+        if (ok and not Core.IsSecretValue(englishRace)
+                and type(englishRace) == "string" and englishRace ~= "") then
+            faction = RACE_FACTION_BY_ENGLISH[englishRace]
+        end
+    end
+    if (factionMemoCount >= FACTION_MEMO_MAX) then
+        factionMemo = {}
+        factionMemoCount = 0
+    end
+    factionMemo[guid] = faction or false
+    factionMemoCount = factionMemoCount + 1
+    return faction
+end
+
 local REQUIRED_SLOTS = {
     1, 2, 3, 5, 6, 7, 8, 9, 10,
     11, 12, 13, 14, 15, 16, 17, 18,
@@ -1600,7 +1681,7 @@ local function buildExtrasDiagnosticsReport()
         end
     end
 
-    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.3.4") .. ") ===")
+    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.3.6") .. ") ===")
 
     local adapter = namespace.TacoTipAdapter
     if type(adapter) == "table" and type(adapter.GetCapabilityReport) == "function" then
