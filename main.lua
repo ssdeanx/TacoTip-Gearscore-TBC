@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.1.1"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.1.2"
 
 
 
@@ -931,9 +931,13 @@ function TT:ClearDiagnosticLogs()
     TT.totalErrorsCaught = 0
     TT.lastTooltipError = nil
     reportedErrors = {}
+    TT.unresolvedSamples = nil
+    TT.unresolvedSampleCount = 0
     if (TT.ev) then
         TT.ev.pipelineErrorsSuppressed = 0
         TT.ev.resolveTooltipUnitFailed = 0
+        TT.ev.unitRestricted = 0
+        TT.ev.unitRestrictedRecovered = 0
         TT.ev.portraitSetFailed = 0
         TT.ev.portraitSetAttempts = 0
         TT.ev.portraitSetSucceeded = 0
@@ -2084,6 +2088,88 @@ local function resolveTooltipUnit(tooltip, unit)
     return nil
 end
 
+-- WoW Forever (Camelot) withholds unit identity for anything that is not the
+-- player, their pet/vehicle, or a party/raid member: SecretWhenUnitIdentityRestricted
+-- reads "Guarded APIs and events produce secret values when the unit isn't
+-- player-controlled or in the party/raid"
+-- (Blizzard_APIDocumentationGenerated/SecretPredicatesDocumentation.lua:130-132).
+--
+-- On a tooltip that is the whole problem. GameTooltip:GetUnit() is
+-- TooltipUtil.GetDisplayedUnit (Blizzard_GameTooltip/Mainline/GameTooltip.lua:1035),
+-- which rebuilds the token with UnitTokenFromGUID(tooltipData.guid)
+-- (Blizzard_SharedXMLGame/Tooltip/TooltipUtil.lua:34-40), and UnitTokenFromGUID is
+-- SecretWhenUnitIdentityRestricted (UnitDocumentation.lua:3296-3298). So for a
+-- non-group unit on an addon-restricted map -- every enemy in a battleground --
+-- the token arrives as a SECRET STRING, and no Unit* API will accept it from
+-- tainted code (UnitExists / UnitIsPlayer / ... are SecretArguments =
+-- "AllowedWhenUntainted"). resolveTooltipUnit correctly refuses it, and the
+-- render used to fall straight through to Blizzard's plain tooltip.
+--
+-- The way out is not to fight the secret. When the cursor is over the 3D world,
+-- the unit the engine built that tooltip for IS "mouseover" -- a plain token
+-- every guarded call accepts. It cannot be PROVEN by comparing GUIDs (both sides
+-- are secret and C_Secrets.CanCompareUnitTokens refuses a secret token), so the
+-- inference is built out of plain reads only:
+--
+--   * the tooltip data is a unit tooltip whose guid is SECRET -- the client
+--     saying "this is a unit, and I am hiding its identity";
+--   * no unit frame owns the tooltip (an owned tooltip carries a plain .unit
+--     token and has already resolved through the owner branch);
+--   * the mouse focus is WorldFrame, i.e. the cursor is over the 3D world;
+--   * UnitExists("mouseover") and UnitIsPlayer("mouseover") answer plainly.
+--
+-- That is the same structural inference isUnitHoverTarget already relies on for
+-- anchoring (focus == WorldFrame and safeUnitExists("mouseover")). It is limited
+-- to PLAYERS on purpose: an enemy pet or NPC also has a secret identity there,
+-- but no report asks to re-attribute those, and a wrong guess is worse than a
+-- plain tooltip.
+function TT.resolveRestrictedWorldUnit(tooltip, data)
+    if (not tooltip) then
+        return nil
+    end
+    if (not TT.tooltipDataReadable(data)) then
+        return nil
+    end
+    -- The client withheld this tooltip's GUID, so the identity restriction is
+    -- active for whatever unit the tooltip describes.
+    if (not isSecretValue(data.guid)) then
+        return nil
+    end
+    -- Must be a unit tooltip, not an item/spell/map tooltip that happens to
+    -- carry a secret payload.
+    if (type(tooltip.IsTooltipType) == "function" and Enum and Enum.TooltipDataType) then
+        local okType, isUnitType = pcall(tooltip.IsTooltipType, tooltip, Enum.TooltipDataType.Unit)
+        if (not okType or isUnitType ~= true) then
+            return nil
+        end
+    end
+    if (getTooltipOwnerUnit(tooltip)) then
+        return nil
+    end
+    -- The cursor must be over the 3D world: that is where "mouseover" is the
+    -- only unit a unit tooltip can be describing.
+    if (type(WorldFrame) == "nil") then
+        return nil
+    end
+    local focus
+    if (type(TT.GetMouseFocus) == "function") then
+        local okFocus, focused = pcall(TT.GetMouseFocus, TT)
+        if (okFocus) then
+            focus = focused
+        end
+    end
+    if (focus ~= WorldFrame) then
+        return nil
+    end
+    if (not safeUnitExists("mouseover")) then
+        return nil
+    end
+    if (not safeUnitIsPlayer("mouseover")) then
+        return nil
+    end
+    return "mouseover"
+end
+
 
 local function applyFrameScale(frame, scale)
     if (frame and type(frame) == "table" and frame.SetScale and frame.GetScale) then
@@ -2206,12 +2292,100 @@ local function safePortraitUnitVisible(unit)
     return nil
 end
 
-local function applyPortrait3DUnit(tooltip, portrait, unit, source)
+-- The one readable identity a PvP-restricted unit still has: its name.
+--
+-- UnitName is SecretArguments = "AllowedWhenTainted" and carries
+-- SecretWhenUnitNameIdentityRestricted, whose contract reads "Guarded APIs and
+-- events produce secret values under regular unit identity secrecy rules, except
+-- in PvP when the queried unit is a player"
+-- (SecretPredicatesDocumentation.lua:135-137). That exception is the whole
+-- reason an enemy's name still shows on their nameplate while UnitGUID /
+-- UnitClass / UnitRace / UnitFullName withhold their values.
+--
+-- Returns nil unless the name is a plain non-empty string, so a caller can treat
+-- nil as "no identity available" and never keys anything on a secret value.
+-- Bounded sample of unresolved unit renders: the facts that were available at
+-- the moment resolution failed, so a 0.5% failure rate in a player's log can be
+-- identified instead of guessed at. Nothing here is secret: every field is a
+-- boolean, a count, a frame name (frames are not secret), or the type() of a
+-- value, which is safe to call on a secret. No Unit* API is called for a token
+-- that might be secret -- UnitExists/UnitGUID("mouseover") use a literal token.
+local UNRESOLVED_SAMPLE_CAP = 4
+
+function TT:SampleUnresolvedUnit(cause)
+    local samples = TT.unresolvedSamples
+    if (type(samples) ~= "table") then
+        samples = {}
+        TT.unresolvedSamples = samples
+        TT.unresolvedSampleCount = 0
+    end
+    local n = (tonumber(TT.unresolvedSampleCount) or 0) + 1
+    TT.unresolvedSampleCount = n
+    local entry = {
+        seq = n,
+        cause = tostring(cause),
+        at = math.floor(((type(GetTime) == "function" and GetTime()) or 0) * 1000) / 1000,
+    }
+    local tooltip = GameTooltip
+    entry.shown = (tooltip and tooltip.IsShown and tooltip:IsShown()) or false
+    entry.lines = (tooltip and type(tooltip.NumLines) == "function" and tooltip:NumLines()) or 0
+    local owner = tooltip and type(tooltip.GetOwner) == "function" and tooltip:GetOwner() or nil
+    entry.owner = (type(owner) == "table" and type(owner.GetName) == "function"
+        and owner:GetName()) or nil
+    -- The same resolution the renderer uses, so the sample reports what the
+    -- owner path actually saw instead of re-reading the fields itself.
+    entry.ownerUnit = (getTooltipOwnerUnit(tooltip) ~= nil)
+    local okUnit, unit = pcall(function() return tooltip:GetUnit() end)
+    entry.getUnit = okUnit and (type(unit) ~= "nil") or false
+    entry.getUnitType = okUnit and type(unit) or "error"
+    local function describeFrame(frame)
+        if (frame == nil) then return "nil" end
+        if (type(frame) ~= "table") then return type(frame) end
+        local name
+        if (type(frame.GetName) == "function") then
+            local okName, frameName = pcall(frame.GetName, frame)
+            if (okName and type(frameName) == "string") then name = frameName end
+        end
+        return name or "<unnamed frame>"
+    end
+    local focus
+    if (type(TT.GetMouseFocus) == "function") then
+        local okFocus, focused = pcall(TT.GetMouseFocus, TT)
+        if (okFocus) then focus = focused end
+    end
+    entry.focus = describeFrame(focus)
+    entry.mouseover = safeUnitExists("mouseover")
+    -- A literal "mouseover" token, not a possibly-secret one.
+    local moGUID = safeUnitGUID("mouseover")
+    entry.mouseoverGUID = (type(moGUID) ~= "nil") and "plain" or "none"
+    entry.tokenFromGUID = type(_G.UnitTokenFromGUID) == "function"
+    local idx = ((n - 1) % UNRESOLVED_SAMPLE_CAP) + 1
+    samples[idx] = entry
+end
+
+function TT.restrictedUnitNameKey(unit)
+    if (type(unit) == "nil" or type(UnitName) ~= "function" or isSecretValue(unit)) then
+        return nil
+    end
+    local ok, unitName = pcall(UnitName, unit)
+    if (not ok or type(unitName) == "nil" or isSecretValue(unitName)) then
+        return nil
+    end
+    if (type(unitName) ~= "string" or unitName == "") then
+        return nil
+    end
+    return "name:" .. unitName
+end
+
+local function applyPortrait3DUnit(tooltip, portrait, unit, source, identity)
     if (type(portrait) ~= "table") then
         -- No model frame on this client/tooltip: nothing to apply.
         return true
     end
-    local uGuid = (unit and safeUnitGUID(unit)) or nil
+    -- identity is supplied by the identity-restricted caller only: those units
+    -- have no GUID, and the readable name stands in for it (see
+    -- TT.restrictedUnitNameKey).
+    local uGuid = identity or ((unit and safeUnitGUID(unit)) or nil)
     local modelKey = (uGuid and not isSecretValue(uGuid)) and uGuid or unit
     portrait._tacoTipPendingSetUnit = nil
     if (portrait.tacoTipModelKey == modelKey) then
@@ -2449,8 +2623,29 @@ function TT:ApplyTooltipAppearance(tooltip, unit)
             -- already showing the right person. UnitGUID is the identity that
             -- actually decides which mesh is correct.
             local hidePortrait = false
-            if (is3D and portrait.SetUnit) then
-                hidePortrait = applyPortrait3DUnit(tooltip, portrait, unit, "appearance")
+            -- Identity-restricted render (see resolveRestrictedWorldUnit): the
+            -- client withheld this unit's GUID, so there is no identity to key
+            -- the mesh on -- and the TOKEN is not one. "mouseover" is the same
+            -- string for every enemy in the battleground, so keying on it would
+            -- keep the previous opponent's face. A readable name stands in
+            -- (PvP keeps a player's name readable); with no readable identity at
+            -- all, no model is correct and a stale one is not.
+            local restricted = getTooltipState(tooltip).restrictedUnit
+            local modelIdentity
+            if (restricted) then
+                modelIdentity = safeUnitGUID(unit) or TT.restrictedUnitNameKey(unit)
+            end
+            if (restricted and not modelIdentity) then
+                hidePortrait = true
+                if (type(portrait.ClearModel) == "function") then
+                    pcall(portrait.ClearModel, portrait)
+                end
+                portrait.tacoTipModelKey = nil
+                portrait.tacoTipSetRetries = nil
+                portrait._tacoTipFailedKey = nil
+                TT.ev.portraitNoIdentity = (TT.ev.portraitNoIdentity or 0) + 1
+            elseif (is3D and portrait.SetUnit) then
+                hidePortrait = applyPortrait3DUnit(tooltip, portrait, unit, "appearance", modelIdentity)
                 if (not hidePortrait) then
                     local zoom = TacoTipConfig.tooltip_portrait_zoom or 0.7
                     if (portrait._tacoTipZoom ~= zoom) then
@@ -3227,6 +3422,12 @@ local function clearTooltipVisuals(tooltip, preservePendingItem, keepModel, reas
     cancelDelayedTooltip(tooltip)
     cancelDeferredAppearance(tooltip)
     cancelFadeTimer(tooltip)
+    -- An identity-restricted render leaves this set for the length of its own
+    -- render (ApplyTooltipAppearance reads it). A genuine recycle must not let it
+    -- leak onto a later tooltip of a different kind.
+    if (not keepModel) then
+        state.restrictedUnit = nil
+    end
     -- The portrait side cache is per-SHOW, not per-session -- but only where
     -- "show" means a real recycle.
     --
@@ -3808,6 +4009,14 @@ local function onTooltipSetUnit(tooltip, data)
             tooltipUnit = ownerUnit
         end
     end
+    -- Identity-restricted world hover: see resolveRestrictedWorldUnit. Only
+    -- reached when every plain-token path above came up empty, which is exactly
+    -- the non-group unit on an addon-restricted map (a battleground enemy).
+    local restrictedUnit = false
+    if (not tooltipUnit) then
+        tooltipUnit = TT.resolveRestrictedWorldUnit(tooltip, data)
+        restrictedUnit = (tooltipUnit ~= nil)
+    end
     if (not name and tooltipUnit and type(UnitName) == "function") then
         local okN, uName = pcall(UnitName, tooltipUnit)
         if (okN and uName and not isSecretValue(uName)) then
@@ -3818,10 +4027,18 @@ local function onTooltipSetUnit(tooltip, data)
         name = nil
     end
     if (not tooltipUnit) then
+        local dataReadable = TT.tooltipDataReadable(data)
+        -- A secret guid is the client saying "this is a unit and I am hiding its
+        -- identity" (SecretWhenUnitIdentityRestricted). Note the guid still
+        -- READS -- it is a secret value, not an inaccessible table -- so this
+        -- test comes after the readability gate, never instead of it.
+        local identityWithheld = dataReadable and isSecretValue(data.guid)
         local cause = "unresolved-unit"
         if (not tooltip) then
             cause = "no-tooltip"
-        elseif (TT.tooltipDataReadable(data) and data.guid) then
+        elseif (identityWithheld) then
+            cause = "restricted-unit"
+        elseif (dataReadable and data.guid) then
             cause = "unresolved-guid"
         elseif (not name) then
             cause = "no-unit-source"
@@ -3829,9 +4046,23 @@ local function onTooltipSetUnit(tooltip, data)
         -- Only a tooltip that is actually on screen is a render the player is
         -- looking at. A hidden tooltip that could not resolve is not a problem;
         -- counting it was half of the TBC false positive.
-        if (tooltip and tooltip.IsShown and tooltip:IsShown()) then
+        local shown = (tooltip and tooltip.IsShown and tooltip:IsShown()) or false
+        if (identityWithheld and shown) then
+            -- Not a defect: the client withheld this unit's identity, so no
+            -- Unit* call accepts the token and falling back to Blizzard's own
+            -- tooltip is the contract. Counted on its own so the report can
+            -- separate "the addon failed" from "the client restricted this".
+            TT.ev.unitRestricted = (TT.ev.unitRestricted or 0) + 1
+        elseif (shown) then
             TT.ev.resolveTooltipUnitFailed = (TT.ev.resolveTooltipUnitFailed or 0) + 1
             TT.ev.resolveTooltipUnitLastCause = cause
+        end
+        -- No unit was rendered, so there is no token for a later same-token
+        -- comparison to match against.
+        getTooltipState(tooltip).currentUnitToken = nil
+        -- Keep a bounded sample of what WAS available, for the next report.
+        if (shown) then
+            TT:SampleUnresolvedUnit(cause)
         end
         -- The unit did not resolve. That is NOT the same as "the unit changed".
         --
@@ -3912,15 +4143,33 @@ local function onTooltipSetUnit(tooltip, data)
     -- Resolve the guid BEFORE clearing, so the clear can tell "this unit changed"
     -- from "this is the same unit being re-rendered because a GearScore item load
     -- completed". Only the former may tear down the 3D portrait.
-    local previousGUID = getTooltipState(tooltip).currentUnitGUID
+    local state = getTooltipState(tooltip)
+    local previousGUID = state.currentUnitGUID
     -- keepModel: true means "same character, GearScore item load completing, border
     -- refresh, re-render" -- all of which must be a complete no-op for the
     -- portrait, or it hides and re-shows on an unchanged model. False (the
     -- default, and what other callers get) tears it down, which is also
     -- what a genuinely different unit needs so the previous mesh cannot persist.
     local isSame = TT.safeEquals(previousGUID, guid)
+    -- An identity-restricted render has no GUID on either side, so the GUID
+    -- comparison above cannot answer "same character". The token can, within a
+    -- tooltip that was not recycled in between: "mouseover" is the same token
+    -- for a re-render of the same hover, and treating that as a change would
+    -- ClearModel + SetUnit on every render (the 0.2s re-drive on Forever), i.e.
+    -- exactly the per-render portrait strobe this comparison exists to prevent.
+    -- A genuinely different hover is still caught, because the model is keyed on
+    -- the readable name (restrictedUnitNameKey) and a different name reloads it.
+    if (not isSame and guid == nil and previousGUID == nil and restrictedUnit
+            and state.currentUnitToken == tooltipUnit) then
+        isSame = true
+    end
     clearTooltipVisuals(tooltip, nil, isSame, "guid-change", isSame)
-    getTooltipState(tooltip).currentUnitGUID = guid
+    state.currentUnitGUID = guid
+    state.currentUnitToken = tooltipUnit
+    state.restrictedUnit = restrictedUnit or nil
+    if (restrictedUnit) then
+        TT.ev.unitRestrictedRecovered = (TT.ev.unitRestrictedRecovered or 0) + 1
+    end
     storeTooltipPlayerClassColor(tooltip, tooltipUnit)
 
     if (TacoTipDragButton and TacoTipDragButton:IsShown()) then
@@ -3967,11 +4216,21 @@ local function onTooltipSetUnit(tooltip, data)
         if (not TT.ApplyRememberedLineFonts(tooltip, guid)) then
             TT.ApplyTooltipFonts(tooltip)
         end
+        -- An identity-restricted unit says nothing else about itself, but it is
+        -- still a TacoTip tooltip: the frame's own chrome (border, background,
+        -- alpha, portrait policy) does not read the header, so a header the
+        -- client withheld must not be the reason the whole tooltip goes bare.
+        if (restrictedUnit) then
+            TT:ApplyTooltipAppearance(tooltip, tooltipUnit)
+        end
         return
     end
     if (safeUnitIsPlayer(tooltipUnit) and (not text[2] or isSecretValue(text[2]) or text[2] == "")) then
         if (not TT.ApplyRememberedLineFonts(tooltip, guid)) then
             TT.ApplyTooltipFonts(tooltip)
+        end
+        if (restrictedUnit) then
+            TT:ApplyTooltipAppearance(tooltip, tooltipUnit)
         end
         return
     end
@@ -5207,6 +5466,20 @@ local function itemToolTipHook(self, data)
     -- client read, nothing that can perturb the render being measured.
     local ev = TT.ev
     ev.itemHook = (ev.itemHook or 0) + 1
+    -- Attribution for the render count: which frame is driving the item post-call.
+    -- A frame name is a plain string (frames are not secret) and this reads no
+    -- tooltip data, so it stays valid on a restricted client too.
+    local hookOwner = (type(self.GetOwner) == "function") and self:GetOwner() or nil
+    if (type(hookOwner) == "table" and type(hookOwner.GetName) == "function") then
+        local okName, hookOwnerName = pcall(hookOwner.GetName, hookOwner)
+        if (okName and type(hookOwnerName) == "string") then
+            ev.itemHookOwner = hookOwnerName
+        elseif (okName) then
+            ev.itemHookOwner = "<unnamed frame>"
+        end
+    else
+        ev.itemHookOwner = "<none>"
+    end
     local rowsBefore = (type(self.NumLines) == "function") and self:NumLines() or 0
     local payloadReadable
     if (data == nil) then
@@ -8058,7 +8331,7 @@ do
                     end
                     local clientTag = (CI and CI.GetClientLabel and CI:GetClientLabel()) or "WoW"
                     tooltip:AddLine(string.format("|cff59f0dcTacoTip|r |cffffb81cv%s|r",
-                        tostring(addOnVersion or "1.1.1")))
+                        tostring(addOnVersion or "1.1.2")))
                     tooltip:AddLine("|cff9ca3af" .. tostring(clientTag) .. "|r", 0.7, 0.72, 0.75)
                     if (TT.GetPlayerProgression) then
                         local okProg, rec = pcall(TT.GetPlayerProgression, TT)

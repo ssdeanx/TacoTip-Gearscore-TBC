@@ -5,7 +5,7 @@ edit. this file is an index, not a second copy.
 
 ## what this repo is
 
-two addons, one repo: **TacoTip** (root, v1.1.1) and **TacoTip Extras**
+two addons, one repo: **TacoTip** (root, v1.1.2) and **TacoTip Extras**
 (`TacoTip_Extras/`, v1.3.6), for five client families (era 11509, tbc
 20506, titanforge 38002, forever 16001, retail 120105; the Extras TOC also
 declares 120107). 1.0.6 was published but never committed; the 1.0.7 version
@@ -169,6 +169,30 @@ source at the pin and, for the mechanism, [warcraft wiki "it's secret"](https://
   frame" (`main.lua:6627-6633`), and unit hovers in the world anchor off it
   (`main.lua:5702`, `:5735`, `:5767`). it carries no secret payload; do not
   confuse it with the tooltip-data rules above.
+- **a unit tooltip for a non-group unit on a restricted map cannot be
+  resolved from its own data, and the fix is evidence-gated, not
+  family-gated.** `GameTooltip:GetUnit()` is `TooltipUtil.GetDisplayedUnit`
+  (`Blizzard_GameTooltip/Mainline/GameTooltip.lua:1035`), which rebuilds the
+  token with `UnitTokenFromGUID(tooltipData.guid)`
+  (`Blizzard_SharedXMLGame/Tooltip/TooltipUtil.lua:34-40`); that function is
+  `SecretWhenUnitIdentityRestricted` (`UnitDocumentation.lua:3296-3298`), so on
+  an addon-restricted map every non-group unit — every enemy in a battleground
+  — hands back a SECRET token that no `Unit*` call accepts, and the tooltip
+  data's `guid` is itself secret. `resolveTooltipUnit` correctly refuses it;
+  `TT.resolveRestrictedWorldUnit` then recovers `"mouseover"` from plain reads
+  only: secret `data.guid` + no unit-frame owner + `TT:GetMouseFocus()` ==
+  `WorldFrame` + `UnitExists`/`UnitIsPlayer("mouseover")` plain. that inference
+  is the same structural one `isUnitHoverTarget` already relies on, and it is a
+  capability test (secret guid present) rather than an `isForever` test on
+  purpose: Camelot and live share the contract, and the branch is unreachable
+  where secrets do not exist, so the classic family never enters it. a friendly
+  player in your raid is NOT restricted (the predicate exempts
+  player-controlled and party/raid units), which is why only enemies broke.
+  the tooltip can then render chrome, level line and portrait, but not
+  GearScore / talents / guild / class colour: `UnitClass`, `UnitGUID` and the
+  guild APIs are all withheld there. the model is keyed on the readable name
+  (`TT.restrictedUnitNameKey`), never on the token — `"mouseover"` is one string
+  for every enemy, so a token key shows the previous opponent's face.
 - **`GameTooltip:SetUnit` / `SetLootItem` / `SetLootRollItem` are
   secret-delegated on purpose** (`TooltipDataHandler.lua:582`, `:537-538`;
   `AddTooltipDataAccessorDelegate` `:488-517`). hand a secret token to the

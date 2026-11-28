@@ -636,11 +636,26 @@ local function collectActiveUnitSection()
             and GameTooltip:GetOwner() or nil
         local ownerUnit = (type(owner) == "table" and not TT.isSecretValue(owner)) and owner.unit or nil
         if (TT.isSecretValue(ownerUnit)) then ownerUnit = nil end
-        local eligible = isZoneRowEligibleUnit(ownerUnit)
-        local zoneName = getUnitZoneName(ownerUnit) or getUnitZoneName(activeUnit)
-        diagRow(s, "zone row", string.format("owner unit=%s | eligible=%s | zone=%s",
-                tostring(ownerUnit or "none"), tostring(eligible), tostring(zoneName or "none")),
-            (eligible and zoneName) and "ok" or "warn")
+        if (not ownerUnit) then
+            -- A report is usually taken with no tooltip on screen, so "no owner"
+            -- is the normal case and says nothing about the row. Reporting the
+            -- player's own zone next to owner=none used to read as a failure.
+            diagRow(s, "zone row", "no unit tooltip shown at report time (row not evaluated)", "info")
+        else
+            local eligible = isZoneRowEligibleUnit(ownerUnit)
+            local zoneName = getUnitZoneName(ownerUnit)
+            -- Warn only for the case that is actually a defect: an owner that
+            -- SHOULD carry the row produced no zone. A hover the row does not
+            -- cover (nameplate, focus, pet, target-of-target, NPC) is by design.
+            local level = "info"
+            if (eligible and not zoneName) then
+                level = "warn"
+            elseif (eligible and zoneName) then
+                level = "ok"
+            end
+            diagRow(s, "zone row", string.format("owner unit=%s | eligible=%s | zone=%s",
+                    tostring(ownerUnit), tostring(eligible), tostring(zoneName or "none")), level)
+        end
     end
     return s
 end
@@ -674,12 +689,44 @@ local function collectTooltipSection()
     local renders = tonumber(ev.unitRender) or 0
     local failed = tonumber(ev.resolveTooltipUnitFailed) or 0
     local misses = tonumber(ev.gsCallbackNoUnit) or 0
+    local restrictedRecovered = tonumber(ev.unitRestrictedRecovered) or 0
+    local restrictedFailed = tonumber(ev.unitRestricted) or 0
     diagRow(s, "unit resolves", string.format("renders=%s, failed=%s, gs-callback-misses=%s (last fail cause: %s)",
         tostring(renders), tostring(failed), tostring(misses),
         tostring(ev.resolveTooltipUnitLastCause or "none")), failed > 0 and "warn" or "info")
+    -- Identity-restricted hovers are the client's decision, not a failure: on
+    -- Forever, UnitTokenFromGUID withholds the token for anything outside the
+    -- player/party/raid on an addon-restricted map, so an enemy in a battleground
+    -- cannot be resolved from the tooltip's own data. Reported separately so the
+    -- failure rate above stays meaningful.
+    if (restrictedRecovered + restrictedFailed) > 0 then
+        diagRow(s, "identity-restricted units", string.format(
+            "recovered=%s, unresolved=%s (client withheld unit identity in a restricted map)",
+            tostring(restrictedRecovered), tostring(restrictedFailed)), "info")
+    end
     local resolutionRate = diagRate(failed, renders)
     if (resolutionRate) then
         diagRow(s, "unit resolution rate", resolutionRate, failed > 0 and "warn" or "ok")
+    end
+    -- What was available at the moment each unresolved render failed. Without
+    -- this, a 0.5% failure rate in a normal-play log names a cause code and
+    -- nothing else, and the fix becomes a guess.
+    local samples = TT.unresolvedSamples
+    if (type(samples) == "table" and #samples > 0 and TT.unresolvedSampleCount) then
+        local ordered = {}
+        for i = 1, #samples do
+            if (type(samples[i]) == "table") then ordered[#ordered + 1] = samples[i] end
+        end
+        table.sort(ordered, function(a, b) return (a.seq or 0) < (b.seq or 0) end)
+        local start = math.max(1, #ordered - 1)
+        for i = start, #ordered do
+            local e = ordered[i]
+            diagRow(s, "unresolved sample #" .. tostring(e.seq), string.format(
+                "cause=%s lines=%s owner=%s focus=%s mouseover=%s moGUID=%s fromGUID=%s getUnit=%s",
+                tostring(e.cause), tostring(e.lines), tostring(e.owner or "none"),
+                tostring(e.focus), tostring(e.mouseover), tostring(e.mouseoverGUID),
+                tostring(e.tokenFromGUID), tostring(e.getUnitType)), "info")
+        end
     end
     local callbacks = tonumber(ev.gsCallback) or 0
     local missRate = diagRate(misses, callbacks)
@@ -696,6 +743,15 @@ local function collectTooltipSection()
     end
     local portraitFailed = tonumber(ev.portraitSetFailed) or 0
     diagRow(s, "portrait set failures", portraitFailed, portraitFailed > 0 and "warn" or "ok")
+    -- A restricted unit has no GUID to key the mesh on and, when the client also
+    -- withholds the name, no identity at all. No model is the intended outcome;
+    -- this line exists so a report explains the missing portrait instead of
+    -- leaving it to look like a failure.
+    local portraitNoIdentity = tonumber(ev.portraitNoIdentity) or 0
+    if (portraitNoIdentity > 0) then
+        diagRow(s, "portrait suppressed", string.format(
+            "%d render(s) had no readable identity to key the model on", portraitNoIdentity), "info")
+    end
     local portraitAttempts = tonumber(ev.portraitSetAttempts) or 0
     local portraitOk = tonumber(ev.portraitSetSucceeded) or 0
     local portraitBlocked = tonumber(ev.portraitCanSetFalse) or 0
@@ -753,9 +809,17 @@ local function collectTooltipSection()
     if (itemHooks > 0) then
         local unreadablePayload = tonumber(ev.itemPayloadUnreadable) or 0
         local secretLinks = tonumber(ev.itemSecretLink) or 0
+        -- A per-minute rate and the frame that drove the last render, so an
+        -- implausibly high count is attributable instead of mysterious.
+        local rateText = ""
+        local uptimeSec = diagUptime()
+        if (type(uptimeSec) == "number" and uptimeSec >= 60 and itemHooks > 0) then
+            rateText = string.format(", rate=%.1f/min", itemHooks / (uptimeSec / 60))
+        end
         diagRow(s, "item tooltip hooks", string.format(
-                "renders=%s, unreadable payload=%s, no payload=%s, secret link=%s, no link=%s",
-                tostring(itemHooks), tostring(unreadablePayload),
+                "renders=%s%s, last owner=%s, unreadable payload=%s, no payload=%s, secret link=%s, no link=%s",
+                tostring(itemHooks), rateText, tostring(ev.itemHookOwner or "?"),
+                tostring(unreadablePayload),
                 tostring(tonumber(ev.itemPayloadMissing) or 0), tostring(secretLinks),
                 tostring(tonumber(ev.itemNoLink) or 0)),
             (unreadablePayload + secretLinks) > 0 and "warn" or "info")
@@ -844,8 +908,14 @@ local function collectInspectSection()
     if (st.lastError) then
         diagRow(s, "last inspect-call error", tostring(st.lastError), "warn")
     end
-    diagRow(s, "proximity scan", string.format("enqueued=%s, fallback=%s, skipped_dist=%s",
-        tostring(st.scanEnqueued or 0), tostring(st.scanFallback or 0), tostring(st.scanSkippedDistance or 0)), "info")
+    -- ticks/guarded/with_plates separate "the ambient scan never ran" from
+    -- "it ran and had nothing to enqueue", which the enqueued counter alone
+    -- cannot do.
+    diagRow(s, "proximity scan", string.format(
+        "enqueued=%s, fallback=%s, skipped_dist=%s | ticks=%s, guarded=%s, with_plates=%s",
+        tostring(st.scanEnqueued or 0), tostring(st.scanFallback or 0),
+        tostring(st.scanSkippedDistance or 0), tostring(st.scanTicks or 0),
+        tostring(st.scanGuarded or 0), tostring(st.scanTicksWithPlates or 0)), "info")
     return s
 end
 
@@ -1263,13 +1333,53 @@ local function collectSavedVariablesSection()
     diagRow(s, "TacoTipConfig", string.format("%s top-level keys, conf_version=%s",
         tostring(diagCountKeys(cfg)), tostring(cfg.conf_version or "nil")),
         (cfg.conf_version == addOnVersion) and "ok" or "warn")
-    local recent = cfg.recent
-    diagRow(s, "inspect cache", type(recent) == "table"
-        and (tostring(diagCountKeys(recent)) .. " players") or "absent",
-        type(recent) == "table" and "ok" or "warn")
-    local hist = cfg.progression_history
-    diagRow(s, "progression history", type(hist) == "table"
-        and (tostring(#hist) .. " entries, cap " .. tostring(cfg.progression_history_cap or "?")) or "absent", "info")
+    -- The cross-reload inspect cache lives in TacoTipConfig.recentCache
+    -- (main.lua:SaveRecentInspectEntry / RestoreRecentInspectCache). This row
+    -- used to read a `cfg.recent` field that nothing ever writes, so every
+    -- report claimed the cache was absent and marked it a warning.
+    local recent = cfg.recentCache
+    if (type(recent) ~= "table" and type(cfg.recent) == "table") then
+        recent = cfg.recent -- legacy shape, read-only fallback
+    end
+    if (type(recent) == "table") then
+        diagRow(s, "inspect cache", tostring(diagCountKeys(recent)) .. " players", "ok")
+    else
+        -- Absent is only a defect when this session actually completed an
+        -- inspect that could have been exported.
+        local completed = 0
+        if (CI and type(CI.GetInspectStats) == "function") then
+            local okSt, st = pcall(CI.GetInspectStats, CI)
+            if (okSt and type(st) == "table") then
+                completed = tonumber(st.ready) or 0
+            end
+        end
+        diagRow(s, "inspect cache",
+            completed > 0
+                and ("absent despite " .. tostring(completed) .. " completed inspect(s)")
+                or "absent (nothing inspected yet)",
+            completed > 0 and "warn" or "info")
+    end
+    -- Progression history is NOT a top-level array: main.lua keeps it at
+    -- TacoTipConfig.progression[<character key>].history (with .snapshots and
+    -- .trophies beside it), and the cap is read from progression_history_cap
+    -- with a 500 default. Reading cfg.progression_history here reported "absent"
+    -- on every report, including sessions that had recorded upgrades.
+    local prog = cfg.progression
+    if (type(prog) == "table") then
+        local records, entries = 0, 0
+        for _, rec in pairs(prog) do
+            records = records + 1
+            if (type(rec) == "table" and type(rec.history) == "table") then
+                entries = entries + #rec.history
+            end
+        end
+        diagRow(s, "progression history", string.format(
+            "%s record(s), %s entr(ies), cap %s",
+            tostring(records), tostring(entries),
+            tostring(tonumber(cfg.progression_history_cap) or 500)), "info")
+    else
+        diagRow(s, "progression history", "absent (no gear change recorded yet)", "info")
+    end
     local extrasDB = _G.TacoTipExtrasDB
     if (type(extrasDB) == "table") then
         local ranks = 0
@@ -1525,6 +1635,23 @@ function TT:FormatDiagnosticTraces()
     lines[#lines + 1] = string.format("  Unit Renders: %s | Unit Resolve Failures: %s (Last cause: %s)",
         tostring(ev.unitRender or 0), tostring(ev.resolveTooltipUnitFailed or 0),
         tostring(ev.resolveTooltipUnitLastCause or "none"))
+    if (type(TT.unresolvedSamples) == "table" and #TT.unresolvedSamples > 0) then
+        for i = 1, #TT.unresolvedSamples do
+            local e = TT.unresolvedSamples[i]
+            if (type(e) == "table") then
+                lines[#lines + 1] = string.format(
+                    "  Unresolved Sample #%s: cause=%s lines=%s owner=%s focus=%s mouseover=%s moGUID=%s fromGUID=%s",
+                    tostring(e.seq), tostring(e.cause), tostring(e.lines),
+                    tostring(e.owner or "none"), tostring(e.focus), tostring(e.mouseover),
+                    tostring(e.mouseoverGUID), tostring(e.tokenFromGUID))
+            end
+        end
+    end
+    if ((tonumber(ev.unitRestrictedRecovered) or 0) + (tonumber(ev.unitRestricted) or 0)) > 0 then
+        lines[#lines + 1] = string.format(
+            "  Identity-Restricted Hovers: %s recovered | %s unresolved (client withheld identity)",
+            tostring(ev.unitRestrictedRecovered or 0), tostring(ev.unitRestricted or 0))
+    end
     lines[#lines + 1] = string.format(
         "  Portrait Teardowns: %s (Destroys: %s, ClearModels: %s, Hidden: %s, Anchors: %s)",
         tostring(ev.portraitHide or 0), tostring(ev.portraitDestroy or 0), tostring(ev.portraitClearModelCalls or 0),

@@ -4249,6 +4249,167 @@ do
         type(snap1) == "string" and snap1 == snap2,
         "snap1=" .. tostring(snap1) .. " snap2=" .. tostring(snap2))
 
+    -- 5b. v1.1.2: identity-restricted world hover (WoW Forever / Camelot).
+    --
+    -- A tooltip whose data.guid is SECRET describes a unit whose identity the
+    -- client withheld -- anything outside the player/party/raid on an
+    -- addon-restricted map, which is every enemy in a battleground
+    -- (SecretWhenUnitIdentityRestricted). GetUnit cannot answer for it:
+    -- UnitTokenFromGUID is SecretWhenUnitIdentityRestricted, so the token it
+    -- rebuilds is a secret string that no Unit* API accepts from tainted code.
+    -- When the cursor is over the 3D world the unit the tooltip describes IS
+    -- "mouseover", a plain token. These pins cover that inference, both
+    -- refusals, the accounting split, the strobe guard and the model identity.
+    do
+        local SECRET_GUID = setmetatable({}, {
+            __tostring = function() error("cannot tostring secret value") end,
+            __eq = function() error("cannot compare secret value") end,
+            __concat = function() error("cannot concatenate secret value") end,
+        })
+        local prevIsSecret = REALG.issecretvalue
+        local prevGetUnit = GT.GetUnit
+        local prevGetOwner = GT.GetOwner
+        local prevDisp = REALG.TooltipUtil.GetDisplayedUnit
+        local prevExists = REALG.UnitExists
+        local prevIsPlayer = REALG.UnitIsPlayer
+        local prevName = REALG.UnitName
+        local prevToken = REALG.UnitTokenFromGUID
+        local prevType = GT.IsTooltipType
+        local prevFoci = REALG.GetMouseFoci
+        local prev3D = C.tooltip_portrait_3d
+
+        -- The 3D model is the path with an identity key to get wrong; the 2D
+        -- texture is re-set on every render and carries no cache at all.
+        C.tooltip_portrait_3d = true
+        REALG.issecretvalue = function(v) return v == SECRET_GUID end
+        -- What the client answers for a restricted unit: no token, no name, and
+        -- a secret guid from the tooltip data.
+        GT.GetUnit = function() return nil, nil end
+        GT.GetOwner = function() return REALG.WorldFrame end
+        REALG.TooltipUtil.GetDisplayedUnit = function() return nil, nil, SECRET_GUID end
+        REALG.UnitTokenFromGUID = function() return nil end
+        REALG.UnitExists = function(u) return u == "mouseover" end
+        REALG.UnitIsPlayer = function(u) return u == "mouseover" end
+        REALG.UnitName = function() return "Enemy", nil end
+        -- UnitGUID carries the same predicate: for a non-group unit on a
+        -- restricted map it answers a secret value, which safeUnitGUID refuses.
+        local prevGuid = REALG.UnitGUID
+        REALG.UnitGUID = function(u)
+            if (u == "mouseover") then return SECRET_GUID end
+            return prevGuid(u)
+        end
+        REALG.GetMouseFoci = function() return {} end -- empty -> WorldFrame
+        GT.IsTooltipType = function(_, typ) return typ == REALG.Enum.TooltipDataType.Unit end
+
+        local function restrictedRender()
+            GT:ClearLines()
+            GT:AddLine("Enemy")
+            GT:AddLine("Level 60 Warrior")
+            GT.__shown = true
+            if (POSTCALLS.unit) then
+                POSTCALLS.unit(GT, { guid = SECRET_GUID })
+            end
+        end
+
+        local fails0 = TT.ev.resolveTooltipUnitFailed or 0
+        local recov0 = TT.ev.unitRestrictedRecovered or 0
+        restrictedRender()
+        check("v1.1.2 restricted hover: a secret guid over the world resolves to mouseover",
+            (TT.ev.unitRestrictedRecovered or 0) == recov0 + 1,
+            "recovered=" .. tostring(TT.ev.unitRestrictedRecovered))
+        check("v1.1.2 restricted hover: recovery is not counted as a resolution failure",
+            (TT.ev.resolveTooltipUnitFailed or 0) == fails0,
+            "fails=" .. tostring(fails0) .. " -> " .. tostring(TT.ev.resolveTooltipUnitFailed))
+        check("v1.1.2 restricted hover: the 3D model keys on the readable name, not the token",
+            GT.TacoTipPortrait3D ~= nil
+                and GT.TacoTipPortrait3D.tacoTipModelKey == "name:Enemy",
+            "key=" .. tostring(GT.TacoTipPortrait3D and GT.TacoTipPortrait3D.tacoTipModelKey))
+
+        -- A second identical render must be a keep, or the 0.2s re-drive on
+        -- Forever would ClearModel + SetUnit five times a second.
+        local destroy1 = TT.ev.portraitDestroy or 0
+        restrictedRender()
+        check("v1.1.2 restricted hover: a re-render keeps the model (no per-render strobe)",
+            (TT.ev.portraitDestroy or 0) == destroy1,
+            "destroy=" .. tostring(destroy1) .. " -> " .. tostring(TT.ev.portraitDestroy))
+
+        -- Refusal 1: the unit under the cursor is not a player. An enemy pet or
+        -- NPC also has a secret identity there, but nothing asks to re-attribute
+        -- it -- a wrong guess is worse than a plain tooltip.
+        REALG.UnitIsPlayer = function() return false end
+        local restricted0 = TT.ev.unitRestricted or 0
+        local fails1 = TT.ev.resolveTooltipUnitFailed or 0
+        local recov1 = TT.ev.unitRestrictedRecovered or 0
+        restrictedRender()
+        check("v1.1.2 restricted hover: a non-player mouseover is not re-attributed",
+            (TT.ev.unitRestrictedRecovered or 0) == recov1,
+            "recovered=" .. tostring(recov1) .. " -> " .. tostring(TT.ev.unitRestrictedRecovered))
+        check("v1.1.2 restricted hover: the unrecoverable case is counted as restricted, not failed",
+            (TT.ev.unitRestricted or 0) == restricted0 + 1
+                and (TT.ev.resolveTooltipUnitFailed or 0) == fails1,
+            "restricted=" .. tostring(restricted0) .. " -> " .. tostring(TT.ev.unitRestricted)
+                .. " fails=" .. tostring(fails1) .. " -> " .. tostring(TT.ev.resolveTooltipUnitFailed))
+        -- The failure is also sampled, so the next report names what was
+        -- available instead of only a cause code.
+        local samples = TT.unresolvedSamples
+        local newest
+        if (type(samples) == "table") then
+            for i = 1, #samples do
+                local e = samples[i]
+                if (type(e) == "table" and (not newest or (e.seq or 0) > (newest.seq or 0))) then
+                    newest = e
+                end
+            end
+        end
+        check("v1.1.2 restricted hover: the unresolved render is sampled for the next report",
+            newest ~= nil and newest.cause == "restricted-unit"
+                and type(newest.focus) == "string" and newest.mouseover == true,
+            "cause=" .. tostring(newest and newest.cause)
+                .. " focus=" .. tostring(newest and newest.focus))
+        REALG.UnitIsPlayer = function(u) return u == "mouseover" end
+
+        -- Refusal 2: the cursor is over a UI frame, so "mouseover" is not what
+        -- the tooltip can be describing.
+        REALG.GetMouseFoci = function() return { REALG.UIParent } end
+        local recov2 = TT.ev.unitRestrictedRecovered or 0
+        restrictedRender()
+        check("v1.1.2 restricted hover: a non-world cursor is not re-attributed",
+            (TT.ev.unitRestrictedRecovered or 0) == recov2,
+            "recovered=" .. tostring(recov2) .. " -> " .. tostring(TT.ev.unitRestrictedRecovered))
+        REALG.GetMouseFoci = function() return {} end
+
+        -- No readable name: no identity, so no model. A hidden portrait is
+        -- correct; the previous opponent's face is not.
+        REALG.UnitName = function() return setmetatable({}, {
+            __tostring = function() error("cannot tostring secret value") end,
+            __eq = function() error("cannot compare secret value") end,
+            __concat = function() error("cannot concatenate secret value") end,
+        }), nil end
+        local noIdentity0 = TT.ev.portraitNoIdentity or 0
+        if (GT.TacoTipPortrait3D) then
+            GT.TacoTipPortrait3D.tacoTipModelKey = nil
+        end
+        restrictedRender()
+        check("v1.1.2 restricted hover: no readable name means no model, never a stale one",
+            (TT.ev.portraitNoIdentity or 0) == noIdentity0 + 1
+                and (GT.TacoTipPortrait3D == nil or GT.TacoTipPortrait3D.tacoTipModelKey == nil),
+            "noIdentity=" .. tostring(noIdentity0) .. " -> " .. tostring(TT.ev.portraitNoIdentity)
+                .. " key=" .. tostring(GT.TacoTipPortrait3D and GT.TacoTipPortrait3D.tacoTipModelKey))
+
+        REALG.issecretvalue = prevIsSecret
+        GT.GetUnit = prevGetUnit
+        GT.GetOwner = prevGetOwner
+        REALG.TooltipUtil.GetDisplayedUnit = prevDisp
+        REALG.UnitExists = prevExists
+        REALG.UnitIsPlayer = prevIsPlayer
+        REALG.UnitName = prevName
+        REALG.UnitGUID = prevGuid
+        REALG.UnitTokenFromGUID = prevToken
+        GT.IsTooltipType = prevType
+        REALG.GetMouseFoci = prevFoci
+        C.tooltip_portrait_3d = prev3D
+    end
+
     -- 6. Off-hover complete INVENTORY_READY warms GearScore memo with callback-ready flag.
     if (CI and CI.cache and CI.callbacks and REALG.TT_GS and type(REALG.TT_GS.GetScore) == "function") then
         local offGuid = "Player-1070-OFFHOVER"

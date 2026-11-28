@@ -12,7 +12,7 @@ __              _____ _____
 
 ```yaml
 name: TacoTip
-version: 1.1.1
+version: 1.1.2
 author: AcidBomb
 maintainer: AcidBomb (Pilsung)
 upstream: TacoTip (GearScore & Talents & Item Level) by kebabstorm
@@ -24,10 +24,10 @@ clients: [Classic Era / SoD, TBC Anniversary, WotLK Titanforge, WoW Forever, Ret
 interfaces: ["11509", "20506", "38002", "16001", "120105"]
 tags: [tooltip, gearscore, gear-score, 3d-portrait, class-colors, talents, pawn, inspect, enhancement, cross-engine]
 requires: [LibStub, CallbackHandler-1.0, LibDetours-1.0, LibDataBroker-1.1, LibDBIcon-1.0, Pawn, LibSharedMedia-3.0, SharedMedia]
-status: 1.1.1 Zone row on every client + enterprise diagnostics, pending in-game verification
+status: 1.1.2 PvP enemy tooltips on WoW Forever + honest restriction reporting, pending in-game verification
 linter: wowlua_ls check — 70 warnings / 0 errors (build 0.39), no new errors; luacheck retired, it has no WoW API model (2026-11-27)
 contract audit: 119 Unit/Item call sites audited, 22 corrected, independent review PASS (2026-11-10); shape-first return-shape review PASS on 1.0.7 diffs (2026-11-17)
-gates: main run_all 75/75 (lua5.1), forever_tooltip 295/295, contract pins 72/72, tooltip CLASSIC_ERA/TBC_ANNIV/TITANFORGE 261/261, FOREVER 268/268, RETAIL 267/267, verify_release --worktree PASS (2026-11-27)
+gates: main run_all 75/75 (lua5.1), forever_tooltip 304/304, contract pins 72/72, tooltip CLASSIC_ERA/TBC_ANNIV/TITANFORGE 261/261, FOREVER 268/268, RETAIL 267/267, verify_release --worktree PASS (2026-11-27)
 updated: 2026-11-27
 ```
 
@@ -38,7 +38,7 @@ updated: 2026-11-27
 
 <p align="center">
   <a href="https://www.curseforge.com/wow/addons/tacotip-gearscore"><img src="https://img.shields.io/badge/Downloads-350%2C000%2B-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white" alt="Downloads" /></a>
-  <a href="https://www.curseforge.com/wow/addons/tacotip-gearscore"><img src="https://img.shields.io/badge/Release-v1.1.1-gold?style=for-the-badge&logo=worldofwarcraft&logoColor=white" alt="Version" /></a>
+  <a href="https://www.curseforge.com/wow/addons/tacotip-gearscore"><img src="https://img.shields.io/badge/Release-v1.1.2-gold?style=for-the-badge&logo=worldofwarcraft&logoColor=white" alt="Version" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="License" /></a>
   <a href="https://discord.gg/JuVJBwXqv"><img src="https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord" /></a>
 </p>
@@ -125,6 +125,16 @@ _Your passionate feedback, bug reports, and community support have powered TacoT
 | `/tt help` | Display full in-game command reference |
 
 ---
+
+## <span style="color:#e67e23">What's New in v1.1.2</span>
+
+🛡️ **<span style="color:#b4e634">Enemy players in PvP now get a TacoTip tooltip on WoW Forever (`main.lua`):</span>** Bumped TacoTip to `1.1.2`. Hovering an enemy player in a battleground used to give you the bare Blizzard box: no border, no background, no font, no portrait. That was not a bug in the addon's data path — **the client hides the identity of everyone outside your party or raid while you are on a restricted PvP map**, and TacoTip was reading identity only from the tooltip's GUID, which comes back as a secret value for an enemy. The addon now recognises that state instead of giving up on it, and rebuilds the unit from the one plain signal the client still exposes: when the cursor is over the world, the unit a unit-tooltip describes **is** the unit under your cursor. Enemy tooltips now carry your configured **border, background, alpha, font, scale and position**, the **level line colour**, the **3D portrait**, and the **name** whenever the client leaves it readable — which in PvP it does for players.
+
+What you will *not* see on such a tooltip, and cannot: **GearScore, talents, guild and class colour**. Those need `UnitGUID`, `UnitClass` or the guild APIs, and the client withholds all three for a non-group unit in PvP — no addon can read them there. Blizzard's own nameplates show the enemy; the numbers behind them stay hidden by design. Friendly players are unaffected (they are in your raid, so nothing is restricted), and so is every hover outside a restricted map.
+
+🩺 **<span style="color:#b4e634">The report stops crying wolf, and a failure now explains itself (`diagnostics.lua`):</span>** Three saved-variable rows were reading keys the addon never writes, so every report claimed `inspect cache: absent`, `progression history: absent` and warned about it — even on a session with a full cache and recorded upgrades. They now read the real cache and progression records and say what is actually there. The `zone row` line no longer warns when the report is taken with no tooltip on screen (it was showing your own zone next to `owner unit=none`). And when a unit cannot be resolved, the report keeps a sample of what the client *did* answer — owner frame, cursor focus, whether the unit existed, what kind of token came back — so a handful of failures in a long session can be identified instead of guessed at. The ambient proximity scan now reports whether it ran, saw nameplates or was suppressed, and the item tooltip counter reports a per-minute rate plus the frame that drove it.
+
+🩺 **<span style="color:#b4e634">`/tt diag` stops calling a client restriction a failure (`diagnostics.lua`):</span>** The report used to raise **"Unit resolution failed N times"** as an *error* for these hovers — 21 of 42 renders in a battleground report, which reads like a broken addon. It is now counted on its own line, **`identity-restricted units`**, with `recovered=` and `unresolved=` counts, and it never inflates the failure rate, the problems list or the verdict. The exported trace log carries the same two counters. If you ever paste a report from PvP, it now says what actually happened instead of blaming the tooltip pipeline.
 
 ## <span style="color:#e67e23">What's New in v1.1.1</span>
 

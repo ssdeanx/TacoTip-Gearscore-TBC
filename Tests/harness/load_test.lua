@@ -1166,8 +1166,8 @@ do
         tocFile:close()
         tocVer = content:match("## Version: ([^\r\n]+)")
     end
-    checks[#checks + 1] = { tocVer == "1.1.1",
-        "1.1.1: TacoTip.toc declares version 1.1.1 (got " .. tostring(tocVer) .. ")" }
+    checks[#checks + 1] = { tocVer == "1.1.2",
+        "1.1.2: TacoTip.toc declares version 1.1.2 (got " .. tostring(tocVer) .. ")" }
 
     -- Pin 5: LibDataBroker-1.1 + LibDBIcon-1.0 minimap launcher wiring
     local LDB = REALG.LibStub and REALG.LibStub("LibDataBroker-1.1", true) or nil
@@ -1537,6 +1537,32 @@ do
             noEventsRow ~= nil and noEventsRow.value:find("no events recorded yet", 1, true) ~= nil,
             "row=" .. tostring(noEventsRow and noEventsRow.value))
 
+        -- 2b. v1.1.2: the saved-variables rows must read the keys the addon
+        -- actually writes. They read `cfg.recent` and `cfg.progression_history`
+        -- for a year of reports -- keys nothing ever writes -- so every report
+        -- claimed "absent" (and warned) even on a session that had a full
+        -- cross-reload cache and recorded gear upgrades. The real shapes are
+        -- TacoTipConfig.recentCache and TacoTipConfig.progression[<key>].history.
+        resetClean(6)
+        local cfgR = _G.TacoTipConfig
+        local savedRecent, savedProg = cfgR.recentCache, cfgR.progression
+        cfgR.recentCache = { ["Player-1-0000AAAA"] = { t = 1 } }
+        cfgR.progression = { ["Tester-Realm"] = { history = { {}, {}, {} } } }
+        local d2b = TT:CollectDiagnostics()
+        local sv2b = findSection(d2b, "saved-variables")
+        local cacheRow2b = findRow(sv2b, "inspect cache")
+        local progRow2b = findRow(sv2b, "progression history")
+        check("v1.1.2: inspect cache row reads TacoTipConfig.recentCache",
+            cacheRow2b ~= nil and cacheRow2b.value:find("1 players", 1, true) ~= nil
+            and cacheRow2b.status == "ok",
+            "row=" .. tostring(cacheRow2b and cacheRow2b.value)
+            .. " status=" .. tostring(cacheRow2b and cacheRow2b.status))
+        check("v1.1.2: progression history row reads TacoTipConfig.progression",
+            progRow2b ~= nil and progRow2b.value:find("3 entr", 1, true) ~= nil
+            and progRow2b.value:find("cap 500", 1, true) ~= nil,
+            "row=" .. tostring(progRow2b and progRow2b.value))
+        cfgR.recentCache, cfgR.progression = savedRecent, savedProg
+
         -- 3. Deterministic teardown ordering for shuffled input.
         resetClean(5)
         TT.ev.teardownBy = { zeta = 1, alpha = 1, mid = 3 }
@@ -1632,7 +1658,7 @@ do
         local text7 = table.concat(lines7, "\n")
         check("0.8.8: collection failure still prints the minimal facts",
             okPrint7 and text7:find("diagnostics collection failed", 1, true) ~= nil
-            and text7:find("version: 1.1.1", 1, true) ~= nil
+            and text7:find("version: 1.1.2", 1, true) ~= nil
             and text7:find("load OK:", 1, true) ~= nil
             and text7:find("client family:", 1, true) ~= nil
             and text7:find("interface:", 1, true) ~= nil,

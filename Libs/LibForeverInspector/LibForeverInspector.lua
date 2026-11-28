@@ -567,6 +567,11 @@ lib.inspectStats = lib.inspectStats or {
     timeouts = 0,
     scanEnqueued = 0,
     scanSkippedDistance = 0,
+    -- Liveness of the ambient scan. Without these, "enqueued=0" cannot be told
+    -- apart from "the ticker never ran" or "there were no nameplates to scan".
+    scanTicks = 0,
+    scanTicksWithPlates = 0,
+    scanGuarded = 0,
     suppressed = 0,
     suppressedVoice = 0,
     suppressedSound = 0,
@@ -6728,6 +6733,9 @@ local function scanNearbySlice(remaining)
     if (not ok or type(plates) ~= "table") then return end
     local totalPlates = #plates
     if (totalPlates == 0) then return end
+    if (lib.inspectStats) then
+        lib.inspectStats.scanTicksWithPlates = (lib.inspectStats.scanTicksWithPlates or 0) + 1
+    end
     local budget = type(lib.scanBudget) == "number" and lib.scanBudget or 1
     if (budget < 1) then budget = 1 end
     local step = math.min(remaining, SCAN_SLICE_LIMIT)
@@ -6743,9 +6751,17 @@ end
 
 local function scanNearby()
     if (not lib.scanEnabled) then return end
+    if (lib.inspectStats) then
+        lib.inspectStats.scanTicks = (lib.inspectStats.scanTicks or 0) + 1
+    end
     if (type(InCombatLockdown) == "function" and InCombatLockdown()) then return end
     if (isHoldingRetryBuffer(uptimeSeconds())) then return end
-    if (inspectPendingUnit == "mouseover" or hasQueuedActiveMouseover() or #queue >= 15) then return end
+    if (inspectPendingUnit == "mouseover" or hasQueuedActiveMouseover() or #queue >= 15) then
+        if (lib.inspectStats) then
+            lib.inspectStats.scanGuarded = (lib.inspectStats.scanGuarded or 0) + 1
+        end
+        return
+    end
     local ok, plates = pcall(_G.GetNamePlates)
     if (not ok or type(plates) ~= "table") then
         if (scanFallbackUnits()) then
