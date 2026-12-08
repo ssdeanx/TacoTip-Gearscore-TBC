@@ -1,0 +1,305 @@
+-- Progression & Gear Leveling tests (lua5.1).
+--
+-- Covers:
+--  1) Client-scaled step sizes (25 Era/Forever, 60 TBC, 100 Titanforge, 150 Retail)
+--     and tier boundaries (Novice -> Immortal Legend).
+--  2) Forever/Retail C_Item.GetItemInfo resolution when bare _G.GetItemInfo is nil
+--     (red-proven against pre_refactor_main.lua where Purple Reign stayed locked).
+--  3) All 10 TROPHY_DEFINITIONS unlock conditions, 500-entry chronicle cap pruning,
+--     ClearPlayerProgression, GetProgressionBarSnapshots, and ExportProgressionReport.
+--
+-- Usage: lua5.1 Tests/harness/progression_test.lua
+
+local _hp = ((arg and arg[0]) or "Tests/harness/progression_test.lua"):gsub("\\", "/")
+local _hd = _hp:match("^(.*)/[^/]*$") or "."
+local ROOT = dofile(_hd .. "/root.lua") .. "/"
+
+local unpack = unpack or table.unpack
+
+local STD = {
+    os = os,
+    string = string,
+    pairs = pairs,
+    ipairs = ipairs,
+    type = type,
+    pcall = pcall,
+    tonumber = tonumber,
+    tostring = tostring,
+    select = select,
+    rawget = rawget,
+    rawset = rawset,
+    setmetatable = setmetatable,
+    getmetatable = getmetatable,
+    unpack = unpack,
+    assert = assert,
+    error = error,
+    math = math,
+    table = table,
+    loadfile = loadfile,
+    print = print,
+    io = io,
+    getenv = os.getenv,
+}
+
+local checks = {}
+local function check(name, cond, detail)
+    checks[#checks + 1] = { name, cond and true or false, detail }
+end
+
+local function makeWidget()
+    local w = {}
+    local scripts = {}
+    local mt = {
+        __index = function(_, k)
+            if (k == "SetScript") then return function(_, ev, fn) scripts[ev] = fn end end
+            if (k == "GetScript") then return function(_, ev) return scripts[ev] end end
+            return function() return w end
+        end
+    }
+    return setmetatable(w, mt)
+end
+
+local function buildEnv(projectId, iface, fam)
+    local env = {}
+    env._G = env
+    for k, v in STD.pairs(STD) do env[k] = v end
+
+    env.time = STD.os.time
+    env.GetTime = function() return 1000 end
+    env.GetServerTime = function() return 1700000000 end
+    env.strlower = STD.string.lower
+    env.strfind = STD.string.find
+    env.format = STD.string.format
+    env.tinsert = STD.table.insert
+    env.print = function() end
+    env.CreateFrame = function() return makeWidget() end
+    env.GetBuildInfo = function() return "1.60.1", "71309", "date", iface, "us", "release" end
+    env.WOW_PROJECT_MAINLINE = 1
+    env.WOW_PROJECT_CLASSIC = 2
+    env.WOW_PROJECT_BURNING_CRUSADE_CLASSIC = 5
+    env.WOW_PROJECT_WRATH_CLASSIC = 11
+    env.WOW_PROJECT_CAMELOT = 18
+    env.WOW_PROJECT_ID = projectId
+    env.InCombatLockdown = function() return false end
+    env.IsShiftKeyDown = function() return false end
+    env.IsControlKeyDown = function() return false end
+    env.IsAltKeyDown = function() return false end
+    env.UnitName = function(u)
+        if u == "player" then return "Hero" end
+        return nil
+    end
+    env.GetRealmName = function() return "Camelot" end
+    env.UnitGUID = function(u)
+        if u == "player" then return "Player-18-00000001" end
+        return nil
+    end
+    env.UnitClass = function() return "Mage", "MAGE", 8 end
+    env.UnitLevel = function() return 60 end
+    env.UnitIsPlayer = function(u) return u == "player" end
+    env.UnitIsUnit = function(a, b) return a == b end
+    env.UnitExists = function(u) return u == "player" end
+    env.GetLocale = function() return "enUS" end
+    env.DEFAULT_CHAT_FRAME = { AddMessage = function() end }
+    env.SOUNDKIT = { UI_EPICLOOT_TOAST = 888, LEVEL_UP = 888 }
+    env.PlaySound = function() end
+    env.UIParent = makeWidget()
+    env.WorldFrame = makeWidget()
+    env.GameTooltip = makeWidget()
+    env.GameTooltipStatusBar = makeWidget()
+    env.CharacterFrame = makeWidget()
+    env.PaperDollFrame = makeWidget()
+    env.NORMAL_FONT_COLOR = { r = 1, g = 0.82, b = 0 }
+    env.HIGHLIGHT_FONT_COLOR = { r = 1, g = 1, b = 1 }
+    env.GRAY_FONT_COLOR = { r = 0.5, g = 0.5, b = 0.5 }
+    env.C_Timer = { After = function(_, fn) if fn then fn() end end, NewTimer = function(_, fn) return { Cancel = function() end } end }
+    env.C_PlayerInfo = { GUIDIsPlayer = function(g) return type(g) == "string" and g:find("Player-", 1, true) == 1 end }
+    env.C_AddOns = { GetAddOnMetadata = function() return "1.1.4" end }
+    env.GetAddOnMetadata = env.C_AddOns.GetAddOnMetadata
+
+    local slots = {}
+    local itemMeta = {}
+    for _, s in STD.ipairs({ 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 }) do
+        local link = string.format("|cffa335ee|Hitem:%d::::::::60:::::|h[Epic Slot %d]|h|r", 20000 + s, s)
+        slots[s] = link
+        itemMeta[link] = { rarity = 4, ilvl = 76, equipLoc = (s == 16 and "INVTYPE_WEAPONMAINHAND" or "INVTYPE_HEAD") }
+    end
+    env._testSlots = slots
+    env._testItemMeta = itemMeta
+    env.GetInventoryItemLink = function(u, s)
+        if u == "player" then return slots[s] end
+        return nil
+    end
+    -- Deliberately nil bare _G.GetItemInfo on Forever/Retail to reproduce missing Blizzard_DeprecatedItemScript!
+    env.GetItemInfo = nil
+    env.C_Item = {
+        GetItemInfo = function(link)
+            local m = itemMeta[link]
+            if not m then return nil end
+            return "Epic Item", link, m.rarity, m.ilvl, 60, "Armor", "Cloth", 1, m.equipLoc, 132646, 0, 4, 0
+        end,
+        GetItemInfoInstant = function(link)
+            local id = tonumber(tostring(link):match("item:(%d+)"))
+            return id, "Armor", "Cloth", "INVTYPE_HEAD", 132646, 4, 0
+        end,
+        IsEquippableItem = function() return true end,
+        RequestLoadItemDataByID = function() end,
+    }
+    env.Item = {
+        CreateFromItemLink = function(_, link)
+            return {
+                IsItemDataCached = function() return true end,
+                GetItemLink = function() return link end,
+                GetItemID = function() return tonumber(tostring(link):match("item:(%d+)")) end,
+                ContinueOnItemLoad = function(_, cb) if cb then cb() end end,
+            }
+        end,
+    }
+
+    return env
+end
+
+STD.setfenv = setfenv
+
+local function loadAddonIn(projectId, iface, fam)
+    local env = buildEnv(projectId, iface, fam)
+    local MAIN_PATH = STD.getenv("TACOTIP_MAIN_OVERRIDE") or (ROOT .. "main.lua")
+    local PROG_PATH = STD.getenv("TACOTIP_PROG_OVERRIDE") or (ROOT .. "progression.lua")
+    local skipProg = STD.getenv("TACOTIP_SKIP_PROG") == "1"
+    local order = {
+        ROOT .. "Libs/LibStub/LibStub.lua",
+        ROOT .. "Libs/CallbackHandler-1.0/CallbackHandler-1.0.lua",
+        ROOT .. "Libs/LibDetours-1.0/LibDetours-1.0.lua",
+        ROOT .. "Libs/LibForeverInspector/LibForeverInspector.lua",
+        ROOT .. "Locale/deDE.lua", ROOT .. "Locale/esES.lua", ROOT .. "Locale/esMX.lua",
+        ROOT .. "Locale/frFR.lua", ROOT .. "Locale/itIT.lua", ROOT .. "Locale/koKR.lua",
+        ROOT .. "Locale/ptBR.lua", ROOT .. "Locale/ruRU.lua", ROOT .. "Locale/zhCN.lua",
+        ROOT .. "Locale/zhTW.lua", ROOT .. "Locale/enUS.lua",
+        ROOT .. "gearscore.lua",
+        ROOT .. "pawn.lua",
+        ROOT .. "textures.lua",
+        ROOT .. "options.lua",
+        MAIN_PATH,
+        ROOT .. "diagnostics.lua",
+    }
+    if (not skipProg) then
+        order[#order + 1] = PROG_PATH
+    end
+    order[#order + 1] = ROOT .. "profiles.lua"
+
+    for _, path in STD.ipairs(order) do
+        local chunk, err = STD.loadfile(path)
+        if (not chunk) then STD.error(path .. ": " .. tostring(err)) end
+        STD.setfenv(chunk, env)
+        chunk("TacoTip")
+    end
+    return env, env.TacoTip
+end
+
+-- 1. Client-scaled step sizes across all 5 families
+do
+    local clients = {
+        { id = 2,  iface = 11509,  fam = "era",        step = 25 },
+        { id = 5,  iface = 20506,  fam = "tbc",        step = 60 },
+        { id = 11, iface = 38002,  fam = "titanforge", step = 100 },
+        { id = 18, iface = 16001,  fam = "forever",    step = 25 },
+        { id = 1,  iface = 120107, fam = "retail",     step = 150 },
+    }
+    for _, c in STD.ipairs(clients) do
+        local _, TT = loadAddonIn(c.id, c.iface, c.fam)
+        local got = TT:GetGearLevelStepSize()
+        check("GetGearLevelStepSize for " .. c.fam .. " is " .. c.step,
+            got == c.step, "got=" .. tostring(got))
+    end
+end
+
+-- 2. Forever test: C_Item.GetItemInfo-only Purple Reign + tier info + trophies + 500 cap + report
+do
+    local env, TT = loadAddonIn(18, 16001, "forever")
+
+    -- Gear level tier progression checks (Forever step = 25)
+    local l1 = TT:GetGearLevelInfo(0)
+    local l10 = TT:GetGearLevelInfo(225)  -- level 10
+    local l56 = TT:GetGearLevelInfo(1375) -- level 56 -> Immortal Legend
+    check("level 1 is Novice", l1.level == 1 and l1.title == "Novice", l1.title)
+    check("level 10 is Apprentice", l10.level == 10 and l10.title == "Apprentice", l10.title)
+    check("level 56+ is Immortal Legend", l56.level == 56 and l56.title == "Immortal Legend", l56.title)
+
+    -- Mock GearScore.GetScore and GetItemScore for deterministic GS/trophy checks
+    local mockScore = 1300 -- level 53 (> 50)
+    env.TT_GS.GetScore = function() return mockScore, 76 end
+    env.TT_GS.GetItemScore = function(self, link)
+        if link and link:find("item:99999", 1, true) then return 120, 92 end
+        return 75, 76
+    end
+
+    TT:ClearPlayerProgression()
+    TT:EvaluatePlayerEquipment(false, true)
+    local rec = TT:GetPlayerProgression()
+    check("Forever C_Item-only EvaluatePlayerEquipment records rarity=4 and unlocks purple_reign",
+        rec.trophies.purple_reign ~= nil and rec.trophies.first_steps ~= nil
+        and rec.history[1] ~= nil and rec.history[1].oldLink == nil,
+        "purple_reign=" .. tostring(rec.trophies.purple_reign ~= nil)
+        .. " first_steps=" .. tostring(rec.trophies.first_steps ~= nil)
+        .. " snap1_rarity=" .. tostring(rec.snapshots[1] and rec.snapshots[1].rarity)
+        .. " baseline_oldLink=" .. tostring(rec.history[1] and rec.history[1].oldLink))
+
+    check("level_10..level_50 trophies unlock at Gear Level 53",
+        rec.trophies.level_10 ~= nil and rec.trophies.level_20 ~= nil
+        and rec.trophies.level_30 ~= nil and rec.trophies.level_40 ~= nil
+        and rec.trophies.level_50 ~= nil,
+        "level=" .. tostring(rec.currentLevel))
+
+    -- Trigger Giant Leap (+45 GS upgrade in slot 1)
+    local upLink = "|cffa335ee|Hitem:99999::::::::60:::::|h[Giant Leap Helm]|h|r"
+    env._testItemMeta[upLink] = { rarity = 4, ilvl = 92, equipLoc = "INVTYPE_HEAD" }
+    env._testSlots[1] = upLink
+    mockScore = 1345
+    TT:EvaluatePlayerEquipment(false, false)
+    check("giant_leap trophy unlocks on +45 GS upgrade",
+        rec.trophies.giant_leap ~= nil, "giant_leap=" .. tostring(rec.trophies.giant_leap ~= nil))
+
+    -- Trigger 25, 100 upgrades and 500-entry chronicle cap pruning
+    env.TacoTipConfig.progression_history_cap = 500
+    for i = 1, 510 do
+        local l = string.format("|cffa335ee|Hitem:%d::::::::60:::::|h[Item %d]|h|r", 30000 + i, i)
+        env._testItemMeta[l] = { rarity = 4, ilvl = 76 + (i % 5), equipLoc = "INVTYPE_HEAD" }
+        env._testSlots[1] = l
+        rec.snapshots[1].gs = 10 -- force upgrade path
+        TT:EvaluatePlayerEquipment(false, false)
+    end
+    check("upgrade_hunter (25) and century_club (100) trophies unlock",
+        rec.trophies.upgrade_hunter ~= nil and rec.trophies.century_club ~= nil,
+        "hist=" .. tostring(#rec.history))
+    check("chronicle history is capped at 500 entries",
+        #rec.history == 500, "len=" .. tostring(#rec.history))
+
+    local snaps, cap = TT:GetProgressionBarSnapshots(18)
+    check("GetProgressionBarSnapshots caps pins at <= 18 and returns valid cap",
+        #snaps > 0 and #snaps <= 18 and cap >= 1400,
+        "pins=" .. tostring(#snaps) .. " cap=" .. tostring(cap))
+
+    local md = TT:ExportProgressionReport()
+    check("ExportProgressionReport emits markdown summary with trophies and upgrades",
+        type(md) == "string" and md:find("TacoTip Progression Report", 1, true) ~= nil
+        and md:find("Unlocked Achievements", 1, true) ~= nil
+        and md:find("Recent Equipment Upgrades", 1, true) ~= nil,
+        "bytes=" .. tostring(type(md) == "string" and #md))
+
+    TT:ClearPlayerProgression()
+    check("ClearPlayerProgression clears history and transient trophies while keeping silent baseline",
+        #rec.history == 0 and #rec.timeline == 1
+        and rec.trophies.giant_leap == nil
+        and rec.trophies.upgrade_hunter == nil
+        and rec.trophies.century_club == nil,
+        "hist=" .. tostring(#rec.history) .. " timeline=" .. tostring(#rec.timeline))
+end
+
+local fails = 0
+for _, c in STD.ipairs(checks) do
+    if (not c[2]) then
+        fails = fails + 1
+        STD.io.write("  FAIL " .. c[1] .. " :: " .. tostring(c[3] or "") .. "\n")
+    end
+end
+STD.io.write("PROGRESSION pins: " .. (#checks - fails) .. "/" .. #checks .. " passed\n")
+if (fails > 0) then STD.os.exit(1) end

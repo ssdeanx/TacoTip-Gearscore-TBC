@@ -50,8 +50,9 @@ local function registerBootstrapSlash()
                 print("|cff59f0dcTacoTip:|r Loaded, but the tooltip mover is not ready yet.")
             end
         elseif (cmd == "save") then
-            if (TacoTipDragButton and TacoTipDragButton.IsShown and TacoTipDragButton:IsShown()) then
-                TacoTipDragButton:_Save()
+            local dragBtn = TacoTipDragButton --[[@as TacoTipDragButtonFrame?]]
+            if (dragBtn and dragBtn.IsShown and dragBtn:IsShown()) then
+                dragBtn:_Save()
             else
                 print("|cff59f0dcTacoTip:|r Tooltip mover is not currently shown.")
             end
@@ -287,7 +288,7 @@ local function getPlayerGUID(arg)
             return arg
         elseif (UnitIsPlayer(arg)) then
             local okUG, ug = pcall(UnitGUID, arg)
-            if (okUG and ug and not isSecretValue(ug)) then
+            if (okUG and type(ug) ~= "nil" and not isSecretValue(ug)) then
                 return ug
             end
         end

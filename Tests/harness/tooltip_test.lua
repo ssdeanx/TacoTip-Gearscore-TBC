@@ -1168,7 +1168,7 @@ local order = {
     "Locale/deDE.lua", "Locale/esES.lua", "Locale/esMX.lua", "Locale/frFR.lua",
     "Locale/itIT.lua", "Locale/koKR.lua", "Locale/ptBR.lua", "Locale/ruRU.lua",
     "Locale/zhCN.lua", "Locale/zhTW.lua", "Locale/enUS.lua",
-    "gearscore.lua", "pawn.lua", "textures.lua", "options.lua", "main.lua", "diagnostics.lua",
+    "gearscore.lua", "pawn.lua", "textures.lua", "options.lua", "main.lua", "diagnostics.lua", "progression.lua", "profiles.lua",
 }
 local loadFail
 for _, rel in ipairs(order) do
@@ -2479,7 +2479,7 @@ do
         settleUnitRender("player")
         local text = allText()
         local hasRow = STD.string.find(text, "UI-Achievement", 1, true) ~= nil
-        if (iface == 120105) then
+        if (iface == 120105 or iface == 120107) then
             check("achievements: Retail still renders the achievement row",
                 hasRow, STD.string.gsub(text, STD.string.char(10), " | "))
         else

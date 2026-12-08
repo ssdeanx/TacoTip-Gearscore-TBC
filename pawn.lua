@@ -10,7 +10,8 @@ local pawnApiPresent = type(PawnGetItemData) == "function" and type(PawnGetSingl
     type(PawnGetScaleColor) == "function"
 local pawnClassicVer = rawget(_G, "PawnClassicLastUpdatedVersion")
 local pawnRetailVer = rawget(_G, "PawnLastUpdatedVersion")
-local isPawnLoaded = (pawnClassicVer and pawnClassicVer >= 2.0538) or (pawnRetailVer and pawnRetailVer >= 2.0) or pawnApiPresent
+local isPawnLoaded = (pawnClassicVer and pawnClassicVer >= 2.0538) or (pawnRetailVer and pawnRetailVer >= 2.0) or
+pawnApiPresent
 
 if (not isPawnLoaded) then
     return
@@ -52,7 +53,7 @@ local RequestLoadItemDataByID = _G.C_Item and _G.C_Item.RequestLoadItemDataByID
 -- is present in it is guaranteed not to hit the Fail path.
 local SCALE_LIBRARIES = {
     { provider = "MrRobot", prefix = "\"MrRobot\":" },
-    { provider = "Classic",  prefix = "\"Classic\":" },
+    { provider = "Classic", prefix = "\"Classic\":" },
 }
 
 -- Returns a scale name proven to exist in PawnCommon.Scales, or nil.
@@ -139,7 +140,7 @@ local function getPlayerGUID(arg)
             local okUIP, isPl = pcall(UnitIsPlayer, arg)
             if (okUIP and isPl == true) then
                 local okUG, ug = pcall(UnitGUID, arg)
-                if (okUG and ug and not isSecretValue(ug)) then
+                if (okUG and type(ug) ~= "nil" and not isSecretValue(ug)) then
                     return ug
                 end
             end
@@ -210,7 +211,7 @@ function TT_PAWN:GetScore(unitorguid, useCallback, specGroup)
         end
         if (not isSelf) then
             local okP, playerGUID = pcall(UnitGUID, "player")
-            if (okP and playerGUID and not isSecretValue(playerGUID) and not isSecretValue(guid)) then
+            if (okP and type(playerGUID) ~= "nil" and not isSecretValue(playerGUID) and not isSecretValue(guid)) then
                 isSelf = (guid == playerGUID)
             end
         end

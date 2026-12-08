@@ -84,12 +84,29 @@ local unpack = unpack or table.unpack
 local DEBUG = rawget(_G, "debug")
 
 local STD = {
-    os = os, string = string, pairs = pairs, ipairs = ipairs, type = type,
-    pcall = pcall, tonumber = tonumber, tostring = tostring, select = select,
-    rawget = rawget, rawset = rawset, setmetatable = setmetatable,
-    getmetatable = getmetatable, unpack = unpack, assert = assert, error = error,
-    math = math, table = table, loadfile = loadfile, print = print, io = io,
-    getenv = os.getenv, debug = DEBUG,
+    os = os,
+    string = string,
+    pairs = pairs,
+    ipairs = ipairs,
+    type = type,
+    pcall = pcall,
+    tonumber = tonumber,
+    tostring = tostring,
+    select = select,
+    rawget = rawget,
+    rawset = rawset,
+    setmetatable = setmetatable,
+    getmetatable = getmetatable,
+    unpack = unpack,
+    assert = assert,
+    error = error,
+    math = math,
+    table = table,
+    loadfile = loadfile,
+    print = print,
+    io = io,
+    getenv = os.getenv,
+    debug = DEBUG,
     xpcall = function(f, handler, ...)
         local args = { ... }
         local n = select("#", ...)
@@ -105,7 +122,8 @@ local STD = {
         end
         return ok
     end,
-    next = next, rawequal = rawequal,
+    next = next,
+    rawequal = rawequal,
     rawlen = function(t) return #t end,
     collectgarbage = collectgarbage,
 }
@@ -131,8 +149,14 @@ local function makeWidget(kind, name, parent, template, depth)
     local w = { __kind = kind, __name = name, __parent = parent, __text = nil, __shown = true }
     w.__lines, w.__hooks, w.__events = {}, {}, {}
     w.__scripts = {
-        OnLoad = true, OnShow = true, OnHide = true, OnEvent = true,
-        OnUpdate = true, OnSizeChanged = true, OnEnter = true, OnLeave = true,
+        OnLoad = true,
+        OnShow = true,
+        OnHide = true,
+        OnEvent = true,
+        OnUpdate = true,
+        OnSizeChanged = true,
+        OnEnter = true,
+        OnLeave = true,
         OnTooltipCleared = true,
     }
     local MT = {}
@@ -375,11 +399,25 @@ end
 ERRORS = {}
 TIMERS = {}
 
-local VALID_FRAME_TYPES = {    Frame = true, Button = true, CheckButton = true, EditBox = true,
-    ScrollFrame = true, Slider = true, StatusBar = true, GameTooltip = true,
-    PlayerModel = true, NumberEditBox = true, SelectionGroup = true,
-    ColorPicker = true, MessageFrame = true, Model = true, Movie = true,
-    OffScreenFrame = true, SideDock = true, ArenaSpectatorFrame = true,
+local VALID_FRAME_TYPES = {
+    Frame = true,
+    Button = true,
+    CheckButton = true,
+    EditBox = true,
+    ScrollFrame = true,
+    Slider = true,
+    StatusBar = true,
+    GameTooltip = true,
+    PlayerModel = true,
+    NumberEditBox = true,
+    SelectionGroup = true,
+    ColorPicker = true,
+    MessageFrame = true,
+    Model = true,
+    Movie = true,
+    OffScreenFrame = true,
+    SideDock = true,
+    ArenaSpectatorFrame = true,
 }
 local ALL_FRAMES = {}
 REALG.CreateFrame = function(kind, name, parent, template)
@@ -521,26 +559,50 @@ CLIENT_SEED = {
 }
 local UNITS = {
     player = {
-        guid = "Player-1-000001", name = "Testplayer", level = 60,
-        race = "Human", class = "WARRIOR", className = "Warrior", classID = 1,
-        isPlayer = true, pvp = false,
+        guid = "Player-1-000001",
+        name = "Testplayer",
+        level = 60,
+        race = "Human",
+        class = "WARRIOR",
+        className = "Warrior",
+        classID = 1,
+        isPlayer = true,
+        pvp = false,
     },
     mouseover = {
-        guid = "Player-2-000002", name = "Enemyplayer", level = 59,
-        race = "Orc", class = "MAGE", className = "Mage", classID = 8,
-        isPlayer = true, pvp = true,
+        guid = "Player-2-000002",
+        name = "Enemyplayer",
+        level = 59,
+        race = "Orc",
+        class = "MAGE",
+        className = "Mage",
+        classID = 8,
+        isPlayer = true,
+        pvp = true,
     },
     -- The mouseover's target: another player, so the class-colored
     -- "Target: <name> (Player)" branch is reachable. Never hovered directly.
     mouseovertarget = {
-        guid = "Player-5-000005", name = "Targetplayer", level = 60,
-        race = "Human", class = "PRIEST", className = "Priest", classID = 5,
-        isPlayer = true, pvp = false,
+        guid = "Player-5-000005",
+        name = "Targetplayer",
+        level = 60,
+        race = "Human",
+        class = "PRIEST",
+        className = "Priest",
+        classID = 5,
+        isPlayer = true,
+        pvp = false,
     },
     target = {
-        guid = "Creature-3-000003", name = "Hated Squirrel", level = 42,
-        race = "Beast", class = nil, className = nil, classID = nil,
-        isPlayer = false, pvp = false,
+        guid = "Creature-3-000003",
+        name = "Hated Squirrel",
+        level = 42,
+        race = "Beast",
+        class = nil,
+        className = nil,
+        classID = nil,
+        isPlayer = false,
+        pvp = false,
     },
 }
 local currentUnit = "player"
@@ -708,7 +770,7 @@ local GROUP_SPEC_INDEX = { [1] = 2 } -- group 1's active spec is index 2, NOT 1
 local GROUP_POINTS = { [1] = { [1] = 0, [2] = 21, [3] = 0 } }
 REALG.C_SpecializationInfo = {}
 REALG.C_SpecializationInfo.GetSpecializationInfo = function(specIndex, isInspect, isPet,
-        inspectTarget, sex, groupIndex, classID)
+                                                            inspectTarget, sex, groupIndex, classID)
     local s = SPECS[specIndex]
     if (not s) then return 0 end
     local group = groupIndex or 1
@@ -777,8 +839,8 @@ REALG.GetNumSpecGroups = function(isInspect)
 end
 REALG.Constants = { TraitConsts = { INSPECT_TRAIT_CONFIG_ID = -1 } }
 local FOREVER_TREES = {
-    { groupID = 11, orderIndex = 1, displayName = "Arms", icon = 1100001 },
-    { groupID = 12, orderIndex = 2, displayName = "Fury", icon = 1100002 },
+    { groupID = 11, orderIndex = 1, displayName = "Arms",       icon = 1100001 },
+    { groupID = 12, orderIndex = 2, displayName = "Fury",       icon = 1100002 },
     { groupID = 13, orderIndex = 3, displayName = "Protection", icon = 1100003 },
 }
 local FOREVER_POINTS = {
@@ -810,10 +872,12 @@ end
 -- Pawn present with one MrRobot scale for WARRIOR spec 2.
 --------------------------------------------------------------------------
 REALG.PawnLastUpdatedVersion = 2.1
-REALG.PawnCommon = { Scales = {
-    ['"MrRobot":WARRIOR2'] = { Color = "ff9d9d9d" },
-    ['"MrRobot":MAGE2'] = { Color = "ff9d9d9d" },
-} }
+REALG.PawnCommon = {
+    Scales = {
+        ['"MrRobot":WARRIOR2'] = { Color = "ff9d9d9d" },
+        ['"MrRobot":MAGE2'] = { Color = "ff9d9d9d" },
+    }
+}
 REALG.PawnScaleProviders = { MrRobot = true }
 REALG.PawnGetItemData = function(link) return { link = link } end
 REALG.PawnGetSingleValueFromItem = function(item, scaleName) return nil, 15.5 end
@@ -842,9 +906,15 @@ REALG.GameTooltip.GetItem = function() return "n", GEAR_LINK end
 -- Script set WITHOUT OnTooltipSetUnit/OnTooltipSetItem/OnTooltipSetSpell.
 do
     local modern = {
-        OnLoad = true, OnShow = true, OnHide = true, OnEvent = true,
-        OnUpdate = true, OnTooltipCleared = true, OnSizeChanged = true,
-        OnEnter = true, OnLeave = true,
+        OnLoad = true,
+        OnShow = true,
+        OnHide = true,
+        OnEvent = true,
+        OnUpdate = true,
+        OnTooltipCleared = true,
+        OnSizeChanged = true,
+        OnEnter = true,
+        OnLeave = true,
     }
     for _, nm in ipairs({ "GameTooltip", "ItemRefTooltip", "ShoppingTooltip1",
         "ShoppingTooltip2", "ItemRefShoppingTooltip1", "ItemRefShoppingTooltip2" }) do
@@ -897,6 +967,8 @@ local LIB_PATH = STD.getenv("TACOTIP_LIB_OVERRIDE")
 local GS_PATH = STD.getenv("TACOTIP_GS_OVERRIDE") or (ROOT .. "gearscore.lua")
 local OPTIONS_PATH = STD.getenv("TACOTIP_OPTIONS_OVERRIDE") or (ROOT .. "options.lua")
 local DIAG_PATH = STD.getenv("TACOTIP_DIAG_OVERRIDE") or (ROOT .. "diagnostics.lua")
+local PROG_PATH = STD.getenv("TACOTIP_PROG_OVERRIDE") or (ROOT .. "progression.lua")
+local PROF_PATH = STD.getenv("TACOTIP_PROF_OVERRIDE") or (ROOT .. "profiles.lua")
 
 local order = {
     ROOT .. "Libs/LibStub/LibStub.lua",
@@ -908,14 +980,18 @@ local order = {
     ROOT .. "Locale/ptBR.lua", ROOT .. "Locale/ruRU.lua", ROOT .. "Locale/zhCN.lua",
     ROOT .. "Locale/zhTW.lua", ROOT .. "Locale/enUS.lua",
     GS_PATH, ROOT .. "pawn.lua", ROOT .. "textures.lua", OPTIONS_PATH, MAIN_PATH,
-    DIAG_PATH,
+    DIAG_PATH, PROG_PATH, PROF_PATH,
 }
 local loadFail
 for _, path in STD.ipairs(order) do
     local chunk, err = STD.loadfile(path)
-    if (not chunk) then loadFail = path .. " -> " .. tostring(err); break end
+    if (not chunk) then
+        loadFail = path .. " -> " .. tostring(err); break
+    end
     local ok, errs = STD.pcall(chunk, "TacoTip_Forever")
-    if (not ok) then loadFail = path .. " -> " .. tostring(errs); break end
+    if (not ok) then
+        loadFail = path .. " -> " .. tostring(errs); break
+    end
 end
 if (loadFail) then
     STD.io.write("CONTRACT load FAIL " .. tostring(loadFail) .. "\n")
@@ -1173,7 +1249,7 @@ do
     check("UnitGUID nil (SHAPE): a nil WOWGUID reads as 'unknown' and never raises",
         ok and guid == nil,
         "red on a copy whose nil test is `guid == nil`; HEAD's `not guid` is "
-            .. "behaviourally equivalent for a string|nil return, so this pin owns the RULE")
+        .. "behaviourally equivalent for a string|nil return, so this pin owns the RULE")
 
     -- A2: secret-nil. The answer is nil AND the client refuses to be asked
     -- about it (identity restriction). The nil must be classified by type(),
@@ -1192,7 +1268,7 @@ do
         "classified by type(), not by asking the predicate",
         ok and guid == nil and nilAsks == 0,
         "nilAsks=" .. describe(nilAsks) .. "; red on a copy that calls "
-            .. "isSecretValue(guid) before the nil test")
+        .. "isSecretValue(guid) before the nil test")
 
     -- A3: a secret GUID is not a GUID. The guard answers "unknown"; the sentinel
     -- raises if the add-on formats, concatenates or indexes it.
@@ -1212,7 +1288,9 @@ do
     -- whose argument is SecretArguments="AllowedWhenUntainted".
     local calls = 0
     throwingSecret()
-    OV.UnitGUID = function(u) calls = calls + 1; return "Player-1-000001" end
+    OV.UnitGUID = function(u)
+        calls = calls + 1; return "Player-1-000001"
+    end
     ok, guid = STD.pcall(TT.safeUnitGUID, SECRET)
     check("UnitGUID argument: a secret unit token is never passed to UnitGUID",
         ok and guid == nil and calls == 0, "calls=" .. describe(calls))
@@ -1257,7 +1335,9 @@ do
 
     local calls = 0
     throwingSecret()
-    OV.UnitInRaid = function() calls = calls + 1; return 2 end
+    OV.UnitInRaid = function()
+        calls = calls + 1; return 2
+    end
     ok, inRaid = STD.pcall(TT.safeUnitInRaid, SECRET)
     check("UnitInRaid argument: a secret unit token is never passed to UnitInRaid",
         ok and inRaid == false and calls == 0, "calls=" .. describe(calls))
@@ -1290,13 +1370,15 @@ do
         "open and UnitClass publishing NO values renders without raising",
         ok and (tonumber(TT.totalErrorsCaught) or 0) == errorsBefore,
         "ok=" .. describe(ok) .. " err=" .. describe(err)
-            .. " errors=" .. describe((tonumber(TT.totalErrorsCaught) or 0) - errorsBefore)
-            .. "; red on a copy that indexes/formats the classFilename")
+        .. " errors=" .. describe((tonumber(TT.totalErrorsCaught) or 0) - errorsBefore)
+        .. "; red on a copy that indexes/formats the classFilename")
 
     -- C2: control -- the add-on actually calls UnitClass there, so C1 is not a
     -- vacuous branch.
     local classCalls = 0
-    OV.UnitClass = function(u) classCalls = classCalls + 1; return "Hunter", "HUNTER", 3 end
+    OV.UnitClass = function(u)
+        classCalls = classCalls + 1; return "Hunter", "HUNTER", 3
+    end
     GT:ClearLines()
     GT:AddLine("Test Helm")
     GT:AddLine("Item Level 88")
@@ -1340,9 +1422,9 @@ do
         "lines " .. describe(beforeLines) .. " -> " .. describe(GT:NumLines()))
     check("item tooltip while unloaded (operator surface): the client is asked to " ..
         "load the item", REALG.__rawItemRequests >= 1
-            and REALG.__rawItemRequestIDs[1] == 12345,
+        and REALG.__rawItemRequestIDs[1] == 12345,
         "requests=" .. describe(REALG.__rawItemRequests)
-            .. " id=" .. describe(REALG.__rawItemRequestIDs[1]))
+        .. " id=" .. describe(REALG.__rawItemRequestIDs[1]))
 
     -- D2: a refused GetItemInfo (secret link) raises inside the call; the hook
     -- must still complete and still request the data (the pcall ok flag owns it).
@@ -1360,7 +1442,7 @@ do
     check("GetItemInfo refusal (SHAPE): a raising GetItemInfo is the ok flag, not a " ..
         "fatal tooltip error", ok and (tonumber(TT.totalErrorsCaught) or 0) == errorsBefore,
         "ok=" .. describe(ok) .. " errors="
-            .. describe((tonumber(TT.totalErrorsCaught) or 0) - errorsBefore))
+        .. describe((tonumber(TT.totalErrorsCaught) or 0) - errorsBefore))
     check("GetItemInfo refusal (SHAPE): the item load is still requested",
         REALG.__rawItemRequests >= 1,
         "requests=" .. describe(REALG.__rawItemRequests))
@@ -1425,7 +1507,7 @@ do
         check("power bar secret numbers: the secret values reach the tainted-safe " ..
             "sink untouched",
             STD.type(minMax) == "table" and STD.rawequal(minMax[2], SECRET)
-                and STD.rawequal(value, SECRET),
+            and STD.rawequal(value, SECRET),
             "minMax=" .. describe(minMax and minMax[2]) .. " value=" .. describe(value))
 
         bar.SetMinMaxValues = savedSetMinMax
@@ -1455,7 +1537,7 @@ do
         "does not raise and records no error",
         okUnit and errCount == 0,
         "ok=" .. describe(okUnit) .. " errors=" .. describe(errCount)
-            .. " err=" .. describe(errUnit))
+        .. " err=" .. describe(errUnit))
     check("unit tooltip under identity restriction (operator surface): no GearScore " ..
         "row is invented for an unreadable GUID",
         not textHas("GearScore:"), STD.string.gsub(allText(), "\n", " | "))
@@ -1507,8 +1589,10 @@ end
 -- corrected code tests the token first; the pre-fix code called anyway.
 --------------------------------------------------------------------------
 do
-    local visiblePower = upvalueNamed(UNIT_POST, "tooltipUnitHasVisiblePower", 3)
-    local hostColor = upvalueNamed(UNIT_POST, "getHostileDifficultyColor", 3)
+    local visiblePower = (TT._renderTooltipPowerBar and upvalueNamed(TT._renderTooltipPowerBar, "tooltipUnitHasVisiblePower", 2))
+        or upvalueNamed(UNIT_POST, "tooltipUnitHasVisiblePower", 3)
+    local hostColor = (TT._formatPlayerIdentityAndIcons and upvalueNamed(TT._formatPlayerIdentityAndIcons, "getHostileDifficultyColor", 2))
+        or upvalueNamed(UNIT_POST, "getHostileDifficultyColor", 3)
     check("argument hazards: the shipped tooltipUnitHasVisiblePower helper is reachable",
         STD.type(visiblePower) == "function",
         "no upvalue named tooltipUnitHasVisiblePower -- it was renamed or restructured")
@@ -1524,7 +1608,7 @@ do
             "refused at the client): a secret token is refused locally, not at the call",
             ok and visible == false and refusalCount() == 0,
             "ok=" .. describe(ok) .. " visible=" .. describe(visible)
-                .. " refusals=" .. describe(refusalCount()))
+            .. " refusals=" .. describe(refusalCount()))
 
         -- Control: a plain token still reaches the client query, so the guard
         -- is a token test and not a blanket refusal.
@@ -1546,7 +1630,7 @@ do
             "no colour treatment and triggers no refused call",
             ok and color == nil and refusalCount() == 0,
             "ok=" .. describe(ok) .. " color=" .. describe(color)
-                .. " refusals=" .. describe(refusalCount()))
+            .. " refusals=" .. describe(refusalCount()))
         clearRefusals()
         clearSecret()
     end
@@ -1589,7 +1673,7 @@ do
         "no upvalue named createItemWrapper -- the wrapper was renamed or restructured")
 
     if (STD.type(createItemWrapper) == "function") then
-        REALG.GetItemInfo = nil -- Forever/Retail: no bare global
+        REALG.GetItemInfo = nil                          -- Forever/Retail: no bare global
         REALG.C_Item.GetItemInfo = function() return end -- unloaded, MayReturnNothing
         local wrapper
         local okWrap, errWrap = STD.pcall(function() wrapper = createItemWrapper(GEAR_LINK) end)
@@ -1695,7 +1779,7 @@ do
         "counted as an item and does not raise",
         ok and score > 0 and ilvl == 88,
         "ok=" .. describe(ok) .. " score=" .. describe(score) .. " ilvl=" .. describe(ilvl)
-            .. "; red on a copy that counts/dereferences the nil link (ilvl 82)")
+        .. "; red on a copy that counts/dereferences the nil link (ilvl 82)")
     CI.GetInventoryItemMixin = savedGIMM
 end
 
@@ -1708,8 +1792,8 @@ end
 do
     local playerGUID
     for _, root in STD.ipairs({ { TT.ShowStandaloneDashboard, "ShowStandaloneDashboard" },
-                                { TT.ToggleStandaloneDashboard, "ToggleStandaloneDashboard" },
-                                { TT.RefreshOptionsUI, "RefreshOptionsUI" } }) do
+        { TT.ToggleStandaloneDashboard, "ToggleStandaloneDashboard" },
+        { TT.RefreshOptionsUI,          "RefreshOptionsUI" } }) do
         if (STD.type(playerGUID) ~= "function") then
             playerGUID = upvalueNamed(root[1], "playerGUID", 4)
         end
@@ -1717,22 +1801,26 @@ do
     check("options: the leaderboard's file-local playerGUID helper is in the loaded chunk",
         STD.type(playerGUID) == "function",
         "no upvalue named playerGUID -- the leaderboard went back to a bare UnitGUID("
-            .. "'player') and compares a possibly-secret result")
+        .. "'player') and compares a possibly-secret result")
 
     if (STD.type(playerGUID) == "function") then
         -- The bare global must not be the path. Give it a tripwire that raises.
         local savedGUID = REALG.UnitGUID
         local bareCalls = 0
-        REALG.UnitGUID = function() bareCalls = bareCalls + 1; STD.error("options read UnitGUID directly", 0) end
+        REALG.UnitGUID = function()
+            bareCalls = bareCalls + 1; STD.error("options read UnitGUID directly", 0)
+        end
         local safeCalls = 0
         local savedSafe = TT.safeUnitGUID
-        TT.safeUnitGUID = function(u) safeCalls = safeCalls + 1; return nil end
+        TT.safeUnitGUID = function(u)
+            safeCalls = safeCalls + 1; return nil
+        end
         local ok, guid = STD.pcall(playerGUID)
         check("options leaderboard (RED-AT-HEAD: bare UnitGUID compared a secret GUID): " ..
             "the player GUID is resolved through TT.safeUnitGUID",
             ok and guid == nil and safeCalls == 1 and bareCalls == 0,
             "ok=" .. describe(ok) .. " safe=" .. describe(safeCalls)
-                .. " bare=" .. describe(bareCalls))
+            .. " bare=" .. describe(bareCalls))
         TT.safeUnitGUID = savedSafe
         REALG.UnitGUID = savedGUID
     end
@@ -1764,7 +1852,7 @@ do
     check("gearscore: a secret link never reaches C_Item.GetItemInfo and answers 0",
         okSecret and secretScore == 0 and calls == 0,
         "ok=" .. describe(okSecret) .. " score=" .. describe(secretScore)
-            .. " calls=" .. describe(calls))
+        .. " calls=" .. describe(calls))
 
     REALG.C_Item.GetItemInfo = function() STD.error("refused", 0) end
     local okRefuse, refusedScore = STD.pcall(REALG.TT_GS.GetItemScore, REALG.TT_GS, "item:12345")
@@ -1799,7 +1887,7 @@ end
 -- is why the limit below is 193 and not 196.
 do
     local NON_COLUMN0_CHUNK_LOCALS = 3
-    local COUNT_LIMIT = 196 - NON_COLUMN0_CHUNK_LOCALS   -- 193 column-0 lines
+    local COUNT_LIMIT = 196 - NON_COLUMN0_CHUNK_LOCALS -- 193 column-0 lines
     local fh = STD.io.open(MAIN_PATH, "r")
     local count, reason = nil, "main.lua unreadable"
     if (fh) then
@@ -1829,7 +1917,7 @@ do
     -- TOC (it reads TT members main.lua publishes), and every diagnostic entry
     -- point present after a full load.
     local tocFh = STD.io.open(ROOT .. "TacoTip.toc", "r")
-    local mainIdx, diagIdx, tocSrc = nil, nil, nil
+    local mainIdx, diagIdx, progIdx, profIdx, tocSrc = nil, nil, nil, nil, nil
     if (tocFh) then
         tocSrc = tocFh:read("*a")
         tocFh:close()
@@ -1839,12 +1927,18 @@ do
                 idx = idx + 1
                 if (line:match("^main%.lua%s*$")) then mainIdx = idx end
                 if (line:match("^diagnostics%.lua%s*$")) then diagIdx = idx end
+                if (line:match("^progression%.lua%s*$")) then progIdx = idx end
+                if (line:match("^profiles%.lua%s*$")) then profIdx = idx end
             end
         end
     end
     check("TacoTip.toc loads diagnostics.lua after main.lua",
         mainIdx ~= nil and diagIdx ~= nil and diagIdx == mainIdx + 1,
         "main=" .. describe(mainIdx) .. " diagnostics=" .. describe(diagIdx))
+    check("TacoTip.toc loads progression.lua and profiles.lua after diagnostics.lua",
+        diagIdx ~= nil and progIdx ~= nil and profIdx ~= nil
+        and progIdx > diagIdx and profIdx > diagIdx,
+        "diag=" .. describe(diagIdx) .. " prog=" .. describe(progIdx) .. " prof=" .. describe(profIdx))
     -- Every script the TOC lists must exist in the tree. A TOC line that names
     -- a missing file is a silent partial load on the client (Blizzard logs it
     -- and keeps going), and the release verifier cannot catch it: --worktree
@@ -1865,12 +1959,100 @@ do
 
     check("the diagnostics entry points are defined after a full load",
         type(TT.CollectDiagnostics) == "function"
-            and type(TT.PrintDiagnostics) == "function"
-            and type(TT.FormatDiagnosticTraces) == "function"
-            and type(TT.FormatDiagnosticExport) == "function",
+        and type(TT.PrintDiagnostics) == "function"
+        and type(TT.FormatDiagnosticTraces) == "function"
+        and type(TT.FormatDiagnosticExport) == "function",
         "collect=" .. type(TT.CollectDiagnostics) .. " print=" .. type(TT.PrintDiagnostics)
-            .. " traces=" .. type(TT.FormatDiagnosticTraces)
-            .. " export=" .. type(TT.FormatDiagnosticExport))
+        .. " traces=" .. type(TT.FormatDiagnosticTraces)
+        .. " export=" .. type(TT.FormatDiagnosticExport))
+
+    check("the progression entry points are defined after a full load",
+        type(TT.GetGearLevelStepSize) == "function"
+        and type(TT.GetGearLevelInfo) == "function"
+        and type(TT.GetTrophyDefinitions) == "function"
+        and type(TT.GetPlayerProgression) == "function"
+        and type(TT.EvaluatePlayerEquipment) == "function"
+        and type(TT.ClearPlayerProgression) == "function"
+        and type(TT.ExportProgressionReport) == "function",
+        "eval=" .. type(TT.EvaluatePlayerEquipment) .. " info=" .. type(TT.GetGearLevelInfo))
+
+    check("the profile entry points are defined after a full load",
+        type(TT.ExportProfileString) == "function"
+        and type(TT.ParseProfileString) == "function"
+        and type(TT.PreviewProfileImport) == "function"
+        and type(TT.ImportProfileString) == "function"
+        and type(TT.UndoProfileImport) == "function",
+        "export=" .. type(TT.ExportProfileString) .. " import=" .. type(TT.ImportProfileString))
+
+    -- Lua 5.1 compiler-budget gate (upvalues <= 54/60, compile exit 0) across
+    -- all 9 shipped first-party Lua files via luac5.1.
+    if (STD.io and type(STD.io.popen) == "function") then
+        local shippedFiles = {
+            { name = "gearscore.lua",           path = GS_PATH },
+            { name = "pawn.lua",                path = ROOT .. "pawn.lua" },
+            { name = "textures.lua",            path = ROOT .. "textures.lua" },
+            { name = "options.lua",             path = OPTIONS_PATH },
+            { name = "main.lua",                path = MAIN_PATH },
+            { name = "diagnostics.lua",         path = DIAG_PATH },
+            { name = "progression.lua",         path = PROG_PATH },
+            { name = "profiles.lua",            path = PROF_PATH },
+            { name = "LibForeverInspector.lua", path = LIB_PATH },
+        }
+        local UPVAL_LIMIT = 54
+        local maxUpvFound = 0
+        local maxUpvWho = ""
+        local compileFailures = {}
+        local slotOverflow = {}
+        for _, entry in STD.ipairs(shippedFiles) do
+            local cmd = 'luac5.1 -l -p "' .. entry.path:gsub('"', '\\"') .. '" 2>&1'
+            local ph = STD.io.popen(cmd, "r")
+            local listing = ph and ph:read("*a") or ""
+            local okClose = true
+            if (ph) then
+                local r1, _, r3 = ph:close()
+                if (STD.type(r1) == "boolean") then
+                    okClose = r1 and ((r3 or 0) == 0)
+                elseif (STD.type(r1) == "number") then
+                    okClose = (r1 == 0)
+                end
+            else
+                okClose = false
+            end
+            if (not okClose or listing == "") then
+                compileFailures[#compileFailures + 1] = entry.name
+            else
+                local curFunc = entry.name .. ":main"
+                for line in (listing .. "\n"):gmatch("([^\n]*)\n") do
+                    local fnHdr = line:match("^function (<[^>]+>)")
+                    if (fnHdr) then
+                        curFunc = entry.name .. " " .. fnHdr
+                    else
+                        local slotsStr, upvStr = line:match("^%d+ params?, (%d+) slots?, (%d+) upvalues?,")
+                        if (slotsStr and upvStr) then
+                            local upv = STD.tonumber(upvStr) or 0
+                            local slots = STD.tonumber(slotsStr) or 0
+                            if (upv > maxUpvFound) then
+                                maxUpvFound = upv
+                                maxUpvWho = curFunc
+                            end
+                            if (slots > 195) then
+                                slotOverflow[#slotOverflow + 1] = curFunc .. "=" .. slots
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        check("all 9 shipped Lua files compile cleanly under luac5.1 -p",
+            #compileFailures == 0,
+            #compileFailures > 0 and table.concat(compileFailures, ", ") or "all compiled")
+        check("all functions stay under Lua 5.1 upvalue budget (<= 54/60)",
+            maxUpvFound <= UPVAL_LIMIT,
+            "max=" .. describe(maxUpvFound) .. "/60 at " .. maxUpvWho)
+        check("all chunks/functions stay under Lua 5.1 register slot budget (<= 195)",
+            #slotOverflow == 0,
+            #slotOverflow > 0 and table.concat(slotOverflow, ", ") or "all <= 195")
+    end
 end
 
 --------------------------------------------------------------------------
@@ -1891,16 +2073,16 @@ do
     end
     check("diagnostics: phase-1 sections are collected",
         has("session") and has("capabilities") and has("integrations")
-            and has("configuration") and has("saved-variables") and has("self-checks"),
+        and has("configuration") and has("saved-variables") and has("self-checks"),
         table.concat(ids, ","))
 
     local okJson, json = STD.pcall(TT.FormatDiagnosticJSON, TT)
     check("diagnostics: JSON export is a schema-versioned object",
         okJson and type(json) == "string"
-            and json:sub(1, 1) == "{" and json:sub(-1) == "}"
-            and json:find('"formatVersion":2', 1, true) ~= nil
-            and json:find('"sections":[', 1, true) ~= nil
-            and json:find('"problems":[', 1, true) ~= nil,
+        and json:sub(1, 1) == "{" and json:sub(-1) == "}"
+        and json:find('"formatVersion":2', 1, true) ~= nil
+        and json:find('"sections":[', 1, true) ~= nil
+        and json:find('"problems":[', 1, true) ~= nil,
         "ok=" .. describe(okJson) .. " head=" .. describe(type(json) == "string" and json:sub(1, 48)))
 
     local identity = TT.diagIdentity or {}
@@ -1908,14 +2090,18 @@ do
     local leaks = false
     if (okRedacted and type(redacted) == "string") then
         if (type(identity.name) == "string" and #identity.name > 1
-                and redacted:find(identity.name, 1, true)) then leaks = true end
+                and redacted:find(identity.name, 1, true)) then
+            leaks = true
+        end
         if (type(identity.realm) == "string" and #identity.realm > 1
-                and redacted:find(identity.realm, 1, true)) then leaks = true end
+                and redacted:find(identity.realm, 1, true)) then
+            leaks = true
+        end
     end
     check("diagnostics: redacted export carries no character or realm name",
         okRedacted and type(redacted) == "string" and not leaks,
         "ok=" .. describe(okRedacted) .. " name=" .. describe(identity.name)
-            .. " realm=" .. describe(identity.realm) .. " leaked=" .. describe(leaks))
+        .. " realm=" .. describe(identity.realm) .. " leaked=" .. describe(leaks))
 
     local okMd, md = STD.pcall(TT.FormatDiagnosticExport, TT, { redact = true })
     check("diagnostics: markdown export accepts the redact option",

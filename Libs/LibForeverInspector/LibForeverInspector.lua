@@ -77,6 +77,7 @@ local function uptimeSeconds()
     return (type(GetTime) == "function") and GetTime() or 0
 end
 
+---@secret-guard v is-secret
 local function isSecretValue(v)
     if (type(v) == "nil") then return false end
     if (type(issecretvalue) == "function") then
@@ -99,6 +100,7 @@ local function safeEquals(a, b)
     return ok and eq == true
 end
 
+---@return string?
 local function safeUnitGUID(unit)
     if (type(unit) == "nil" or type(UnitGUID) ~= "function" or isSecretValue(unit)) then return nil end
     local ok, guid = pcall(UnitGUID, unit)
@@ -245,7 +247,8 @@ lib.frame = frame
 --    own Classic code reads select(7, GetBuildInfo()) for its build number, so
 --    slot 4's type there is not established. Reading both slots and taking
 --    whichever is numeric removes the dependency on that unverified layout.
-local _, _, _, ret4, _, _, ret7 = GetBuildInfo()
+local ret4 = select(4, GetBuildInfo())
+local ret7 = select(7, GetBuildInfo())
 local interfaceVersion = 0
 if (type(ret4) == "number") then
     interfaceVersion = ret4
@@ -3216,6 +3219,7 @@ end
 local defaultGetTalentInfoByClass = lib.GetTalentInfoByClass
 local specIconByClassTab = {}
 
+---@return string?
 local function getPlayerGUID(arg)
     if (not arg or isSecretValue(arg)) then return nil end
     if (type(arg) == "string") then
@@ -3884,7 +3888,7 @@ local function readForeverInspectTalentData()
         if (not okValid or not valid) then return nil end
     end
     local trees = readForeverConfig(inspectID)
-    if (type(trees) ~= "table" or #trees == 0) then return nil end
+    if (not trees or #trees == 0) then return nil end
 
     local enriched = {}
     for i = 1, #trees do
@@ -3926,7 +3930,7 @@ function lib:GetForeverInspectTalentData(unitorguid)
     return readForeverInspectTalentData()
 end
 
-local foreverInspectTalentAccessor = function(self, ...)
+local foreverInspectTalentAccessor = function()
     return readForeverInspectTalentData()
 end
 lib.GetForeverInspectTalentData = foreverInspectTalentAccessor
@@ -4016,7 +4020,7 @@ local function queryTalentIcon(specIndex, groupIndex, isInspect, target)
     local bestIcon, bestTier = nil, -1
 
     local function consider(info)
-        if (type(info) ~= "table" or type(info.icon) == "nil") then
+        if (not info or type(info) ~= "table" or type(info.icon) == "nil") then
             return
         end
         if (info.icon == 0 or info.icon == "") then
@@ -4207,7 +4211,7 @@ function lib:InvalidateModernSpecializationIconCache()
 end
 
 local function createItemWrapper(link)
-    if (not link) then return nil end
+    if (type(link) ~= "string" or isSecretValue(link)) then return nil end
     if (_G.Item and _G.Item.CreateFromItemLink) then
         local ok, item = pcall(_G.Item.CreateFromItemLink, _G.Item, link)
         if (ok and item) then
@@ -4535,19 +4539,24 @@ local function cacheUnitData(unit, guid, isRetry)
         if (type(apiUnitName) == "function") then
             local okName, uName, uRealm = pcall(apiUnitName, unit)
             local unk = _G.UNKNOWNOBJECT or "Unknown"
-            if (okName and type(uName) == "string" and not isSecretValue(uName)
-                    and uName ~= "" and uName ~= unk and uName ~= "Unknown") then
-                data.name = uName
+            if (okName and not isSecretValue(uName)) then
+                if (type(uName) == "string" and uName ~= "" and uName ~= unk and uName ~= "Unknown") then
+                    data.name = uName
+                end
             end
-            if (okName and type(uRealm) == "string" and not isSecretValue(uRealm) and uRealm ~= "") then
-                data.realm = uRealm
+            if (okName and not isSecretValue(uRealm)) then
+                if (type(uRealm) == "string" and uRealm ~= "") then
+                    data.realm = uRealm
+                end
             end
         end
         local apiUnitClass = _G.UnitClass
         if (type(apiUnitClass) == "function") then
             local okCls, _, classFile = pcall(apiUnitClass, unit)
-            if (okCls and type(classFile) == "string" and not isSecretValue(classFile) and classFile ~= "") then
-                data.class = classFile
+            if (okCls and not isSecretValue(classFile)) then
+                if (type(classFile) == "string" and classFile ~= "") then
+                    data.class = classFile
+                end
             end
         end
         local apiUnitLevel = _G.UnitLevel
@@ -5340,9 +5349,11 @@ function lib:PlayerGUIDToUnitToken(guid)
     local tokenFromGUID = _G.UnitTokenFromGUID
     if (type(tokenFromGUID) == "function") then
         local okTok, tok = pcall(tokenFromGUID, guid)
-        if (okTok and type(tok) == "string" and not isSecretValue(tok) and tok ~= ""
-                and safeUnitExists(tok) and safeEquals(safeUnitGUID(tok), guid)) then
-            return tok
+        if (okTok and not isSecretValue(tok)) then
+            if (type(tok) == "string" and tok ~= ""
+                    and safeUnitExists(tok) and safeEquals(safeUnitGUID(tok), guid)) then
+                return tok
+            end
         end
     end
     return nil

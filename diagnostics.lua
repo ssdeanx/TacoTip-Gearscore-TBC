@@ -647,14 +647,14 @@ local function collectActiveUnitSection()
             -- Warn only for the case that is actually a defect: an owner that
             -- SHOULD carry the row produced no zone. A hover the row does not
             -- cover (nameplate, focus, pet, target-of-target, NPC) is by design.
-            local level = "info"
+            local rowLevel = "info"
             if (eligible and not zoneName) then
-                level = "warn"
+                rowLevel = "warn"
             elseif (eligible and zoneName) then
-                level = "ok"
+                rowLevel = "ok"
             end
             diagRow(s, "zone row", string.format("owner unit=%s | eligible=%s | zone=%s",
-                    tostring(ownerUnit), tostring(eligible), tostring(zoneName or "none")), level)
+                    tostring(ownerUnit), tostring(eligible), tostring(zoneName or "none")), rowLevel)
         end
     end
     return s

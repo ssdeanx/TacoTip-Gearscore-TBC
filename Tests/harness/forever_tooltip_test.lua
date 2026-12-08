@@ -831,6 +831,8 @@ end
 --------------------------------------------------------------------------
 local MAIN_PATH = STD.getenv("TACOTIP_MAIN_OVERRIDE") or (ROOT .. "main.lua")
 local DIAG_PATH = STD.getenv("TACOTIP_DIAG_OVERRIDE") or (ROOT .. "diagnostics.lua")
+local PROG_PATH = STD.getenv("TACOTIP_PROG_OVERRIDE") or (ROOT .. "progression.lua")
+local PROF_PATH = STD.getenv("TACOTIP_PROF_OVERRIDE") or (ROOT .. "profiles.lua")
 local LIB_PATH = STD.getenv("TACOTIP_LIB_OVERRIDE")
     or (ROOT .. "Libs/LibForeverInspector/LibForeverInspector.lua")
 local order = {
@@ -840,7 +842,7 @@ local order = {
     "Locale/itIT.lua", "Locale/koKR.lua", "Locale/ptBR.lua",
     "Locale/ruRU.lua", "Locale/zhCN.lua", "Locale/zhTW.lua", "Locale/enUS.lua",
     "gearscore.lua", "pawn.lua", "textures.lua", "options.lua", "__MAIN__",
-    "__DIAG__",
+    "__DIAG__", "__PROG__", "__PROF__",
 }
 local loadFail
 for _, rel in STD.ipairs(order) do
@@ -848,6 +850,8 @@ for _, rel in STD.ipairs(order) do
     if (rel == "__LIB__") then path = LIB_PATH
     elseif (rel == "__MAIN__") then path = MAIN_PATH
     elseif (rel == "__DIAG__") then path = DIAG_PATH
+    elseif (rel == "__PROG__") then path = PROG_PATH
+    elseif (rel == "__PROF__") then path = PROF_PATH
     else path = ROOT .. rel end
     local chunk, err = STD.loadfile(path)
     if (not chunk) then loadFail = rel .. " -> " .. tostring(err); break end

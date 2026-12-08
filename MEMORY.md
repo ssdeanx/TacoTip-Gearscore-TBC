@@ -1,8 +1,8 @@
 # TacoTip — Project Memory
 
-> **Version:** `1.1.3` | **CurseForge ID:** `1555962` | **License:** MIT (`AcidBomb` & `kebabstorm`)  
+> **Version:** `1.1.4` | **CurseForge ID:** `1555962` | **License:** MIT (`AcidBomb` & `kebabstorm`)  
 > **Upstream Lineage:** Based on original TacoTip by `kebabstorm` (`https://www.curseforge.com/wow/addons/tacotip-gearscore-talents`) and `GearScoreLite` (`Mirrikat45 & others`)  
-> **Supported Interfaces:** `11509` (Classic Era / SoD), `20506` (TBC Anniversary), `38002` (WotLK Titanforge), `16001` (WoW Forever / Camelot), `120105` (Retail)  
+> **Supported Interfaces:** `11509` (Classic Era / SoD), `20506` (TBC Anniversary), `38002` (WotLK Titanforge), `16001` (WoW Forever / Camelot), `120105` & `120107` (Retail)  
 > **Companion Addon:** `TacoTip_Extras/` (`v1.3.7`, separate package & CurseForge project — see [TacoTip_Extras/MEMORY.md](file:///home/sam/TacoTip-Gearscore-TBC/TacoTip_Extras/MEMORY.md))
 
 ---
@@ -18,7 +18,10 @@ TacoTip runs a single codebase across five WoW client families, loaded in strict
    - [pawn.lua](file:///home/sam/TacoTip-Gearscore-TBC/pawn.lua) (`_G.TT_PAWN`): Client-aware Pawn scale bridge (`GetItemScore`, `GetScore`), dual-spec caching, and throttled late-load handling.
    - [textures.lua](file:///home/sam/TacoTip-Gearscore-TBC/textures.lua): Built-in/SharedMedia catalog (`LSM`), UTF-8 script detection (`detectScripts`), and font fallback resolver (`PickScriptFont`, `GetScriptFontPath`) mapping Cyrillic → `Media/Fonts/NotoSans-Regular.ttf`, Chinese → `WenQuanYiMicroHei.ttf`, Korean → `NanumGothic-Regular.ttf` (with `FRIZQT__`/`Expressway`/`Roboto`/`MORPHEUS`/`SKURRI` marked as non-CJK/Cyrillic/Hangul).
    - [options.lua](file:///home/sam/TacoTip-Gearscore-TBC/options.lua): Config `DEFAULTS`, `SafeSanitizeConfig`, final `/tacotip` / `/tt` slash router (`registerSlashCommands`), 4 Blizzard Settings canvas pages, and lazy `/tt` standalone dashboard (`createDashboard`).
-   - [main.lua](file:///home/sam/TacoTip-Gearscore-TBC/main.lua) (`_G.TT`): Tooltip lifecycle (`onTooltipSetUnit`, `onTooltipShow`, `FriendsTooltip`, World Map pins), script font pass, secret guards, `FojjiCore` suppression, inspect cache integration, GS/Pawn memoization, PaperDoll/Inspect overlays + Forever stats footer & hover tooltips, 10-trophy Gear Progression engine, mover UI (`TacoTipDragButton`), and `/tt diag` diagnostics.
+   - [main.lua](file:///home/sam/TacoTip-Gearscore-TBC/main.lua) (`_G.TT`): Tooltip lifecycle (`onTooltipSetUnit` decomposed via `TT._formatPlayerIdentityAndIcons` / `_appendUnitTalentLines` / `_appendUnitZoneRow` / `_renderTooltipPowerBar`, `itemToolTipHook`, `onTooltipShow`, `FriendsTooltip`, World Map pins), script font pass, secret guards, `FojjiCore` / `BetterBlizzFrames` suppression, inspect cache integration, GS/Pawn memoization, PaperDoll/Inspect overlays + Forever stats footer, mover UI (`TacoTipDragButton`), and event handlers.
+   - [diagnostics.lua](file:///home/sam/TacoTip-Gearscore-TBC/diagnostics.lua): `/tt diag` / `/tt report` collector & Markdown/JSON redacted exporters.
+   - [progression.lua](file:///home/sam/TacoTip-Gearscore-TBC/progression.lua): 10-trophy Gear Progression & Upgrade Chronicle engine (`EvaluatePlayerEquipment` resolving `C_Item.GetItemInfo` first for Forever/Retail rarity), extracted from `main.lua` in v1.1.4.
+   - [profiles.lua](file:///home/sam/TacoTip-Gearscore-TBC/profiles.lua): Pure Lua 5.1 shareable settings profile codec (`!TT1!<adler32>!<base64>`), strict `DEFAULTS` allowlist, Preview/Import/Undo, and client-family gating (`/tt profile`).
 
 ---
 
@@ -88,6 +91,6 @@ All WoW API verification references read-only `/home/sam/wow-ui-source` (`origin
 
 - **Compiler Ceilings:** Keep `main.lua` under 200 file-scope locals and `onTooltipSetUnit` under 60 upvalues (`do ... end` helper groups attached to `TT.*`); keep `createDashboard()` tabs inside `do ... end`.
 - **Verification Gates:**
-  - `wowlua_ls check .` — **0 errors**, no new warnings above the `README.md` baseline (`69 warnings / 0 errors`; `luacheck` is retired).
-  - `bash Tests/harness/run_all.sh` — **75 / 75 passed, 0 failed** (`lua5.1` only; plus `TacoTip_Extras/Tests/harness/run_all.sh` **42 / 42**).
+  - `wowlua_ls check .` — **0 errors**, no new warnings above the `README.md` baseline (`8 warnings / 0 errors` — 0 across main TacoTip + `LibForeverInspector`, 8 in untouched `TacoTip_Extras/`; `luacheck` is retired).
+  - `bash Tests/harness/run_all.sh` — **81 / 81 passed, 0 failed** (`lua5.1` only; plus `TacoTip_Extras/Tests/harness/run_all.sh` **42 / 42**).
   - `bash Tools/verify_release.sh --worktree` & `bash Tools/verify_release_extras.sh --worktree` — both **PASS**. Never run state-changing git commands.

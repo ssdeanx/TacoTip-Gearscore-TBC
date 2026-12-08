@@ -35,7 +35,17 @@ local unpack = unpack or table.unpack
 local STD = { os=os, string=string, pairs=pairs, ipairs=ipairs, next=next, type=type, pcall=pcall,
     tonumber=tonumber, tostring=tostring, select=select, rawget=rawget, rawset=rawset,
     setmetatable=setmetatable, getmetatable=getmetatable, unpack=unpack, assert=assert,
-    error=error, math=math, table=table, loadfile=loadfile, print=print, io=io }
+    error=error, math=math, table=table, loadfile=loadfile, print=print, io=io,
+    xpcall = function(f, handler, ...)
+        local args = { ... }
+        local n = select("#", ...)
+        local function trampoline() return f(unpack(args, 1, n)) end
+        local ok, err = pcall(trampoline)
+        if (not ok and type(handler) == "function") then
+            pcall(handler, err)
+        end
+        return ok, err
+    end }
 
 local errors = {}
 local function recordErr(where, err)
@@ -582,7 +592,7 @@ local orderPost = {
     "Locale/deDE.lua", "Locale/esES.lua", "Locale/esMX.lua", "Locale/frFR.lua",
     "Locale/itIT.lua", "Locale/koKR.lua", "Locale/ptBR.lua", "Locale/ruRU.lua",
     "Locale/zhCN.lua", "Locale/zhTW.lua", "Locale/enUS.lua",
-    "gearscore.lua", "pawn.lua", "textures.lua", "options.lua", "main.lua", "diagnostics.lua",
+    "gearscore.lua", "pawn.lua", "textures.lua", "options.lua", "main.lua", "diagnostics.lua", "progression.lua", "profiles.lua",
 }
 
 local loadFail
@@ -1389,6 +1399,19 @@ do
         #snaps == 3 and snaps[1].totalGS == 120 and snaps[3].totalGS == 510,
         "count=" .. tostring(#snaps))
 
+    -- Install a minimal TacoTipExtras mock before opening the dashboard so
+    -- the Extras embedded leaderboard tab and My Rank button are also built.
+    local savedExDB, savedRankDB = rawget(REALG, "TacoTipExtrasDB"), rawget(REALG, "TacoTipExtrasRankDB")
+    rawset(REALG, "TacoTipExtrasDB", {})
+    rawset(REALG, "TacoTipExtrasRankDB", {
+        GetLeaderboard = function()
+            return {
+                { guid = "Player-1-00000001", name = "Alpha", class = "WARRIOR", gs = 950, ilvl = 125, faction = "Alliance" },
+                { guid = "Player-1-00000002", name = "Beta",  class = "SHAMAN",  gs = 820, ilvl = 110, faction = "Horde" },
+            }
+        end,
+    })
+
     -- Open dashboard and exercise header progression bar + pin hover scripts.
     local okShow, errShow = pcall(TT.ShowStandaloneDashboard, TT, "progression")
     local dash = rawget(REALG, "TacoTipDashboard")
@@ -1426,25 +1449,70 @@ do
             "shown=" .. tostring(tick1 and tick1:IsShown()) .. " err=" .. tostring(errPin))
 
         local okTabs, errTabs = pcall(function()
-            for _, tId in ipairs({ "general", "units", "appearance", "portrait", "positioning", "character", "diagnostics", "community", "reset" }) do
+            for _, tId in ipairs({ "general", "units", "appearance", "portrait", "positioning", "character", "progression", "extras", "diagnostics", "community", "reset" }) do
                 dash:SelectTab(tId)
             end
             dash:SelectTab("general")
             dash:RefreshAll()
             local sb = rawget(REALG, "TacoTipDashboardSearch")
             if (sb and sb.SetText) then
-                sb:SetText("border")
+                sb:SetText("profile")
                 local onChg = sb:GetScript("OnTextChanged")
                 if (onChg) then onChg(sb) end
+                check("search 'profile' keeps profile card visible",
+                    dash._profileCard ~= nil and dash._profileCard:IsShown())
+                sb:SetText("zzzzzz_nomatch")
+                if (onChg) then onChg(sb) end
+                check("search 'zzzzzz_nomatch' hides profile card",
+                    dash._profileCard ~= nil and not dash._profileCard:IsShown())
                 sb:SetText("")
                 if (onChg) then onChg(sb) end
+                check("clearing search restores profile card visibility",
+                    dash._profileCard ~= nil and dash._profileCard:IsShown())
             end
         end)
         check("dashboard tabs, RefreshAll, and search reflow run cleanly",
             okTabs, "err=" .. tostring(errTabs))
 
+        -- Test /tt profile slash command & Profile card presence
+        local slashH = rawget(rawget(REALG, "SlashCmdList") or {}, "TACOTIP")
+        local okProfCmd, errProfCmd = pcall(function()
+            if (type(slashH) == "function") then slashH("profile") end
+        end)
+        check("/tt profile opens dashboard general tab with profile card",
+            okProfCmd and dash.activeTab == "general" and dash._profileCard ~= nil and dash._profileEditBox ~= nil,
+            "ok=" .. tostring(okProfCmd) .. " tab=" .. tostring(dash.activeTab) .. " err=" .. tostring(errProfCmd))
+
+        -- Test embedded leaderboard My Rank button under a secret UnitGUID (Forever)
+        if (dash._lbMyRankBtn) then
+            local origUnitGUID = rawget(REALG, "UnitGUID")
+            local origIsSecret = rawget(REALG, "issecretvalue")
+            local SECRET_GUID = {}
+            rawset(REALG, "issecretvalue", function(v)
+                if (v == SECRET_GUID) then error("tainted secret predicate", 0) end
+                return false
+            end)
+            rawset(REALG, "UnitGUID", function(u)
+                if (u == "player") then return SECRET_GUID end
+                return origUnitGUID and origUnitGUID(u) or nil
+            end)
+            dash:SelectTab("extras")
+            local beforeErrs = #errors
+            local onMyRank = dash._lbMyRankBtn:GetScript("OnMouseDown")
+            local okMyRank, errMyRank = pcall(function()
+                if (onMyRank) then onMyRank(dash._lbMyRankBtn) end
+            end)
+            rawset(REALG, "UnitGUID", origUnitGUID)
+            rawset(REALG, "issecretvalue", origIsSecret)
+            check("embedded leaderboard My Rank survives secret UnitGUID('player')",
+                okMyRank and #errors == beforeErrs,
+                "ok=" .. tostring(okMyRank) .. " errs=" .. tostring(#errors - beforeErrs) .. " err=" .. tostring(errMyRank))
+        end
+
         if (dash.Hide) then dash:Hide() end
     end
+    rawset(REALG, "TacoTipExtrasDB", savedExDB)
+    rawset(REALG, "TacoTipExtrasRankDB", savedRankDB)
 
     TT:ClearPlayerProgression()
     check("ClearPlayerProgression empties timeline snapshots",

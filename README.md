@@ -12,7 +12,7 @@ __              _____ _____
 
 ```yaml
 name: TacoTip
-version: 1.1.3
+version: 1.1.4
 author: AcidBomb
 maintainer: AcidBomb (Pilsung)
 upstream: TacoTip (GearScore & Talents & Item Level) by kebabstorm
@@ -21,13 +21,13 @@ license: MIT
 curseforge_id: 1555962
 project_url: https://www.curseforge.com/wow/addons/tacotip-gearscore
 clients: [Classic Era / SoD, TBC Anniversary, WotLK Titanforge, WoW Forever, Retail]
-interfaces: ["11509", "20506", "38002", "16001", "120105"]
+interfaces: ["11509", "20506", "38002", "16001", "120105", "120107"]
 tags: [tooltip, gearscore, gear-score, 3d-portrait, class-colors, talents, pawn, inspect, enhancement, cross-engine]
 requires: [LibStub, CallbackHandler-1.0, LibDetours-1.0, LibDataBroker-1.1, LibDBIcon-1.0, Pawn, LibSharedMedia-3.0, SharedMedia]
-status: 1.1.3 WoW Forever zero-allocation talent ordering, deterministic _lastItemsRev LRU eviction, and disabled dropdown body-click guard, pending in-game verification
-linter: wowlua_ls check — 69 warnings / 0 errors, no new errors; luacheck retired, it has no WoW API model (2026-12-08)
-contract audit: 119 Unit/Item call sites audited, 22 corrected, independent review PASS (2026-11-10); shape-first return-shape review PASS on 1.0.7 diffs (2026-11-17)
-gates: main run_all 75/75 (lua5.1), forever_tooltip 306/306, contract pins 72/72, tooltip CLASSIC_ERA/TBC_ANNIV/TITANFORGE 261/261, FOREVER 268/268, RETAIL 267/267, verify_release --worktree PASS (2026-12-08)
+status: 1.1.4 Shareable !TT1! settings profiles (Export/Preview/Import/Undo), modular progression.lua + Forever/Retail C_Item Purple Reign fix, onTooltipSetUnit upvalue headroom (39/60), LibForeverInspector live wowlua_ls enforcement (0 main-addon warnings), and Retail 120107 TOC support, pending in-game verification
+linter: wowlua_ls check — 8 warnings / 0 errors (0 errors and 0 warnings across all of main TacoTip + LibForeverInspector; all 8 warnings are in untouched TacoTip_Extras); luacheck retired, it has no WoW API model (2026-12-08)
+contract audit: 119 Unit/Item call sites audited, 22 corrected, independent review PASS (2026-11-10); shape-first return-shape review PASS on 1.0.7 diffs (2026-11-17); Nov 10 O2/O3/O6 residuals closed in 1.1.4 (2026-12-08)
+gates: main run_all 81/81 (lua5.1), forever_tooltip 306/306, contract pins 78/78, progression 16/16, profiles 18/18 x 5 clients, tooltip CLASSIC_ERA/TBC_ANNIV/TITANFORGE 261/261, FOREVER 268/268, RETAIL 267/267, verify_release --worktree PASS (2026-12-08)
 updated: 2026-12-08
 ```
 
@@ -38,7 +38,7 @@ updated: 2026-12-08
 
 <p align="center">
   <a href="https://www.curseforge.com/wow/addons/tacotip-gearscore"><img src="https://img.shields.io/badge/Downloads-350%2C000%2B-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white" alt="Downloads" /></a>
-  <a href="https://www.curseforge.com/wow/addons/tacotip-gearscore"><img src="https://img.shields.io/badge/Release-v1.1.3-gold?style=for-the-badge&logo=worldofwarcraft&logoColor=white" alt="Version" /></a>
+  <a href="https://www.curseforge.com/wow/addons/tacotip-gearscore"><img src="https://img.shields.io/badge/Release-v1.1.4-gold?style=for-the-badge&logo=worldofwarcraft&logoColor=white" alt="Version" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="License" /></a>
   <a href="https://discord.gg/JuVJBwXqv"><img src="https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord" /></a>
 </p>
@@ -48,9 +48,9 @@ updated: 2026-12-08
   <img src="https://img.shields.io/badge/TBC%20Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white" alt="TBC Anniversary" />
   <img src="https://img.shields.io/badge/WotLK%20Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white" alt="Titanforge" />
   <img src="https://img.shields.io/badge/WoW%20Forever-16.0.01-9b59b6?style=flat-square&logo=battledotnet&logoColor=white" alt="WoW Forever" />
-  <img src="https://img.shields.io/badge/Retail%20Live-12.01.05-e74c3c?style=flat-square&logo=battledotnet&logoColor=white" alt="Retail" />
+  <img src="https://img.shields.io/badge/Retail%20Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white" alt="Retail" />
   <img src="https://img.shields.io/badge/wowlua__ls-0%20Errors-success?style=flat-square&logo=checkmarx&logoColor=white" alt="wowlua_ls 0 Errors" />
-  <img src="https://img.shields.io/badge/Verification-75%2F75%20Automated%20Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white" alt="Automated harness 75/75 (offline pins, not in-game verification)" />
+  <img src="https://img.shields.io/badge/Verification-81%2F81%20Automated%20Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white" alt="Automated harness 81/81 (offline pins, not in-game verification)" />
 </p>
 
 ---
@@ -85,9 +85,9 @@ _Your passionate feedback, bug reports, and community support have powered TacoT
 | **<span style="color:#2ecc71">The Burning Crusade Classic Anniversary</span>** | `20506` | <span style="color:#2ecc71">**Active**</span> | Classic Talent API (`GetTalentTabInfo`) |
 | **<span style="color:#3498db">WotLK Titanforge</span>** | `38002` | <span style="color:#2ecc71">**Active**</span> | Classic Talent API (`GetTalentTabInfo`) |
 | **<span style="color:#9b59b6">WoW Forever (Camelot)</span>** | `16001` | <span style="color:#2ecc71">**Active**</span> | Mainline Trait API (`C_Traits` + `C_SpecializationInfo`) |
-| **<span style="color:#e74c3c">Retail / Live (Midnight)</span>** | `120105` | <span style="color:#2ecc71">**Active**</span> | Mainline Family (`C_SpecializationInfo`) |
+| **<span style="color:#e74c3c">Retail / Live (Midnight)</span>** | `120105`, `120107` | <span style="color:#2ecc71">**Active**</span> | Mainline Family (`C_SpecializationInfo`) |
 
-> **<span style="color:#e67e23">Interface tokens:</span>** the root `TacoTip.toc` declares exactly these five (`11509`, `20506`, `38002`, `16001`, `120105`). The companion `TacoTip_Extras.toc` additionally lists `120107`; that asymmetry is deliberate in the two TOCs and is not something this README can change.
+> **<span style="color:#e67e23">Interface tokens:</span>** the root `TacoTip.toc` declares `11509`, `20506`, `38002`, `16001`, `120105`, `120107` across all five client families (matching Retail `12.1.7` alongside `TacoTip_Extras.toc`).
 > **<span style="color:#e67e23">Seamless 1:1 Migration:</span>** This universal release replaces all previous single-client TacoTip builds. Your configuration carries over automatically, and Classic Era / TBC GearScore numbers remain byte-identical.
 
 ---
@@ -116,6 +116,7 @@ _Your passionate feedback, bug reports, and community support have powered TacoT
 | Command | Action |
 | :--- | :--- |
 | `/tt` or `/tacotip` | Toggle the modern **1000×600 Enterprise Settings Dashboard** |
+| `/tt profile` or `/tt profiles` | Open the **Shareable Profile (Import / Export)** card on the General tab |
 | `/tt report` or `/tt export` | Generate a 1-click **Markdown Diagnostic Report** ready to paste into Discord or GitHub |
 | `/tt diag` | Print the real-time **Diagnostic Report to chat** (yardage, cache status, inspect queue depth) |
 | `/tt diag ui` or `/tt diagui` | Open the dashboard's **Diagnostics tab** — the interactive panel (copy button, live refresh, trace toggle, log clear) |
@@ -125,6 +126,7 @@ _Your passionate feedback, bug reports, and community support have powered TacoT
 | `/tt help` | Display full in-game command reference |
 
 ---
+ow m---
 
 ## <span style="color:#e67e23">What's New in v1.1.3</span>
 
@@ -140,17 +142,18 @@ _Your passionate feedback, bug reports, and community support have powered TacoT
 
 🛡️ **<span style="color:#b4e634">Enemy players in PvP now get a TacoTip tooltip on WoW Forever (`main.lua`):</span>** Bumped TacoTip to `1.1.2`. Hovering an enemy player in a battleground used to give you the bare Blizzard box: no border, no background, no font, no portrait. That was not a bug in the addon's data path — **the client hides the identity of everyone outside your party or raid while you are on a restricted PvP map**, and TacoTip was reading identity only from the tooltip's GUID, which comes back as a secret value for an enemy. The addon now recognises that state instead of giving up on it, and rebuilds the unit from the one plain signal the client still exposes: when the cursor is over the world, the unit a unit-tooltip describes **is** the unit under your cursor. Enemy tooltips now carry your configured **border, background, alpha, font, scale and position**, the **level line colour**, the **3D portrait**, and the **name** whenever the client leaves it readable — which in PvP it does for players.
 
-What you will *not* see on such a tooltip, and cannot: **GearScore, talents, guild and class colour**. Those need `UnitGUID`, `UnitClass` or the guild APIs, and the client withholds all three for a non-group unit in PvP — no addon can read them there. Blizzard's own nameplates show the enemy; the numbers behind them stay hidden by design. Friendly players are unaffected (they are in your raid, so nothing is restricted), and so is every hover outside a restricted map.
+What you will _not_ see on such a tooltip, and cannot: **GearScore, talents, guild and class colour**. Those need `UnitGUID`, `UnitClass` or the guild APIs, and the client withholds all three for a non-group unit in PvP — no addon can read them there. Blizzard's own nameplates show the enemy; the numbers behind them stay hidden by design. Friendly players are unaffected (they are in your raid, so nothing is restricted), and so is every hover outside a restricted map.
 
-🩺 **<span style="color:#b4e634">The report stops crying wolf, and a failure now explains itself (`diagnostics.lua`):</span>** Three saved-variable rows were reading keys the addon never writes, so every report claimed `inspect cache: absent`, `progression history: absent` and warned about it — even on a session with a full cache and recorded upgrades. They now read the real cache and progression records and say what is actually there. The `zone row` line no longer warns when the report is taken with no tooltip on screen (it was showing your own zone next to `owner unit=none`). And when a unit cannot be resolved, the report keeps a sample of what the client *did* answer — owner frame, cursor focus, whether the unit existed, what kind of token came back — so a handful of failures in a long session can be identified instead of guessed at. The ambient proximity scan now reports whether it ran, saw nameplates or was suppressed, and the item tooltip counter reports a per-minute rate plus the frame that drove it.
+🩺 **<span style="color:#b4e634">The report stops crying wolf, and a failure now explains itself (`diagnostics.lua`):</span>** Three saved-variable rows were reading keys the addon never writes, so every report claimed `inspect cache: absent`, `progression history: absent` and warned about it — even on a session with a full cache and recorded upgrades. They now read the real cache and progression records and say what is actually there. The `zone row` line no longer warns when the report is taken with no tooltip on screen (it was showing your own zone next to `owner unit=none`). And when a unit cannot be resolved, the report keeps a sample of what the client _did_ answer — owner frame, cursor focus, whether the unit existed, what kind of token came back — so a handful of failures in a long session can be identified instead of guessed at. The ambient proximity scan now reports whether it ran, saw nameplates or was suppressed, and the item tooltip counter reports a per-minute rate plus the frame that drove it.
 
-🩺 **<span style="color:#b4e634">`/tt diag` stops calling a client restriction a failure (`diagnostics.lua`):</span>** The report used to raise **"Unit resolution failed N times"** as an *error* for these hovers — 21 of 42 renders in a battleground report, which reads like a broken addon. It is now counted on its own line, **`identity-restricted units`**, with `recovered=` and `unresolved=` counts, and it never inflates the failure rate, the problems list or the verdict. The exported trace log carries the same two counters. If you ever paste a report from PvP, it now says what actually happened instead of blaming the tooltip pipeline.
+🩺 **<span style="color:#b4e634">`/tt diag` stops calling a client restriction a failure (`diagnostics.lua`):</span>** The report used to raise **"Unit resolution failed N times"** as an _error_ for these hovers — 21 of 42 renders in a battleground report, which reads like a broken addon. It is now counted on its own line, **`identity-restricted units`**, with `recovered=` and `unresolved=` counts, and it never inflates the failure rate, the problems list or the verdict. The exported trace log carries the same two counters. If you ever paste a report from PvP, it now says what actually happened instead of blaming the tooltip pipeline.
 
 ## <span style="color:#e67e23">What's New in v1.1.1</span>
 
 🌍 **<span style="color:#b4e634">The `Zone:` row now works on every client, not just WoW Forever (`main.lua`):</span>** Bumped TacoTip to `1.1.1`. Hover a **player, target, party or raid** unit frame and the tooltip gains a `Zone:` line showing where that character stands — Elwynn Forest, Orgrimmar, wherever the client can place them. Until now the row was switched on for **WoW Forever only**, so Classic Era, TBC Anniversary, WotLK Titanforge and Retail never showed it, even though the client has exposed the same map API on all five. It is now drawn everywhere, and the **only** things that take it away are **combat and instance encounters** — exactly as it should be. The label is the game's own localized `ZONE` string, so it is already translated in every language TacoTip supports. If the client cannot say where a unit is (for example a target who is not in your group), the row is simply left out rather than guessed. Hover in game with `/tt diag` open and the new `zone row` line tells you the owner unit, whether it is eligible, and the zone it resolved.
 
 🩺 **<span style="color:#b4e634">Enterprise diagnostics — `/tt diag` now tells you everything needed to explain a bug (`diagnostics.lua`):</span>** The report grew five new sections, and every one of them is read-only:
+
 - **Session & identity** — a session id, uptime, character-realm, client build/version/toc and client locale, so a pasted report can be matched to a specific load.
 - **Client capabilities** — which of 24 client APIs this client actually exposes, with the missing ones listed by name. On a five-client addon, that is the first question every bug report starts with.
 - **Integrations** — Pawn, TacoTip Extras (version and whether its report API is present), FojjiCore, BetterBlizzFrames and its suppression state, and the six libraries, each present or absent.
@@ -194,7 +197,7 @@ On top of that, six **self-checks** run at report time (GearScore module, bracke
 
     Hover players in a city and watch for errors; set them back to `0` afterwards (they do not persist across a restart).
 
-🌐 **<span style="color:#b4e634">Universal Engine Integrity:</span>** Complete zero-regression parity across Classic Era (`11509`), TBC Anniversary (`20506`), WotLK Titanforge (`38002`), WoW Forever (`16001`), and Retail (`120105`).
+🌐 **<span style="color:#b4e634">Universal Engine Integrity:</span>** Complete zero-regression parity across Classic Era (`11509`), TBC Anniversary (`20506`), WotLK Titanforge (`38002`), WoW Forever (`16001`), and Retail (`120105` / `120107`).
 
 ---
 
@@ -205,6 +208,7 @@ Configure TacoTip quickly from your chat bar using `/tt`, `/tacotip`, `/tip`, or
 | Command | Action |
 | :--- | :--- |
 | **<span style="color:#59f0dc">/tt</span>** or **<span style="color:#59f0dc">/tacotip</span>** | Opens the modern standalone dark-mode dashboard (with real-time search, pill toggles, and live presets). |
+| **<span style="color:#59f0dc">/tt profile</span>** | Opens the dashboard General tab focused on the Shareable Profile (`!TT1!`) Import / Export card. |
 | **<span style="color:#59f0dc">/tt discord</span>** or **<span style="color:#59f0dc">/tt community</span>** | Opens the Community hub with our direct Discord invite link. |
 | **<span style="color:#59f0dc">/tt custom</span>** | Shows the draggable visual mover to place your tooltips anywhere on screen. |
 | **<span style="color:#59f0dc">/tt save</span>** | Saves the current position of the tooltip mover. |

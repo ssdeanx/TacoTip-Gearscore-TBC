@@ -11,19 +11,18 @@ in the linked files, not here.
 | `hands-up.md` | escalation procedure — when each signal fires |
 | `desks/` | one desk per workstream; each owns a `journal.md`, its memory. start at `desks/README.md` |
 | `bench/` | shared workspace: findings, verdicts, drafts, reports. start at `bench/README.md` |
-| repo root | the shipped addon itself — `TacoTip.toc`, `main.lua`, `diagnostics.lua`, `gearscore.lua`, `pawn.lua`, `textures.lua`, `options.lua`, `Locale/`, `Libs/` |
+| repo root | the shipped addon itself — `TacoTip.toc`, `main.lua`, `diagnostics.lua`, `progression.lua`, `profiles.lua`, `gearscore.lua`, `pawn.lua`, `textures.lua`, `options.lua`, `Locale/`, `Libs/` |
 
 blizzard truth lives outside the repo at `/home/sam/wow-ui-source`, one
 `origin/`-qualified branch per client. it is the only acceptable source for
 api claims.
 
 current version state lives in `README.md`, `CHANGELOG.md`, both TOCs, the
-`main.lua`/`options.lua` fallbacks and the `load_test.lua` pins. 1.0.6 was
-published but never committed; the 1.0.7 version bump, deep-audit fixes and
-behavior-preserving optimizations are committed at `353131e`, pending in-game
-verification. final offline gates: main 75/75 (lua5.1 only — WoW is Lua 5.1), FOREVER
-295/295, wowlua_ls 0 errors, both --worktree verifiers PASS;
-`wowlua_ls check .` reports 69 warnings / 0 errors (build 0.0.0), unsuppressed.
+`main.lua`/`options.lua` fallbacks and the `load_test.lua` pins (`v1.1.4` /
+Extras `v1.3.7`), pending in-game verification. final offline gates: main
+81/81 (lua5.1 only — WoW is Lua 5.1), FOREVER 306/306, `wowlua_ls check .`
+8 warnings / 0 errors (0 warnings across main TacoTip + `LibForeverInspector`,
+8 in untouched `TacoTip_Extras/`), both `--worktree` verifiers PASS.
 
 ## the invariants — do not touch
 
@@ -138,9 +137,10 @@ not style choices. each one has a release behind it.
   the whole-project baseline count; it is the slow path, not the edit loop.
 
   observed 2026-12-08 baseline at
-  v1.1.3: `run_all.sh` 75/75 (lua5.1), `wowlua_ls check .` 69 warnings /
-  0 errors, contract pins 72/72, both verifiers PASS, Forever pins 306/306, font
-  and locale suites ALL PASS. `lua5.1 Tests/harness/load_test.lua` alone is NOT a
+  v1.1.4: `run_all.sh` 81/81 (lua5.1), `wowlua_ls check .` 8 warnings /
+  0 errors (0 warnings in main TacoTip + `LibForeverInspector`), contract pins 78/78,
+  progression 16/16, profiles 18/18 × 5 clients, both verifiers PASS, Forever pins 306/306,
+  font and locale suites ALL PASS. `lua5.1 Tests/harness/load_test.lua` alone is NOT a
   gate: the script needs `<projectId> <interface> <layout> <expectFamily> <expectBracket>`
   and a bare call raises at line 637. use `run_all.sh` or pass all five args.
 - **no state-changing git** — nothing is staged or committed by design; the two
@@ -212,8 +212,7 @@ rules that follow, and the mistakes they prevent:
 a scan for `Fn(` finds only direct calls, and most Unit calls are not direct. count these five forms:
 
     Fn(args)                      direct
-    pcall(Fn, args)               how most Unit calls are made — no paren after the name
-    _G.Fn(args)                   feature-detect / fallback idiom, carries a dot
+    pcall(Fn, args)               how most Unit calls are made — no paren after the name    _G.Fn(args)                   feature-detect / fallback idiom, carries a dot
     local X = _G.Fn ... X(...)    file-scope alias, including `or` fallbacks
     item:GetItemLink()            ItemLocationMixin method, not a standalone API
 

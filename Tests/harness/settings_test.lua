@@ -615,7 +615,7 @@ local order = {
     "Locale/deDE.lua", "Locale/esES.lua", "Locale/esMX.lua", "Locale/frFR.lua",
     "Locale/itIT.lua", "Locale/koKR.lua", "Locale/ptBR.lua", "Locale/ruRU.lua",
     "Locale/zhCN.lua", "Locale/zhTW.lua", "Locale/enUS.lua",
-    "gearscore.lua", "pawn.lua", "textures.lua", "options.lua", "main.lua", "diagnostics.lua",
+    "gearscore.lua", "pawn.lua", "textures.lua", "options.lua", "main.lua", "diagnostics.lua", "progression.lua", "profiles.lua",
 }
 local loadFail
 for _, rel in ipairs(order) do
@@ -960,8 +960,8 @@ end
 
 -- Achievements are Retail-only for now. The toggle is permanently disabled on
 -- Classic Era, TBC Anniversary, WotLK Titanforge and WoW Forever, even though
--- the latter two expose the APIs; only interface 120105 keeps it enabled.
-local clientHasAchievements = (projectId == 1) and (iface == 120105)
+-- the latter two expose the APIs; Retail (120105/120107) keeps it enabled.
+local clientHasAchievements = (projectId == 1) and (iface == 120105 or iface == 120107)
 
 -- Round 0 is the default state: what the user actually sees on first open. Its
 -- enable states are the ones the per-client gating assertions are made against.
@@ -1147,7 +1147,7 @@ check("no control writes an undeclared key", #unknownWrites == 0,
 -- A setting nobody can reach AND nobody reads is dead weight. "Read" means the
 -- key appears in at least one runtime file.
 local readAnywhere = {}
-for _, f in ipairs({ "main.lua", "diagnostics.lua", "gearscore.lua", "pawn.lua", "textures.lua" }) do
+for _, f in ipairs({ "main.lua", "diagnostics.lua", "progression.lua", "profiles.lua", "gearscore.lua", "pawn.lua", "textures.lua" }) do
     local fh = assert(io.open(ROOT .. f, "r"))
     local body = fh:read("*a")
     fh:close()

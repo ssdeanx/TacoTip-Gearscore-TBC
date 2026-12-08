@@ -214,18 +214,18 @@ else
   fail "version drift (TOC='$toc_version'; check main.lua/options.lua fallbacks and README 'version:')"
 fi
 
-# 5. Interfaces. The five supported client builds are load-bearing: a missing or
+# 5. Interfaces. The supported client builds are load-bearing: a missing or
 # stale value is an "out of date" add-on on that client.
 interfaces_line="$(grep -m1 '^## Interface:' "$tree/TacoTip.toc" | tr -d '\r')"
 missing_iface=""
-for iface in 11509 20506 38002 16001 120105; do
+for iface in 11509 20506 38002 16001 120105 120107; do
   case "$interfaces_line" in
     *"$iface"*) ;;
     *) missing_iface="$missing_iface $iface" ;;
   esac
 done
 if [ -z "$missing_iface" ]; then
-  pass "TOC advertises all five interfaces (11509, 20506, 38002, 16001, 120105)"
+  pass "TOC advertises all six interfaces (11509, 20506, 38002, 16001, 120105, 120107)"
 else
   fail "TOC is missing interface(s):$missing_iface"
 fi

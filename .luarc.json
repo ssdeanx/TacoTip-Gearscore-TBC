@@ -221,7 +221,8 @@
         "io",
         "ZONE",
         "clearGearScoreRetry",
-        "clearGearScoreMemo"
+        "clearGearScoreMemo",
+        "midX"
     ],
     "Lua.runtime.builtin": {
         "basic": "disable",

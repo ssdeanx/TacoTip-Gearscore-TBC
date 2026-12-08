@@ -199,6 +199,14 @@ run "talent_check CLASSIC_ERA"  Tests/harness/talent_check.lua 2  11509 CLASSIC_
 run "talent_check TBC_ANNIV"    Tests/harness/talent_check.lua 5  20506 TBC_ANNIV
 run "talent_check TITANFORGE"   Tests/harness/talent_check.lua 11 38002 TITANFORGE
 
+echo "== progression & profile import/export =="
+run "progression_test"          Tests/harness/progression_test.lua
+for spec in "2 11509 CLASSIC_ERA" "5 20506 TBC_ANNIV" "11 38002 TITANFORGE" \
+            "1 16001 FOREVER pipeline" "1 120107 RETAIL pipeline"; do
+    set -- $spec
+    run "profiles_test $3" Tests/harness/profiles_test.lua "$1" "$2" "$3" "${4:-}"
+done
+
 echo
 echo "-------------------------------------------------------------"
 printf 'TOTAL %d invocations: %d passed, %d failed\n' "$((pass + fail))" "$pass" "$fail"
