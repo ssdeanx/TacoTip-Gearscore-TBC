@@ -6,7 +6,7 @@ edit. this file is an index, not a second copy.
 ## what this repo is
 
 two addons, one repo: **TacoTip** (root, v1.1.4) and **TacoTip Extras**
-(`TacoTip_Extras/`, v1.3.7), for five client families (era 11509, tbc
+(`TacoTip_Extras/`, v1.3.8), for five client families (era 11509, tbc
 20506, titanforge 38002, forever 16001, retail 120105 / 120107).
 both READMEs carry a pending in-game verification status. the root doubles
 as the workshop — `desks/`, `bench/`, `Tools/`, `docs/`, `Tests/` are not

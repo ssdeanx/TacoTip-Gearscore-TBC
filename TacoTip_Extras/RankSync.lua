@@ -462,6 +462,10 @@ local CLASS_TOKEN_BY_ID = {
     [12] = "DEMONHUNTER",
     [13] = "EVOKER",
 }
+local CLASS_ID_BY_TOKEN = {}
+for id, tok in pairs(CLASS_TOKEN_BY_ID) do
+    CLASS_ID_BY_TOKEN[tok] = id
+end
 
 local function classTokenFromID(classID)
     return CLASS_TOKEN_BY_ID[classID] or "UNKNOWN"
@@ -507,6 +511,9 @@ function RankSync.SerializeRecord(rec)
     local arena = math.floor(safeNumber(rec.arena, 0))
     if arena < 0 then arena = 0 end
     local classID = math.floor(safeNumber(rec.classID, 0))
+    if classID == 0 and type(rec.class) == "string" then
+        classID = CLASS_ID_BY_TOKEN[rec.class] or 0
+    end
     local gs = safeNumber(rec.gs, 0)
     local ilvl = safeNumber(rec.ilvl, 0)
     local timestamp = safeNumber(rec.timestamp, 0)
@@ -1194,6 +1201,9 @@ end
 
 function RankSync.QueueInspectRecord(record)
     if type(record) ~= "table" then return end
+    if (tonumber(record.classID) or 0) == 0 and type(record.class) == "string" then
+        record.classID = CLASS_ID_BY_TOKEN[record.class] or 0
+    end
     if not recordIsSameRealm(record) then
         -- Counted skip: a scanned foreign-realm player never reaches the
         -- store, so the board keeps its realm purity without guessing.

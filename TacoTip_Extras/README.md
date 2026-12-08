@@ -1,388 +1,234 @@
-```
-   _____               ______                  _
-  |_   _|             |  ____|                | |
-    | | |__   __ _  __| |__ ___  __ _ _ __ ___| | _____ _   _
-    | | '_ \ / _` |/ _`\___ \ \/ _` | '_ ` _ \| |/ / _ \ | | |
-    | | | | | (_| | (_|____) |> (_| | | | | | |   <|  __/ |_| |
-    |_|_| |_|\__, |\__,_|_____/ \__,_|_| |_| |_|_|\_\___|\__,_|
-             __/ |
-            |___/          companion add-on for TacoTip
-```
+<h1 style="text-align:center;">⚡ <strong><span style="color:#d4a84b">TacoTip</span> <span style="color:#bcc3cc">Extras</span></strong> ⚡</h1>
 
-```yaml
-name: TacoTip Extras
-version: 1.3.7
-author: AcidBomb
-maintainer: AcidBomb (Pilsung)
-reference_upstream: TacoTip GearScore Enhancer (NS, MIT License)
-license: MIT  # see LICENSE (Copyright (c) 2026 NS, Copyright (c) 2026 AcidBomb)
-curseforge_id: 1741092
-project_url: https://www.curseforge.com/wow/addons/tacotip-extras
-tacotip_url: https://www.curseforge.com/wow/addons/tacotip-gearscore
-enhancer_url: https://www.curseforge.com/wow/addons/tacotip-gearscore-enhancer
-requires: [TacoTip]
-clients: [Classic Era / SoD, TBC Anniversary, WotLK Titanforge, WoW Forever, Retail]
-interfaces: ["11509", "20506", "38002", "16001", "120105", "120107"]
-tags: [tacotip, gearscore, leaderboard, ranking, p2p, audit, inspect, enhancements, companion]
-status: 1.3.7 fixes Compact / Compact+Wide tooltip style sync to match stacked 1.png layout while keeping Wide / Shift-Wide 2-column rows; pending in-game verification
-linter: wowlua_ls check . — 69 warnings / 0 errors repo-wide (2026-12-08)
-updated: 2026-12-08
-```
+<p style="text-align:center;">![TacoTip Extras](https://media.forgecdn.net/attachments/2065/485/2-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-# **___TacoTip Extras___**
+<p style="text-align:center;">[![Version](https://img.shields.io/badge/Release-v1.3.8-d4a84b?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Dependency](https://img.shields.io/badge/Requires-TacoTip%20v1.1.4-2ecc71?style=for-the-badge&logo=curseforge&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
-![TacoTip Extras](https://media.forgecdn.net/attachments/2065/485/2-png.png)
+<p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![Harness 42/42](<https://img.shields.io/badge/Verification-42/42 Multi--Lua Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
-**TacoTip Extras** is an optional companion add-on for [TacoTip](https://www.curseforge.com/wow/addons/tacotip-gearscore). It adds enhancement-aware GearScore information to genuine player tooltips, summaries in the Character and Inspect equipment windows, and a Server-Wide GearScore Leaderboard with peer-to-peer sync. TacoTip stays separately installed and keeps providing everything else it does.
+***
 
-**Upstream Reference & Credit:** Multiple core enhancement-audit components in TacoTip Extras were derived from and built atop **[TacoTip GearScore Enhancer](https://www.curseforge.com/wow/addons/tacotip-gearscore-enhancer)** by **NS** (MIT License, `Copyright (c) 2026 NS`). See [Attribution, Provenance & Changes from TacoTip GearScore Enhancer](#attribution-provenance--changes-from-tacotip-gearscore-enhancer) and [LICENSE](LICENSE) for full details on which parts originate from Enhancer and what TacoTip Extras changed or added.
+<div><h2>🏆 Built for 12,000+ Player Realms &amp; Full Enhancement Transparency</h2><p><strong>TacoTip Extras</strong> extends <strong>TacoTip</strong> with enhancement-aware GearScore breakdowns (<code>Current GS</code>, <code>Potential GS</code>, <code>Delta</code>, <code>Completion</code>, <code>Average iLvl</code>), Character &amp; Inspect equipment summaries, and a decentralized <strong>20,000-player Realm Leaderboard</strong> with silent peer-to-peer sync. <strong><a href="https://discord.gg/JuVJBwXqv" target="_blank" rel="nofollow">Join our official Discord community</a></strong> for support, feedback, and updates!</p></div>
 
-- **TacoTip** — <https://www.curseforge.com/wow/addons/tacotip-gearscore> (required dependency)
-- **TacoTip Extras** — <https://www.curseforge.com/wow/addons/tacotip-extras> (this add-on)
-- **TacoTip GearScore Enhancer** — <https://www.curseforge.com/wow/addons/tacotip-gearscore-enhancer> (MIT-licensed upstream reference by NS)
+***
 
-TacoTip Extras is a **separate project from TacoTip**. It has its own repository and its own CurseForge listing. It is not a fork of TacoTip, and it implies no endorsement by either.
+**TacoTip Extras** is an optional companion add-on for **[TacoTip](https://www.curseforge.com/wow/addons/tacotip-gearscore)**. TacoTip stays separately installed and owns tooltip borders, backgrounds, portraits, and base GearScore scoring (`TT_GS`), while **TacoTip Extras** layers enhancement intelligence and realm-wide rankings cleanly on top:
 
-**Version:** 1.3.7
-**Author:** AcidBomb (Pilsung)
-**Original Enhancer Credit:** NS ([TacoTip GearScore Enhancer](https://www.curseforge.com/wow/addons/tacotip-gearscore-enhancer), MIT License)
+📦 **<span style="color:#2ecc71"><span style="text-decoration:underline">Required Dependency — TacoTip</span></span>** — [https://www.curseforge.com/wow/addons/tacotip-gearscore](https://www.curseforge.com/wow/addons/tacotip-gearscore)
 
-## Requirements
+🌟 **<span style="color:#d4a84b"><span style="text-decoration:underline">Companion Add-On — TacoTip Extras</span></span>** — [https://www.curseforge.com/wow/addons/tacotip-extras](https://www.curseforge.com/wow/addons/tacotip-extras) _(this project)_
 
-TacoTip Extras **requires TacoTip**. It declares `## Dependencies: TacoTip`, so TacoTip loads first and nothing here works without it. It resolves inspection data via `LibForeverInspector`. TacoTip is not bundled, modified, redistributed or forked.
+💬 **<span style="color:#5865f2"><span style="text-decoration:underline">Official Discord Community</span></span>** — [https://discord.gg/JuVJBwXqv](https://discord.gg/JuVJBwXqv)
 
-Supported clients — the same set TacoTip supports, declared identically in the TOC:
+🙏 **<span style="color:#b4e634"><span style="text-decoration:underline">Upstream Reference Credit</span></span>** — Derived from **[TacoTip GearScore Enhancer](https://www.curseforge.com/wow/addons/tacotip-gearscore-enhancer)** by **NS** _(MIT License, `Copyright (c) 2026 NS`)_
 
-| Client | Interface |
-| :--- | :--- |
-| Classic Era | 11509 |
-| TBC Anniversary | 20506 |
-| WotLK Titanforge | 38002 |
-| WoW Forever | 16001 |
-| Retail | 120105 |
+| Client Family | Supported Interface | Client Status | Extras Architecture |
+| --- | --- | --- | --- |
+| <strong><span style="color:#f39c12">Classic Era / Season of Discovery (SoD)</span></strong> | <code>11509</code> | <span style="color:#2ecc71"><strong>Active</strong></span> | Classic <code>OnTooltipSetUnit</code> driver + Degraded Socket Path |
+| <strong><span style="color:#2ecc71">The Burning Crusade Classic Anniversary</span></strong> | <code>20506</code> | <span style="color:#2ecc71"><strong>Active</strong></span> | Classic <code>OnTooltipSetUnit</code> driver + Degraded Socket Path |
+| <strong><span style="color:#3498db">WotLK Titanforge</span></strong> | <code>38002</code> | <span style="color:#2ecc71"><strong>Active</strong></span> | Classic <code>OnTooltipSetUnit</code> driver + Degraded Socket Path |
+| <strong><span style="color:#9b59b6">WoW Forever (Camelot)</span></strong> | <code>16001</code> | <span style="color:#2ecc71"><strong>Active</strong></span> | Mainline <code>OnUpdate</code> Poll + Full Sockets + All-Level Completion |
+| <strong><span style="color:#e74c3c">Retail / Live (Midnight)</span></strong> | <code>120105, 120107</code> | <span style="color:#2ecc71"><strong>Active</strong></span> | Mainline <code>OnUpdate</code> Poll + Full Socket &amp; Enchant Analysis |
 
-## Installation
+> **<span style="color:#d4a84b">Separate Add-On Package:</span>** `TacoTip_Extras` is its own CurseForge project with its own TOC (`TacoTip_Extras.toc`), SavedVariables (`TacoTipExtrasDB`), and release verification. Drop the `TacoTip_Extras` folder into `Interface/AddOns/` alongside `TacoTip` — the folder name must match `TacoTip_Extras.toc`.
 
-Drop the `TacoTip_Extras` folder into `Interface/AddOns/`. The TOC filename must match the folder name (`TacoTip_Extras.toc`) or the client will not load the add-on at all.
+***
 
-## Features
+## ⚡ <span style="color:#d4a84b">Key Feature Matrix</span>
 
-- Server-wide GearScore Leaderboard & P2P Sync Engine (HonorSpy style) with private background channel `ttgssync` and GUILD/PARTY/RAID broadcast fallbacks.
-- Interactive Leaderboard window (`/ex ranks`, also `/ex lb`, `/ex rank`, `/ex leaderboard`) covering the **whole realm**, opening centred on your own rank, with class and guild filtering, live search, a sortable level column, `▲ Top` / `▼ My Rank` navigation, keyboard navigation, a Comfortable-rows density option, and personal rank standing.
-- Active **Sync Now** control on both the leaderboard header and the Options page, enabling immediate peer-to-peer record exchange across Group, Guild, and the private background channel with rate-limited token bucket protection.
-- Stealth channel operation: `/ttgssync` is private with a password, completely filtered from standard chat frames, hidden from channel lists, and prevented from taking numbered slots.
-- Direct integration with TacoTip's standalone dashboard (`/tt`): embeds a complete 680×365px Leaderboard directly into the "Extras" tab with 3-way faction filtering (`[All Realm]`, `[Alliance]`, `[Horde]`), dynamic search, GearScore quality range bands, and `[My Rank]` navigation, alongside 1-click launchers for the standalone browser, Sync Now, and Settings.
-- WoW Forever all-level enhancement completion tracking: Potential GS, Delta, and Completion track across all character levels on Camelot without requiring level-70 gating.
-- Automatic tooltip rank display (`GS Rank: #14 [#2 Warrior]`) on player hover.
-- Current GS, Potential GS, Delta, Completion, Average iLvl, and optional Unenhanced GS for player tooltips.
-- Extras-owned Basic and Detailed summaries for the local Character window and remote player Inspect windows.
-- One shared equipment-summary mode with separately saved Character and Inspect positions.
-- Locked-by-default movement using a small handle that appears only while positions are unlocked.
-- Local, friendly remote, and permitted enemy remote player support with fail-closed non-player rejection.
-- Native Options integration, `/ex` (aliases `/extras`, `/tte`), a movable minimap shortcut (left-click: leaderboard, right-click: settings), an **eleven-locale** leaderboard window, Options page, tooltip and equipment-summary UI following TacoTip's language setting, and reversible TacoTip coexistence. The window's labels, column headers, sort dropdown, row tooltips, empty and scan states, the footer's standing line, the class names and the time-ago strings are translated, as are the Options page's control labels, help headings and help text, the mode names and the tooltip's metric labels. A few status and diagnostic strings are still English only — see **Known limitations**.
+| Feature | Classic Era / TBC / Titanforge | WoW Forever (Camelot) | Retail Live |
+| --- | --- | --- | --- |
+| <strong>Current GS &amp; Average iLvl</strong> | ✅ Base GS + Enchants + iLvl | ✅ Full Enchant &amp; Gem Scoring | ✅ Full Enchant &amp; Gem Scoring |
+| <strong>Potential GS, Delta &amp; Completion</strong> | ⚠️ Gems counted; sockets omitted (no <code>GetItemStats</code>) | ✅ All-Level Tracking (no Lv70 gate) | ✅ Full Socket &amp; Enchant Audit |
+| <strong>20,000-Player Realm Leaderboard</strong> | ✅ Class-Only + P2P Sync | ✅ Class-Only (12k+ tuned) + P2P Sync | ✅ Class-Only + P2P Sync |
+| <strong>TacoTip <code>/tt</code> Dashboard Tab</strong> | ✅ KPI Strip, Class Filter, Sorts &amp; Bars | ✅ KPI Strip, Class Filter, Sorts &amp; Bars | ✅ KPI Strip, Class Filter, Sorts &amp; Bars |
+| <strong>17-Slot Gear Inspector Panel</strong> | ✅ Click Any Row to Inspect | ✅ Click Any Row to Inspect | ✅ Click Any Row to Inspect |
+| <strong>Tooltip Rank Line (<code>GS Rank: #14 [#2 Warrior]</code>)</strong> | ✅ Percentile-Colored + <code>RankDB</code> Fallback | ✅ Percentile-Colored + <code>RankDB</code> Fallback | ✅ Percentile-Colored + <code>RankDB</code> Fallback |
+| <strong>Character &amp; Inspect Summaries</strong> | ✅ Basic / Detailed + Drag Handles | ✅ Native Char Footer + Extras Inspect | ✅ Basic / Detailed + Drag Handles |
+| <strong>Stealth P2P Sync (<code>ttgssync</code>)</strong> | ✅ Passworded &amp; Rate-Limited | ✅ Chat-Restriction Aware | ✅ Chat-Restriction Aware |
+| <strong>11-Language Localization</strong> | ✅ All 11 WoW Locales | ✅ All 11 WoW Locales | ✅ All 11 WoW Locales |
 
-## Metrics
+***
 
-- **Current GS** is the player's present and primary GearScore in this add-on. It combines equipped-item GearScore with supported bonuses from installed permanent enchants and gems. Temporary weapon effects do not count.
-- **Potential GS** adds only confirmed missing eligible permanent enchants and confirmed empty sockets to Current GS. It is not a best-in-slot estimate and does not select or recommend optimal enchants or gems.
-- **Delta** is Potential GS minus Current GS. It represents only the confirmed missing enhancement potential included by this add-on.
-- **Completion** is the share of confirmed eligible permanent-enchant and socket opportunities that are filled. It measures enhancement completion, not character, equipment, or raid readiness.
-- **Average iLvl** is the average item level across the add-on's fixed TBC equipment-slot model. Enchants and gems do not affect it.
-- **Unenhanced GS** is an optional comparison using the same equipped items with only the installed permanent-enchant and gem bonuses counted by this add-on removed. It is not the player's present GearScore.
+## 🚀 <span style="color:#d4a84b">Quick Slash Commands &amp; Minimap Controls</span>
 
-Potential GS, Delta, and Completion appear only when their required item and socket evidence is conclusive. Unavailable or unknown information is never represented as zero.
+| Command / Control | Action |
+| --- | --- |
+| <strong><span style="color:#59f0dc">/ex</span></strong>, <strong><span style="color:#59f0dc">/extras</span></strong>, or <strong><span style="color:#59f0dc">/tte</span></strong> | Open **TacoTip Extras** Settings (nested cleanly under TacoTip in Esc → Options → AddOns) |
+| <strong><span style="color:#59f0dc">/ex ranks</span></strong>, <strong><span style="color:#59f0dc">/ex lb</span></strong>, <strong><span style="color:#59f0dc">/ex rank</span></strong>, or <strong><span style="color:#59f0dc">/ex leaderboard</span></strong> | Open the interactive **Realm GearScore Leaderboard** centered on your own rank |
+| <strong><span style="color:#59f0dc">/ex debug</span></strong> | Print live diagnostic snapshot to chat (scan state, metrics, sync buckets, listener errors) |
+| 🖱️ **<span style="color:#d4a84b">Minimap Left-Click</span>** | Toggle the **Realm GearScore Leaderboard** window |
+| 🖱️ **<span style="color:#d4a84b">Minimap Right-Click</span>** | Toggle the **TacoTip Extras** Settings category |
 
-**The level-70 rule.** On Classic clients, Potential GS, Delta, and Completion are hidden for a character below level 70 while **Restrict Potential, Completion, and warnings to level 70** is on — which is the default. Turn that setting off and the same three values are computed and shown at any level: the numbers do not change, only whether you are shown them. Current GS, Unenhanced GS, and Average iLvl are never affected by it. On **WoW Forever (Camelot)**, this restriction is bypassed automatically: equipment enhancement completion is tracked and displayed for all character levels, giving players full visibility into gemming and enchanting progression from early leveling through endgame.
+***
 
-## Player-tooltip modes
+## 🆕 <span style="color:#d4a84b">What's New in v1.3.8</span>
 
-A new install starts on **Detailed**, so every enabled metric is on screen from
-the first tooltip instead of behind a summary. An install that has already
-saved a mode keeps it: pick another one in the Options page, or press **Reset
-enhancer settings** to go back to the defaults.
+_Current build status: offline verification gates passed (42/42 multi-interpreter Lua harness invocations); in-game verification pending._
 
-- **Disabled:** shows no add-on rows and safely releases the TacoTip player-GearScore takeover.
-- **Minimal:** shows the shortest enabled summary, prioritizing Current GS and Average iLvl. It omits Unenhanced GS.
-- **Compact:** shows up to two concise rows using `GS` for Current GS, optional Average iLvl, useful positive Delta, and Completion when available. It omits Potential GS, Unenhanced GS, and the completion fraction.
-- **Detailed:** shows each enabled, available metric on a separately labelled row in this relative order: Current GS, Potential GS, Delta, Completion, Average iLvl, then Unenhanced GS when explicitly enabled.
+🏛️ **<span style="color:#b4e634">Class-Only Leaderboard Built for 12,000+ Player Realms (<code>Scanner</code>, <code>RankDB</code>, <code>RankSync</code>, <code>RankBrowser</code>):</span>** As WoW Forever realm databases grew past 12,000 tracked characters, collecting specialization metadata created inconsistent rows and wasted storage across class-level specs and spec swaps. Starting in `v1.3.8`, the leaderboard collects and displays **Class** only (`class` / `classID`, localized class names and class colors across `RankBrowser`, row tooltips, and the `/tt` dashboard). Canonical `class` <-> `classID` normalization keeps synced and local rows uniform while keeping the 13-field `R;2` wire format 100% compatible with existing peers, and fresh scans self-heal legacy polluted spec fields cleanly.
 
-## Server-Wide GearScore Leaderboard & P2P Sync
+📊 **<span style="color:#b4e634">Guaranteed Average iLvl &amp; New-Player Capture (<code>Scoring</code>, <code>Scanner</code>, <code>RankDB</code>, <code>Tooltips</code>):</span>**
+* ⚔️ Fixed **Titan's Grip** (`INVTYPE_2HWEAPON` main-hand + occupied off-hand) blocking `averageItemLevel` to unavailable — both equipped weapons now score cleanly into Average iLvl.
+* 🌱 Lowered `RankDB.ValidateRecord`'s minimum iLvl threshold (`1.0` -> `0.1`), added slot-level `computeFallbackAverageItemLevel`, and added dual `(fallbackGS, fallbackILvl)` recovery from `TT_GS:GetScore` so **brand-new / low-level characters** wearing grey/white starter gear always record both GearScore and Average iLvl on first hover/login.
+* 🔄 `RankDB.StoreRecord` now preserves existing positive `ilvl` / `classID` on partial updates (and backfills missing `ilvl`/`classID` from equal-GS packets even on older-timestamp arrivals).
+* 🛡️ Tooltip **`GS Rank:`** rows (`#14 [#2 Warrior]`) now fall back to `RankDB.GetRecord(guid)` when `UnitClass` is temporarily unreadable, so new or restricted-map players display their class standing reliably.
 
-TacoTip Extras features a decentralized, HonorSpy-style peer-to-peer sync engine that continuously aggregates player GearScores across your realm:
+✨ **<span style="color:#b4e634">Synced Upgraded Dashboard Leaderboard (<code>TacoTip v1.1.4</code>):</span>** Exposed `TacoTipExtrasShowGear` so the redesigned leaderboard inside TacoTip's `/tt` → **Extras** tab (3-card KPI strip, taint-free Class filter picker, sortable `Lvl`/`iLvl`/`GearScore` columns, Class column, podium/self highlights, proportional GS bars, and $O(1)$ scroll updates for 12k+ players) opens any player's 17-slot gear inspector on click.
 
-- **Interactive Leaderboard Window:** Access via `/ex ranks` (`/ex lb`, `/ex rank`, `/ex leaderboard` also work), or via the **Open Server Leaderboard** button in Options.
-  - Ranks the **whole realm**. There is no Alliance/Horde split — a faction filter would only hide the players you want to compare yourself against.
-  - **Shows sixteen players at once**, in a window wide enough for the name and spec columns to be read without crowding. The window's content is a clean vertical stack — title, filter row, summary strip, sort readout, column headers, table, progress rail, footer — and every part of it has its own space, so nothing is drawn on top of anything else.
-  - **Opens on your own rank.** The window scrolls to your position and centres you on the middle visible row every time it opens, honouring the active filters and search.
-  - **`▼ My Rank`** re-centres you at any time; **`▲ Top`** jumps back to `#1`.
-  - **Sort** by clicking the `GEARSCORE`, `iLVL`, `LEVEL` or `LAST SEEN` headers. Clicking the active header reverses its direction; switching columns resets to descending. The active column is underlined and the current order is stated on screen, on a line of its own below the summary strip and clear of the column headers. The `#` column always stays the **GearScore rank**, whichever way the list is sorted, so sorting never makes standing look like it moved.
-  - **Hover any row** for full detail: spec, GearScore, Average iLvl, realm rank, last-seen, guild where known, and advisory PvP lines (Era/TBC/Wrath only; never rendered from synced data on Retail/Forever).
-  - **Escape closes the browser**, on every supported client.
-  - Filter by class from the **class dropdown**, by guild substring from the guild box, or type a name fragment into the search box for live filtering.
-  - A muted strip reports pool size, top GearScore and realm-average GearScore; rows first seen this session carry a fresh tick.
-  - The footer's `Scan disabled` control is mirrored on the Options page; both are greyed out while the realm scan is blocked. `Up`/`Down` moves an entry-anchored focus ring, `Enter` opens that row's gear. A `Comfortable rows` checkbox rebuilds the list at 32px rows (default 26px).
-  - Your own row carries a **highlight and a `YOU` marker**, so you can see at a glance which row is you.
-  - **Click any row** to open a **gear panel** for that player: their 17 equipped slots, each rendered as a real item link so the game supplies quality colour and hover tooltips. The panel has its own dark background and border, so it stays readable over whatever is behind it. Slot labels use Blizzard's own `INVTYPE_*` strings, so the panel is translated in every language the client ships. A fresh session entry renders live links; otherwise persisted IDs render dimmed with a last-synced note; only when neither exists does the plain explanation appear rather than blank rows.
-  - Top players get percentile-coloured rank numbers: `#1` is the top band because it *is* the highest GearScore. The class-rank number in the tooltip line uses the same scale against the class pool.
-  - Every row has a thin class-colour bar, hover highlighting, and muted spec / last-seen columns.
-  - Footer banner shows your character's personal Overall, Faction, and Class ranks.
-- **Tooltip Rank Display:**
-  - Renders a rank line on player tooltips: `GS Rank: #14 [#2 Warrior]`, with the numbers coloured by percentile. Detailed and Minimal show the class name in its class colour; Compact replaces the class name with the class icon, degrading to the class name where the client cannot resolve the atlas. The unit tooltip gains one trailing muted line, `Rank synced: <relative>` (rows older than the session).
-  - Can be toggled on/off in the Options panel (`Show server leaderboard rank`).
-- **Silent Background Sync:**
-  - Automatically exchanges inspection records over the hidden chat channel `ttgssync` with fallback broadcasts to `GUILD`, `PARTY`, and `RAID` (`INSTANCE_CHAT` inside instances).
-  - Records ride one versioned stride (`R;2;…`, 13 fields); gear travels only on demand (`G` asks, `D` answers in chunks inside the same 240-byte door).
-  - **Asks for data instead of only listening.** A client that has just logged in sends a `Q` query; peers answer with `S` (their own current record) and `T` (a short digest of the best records they hold). Without this a fresh install stayed empty until enough players happened to re-gear near it.
-  - **Flood-controlled on both sides.** Each client answers at most one query per 20 seconds, and answers are jittered by a random 1–4 seconds so a group logging in together does not answer in the same instant. Responses are sized against the 255-byte addon-message limit; enqueue refuses anything over 240 bytes.
-  - Re-driven on login, `/reload`, instance transitions and open-world zone changes, throttled to one round per 30 seconds.
-  - Channel output is silenced from chat windows with zero chat clutter.
-  - Rate-limited with a token bucket (1 msg / 1.5s, burst max 3) to prevent disconnects.
-  - Stale data is automatically pruned after 60 days, with a 20,000 player capacity cap (measured at ~5.3 MB of SavedVariables).
+🎨 **<span style="color:#b4e634">Included from v1.3.7 — Tooltip Preset Layout Sync:</span>** Main TacoTip's `Compact/Wide` (`tip_style = 2`) and `Compact` (`tip_style = 3`) presets sync smoothly to Extras' stacked single-column Detailed layout while `Wide` and Shift-held `Compact/Wide` render 2-column Wide rows; retired `LibClassicInspector` probe fallbacks are removed.
 
-### What other players can see
+***
 
-The sync is not private and is not meant to be. This is exactly what leaves your client:
+## 📋 <span style="color:#d4a84b">Requirements &amp; Installation</span>
 
-- **Your character is identified by a unique ID.** That ID travels with every record you send. It is the internal ID the game uses for your character, and it is what lets the leaderboard tell one character's record from another's.
-- **Your record carries your name, class, specialization, guild, level, PvP rating, GearScore, average item level, and the time it was recorded.** Your realm is never sent — a record always files under the realm of the client that received it.
-- **Inspecting another player shares that player too.** When you look at someone else's gear, a record for *them* is sent out as well, so the data about a person you inspected is shared with everyone on the channel, not only their own data.
-- **The channel name and the message format are part of the shipped files.** Anyone who joins that channel can read the traffic on it, and anyone can write to it. Nothing is encrypted, and the channel name is not hidden.
-- **Gear is shared on request only, and only as item IDs.** When the leaderboard asks another player for their gear, that player answers with the item IDs in their equipment slots — no item links, no enchant names, no gem names, and nothing else about that character.
-- **The guild roster is not shared.** Only the guild name on your own record is.
+* **Required Dependency:** **[TacoTip](https://www.curseforge.com/wow/addons/tacotip-gearscore)** (`v0.8.0+`, recommended **`v1.1.4`**). `TacoTip_Extras.toc` declares `## Dependencies: TacoTip`, so TacoTip loads first and supplies base GearScore (`TT_GS`) and inspection data via `LibForeverInspector`.
+* **Install Steps:**
+  1. Ensure **TacoTip** is installed in `Interface/AddOns/TacoTip/`.
+  2. Drop **TacoTip Extras** into `Interface/AddOns/TacoTip_Extras/`.
+  3. Confirm the TOC filename matches the folder name (`TacoTip_Extras.toc`), otherwise the WoW client will not load the add-on.
 
-Nothing you type in chat, and no setting other than the ones listed above, is sent.
+***
 
-## Character and Inspect summaries
+## 📊 <span style="color:#d4a84b">Enhancement Metrics &amp; Player-Tooltip Modes</span>
 
-The Character and Inspect windows share one summary-mode setting. On WoW Forever the Character side of that setting is native: TacoTip draws GearScore/iLvl in its own stats-pane footer (`foreverStatsFooter`), Extras never draws the Classic-style paper-doll block there, and it never leases or hides that footer. The Inspect window keeps the Extras summary; on Classic Era, TBC Anniversary, WotLK Titanforge and Retail both windows use it.
+### The 6 Metrics
 
-- **Disabled:** shows no add-on equipment summary and leaves TacoTip's native Character/Inspect GearScore and iLvl presentation in control.
-- **Basic:** shows exactly `Current GS` and `Average iLvl`, with no heading or additional metrics.
-- **Detailed:** shows available rows in this relative order: Current GS, Potential GS, Delta, Completion, Average iLvl, and optional Unenhanced GS last.
+| Metric | What It Measures |
+| --- | --- |
+| **<span style="color:#59f0dc">Current GS</span>** | Present primary GearScore: equipped-item base GearScore (`TT_GS`) plus supported permanent enchant (`x1.05`) and gem (`+5` per socket) bonuses. Temporary weapon buffs do not count. |
+| **<span style="color:#59f0dc">Potential GS</span>** | Current GS plus confirmed missing eligible permanent enchants and confirmed empty sockets. Not a BiS simulator — measures only confirmed unenhanced slots. |
+| **<span style="color:#59f0dc">Delta</span>** | `Potential GS - Current GS` — exact confirmed GearScore gain available from enchanting/gemming current gear. |
+| **<span style="color:#59f0dc">Completion</span>** | Percentage of confirmed eligible enchant and socket opportunities currently filled. |
+| **<span style="color:#59f0dc">Average iLvl</span>** | Average item level across the fixed equipment-slot model (unaffected by enchants/gems). |
+| **<span style="color:#59f0dc">Unenhanced GS</span>** | Optional baseline comparison showing the equipped items with installed enchant/gem bonuses removed. |
 
-When Potential GS, Delta, and Completion are blocked but independently complete metrics remain usable, Detailed consolidates those enhancement rows into `Enhancement analysis: Unavailable`. A coherent scan in progress shows `Scanning equipment...`; when no usable result is available, the summary shows `Equipment data unavailable`. A successfully rendered Inspect result remains visible while the same player's Inspect window stays open, but stale cached data is not reused after the Inspect context is closed or changes. Invalid and non-player contexts show no summary, and remote results are bound to the current inspected player so an earlier player's values are cleared immediately.
+> **<span style="color:#e67e23">The Level-70 Rule:</span>** On Classic clients, Potential GS, Delta, and Completion are hidden below level 70 while **Restrict Potential, Completion, and warnings to level 70** is enabled (default). Turn it off to show them at any level. On **WoW Forever (Camelot)**, this gate is bypassed automatically so enhancement completion tracks across all character levels.
 
-The equipment-window Unenhanced preference is separate from the tooltip's `baseGS` preference. It is off by default and affects Detailed equipment summaries only.
+### Player-Tooltip Display Modes
 
-Summary positions are locked by default. **Unlock summary positions** reveals a small drag handle and subtle outline on each currently visible summary. Only the handle receives the mouse; summary text remains mouse-disabled. Character and Inspect positions move and persist independently, use parent-relative offsets, and are clamped inside their respective safe equipment-window areas.
+A fresh install starts in **Detailed** mode so every enabled metric is immediately visible:
 
-While Basic or Detailed is active and the exact TacoTip object contract is valid, the add-on temporarily hides TacoTip's native score FontStrings and mover buttons through an in-memory visibility lease — for the Inspect window on every client, and for the Character window only on Classic Era, TBC Anniversary, WotLK Titanforge and Retail. On WoW Forever the Character window is not leased at all: TacoTip's stats-pane footer stays in place. The lease does not change TacoTip anchors, offsets, mover preferences, `show_gs_character`, or `show_avg_ilvl`. On release, the re-hide guard is disabled first and TacoTip's own refresh path restores its current saved presentation. No equipment visibility state is written to the recovery journal.
+* **Disabled:** Shows no Extras rows and releases TacoTip's native player GearScore lines cleanly.
+* **Minimal:** Shortest summary prioritizing `Current GS` and `Average iLvl` (omits `Unenhanced GS`).
+* **Compact:** Up to two concise rows (`GS`, optional `Average iLvl`, positive `Delta`, `Completion`); omits `Potential GS`, `Unenhanced GS`, and raw fraction.
+* **Detailed:** Separate labelled rows in order: `Current GS`, `Potential GS`, `Delta`, `Completion`, `Average iLvl`, and optional `Unenhanced GS`.
 
-## Usage and settings
+***
 
-Open the settings through any of these routes:
+## 🏆 <span style="color:#d4a84b">Server-Wide GearScore Leaderboard &amp; P2P Sync</span>
 
-- `/ex` (also `/extras`, `/tte`; always opens the main category and never closes Settings)
-- right-click the minimap button (toggles settings)
-- Esc → Options → Add-Ons → TacoTip Extras
+TacoTip Extras runs a decentralized, HonorSpy-style peer-to-peer sync engine that continuously builds a realm-wide leaderboard of up to **20,000 players**:
 
-Open the leaderboard via `/ex ranks` (or `/ex lb`), the **Open Server Leaderboard** button, or left-click on the minimap button.
+### Interactive Leaderboard Window (`/ex ranks`)
 
-The main category retains tooltip, scoring-policy, minimap, class-colour, restore, and reset controls. Its **Equipment Windows** child category contains the shared summary mode, the optional Detailed Unenhanced comparison, the lock/unlock control, and **Reset summary positions**. `/ex` and right-click open the main category; left-click toggles the leaderboard.
+* 🏛️ **Whole-Realm Standings:** Ranks the entire realm (`All Realm`, `Alliance`, `Horde`) with Class-only display (`Warrior`, `Mage`, `Shaman`, etc.), class-color bars, and class-colored names.
+* 🎯 **Opens Centered on You:** Automatically scrolls and centers on your own rank every time you open it (honouring active filters/search). Use **`▲ Top`** or **`▼ My Rank`** anytime, or navigate with `Up`/`Down` + `Enter` (`Esc` closes cleanly on every client).
+* 🔍 **Live Filtering & Multi-Column Sorting:** Filter by **Class** dropdown, **Guild** substring, or **Name** search. Sort by `GEARSCORE`, `iLVL`, `LEVEL`, or `LAST SEEN` — the `#` column always preserves canonical GearScore rank so sorting never distorts standings.
+* 👕 **Click-to-Inspect 17-Slot Gear Panel:** Clicking any row opens a themed dark 17-slot equipment panel with real hoverable item links (live links for fresh session scans; dimmed item-ID links with a last-synced timestamp for historical records) and localized `INVTYPE_*` slot labels.
+* 🎨 **Percentile Colors, `YOU` Badge & Density Toggle:** Top ranks and tooltip `GS Rank: #14 [#2 Warrior]` lines are percentile-colored; your own row shows a `YOU` marker; **Comfortable rows** switches between 26px and 32px row spacing.
+* 🖥️ **Embedded Inside Main TacoTip (`/tt` → Extras):** View KPI cards (**Realm Population**, **Top Realm Leader**, clickable **Your Standing**), filter by faction or **Class**, sort columns, click rows to inspect gear, and trigger **Sync Now** directly inside TacoTip's dashboard.
 
-The category is registered through `Settings.RegisterCanvasLayoutCategory` with
-`Equipment Windows` as a `RegisterCanvasLayoutSubcategory` beneath it. When
-`Settings` is absent the same panel is registered through the legacy
-`InterfaceOptions_AddCategory`, with `childFrame.parent` set to TacoTip's own
-category name for the main page and to this add-on's main page for the equipment
-page, so the nesting is the same on both APIs. The main page is therefore a
-child of TacoTip's category rather than a second top-level entry.
+### Silent Background Sync (`ttgssync`)
 
-The minimap button can be dragged around the minimap. Right-click toggles the add-on category, closing it when that exact category is active, or switching to it from another Settings category. Left-click toggles the leaderboard. `/ex` always opens; it never closes Settings.
+* 🤫 **Zero Chat Clutter:** Exchanges compact 13-field `R;2` records over a passworded private channel (`ttgssync`, hidden from chat frames and numbered channel lists) with automatic `GUILD`, `PARTY`, `RAID`, and `INSTANCE_CHAT` fallbacks.
+* ⚡ **Active Querying & Token-Bucket Protection:** Sends a jittered `Q` query on login/zone transitions so fresh installs populate quickly (`S` own record + `T` top-record digest), while enforcing 20s query cooldowns, 240-byte packet bounds, and a 1 msg / 1.5s (burst 3) token bucket to prevent disconnects.
+* 🛡️ **PvP / Restricted-Chat Safe:** Automatically pauses channel joins during addon chat restrictions (`chat_restricted`) without tripping protected-function alarms, and resumes automatically once restrictions lift.
+* 🧹 **60-Day Auto-Prune:** Caps realm standings at **20,000 players** (~5.3 MB SavedVariables) and synced gear at **2,000 rows per realm** with automatic 60-day stale pruning.
 
-**The diagnostic snapshot is published for TacoTip.** `/ex debug` prints the add-on's live counters — scan state, metric values, sync buckets, listener errors and initialization failures — to the chat frame, and it works on its own. The client's slash-command table is a proxy that is emptied before a command is dispatched, so another add-on cannot read this handler back out of it; the Extras therefore publishes the same function on the plain global `_G.TacoTipExtrasPrintDebugSnapshot`, which TacoTip calls directly. The slash handler and TacoTip both call that one global, so there is a single implementation and the printed content is unchanged.
+### 🔒 What Other Players Can See (Sync Privacy)
 
-**Enable add-on** is the master output switch. Disabling it retains child preferences, hides add-on output, and releases every active TacoTip lease. **Restore TacoTip settings** remains a tooltip-only action: it disables and releases only the player-tooltip takeover and its `show_gs_player` recovery record. It does not change or suspend the equipment summary, its mode, or its positions.
+The P2P sync is transparent and sends **only** leaderboard data — never chat messages or addon settings:
 
-**Shaman Blue** shows the Shaman class name in blue instead of pink. Classic Era paints the Shaman class colour pink, so without this the class name in the tooltip, in the Character and Inspect windows, and in the leaderboard all read pink. The option is on by default, and those three places always agree with each other. If TacoTip is installed, its own Shaman Blue setting applies as well: turning it off there turns the blue off here too, so the class colour is the same in both add-ons.
+* **Unique Character GUID** (so records update cleanly without duplicates).
+* **Name, Class (`classID`), Guild, Level, PvP Rating, GearScore, Average iLvl, and Timestamp** (`specID = 0`, `specName = ""` on fresh captures; realm is never sent — inbound records always file under the receiver's realm).
+* **Inspected Players:** Inspecting someone shares their updated record over the sync channel too.
+* **Gear on Request Only:** Clicking a row requests equipped **item IDs only** (`G` / `D` chunks) — no item links, enchant names, or gem names leave your client.
+* **Open Protocol:** The channel name and wire format are unencrypted and part of the shipped Lua files.
 
-The options page is laid out in two columns. Each option's label is kept inside its own column and wraps onto a second line when it is long, and each checkbox's clickable area covers the box and its own label and nothing else — so no option can be clicked in place of the one next to it.
+***
 
-A fresh profile starts with both player tooltips and equipment summaries in Detailed mode, Unenhanced GS off, Shaman Blue on, positions locked, and both saved positions unset.
+## 🛡️ <span style="color:#d4a84b">Character &amp; Inspect Summaries</span>
 
-**Reset add-on settings** uses the fresh-profile defaults; **Reset summary positions** clears only the two equipment positions.
+Character and Inspect windows share one summary mode (`Disabled`, `Basic`, `Detailed`):
 
-## Saved variables
+* **WoW Forever (Camelot):** Keeps TacoTip's native `foreverStatsFooter` on the Character stats pane untouched; Extras renders on the **Inspect** window.
+* **Classic Era / TBC / Titanforge / Retail:** Extras manages both Character and Inspect summaries via an in-memory visibility lease while `Basic` or `Detailed` is active, cleanly restoring TacoTip's native overlays when disabled.
+* **Locked Drag Handles:** Positions are locked by default. **Unlock summary positions** reveals compact drag handles (mouse-disabled text) that save Character and Inspect offsets independently.
 
-Preferences are stored in `TacoTipExtrasDB`, **and so is the leaderboard**. Realm standings are written to `TacoTipExtrasDB.ranks[<realm>]`, keyed by GUID, so the board survives logging out: WoW saves the table on exit and loads it at login, and the sync engine then refreshes it against whoever else is online. A record carries numeric class/spec IDs plus guild, level, PvP rank and arena alongside name, GearScore, average item level and a timestamp — roughly 276 bytes each at the diet shape, growing with the expanded fields, which is where the 20,000-record cap and its ~5.3 MB figure come from. Faction stays storage-only and optional; the realm never leaves the sender because inbound records always file under the receiver's own realm. Synced gear persists separately in `TacoTipExtrasDB.gear`, capped at 2,000 rows per realm under the same 60-day age prune (7 days / 1,000 rows on the aggressive pass).
+***
 
-Before 1.0.0 the add-on stored preferences in `TacoTipGearScoreEnhancerDB`; that name is retired and old tables are ignored rather than migrated, so a pre-1.0.0 profile starts from defaults on first load after upgrading. Nothing errors on the missing table.
+## ⚙️ <span style="color:#d4a84b">Settings, Minimap &amp; Integration</span>
 
-Per-slot equipment detail renders live while a fresh scanner revision exists; persisted IDs back it with dimmed literals and a last-synced note, which is why the gear panel can show players scanned on an earlier session.
+* **Native Nested Options:** Open via `/ex`, right-clicking the minimap button, or **Esc → Options → AddOns → TacoTip → TacoTip Extras**, with an **Equipment Windows** child page.
+* **Master Switch & Safe Restore:** **Enable add-on** toggles all Extras output and releases TacoTip leases cleanly; **Restore TacoTip settings** returns player tooltips to TacoTip without altering your equipment summary preferences.
+* **Shaman Blue Sync:** Defaults to Blue Shamans across tooltips, equipment summaries, and the leaderboard, and automatically stays in sync with main TacoTip's Shaman Blue setting.
+* **Shared Debug Snapshot:** `/ex debug` (also exposed via `_G.TacoTipExtrasPrintDebugSnapshot` for TacoTip `/tt diag`) prints live scan state, metric values, sync buckets, and listener health.
 
-## Known limitations
+***
 
-- **Release status.** Version **1.3.7** is the current build in this repository (pending in-game verification); version 1.2.6 is the published CurseForge build, and the listing is the distribution channel for the add-on. Version **1.3.7** fixes the style sync between main TacoTip's `Compact` / `Compact+Wide` presets and TacoTip Extras: unshifted `Compact` and `Compact+Wide` now render the stacked single-column Detailed layout (`Current GS`, `Potential GS`, `Delta`, `Completion`, `Average iLvl`, `GS Rank`) instead of the abbreviated `GS / iLvl` lines, while `Wide` and Shift-expanded `Compact+Wide` continue to render the 2-column `AddDoubleLine` Wide rows; also removes retired `LibClassicInspector` probe fallbacks from `Core.lua`, `Scoring.lua`, `Scanner.lua`, and `Tooltips.lua`. Version **1.3.6** stops the leaderboard sync from tripping the client's protected-function alarm in PvP: joining the private sync channel is a protected operation, and while the client restricts addon chat the add-on now pauses the sync with a clear "chat restricted" status instead of attempting the call, then resumes by itself when the restriction lifts. It also puts peer-synced players into the right faction: the sync record has never carried a faction, so players received from other clients could not appear in the **Alliance** or **Horde** views; their faction is now read from the client's own race information, and a race that can belong to either faction is left uncategorised rather than guessed. The tooltip's border stays TacoTip's: the Extras only adds text rows, and that is now enforced by the test suite. Version **1.3.5** fixes the WoW Forever character window: Extras now leaves TacoTip's native stats-pane GearScore/iLvl `foreverStatsFooter` in place instead of replacing it with the Classic-style paper-doll summary. The inspect window and the Classic/Retail character summary are unchanged. Version **1.3.4** syncs with `TacoTip 1.0.9` (`FadeOut` resurrection guard, `RefreshData()` tooltip refresh path, and combat-Shift suppression), fixes `GS Rank:` automatic delivery across dense cities (`recordIsSameRealm` same-serverID fast-path and live unit precedence without GUID-only `PlayerLocation` false rejections, `Tooltips` `RefreshData()` line-count collision fix + O(1) rank inputs, `Scanner` multi-item coalescing, `scoringItemLevel` fallback, displaced `slotCache` rescue, single-sort `RankDB.BuildSortedIndices`, and `TacoTipAdapter` `>= 1.0.0` surface lease when `show_talents = false`), and separates `GUILD` and `SPEC` columns cleanly in `RankBrowser.lua` so unguilded players never show their class in Guild data and WoW Forever (Camelot) resolves real talent-tree specializations instead of class names. Building on v1.3.0–v1.3.3: zero-allocation `Cache.GetMeta` hover gates, live automatic leaderboard updates, O(1) `SeedFromInspectorCache` & `asyncQueueHead`, `pending` eviction protection, and full MIT attribution for TacoTip GearScore Enhancer (`Copyright (c) 2026 NS`).
-- **The Options page's integration and enhancement status lines, and the gear panel's "Last synced" note, are still English only.** The three status lines under the Options page — "TacoTip integration: …", "Remote enhancement analysis: …" and "Remote enhancement blocker: Slot …" — and the forty-seven sentences they can expand into (the compatible / incompatible / not-loaded reasons and the remote complete / unavailable / pending / suppressed / not-observed reasons) are written in English in the source, as are the **Reset summary positions** button label, the **How these scores work** heading, the equipment windows' **Drag** handle label and the gear panel's **Last synced …** and **Synced gear (item IDs only)** notes. Everything else on those surfaces is translated. Localizing them is a separate translation pass, not a code change: the strings are hardcoded English today, and the locale keys that once existed for them were never read by any code path, so they have been removed rather than left as dead weight.
-- **The level-70 restriction is a display rule.** While **Restrict Potential, Completion, and warnings to level 70** is on (the default), Potential GS, Delta, and Completion are not shown for a character below level 70 and the related warnings are held back; Current GS, Unenhanced GS, and Average iLvl still show. Turning the setting off shows the same three values at any level. On Classic Era, TBC Anniversary, and Titanforge those three metrics stay unavailable regardless of the setting, because the client does not expose the socket data they need (see the `GetItemStats` note below).
-- **The socket count comes from the documented API, and a count that contradicts the item's own gems is withheld rather than published.** On Retail and WoW Forever the number of socket slots is read from `C_Item.GetItemNumSockets` — the socket-count API Blizzard's own character frame uses, which passes the raw item link straight into it (`PaperDollFrame.lua:2775`, fed by `GetInventoryItemLink` at `:1728`; documented at `Blizzard_APIDocumentationGenerated/ItemDocumentation.lua:854` on `origin/live`, `:876` on `origin/forever`). The add-on still cross-checks that count against the item's own gem list, parsed from the item link, and now in **both** directions: a count that is too small for the item's gems and a count that is too large for them both leave the socket-based metrics **unavailable rather than guessed** on that item.
-- **The adapter gates on capability, not on a version number.** It enforces a minimum TacoTip version of `0.8.0` and then probes the functions it actually calls. It deliberately does **not** compare the inspector's version: `LibForeverInspector` registers the `LibClassicInspector` alias at minor 2 (only when that name is not already held by another library) and defines no `Version()` method at all, so any equality check against a published version could never pass. A minimum version is still enforced, so an older TacoTip is still refused.
-- **`GetItemStats` is a Mainline-family API, is absent from the three Classic clients, and is what the socket path is gated on.** It is documented in `Blizzard_APIDocumentationGenerated/ItemDocumentation.lua` on `origin/live` (Retail) *and* on `origin/forever`, and appears nowhere in the `Interface` tree of `classic_era`, `classic_anniversary` or `classic_titan`. **Classic Era, TBC Anniversary and Titanforge therefore take the degraded socket path**: the gem count still scores, because it comes from the item link, but the *empty* socket count, the completion percentage and the potential total are omitted rather than guessed. Retail and WoW Forever take the full socket path. The add-on feature-detects the function rather than branching on a client name, so the three Classic clients and the forced-`nostats` test variant all exercise the same degrade path. The socket *count* itself does **not** come from `GetItemStats` — it comes from `C_Item.GetItemNumSockets` — and that API is documented on the Classic branches too; the gate deliberately does not widen to it, because the Classic clients' behaviour is a shipped, documented contract and widening it would change published numbers on clients that cannot be tested before publish.
-- **A faction view only lists players whose faction is known.** Faction is not part of the peer-sync record, so it is resolved from the client's race information when a record is stored. Races that can belong to either faction — Pandaren, Dracthyr, Earthen, Haranir — and records the client cannot answer for stay out of both the **Alliance** and **Horde** views and are never guessed; the **All Realm** view and the overall ranking still include them.
-- Remote Potential GS and Completion may be unavailable when native inspection data is not conclusive.
-- Per-slot enhancement markers, item-level or score overlays beside equipment slots, and enhancement details in item tooltips are not included.
-- **The base GearScore comes from `TT_GS`, not from this add-on.** Enchant (x1.05) and gem (+5 per socket) bonuses are computed here as *deltas* on top of TacoTip's number. An earlier revision carried its own copy of the formula and it was wrong above ilvl 120, where TacoTip switches to formula table A: a `HEAD` at ilvl 200 scored 310 in TacoTip and 269 in the copy.
-- Current GS and Potential GS follow defined compatibility rules; they do not identify the best enhancement choices.
+## 💾 <span style="color:#d4a84b">Saved Variables &amp; Storage</span>
 
-## Verification
+* All preferences, realm standings (`TacoTipExtrasDB.ranks[<realm>]`), and synced gear (`TacoTipExtrasDB.gear`) live in **`TacoTipExtrasDB`**.
+* Legacy pre-1.0.0 `TacoTipGearScoreEnhancerDB` tables are ignored cleanly without errors or migration.
+* Each compact record averages ~276 bytes; at the 20,000-player cap SavedVariables remains ~5.3 MB.
 
-The offline harness loads every file in the TOC, in TOC order, against a mocked client:
+***
+
+## ⚠️ <span style="color:#d4a84b">Known Limitations &amp; Technical Contracts</span>
+
+* **Release Status:** **v1.3.8** is the current repository build (offline verification passed; in-game verification pending); **v1.2.6** is the prior published CurseForge release.
+* **Partial English Status Lines:** While all core UI, columns, tooltips, class names, options controls, and 11 locales are translated, the three Options diagnostic status strings (`TacoTip integration: …`, `Remote enhancement analysis: …`, `Remote enhancement blocker: …`), `Reset summary positions`, `How these scores work`, the `Drag` handle label, and gear panel `Last synced …` notes remain English-only.
+* **`GetItemStats` & Socket Contract:** Classic Era, TBC Anniversary, and Titanforge lack `GetItemStats`, so gem bonuses still score from item links while empty sockets / Potential GS / Completion stay omitted rather than guessed. On Retail & WoW Forever, `C_Item.GetItemNumSockets` is cross-checked in both directions against parsed link gems; contradictory items withhold socket-based metrics instead of guessing.
+* **Capability Gating (`TacoTipAdapter`):** Enforces TacoTip `>= 0.8.0` and probes required `LibForeverInspector` capabilities rather than hardcoding inspector versions (`Adapter.GetCapabilityReport()` exposes every probe).
+* **Cross-Faction Races:** Faction is never transmitted over `ttgssync`; dual-faction races (Pandaren, Dracthyr, Earthen, Haranir) remain in `All Realm` without guessing Alliance/Horde.
+* **Base GearScore Authority:** `Scoring.lua` delegates base GearScore exclusively to TacoTip's `TT_GS` and applies verified enchant (`x1.05`) and gem (`+5`) deltas on top.
+
+***
+
+## 🧪 <span style="color:#d4a84b">Automated Verification</span>
+
+The offline harness loads every file in `TacoTip_Extras.toc` order against mocked client profiles for all 5 client families and runs across **Lua 5.1, Lua 5.4, and LuaJIT** (`42` invocations total: `14` scenarios × `3` interpreters):
 
 ```bash
 bash TacoTip_Extras/Tests/harness/run_all.sh
 ```
 
-It runs under `lua5.1`, `lua5.4` and `luajit` and exits non-zero if any invocation fails.
+| Client | `WOW_PROJECT_*` Constants | `GameTooltip` `OnTooltipSetUnit` | Tooltip Driver | `GetItemStats` Gate |
+| --- | --- | --- | --- | --- |
+| Classic Era `11509` | All 6 (`WOW_PROJECT_ID = 2`) | Yes | `unit-hook` | Absent (degraded sockets) |
+| TBC Anniversary `20506` | All 6 (`WOW_PROJECT_ID = 5`) | Yes | `unit-hook` | Absent (degraded sockets) |
+| WotLK Titanforge `38002` | All 6 (`WOW_PROJECT_ID = 11`) | Yes | `unit-hook` | Absent (degraded sockets) |
+| WoW Forever `16001` | `MAINLINE` + `CLASSIC` only | No | `poll` (`OnUpdate`) | **Present** |
+| Retail `120105` / `120107` | `MAINLINE` + `CLASSIC` only | No | `poll` (`OnUpdate`) | **Present** |
 
-Fourteen scenarios per interpreter — twelve load scenarios (five clients, then
-seven variants that each pin a different branch of the compatibility code)
-plus two leaderboard-behaviour runs that drive the browser and assert what it
-rendered. Fourteen per interpreter across three interpreters is 42
-invocations in total.
+Every driver scenario drives the real `Scanner`, `Cache`, `GameTooltip`, and driver scripts end-to-end across `ok`, `devname`, `older`, `nocaps`, `nostats`, and `nosettings` variants plus live leaderboard behavior assertions.
 
-Every scenario asserts **which driver branch the client takes**, not merely that
-it loads. `GameTooltip` declares `OnTooltipSetUnit` on the Classic family and on
-Mainline only in an XML *schema*, so the two families take different code paths
-and "did not raise" is not evidence either path works.
+***
 
-| Client | `WOW_PROJECT_*` constants the branch defines | `GameTooltip` declares `OnTooltipSetUnit` | Driver | `GetItemStats` (the socket path's gate) |
-| :--- | :--- | :--- | :--- | :--- |
-| Classic Era 11509 | all six, `WOW_PROJECT_ID = 2` | yes | `unit-hook` | absent |
-| TBC Anniversary 20506 | all six, `WOW_PROJECT_ID = 5` | yes | `unit-hook` | absent |
-| Titanforge 38002 | all six, `WOW_PROJECT_ID = 11` | yes | `unit-hook` | absent |
-| WoW Forever 16001 | `MAINLINE`, `CLASSIC` only | no | `poll` | **present** |
-| Retail 120105 | `MAINLINE`, `CLASSIC` only | no | `poll` | **present** |
+## 🌍 <span style="color:#d4a84b">Localization</span>
 
-`C_Item.GetItemNumSockets` — the API the socket *count* is read from — is
-documented on all five branches, so the mock installs it on all five clients
-too. The Classic degradation is therefore the **gate's** doing and not an
-accident of the model: the harness proves it by removing the gate and watching
-the Classic socket path come back.
+TacoTip Extras ships with complete translations across all 11 official World of Warcraft locales (automatically following TacoTip's language selector):
 
-### The two tooltip drivers
+* **English** (`enUS` / `enGB`) • **German** (`deDE`) • **Spanish** (`esES` & `esMX`) • **French** (`frFR`) • **Italian** (`itIT`) • **Korean** (`koKR`) • **Brazilian Portuguese** (`ptBR`) • **Russian** (`ruRU`) • **Simplified Chinese** (`zhCN`) • **Traditional Chinese** (`zhTW`)
 
-- **`unit-hook` (Classic family).** `Blizzard_GameTooltip/Classic/GameTooltip.xml`
-  declares `<OnTooltipSetUnit function="GameTooltip_OnTooltipSetUnit" />` at line
-  22, plus `OnTooltipSetItem`, `OnTooltipSetSpell`, `OnHide`, `OnUpdate` and
-  `OnShow`. The declared script drives the render.
-- **`poll` (Retail, WoW Forever).** On `origin/live` and `origin/forever` the only
-  occurrence of `OnTooltipSetUnit` or `OnTooltipSetItem` anywhere in `Interface`
-  is `Blizzard_SharedXML/UI.xsd`, an XML schema listing the script names a frame
-  may declare. `Blizzard_GameTooltip/Mainline/GameTooltip.xml` declares neither;
-  the non-virtual `<GameTooltip name="GameTooltip">` adds `OnShow` and
-  `<OnUpdate function="GameTooltip_OnUpdate"/>`. So the render is driven by an
-  `OnUpdate` poll, which is armed by `OnShow` and disarmed by `OnHide` and
-  `OnTooltipCleared`.
+***
 
-The poll is gated on `HasScript("OnTooltipSetUnit")`, **not** on "the other hook
-failed". On a client that declares the script the poll is never hooked at all,
-so there is no state in which both drivers are live and one render could be
-applied twice.
+## 📜 <span style="color:#d4a84b">Attribution, Provenance &amp; License</span>
 
-WoW Forever and Retail define only `WOW_PROJECT_MAINLINE` and
-`WOW_PROJECT_CLASSIC`. On `origin/forever` the single `Blizzard_FrameXMLBase.toc`
-excludes the `[Family]` constants files on `camelot` and the two survivors come
-from the separately-toc'd `Blizzard_ProjectConstants/ProjectConstants.lua`; on
-`origin/live` it is the same file. The Classic clients each load their own
-`Blizzard_FrameXMLBase_<Family>.toc`, and the per-family `Constants.lua` defines
-all six **and** assigns `WOW_PROJECT_ID`. Supplying the Burning Crusade or Wrath
-constant on camelot is a known trap in this project: it makes `WOW_PROJECT_ID ==
-WOW_PROJECT_BC_CLASSIC` evaluate as `nil == nil`, i.e. **true**, and silently
-mis-detects the client. Every scenario asserts both directions — no constant the
-branch does not define, and none it does.
+TacoTip Extras is released under the **MIT License** — see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-The client model is written down **twice** in the harness, once as the model and
-once as an independent oracle transcribed from the FrameXML evidence above. A
-harness that only compared the model against itself had Retail modelled as
-having no `GetItemStats` and as a Classic-family tooltip, and stayed green.
+* **Current Author & Maintainer:** **AcidBomb (Pilsung)** (`Copyright (c) 2026 AcidBomb`)
+* **Upstream Reference Author:** **NS** — **[TacoTip GearScore Enhancer](https://www.curseforge.com/wow/addons/tacotip-gearscore-enhancer)** (`Copyright (c) 2026 NS`, MIT License)
 
-| Variant | Expected verdict | Why it exists |
-| :--- | :--- | :--- |
-| `ok` on all five | `supported = true`, `reason = nil` | the real world |
-| `devname` | `supported = true` | TacoTip's private table is published as `TacoTip_Forever`, `_G.TacoTip` is `nil` |
-| `older` | `tacotip-version-unsupported` | TacoTip `0.7.0`, below the `0.8.0` minimum |
-| `nocaps` | `inspector-capability-unsupported` | inspector missing `GetInventoryItemMixin`, still no `Version()` |
-| `nostats` | `supported = true`, sockets degraded | `GetItemStats` forced absent; run on Classic Era, Forever **and** Retail |
-| `nosettings` | `supported = true`, legacy options path | `Settings` removed; `Options` must fall back to `InterfaceOptions_AddCategory` with `childFrame.parent` wiring |
+### Provenance Summary
 
-`Settings.RegisterCanvasLayoutCategory` is present on all five clients, so
-`nosettings` is not reachable on a real install. It exists because
-`Options.Initialize` used to `return false` when `Settings` was missing — the
-same fail-closed shape as the hook bugs fixed in this add-on: no options panel,
-no message, every setting unreachable — and an arm that is never reached is an
-arm that ships untested.
+* **From TacoTip GearScore Enhancer (`Copyright (c) 2026 NS`):** Companion add-on dependency architecture, enhancement scoring model (`Current GS`, `Potential GS`, `Delta`, `Completion`, `Average iLvl`, `Unenhanced GS`, `x1.05` enchant / `+5` gem rules, slot policies, level-70 gate), session inspect cache & async item-load scanning, tooltip display modes, Character/Inspect overlays, Options layout, and minimap toggle concept.
+* **Added & Redesigned in TacoTip Extras (`Copyright (c) 2026 AcidBomb`):** Isolated `TacoTipExtrasDB`, `TT_GS`-delegated base GearScore (fixing ilvl 120+ drift) & capability-probed `TacoTipAdapter`, the 20,000-player Class-only **Realm Leaderboard & `ttgssync` P2P Sync Engine** (`RankDB`, `RankSync`, `RankBrowser`, `/tt` dashboard tab, 17-slot Gear Inspector), full 5-client support including WoW Forever (`16001`) & Retail (`120105`/`120107`) secret-value/taint hardening, 11-language localization, and the 42-invocation multi-Lua automated test suite.
 
-### What the driver scenarios assert
+> _TacoTip is a required external dependency; it is not bundled, modified, redistributed, or forked, and this project does not imply endorsement by TacoTip or its author._
 
-Each scenario drives the real add-on end to end: a real local scan through the
-real `Scanner`, a real `GameTooltip`, the real driver script. Nothing reaches
-into module internals to fake a result.
-
-- the driver each client takes, and which scripts were hooked
-- the poll is **not even hooked** on the Classic family, and its body never
-  executes a tick there
-- the first tick renders rows; five unchanged ticks render nothing and add
-  nothing
-- the change gate is **not vacuous**: an externally added line forces a re-render
-- hiding drops the binding; on Mainline it also disarms the poll, and a hidden
-  or cleared tooltip costs no work at all
-- `Clear()` disarms the poll through `OnTooltipCleared` (which the Classic
-  `GameTooltip` does not declare, so the harness states that rather than
-  pretending the guarantee transfers)
-- the surface renders again after show → hide → clear → re-show
-- an item tooltip adds no rows and drops the player binding
-
-Every one of those assertions has been reverted to confirm it fails.
-
-### What the adapter gates on
-
-TacoTip's private table is published as `_G[addOnName]`, and `addOnName` is the
-add-on's own TOC name -- `"TacoTip"` once packaged, `"TacoTip_Forever"` in a
-development tree. The adapter therefore resolves it rather than hardcoding it:
-the packaged name first, then a scan of every loaded add-on's private table
-duck-typed on two or more of `ApplyTooltipAppearance` / `RefreshOptionsUI` /
-`RefreshCharacterFrame` / `RefreshInspectFrame`, then a plain global sweep. More
-than one match is reported as ambiguous and never guessed at. `TT_GS`, `TT_PAWN`,
-`TacoTipConfig`, `TACOTIP_LOCALE` and `TacoTip_GSCallback` are real globals and
-are used directly.
-
-| Probed on | Capability | Called by |
-| :--- | :--- | :--- |
-| inspector | `RegisterCallback` | `Adapter.RegisterInventoryReady`, scanner refresh |
-| inspector | `UnregisterCallback` | paired teardown |
-| inspector | `PlayerGUIDToUnitToken` | `Scanner`, `Adapter` |
-| inspector | `GetInventoryItemMixin` | `TT_GS:GetScore` |
-| inspector | `GetLastCacheTime` | `TT_GS:GetScore`, remote readiness |
-| TacoTip table | `GetDefaults` | identifies the private table |
-| TacoTip table | `Refresh/InitCharacterFrame`, `Refresh/InitInspectFrame` | equipment surfaces |
-
-`Adapter.GetCapabilityReport()` returns every probe and its result, so a refusal
-can be argued with instead of guessed at.
-
-## Attribution, Provenance & Changes from TacoTip GearScore Enhancer
-
-TacoTip Extras builds upon and credits **[TacoTip GearScore Enhancer](https://www.curseforge.com/wow/addons/tacotip-gearscore-enhancer)** by **NS** (licensed under the MIT License, `Copyright (c) 2026 NS`).
-
-### Parts from TacoTip GearScore Enhancer (`Copyright (c) 2026 NS`)
-
-- Companion add-on architecture loading alongside TacoTip (`## Dependencies: TacoTip`) and non-destructive tooltip/frame takeover pattern (`TacoTipAdapter`).
-- Enhancement scoring model (`Scoring.lua`): Current GS, Potential GS, Delta, Completion, Average iLvl, optional Unenhanced GS, permanent enchant (`x1.05`) and socket/gem (`+5` per socket) bonus rules, slot policies, item-link gem/enchant parsing, and the level-70 potential/completion display restriction.
-- Session inspect cache concept (`Cache.lua`) and slot-by-slot remote/local gear scanning workflow with asynchronous `ITEM_DATA_LOAD_RESULT` resolution (`Scanner.lua`).
-- Player-tooltip enhancement display modes (`Disabled`, `Minimal`, `Compact`, `Detailed` in `Tooltips.lua`), Character/Inspect summary overlays and draggable handles (`Frames.lua`), Options layout concept (`Options.lua`), and minimap toggle concept (`Minimap.lua`).
-
-### What TacoTip Extras changed and added (`Copyright (c) 2026 AcidBomb`)
-
-- **Rebrand & SavedVariables isolation (`TacoTip_Extras.toc`, `Core.lua`)**: Separated the project and storage (`TacoTipExtrasDB`) cleanly from legacy `TacoTipGearScoreEnhancerDB` (never reads or migrates legacy Enhancer profiles).
-- **Fixed base-GearScore formula drift & compatibility gating (`Scoring.lua`, `TacoTipAdapter.lua`)**: Removed Enhancer's copied GearScore tables (`FORMULAS`, `QUALITY_RULES`, `SCORE_SCALE`, hunter multipliers) that diverged from TacoTip above ilvl 120, delegating base GearScore directly to TacoTip's `TT_GS` and computing only verified enchant/gem deltas; replaced hardcoded version checks (`0.5.1` / inspector `21`) with capability probing and `>= 0.8.0` TacoTip enforcement via `LibForeverInspector`.
-- **Server-Wide Leaderboard & P2P Sync Engine (`RankDB.lua`, `RankSync.lua`, `RankBrowser.lua`)**: Entirely new realm-wide ranking database (20,000-player cap, 2,000-row serialized gear archive, $O(1)$ lookup indices), hidden `ttgssync` channel + `GUILD`/`PARTY`/`RAID`/`INSTANCE_CHAT` P2P wire protocol with token-bucket rate limiting and sync progress UI, interactive filterable/sortable Leaderboard window + clickable 17-slot Gear Panel, tooltip `GS Rank:` standing rows, and TacoTip `/tt` dashboard tab integration.
-- **Five-client engine support & hardening (`Core.lua`, `Tooltips.lua`, `Scanner.lua`, `Frames.lua`, `TacoTipAdapter.lua`)**: Added support for Classic Era (`11509`), TBC Anniversary (`20506`), WotLK Titanforge (`38002`), WoW Forever (`16001`), and Retail (`120105`/`120107`), including `TooltipDataProcessor.AddTooltipPostCall` + `OnUpdate` tooltip driving, `securecall` taint containment, comprehensive `issecretvalue`/`canaccessvalue` secret-value protection, variable-length bonus-ID item link parsing, client-accurate socket gating (`Core.ClientHasSockets`), WoW Forever all-level enhancement completion, Shaman Blue parity, and `/ex` slash-command separation.
-- **11-language localization & performance/async pipeline (`Locale/*.lua`, `Cache.lua`, `Scanner.lua`, `Core.lua`, `Tests/`)**: Added full 11-locale translations (`deDE`, `esES`, `esMX`, `frFR`, `itIT`, `koKR`, `ptBR`, `ruRU`, `zhCN`, `zhTW`, `enUS`), raised `Cache.MAX_ENTRIES` (`32` → `128`), added async `Scanner.SeedFromInspectorCache` cross-reload seeding and WoW Forever async background capture slices (`C_Timer.After`), aligned short inspect/remote timeouts (`3s`/`4s` and `5s`/`8s`), and added automated 42-scenario test suites across Lua 5.1, Lua 5.4, and LuaJIT.
-
-## Credits and license
-
-- **TacoTip Extras Author & Maintainer:** **AcidBomb (Pilsung)** (`Copyright (c) 2026 AcidBomb`)
-- **Upstream Reference Author:** **NS** — **[TacoTip GearScore Enhancer](https://www.curseforge.com/wow/addons/tacotip-gearscore-enhancer)** (`Copyright (c) 2026 NS`)
-
-TacoTip Extras is released under the **MIT License** — see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the full MIT license text (`Copyright (c) 2026 NS` and `Copyright (c) 2026 AcidBomb`) and third-party attributions (`GearScoreTBCClassic`, `TacoTip`, and `LibForeverInspector`).
-
-TacoTip is a required external dependency; it is not bundled, modified, redistributed or forked, and this project does not imply endorsement by TacoTip or its author.
+<!--
+release-metadata (verified by Tools/verify_release_extras.sh --worktree)
+version: 1.3.8
+-->

@@ -1807,8 +1807,8 @@ end
 check(REALG.io.open(ROOT .. "/" .. ADDON_NAME .. ".toc", "r") ~= nil,
     "TOC filename equals add-on folder name",
     "WoW requires it; a mismatch means the add-on never loads at all")
-check(tocMeta.Version == "1.3.7",
-    "TOC ## Version is 1.3.7", "got " .. tostring(tocMeta.Version))
+check(tocMeta.Version == "1.3.8",
+    "TOC ## Version is 1.3.8", "got " .. tostring(tocMeta.Version))
 check(tocMeta.Dependencies == "TacoTip",
     "TOC ## Dependencies is TacoTip", "got " .. tostring(tocMeta.Dependencies))
 check(tocMeta.SavedVariables == "TacoTipExtrasDB",
@@ -2388,6 +2388,8 @@ do
     local RETIRED_KEYS = {
         LB_SCAN = true,
         LB_SCAN_BUSY = true,
+        LB_COL_SPECCLASS = true,
+        LB_TIP_UNKNOWNSPEC = true,
     }
     local unread = {}
     for key in pairs(EX["enUS"]) do
@@ -11330,9 +11332,11 @@ do
             local talentsOK = ScannerV107.HandleTalentsReady("TALENTS_READY", specGuid, "target")
             local specRec = RankDBV107.GetRecord(specGuid)
             check(talentsOK == true and type(specRec) == "table"
-                    and specRec.specID == 0 and specRec.specName == "Arms",
-                "v1.3.4 Forever Camelot: HandleTalentsReady captures talent-tree specName with specID=0",
-                ("handled=%s specID=%s specName=%s"):format(tostring(talentsOK),
+                    and specRec.class == "WARRIOR" and specRec.classID == 1
+                    and specRec.specID == 0 and specRec.specName == "",
+                "v1.3.8 Forever Camelot: HandleTalentsReady stores class-only record (specID=0, specName='')",
+                ("handled=%s class=%s classID=%s specID=%s specName=%s"):format(tostring(talentsOK),
+                    tostring(specRec and specRec.class), tostring(specRec and specRec.classID),
                     tostring(specRec and specRec.specID), tostring(specRec and specRec.specName)))
             if insp107F then
                 insp107F.GetForeverTalentData = savedGetFT
@@ -11341,10 +11345,12 @@ do
             local talentsOK = ScannerV107.HandleTalentsReady("TALENTS_READY", specGuid, "target")
             local specRec = RankDBV107.GetRecord(specGuid)
             check(talentsOK == true and type(specRec) == "table"
-                    and specRec.specID == 71 and specRec.specID ~= 2,
-                "v1.0.7 captureSpecID converts GetSpecialization index (2) to a real specID (71)",
-                ("handled=%s specID=%s"):format(tostring(talentsOK),
-                    tostring(specRec and specRec.specID)))
+                    and specRec.class == "WARRIOR" and specRec.classID == 1
+                    and specRec.specID == 0 and specRec.specName == "",
+                "v1.3.8 HandleTalentsReady stores class-only record (specID=0, specName='')",
+                ("handled=%s class=%s classID=%s specID=%s specName=%s"):format(tostring(talentsOK),
+                    tostring(specRec and specRec.class), tostring(specRec and specRec.classID),
+                    tostring(specRec and specRec.specID), tostring(specRec and specRec.specName)))
         end
 
         REALG.C_SpecializationInfo = savedCSI
@@ -12388,8 +12394,8 @@ do
                 tostring(stAfterFail), tostring(stAfterFirst),
                 tostring(promotedNow), tostring(stAfterProm), tostring(scoredIlvl)))
 
-        -- Forever Camelot: capture real talent-tree specName with specID=0 and heal polluted "Shaman" row
-        if CLIENT == "forever" and type(insp134) == "table" then
+        -- Class-only capture heals polluted class-name/spec rows cleanly
+        if type(insp134) == "table" then
             local camGuid = "Player-1407-00007702"
             RankDB134.StoreRecord({
                 guid = camGuid, name = "PollutedShaman", faction = "Alliance",
@@ -12427,9 +12433,11 @@ do
             REALG.GUIDIsPlayer = function(g) return g == camGuid end
             Scanner134.HandleInventoryReady("INVENTORY_READY", camGuid, true, "target")
             local healed = RankDB134.GetRecord(camGuid)
-            check(type(healed) == "table" and healed.specName == "Restoration" and healed.specID == 0,
-                "v1.3.4 Forever Scanner captures Camelot talent tree specName ('Restoration'), forces specID=0, and heals polluted class-name rows",
-                ("specName=%s specID=%s"):format(
+            check(type(healed) == "table" and healed.class == "SHAMAN" and healed.classID == 7
+                    and healed.specName == "" and healed.specID == 0,
+                "v1.3.8 Scanner stores class-only row (classID=7) and clears polluted specName/specID",
+                ("class=%s classID=%s specName=%s specID=%s"):format(
+                    tostring(healed and healed.class), tostring(healed and healed.classID),
                     tostring(healed and healed.specName), tostring(healed and healed.specID)))
         end
 
@@ -13062,6 +13070,172 @@ end
         rtSettings.tooltip.mode = savedTooltipCfg.mode
         rtSettings.tooltip.shiftToDetailed = savedTooltipCfg.shiftToDetailed
         pcall(RankDB37.PurgeDatabase)
+    end
+end)()
+
+-- ===========================================================================
+-- v1.3.8 — Class-only leaderboard, Titan's Grip iLvl, fractional/new-player
+--          recording, RankDB iLvl preservation/backfill, and rank class fallback
+-- ===========================================================================
+;(function()
+    local Scoring38 = namespace and namespace.Scoring
+    local RankDB38 = namespace and namespace.RankDB
+    local Tooltips38 = namespace and namespace.Tooltips
+    local Cache38 = namespace and namespace.Cache
+    if type(Scoring38) == "table" and type(RankDB38) == "table" then
+        -- 1. Titan's Grip (2H MH + occupied OH) keeps complete averageItemLevel
+        local function mkSlot38(ilvl, equipLoc, itemId)
+            return {
+                state = "occupied",
+                itemID = { status = "complete", value = itemId },
+                nativeLink = { status = "complete", value = ("|cffa335ee|Hitem:%d::::::::80:::::|h[Item]|h|r"):format(itemId) },
+                quality = { status = "complete", value = 4 },
+                scoringItemLevel = { status = "complete", value = ilvl },
+                effectiveItemLevel = { status = "complete", value = ilvl },
+                equipLoc = { status = "complete", value = equipLoc },
+                itemClassID = { status = "complete", value = 2 },
+                itemSubclassID = { status = "complete", value = 8 },
+                permanentEnchantID = { status = "complete", value = 0 },
+                scoreGemIDs = { status = "complete", value = { 0, 0, 0 } },
+                sockets = { status = "complete", value = { count = 0, filled = 0, gemIDs = {} } },
+                temporaryWeaponEffect = { status = "unavailable", reason = "none" },
+                scopeCapablePhysicalRanged = { status = "complete", value = false },
+            }
+        end
+        local slotsTG = {}
+        for _, sId in ipairs({ 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 18 }) do
+            slotsTG[sId] = { state = "confirmed-empty" }
+        end
+        slotsTG[16] = mkSlot38(200, "INVTYPE_2HWEAPON", 40001)
+        slotsTG[17] = mkSlot38(200, "INVTYPE_2HWEAPON", 40002)
+        local tgRes = Scoring38.Evaluate({
+            classToken = { status = "complete", value = "WARRIOR" },
+            level = { status = "complete", value = 80 },
+            socketCapability = { status = "complete", value = true },
+            slots = slotsTG,
+        }, { restrictEnhancementMetricsToLevel70 = false })
+        local tgAvg = tgRes and tgRes.metrics and tgRes.metrics.averageItemLevel
+        check(type(tgAvg) == "table" and tgAvg.status == "complete"
+                and type(tgAvg.value) == "table" and tgAvg.value.raw > 0,
+            "v1.3.8 Scoring.Evaluate preserves averageItemLevel for dual-wield 2H (Titan's Grip)",
+            ("status=%s raw=%s"):format(tostring(tgAvg and tgAvg.status),
+                tostring(tgAvg and tgAvg.value and tgAvg.value.raw)))
+
+        -- 2. Low-level fractional iLvl (>= 0.1), bidirectional class/classID normalization,
+        --    and StoreRecord iLvl preservation/backfill
+        local vFrac = RankDB38.ValidateRecord({
+            guid = "Player-1407-00003801", name = "Newbie",
+            classID = 7, gs = 5, ilvl = 0.3, timestamp = 2500100,
+        })
+        local vTok = RankDB38.ValidateRecord({
+            guid = "Player-1407-00003802", name = "LockNew",
+            class = "WARLOCK", gs = 10, ilvl = 1, timestamp = 2500100,
+        })
+        check(type(vFrac) == "table" and vFrac.ilvl == 0.3
+                and vFrac.class == "SHAMAN" and vFrac.classID == 7
+                and type(vTok) == "table" and vTok.class == "WARLOCK" and vTok.classID == 9,
+            "v1.3.8 RankDB.ValidateRecord accepts fractional starter iLvl (0.3) and normalizes class/classID both ways",
+            ("fracIlvl=%s c=%s id=%s | lockId=%s"):format(
+                tostring(vFrac and vFrac.ilvl), tostring(vFrac and vFrac.class),
+                tostring(vFrac and vFrac.classID), tostring(vTok and vTok.classID)))
+
+        local tsNow = REALG.GetServerTime and REALG.GetServerTime() or 2500100
+        RankDB38.StoreRecord({
+            guid = "Player-1407-00003803", name = "KeepIlvl",
+            class = "MAGE", classID = 8, gs = 800, ilvl = 0, timestamp = tsNow - 20,
+        })
+        RankDB38.StoreRecord({
+            guid = "Player-1407-00003803", name = "KeepIlvl",
+            classID = 8, gs = 800, ilvl = 62.5, timestamp = tsNow - 30, -- older ts backfill
+        })
+        local backfilled = RankDB38.GetRecord("Player-1407-00003803")
+        RankDB38.StoreRecord({
+            guid = "Player-1407-00003803", name = "KeepIlvl",
+            class = "UNKNOWN", classID = 0, gs = 800, ilvl = 0, timestamp = tsNow,
+        })
+        local preserved = RankDB38.GetRecord("Player-1407-00003803")
+        check(type(backfilled) == "table" and backfilled.ilvl == 62.5
+                and type(preserved) == "table" and preserved.ilvl == 62.5
+                and preserved.class == "MAGE" and preserved.classID == 8,
+            "v1.3.8 RankDB.StoreRecord backfills missing iLvl on older-ts packets and preserves iLvl/class on zeroed updates",
+            ("ilvl=%s class=%s classID=%s"):format(
+                tostring(preserved and preserved.ilvl), tostring(preserved and preserved.class),
+                tostring(preserved and preserved.classID)))
+
+        -- 3. Tooltips getRankRow resolves class label from RankDB when UnitClass returns nil
+        if VARIANT == "ok" and SURFACE_ACTIVE and type(Tooltips38) == "table"
+                and type(Cache38) == "table" and type(GameTooltipFrame) == "table" then
+            local savedExists = REALG.UnitExists
+            local savedIsPlayer = REALG.UnitIsPlayer
+            local savedUnitGUID = REALG.UnitGUID
+            local savedGUIDIsPlayer = REALG.GUIDIsPlayer
+            local savedUnitClass = REALG.UnitClass
+            local savedUnitName = REALG.UnitName
+            local savedAddLine = GameTooltipFrame.AddLine
+            local savedGetUnit = GameTooltipFrame.GetUnit
+            local fbGuid = "Player-1407-00003804"
+            RankDB38.StoreRecord({
+                guid = fbGuid, name = "ClassFallback", faction = "Alliance",
+                class = "DRUID", classID = 11, gs = 1500, ilvl = 72, timestamp = tsNow,
+            })
+            Cache38.Begin(fbGuid, 1, "remote")
+            Cache38.PublishComplete(fbGuid, 1, { level = { status = "complete", value = 60 } }, {
+                metrics = {
+                    gearScore = { status = "complete", value = 1500 },
+                    averageItemLevel = { status = "complete", value = { display = 72 } },
+                },
+                items = {},
+            })
+            local lines38 = {}
+            GameTooltipFrame.AddLine = function(f, txt, ...)
+                lines38[#lines38 + 1] = tostring(txt or "")
+                return savedAddLine(f, txt, ...)
+            end
+            GameTooltipFrame.GetUnit = function() return "ClassFallback", "target" end
+            REALG.UnitExists = function(u) return u == "player" or u == "target" end
+            REALG.UnitIsPlayer = function(u) return u == "player" or u == "target" end
+            REALG.UnitGUID = function(u)
+                if u == "player" then return "Player-1407-00000001" end
+                if u == "target" then return fbGuid end
+                return nil
+            end
+            REALG.GUIDIsPlayer = function(g) return g == fbGuid end
+            REALG.UnitClass = function() return nil, nil, nil end
+            REALG.UnitName = function() return "ClassFallback", "" end
+
+            fireScript(GameTooltipFrame, "OnHide")
+            fireScript(GameTooltipFrame, "OnTooltipCleared")
+            GameTooltipFrame:SetUnit("target")
+            GameTooltipFrame:AddLine("ClassFallback")
+            GameTooltipFrame:AddLine("Level 60 Night Elf Druid")
+            lines38 = {}
+            GameTooltipFrame:Show()
+            fireScript(GameTooltipFrame, "OnShow")
+            if TOOLTIP_SHAPE == "mainline" and type(REALG.__ttUnitPostCalls) == "table" and #REALG.__ttUnitPostCalls > 0 then
+                REALG.__ttUnitPostCalls[#REALG.__ttUnitPostCalls](GameTooltipFrame, { guid = fbGuid })
+            else
+                local driveHook = (EXPECTED_DRIVER == "unit-hook") and "OnTooltipSetUnit" or "OnUpdate"
+                fireScript(GameTooltipFrame, driveHook)
+            end
+            local joined38 = table.concat(lines38, "\n")
+            check(joined38:find("GS Rank:", 1, true) ~= nil
+                    and (joined38:find("Druid", 1, true) ~= nil or joined38:find("classicon-DRUID", 1, true) ~= nil),
+                "v1.3.8 Tooltips getRankRow falls back to RankDB class when UnitClass is unavailable",
+                joined38)
+
+            fireScript(GameTooltipFrame, "OnHide")
+            fireScript(GameTooltipFrame, "OnTooltipCleared")
+            GameTooltipFrame.AddLine = savedAddLine
+            GameTooltipFrame.GetUnit = savedGetUnit
+            REALG.UnitExists = savedExists
+            REALG.UnitIsPlayer = savedIsPlayer
+            REALG.UnitGUID = savedUnitGUID
+            REALG.GUIDIsPlayer = savedGUIDIsPlayer
+            REALG.UnitClass = savedUnitClass
+            REALG.UnitName = savedUnitName
+        end
+
+        pcall(RankDB38.PurgeDatabase)
     end
 end)()
 

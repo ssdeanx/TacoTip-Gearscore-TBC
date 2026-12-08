@@ -8,6 +8,17 @@ local RankDB = {}
 namespace.RankDB = RankDB
 local Core = namespace.Core
 
+local CLASS_TOKEN_BY_ID = {
+    [1] = "WARRIOR", [2] = "PALADIN", [3] = "HUNTER", [4] = "ROGUE",
+    [5] = "PRIEST", [6] = "DEATHKNIGHT", [7] = "SHAMAN", [8] = "MAGE",
+    [9] = "WARLOCK", [10] = "MONK", [11] = "DRUID", [12] = "DEMONHUNTER",
+    [13] = "EVOKER",
+}
+local CLASS_ID_BY_TOKEN = {}
+for id, tok in pairs(CLASS_TOKEN_BY_ID) do
+    CLASS_ID_BY_TOKEN[tok] = id
+end
+
 -- 20000 players per realm, measured rather than guessed.
 --
 -- A stored record serialises to ~276 bytes as WoW writes SavedVariables (Lua
@@ -298,7 +309,7 @@ function RankDB.ValidateRecord(record)
         return nil, "invalid gearscore"
     end
 
-    local ilvl = sanitizeNumber(record.ilvl, 1, MAX_ILVL) or 0
+    local ilvl = sanitizeNumber(record.ilvl, 0.1, MAX_ILVL) or 0
     local now = GetServerTime and GetServerTime() or 0
     local timestamp = sanitizeNumber(record.timestamp, 0, now + 300) or now
 
@@ -338,6 +349,11 @@ function RankDB.ValidateRecord(record)
         return floored
     end
     local classID = sanitizeID(record.classID)
+    if classID > 0 and (class == "UNKNOWN" or not CLASS_ID_BY_TOKEN[class]) then
+        class = CLASS_TOKEN_BY_ID[classID] or class
+    elseif classID == 0 and CLASS_ID_BY_TOKEN[class] then
+        classID = CLASS_ID_BY_TOKEN[class]
+    end
     -- specID rides the wire as variable-width text, so an unbounded value
     -- serializes byte-for-byte and the validator-max row has no true maximum
     -- without a cap. 9999 sits far above every assigned specID (observed ids
@@ -415,6 +431,15 @@ function RankDB.StoreRecord(record, realm)
             existing.faction = clean.faction
             dirtyFlags[realmKey] = true
         end
+        if (tonumber(existing.ilvl) or 0) <= 0 and clean.ilvl > 0 and existing.gs == clean.gs then
+            existing.ilvl = clean.ilvl
+            dirtyFlags[realmKey] = true
+        end
+        if (tonumber(existing.classID) or 0) == 0 and clean.classID > 0 then
+            existing.class = clean.class
+            existing.classID = clean.classID
+            dirtyFlags[realmKey] = true
+        end
         return true, "up-to-date"
     end
 
@@ -425,10 +450,20 @@ function RankDB.StoreRecord(record, realm)
         if clean.faction == nil and (existing.faction == "Alliance" or existing.faction == "Horde") then
             clean.faction = existing.faction
         end
-        if clean.specName == "" and type(existing.specName) == "string" and existing.specName ~= "" then
+        if (clean.class == "UNKNOWN" or clean.classID == 0)
+                and type(existing.class) == "string" and existing.class ~= "" and existing.class ~= "UNKNOWN" then
+            clean.class = existing.class
+            if clean.classID == 0 then
+                clean.classID = existing.classID or CLASS_ID_BY_TOKEN[existing.class] or 0
+            end
+        end
+        if clean.ilvl == 0 and type(existing.ilvl) == "number" and existing.ilvl > 0 and existing.gs == clean.gs then
+            clean.ilvl = existing.ilvl
+        end
+        if record.clearSpec ~= true and clean.specName == "" and type(existing.specName) == "string" and existing.specName ~= "" then
             clean.specName = existing.specName
         end
-        if clean.specID == 0 and type(existing.specID) == "number" and existing.specID > 0
+        if record.clearSpec ~= true and clean.specID == 0 and type(existing.specID) == "number" and existing.specID > 0
                 and not (type(Core.IsForeverClient) == "function" and Core.IsForeverClient() and clean.specName ~= "") then
             clean.specID = existing.specID
         end

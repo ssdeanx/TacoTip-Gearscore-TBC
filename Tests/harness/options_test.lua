@@ -1507,6 +1507,24 @@ do
             check("embedded leaderboard My Rank survives secret UnitGUID('player')",
                 okMyRank and #errors == beforeErrs,
                 "ok=" .. tostring(okMyRank) .. " errs=" .. tostring(#errors - beforeErrs) .. " err=" .. tostring(errMyRank))
+
+            -- Verify upgraded v1.1.4/v1.3.8 leaderboard controls: class filter & column sorts
+            local okSort, errSort = pcall(function()
+                if (dash._lbClassFilterBtn) then
+                    local onCF = dash._lbClassFilterBtn:GetScript("OnMouseDown")
+                    if (onCF) then onCF(dash._lbClassFilterBtn) end
+                    if (onCF) then onCF(dash._lbClassFilterBtn) end -- toggle closed
+                end
+                if (dash._lbSortButtons) then
+                    for _, k in ipairs({ "ilvl", "level", "gs" }) do
+                        local b = dash._lbSortButtons[k]
+                        if (b and b:GetScript("OnClick")) then b:GetScript("OnClick")(b) end
+                    end
+                end
+            end)
+            check("embedded leaderboard class filter & sortable headers operate cleanly",
+                dash._lbClassFilterBtn ~= nil and dash._lbSortButtons ~= nil and okSort,
+                "cf=" .. tostring(dash._lbClassFilterBtn ~= nil) .. " err=" .. tostring(errSort))
         end
 
         if (dash.Hide) then dash:Hide() end

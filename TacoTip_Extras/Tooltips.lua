@@ -1003,6 +1003,29 @@ local function getRankRow(guid, unit, mode, wide)
             end
         end
     end
+    if (not className or not classFile or classFile == "") and type(rankDB.GetRecord) == "function" then
+        local okRec, rec = pcall(rankDB.GetRecord, targetGUID)
+        if okRec and type(rec) == "table" then
+            if (not classFile or classFile == "") and type(rec.class) == "string" and not Core.IsSecretValue(rec.class)
+                    and rec.class ~= "" and rec.class ~= "UNKNOWN" then
+                classFile = rec.class
+            end
+            if (not className or className == "") and classFile and classFile ~= "" and classFile ~= "UNKNOWN" then
+                local clsLocal = L["CLASS_" .. classFile]
+                local male = rawget(g, "LOCALIZED_CLASS_NAMES_MALE")
+                local female = rawget(g, "LOCALIZED_CLASS_NAMES_FEMALE")
+                if type(clsLocal) == "string" and clsLocal ~= "" then
+                    className = clsLocal
+                elseif type(male) == "table" and type(male[classFile]) == "string" and male[classFile] ~= "" then
+                    className = male[classFile]
+                elseif type(female) == "table" and type(female[classFile]) == "string" and female[classFile] ~= "" then
+                    className = female[classFile]
+                else
+                    className = classFile
+                end
+            end
+        end
+    end
 
     -- Both numbers carry the RANKING scale, resolved through the same
     -- Scoring.RankColor the leaderboard's `#` column paints from, so "#1" reads
@@ -1018,9 +1041,19 @@ local function getRankRow(guid, unit, mode, wide)
             end
         end
         return NEUTRAL_RED, NEUTRAL_GREEN, NEUTRAL_BLUE
-    end    local orr, org, orb = rankColor(overall, totalRanked)
+    end
+    local orr, org, orb = rankColor(overall, totalRanked)
     local crr, crg, crb = rankColor(classRank or overall, totalRanked)
-    local classRed, classGreen, classBlue = playerClassColor(unit)
+    local classRed, classGreen, classBlue, resolvedClassToken = playerClassColor(unit)
+    if (type(resolvedClassToken) ~= "string" or Core.SafeEquals(resolvedClassToken, ""))
+            and type(classFile) == "string"
+            and classFile ~= "" and classFile ~= "UNKNOWN"
+            and type(Core) == "table" and type(Core.GetClassColor) == "function" then
+        local r, cg, b = Core.GetClassColor(classFile, { accept = validColor })
+        if validColor(r, cg, b) then
+            classRed, classGreen, classBlue = r, cg, b
+        end
+    end
 
     local text
     if classRank and className then
@@ -1884,8 +1917,9 @@ local function refreshBinding()
     refreshing = true
     local ok = false
     local owner = type(tooltip.GetOwner) == "function" and tooltip:GetOwner() or nil
+    local ownerUnit = owner and rawget(owner, "unit") or nil
     local unitUpdater = rawget(_G, "UnitFrame_UpdateTooltip")
-    if owner and Core.SafeEquals(owner.unit, current.unit)
+    if owner and Core.SafeEquals(ownerUnit, current.unit)
         and type(unitUpdater) == "function" and owner.UpdateTooltip == unitUpdater then
         ok = pcall(unitUpdater, owner)
     elseif type(tooltip.RefreshData) == "function" then

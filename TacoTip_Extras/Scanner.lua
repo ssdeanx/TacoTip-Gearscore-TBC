@@ -497,188 +497,48 @@ local function captureLevelNumber(levelCell)
     return 0
 end
 
-local function isForeverScannerClient()
-    local core = namespace.Core
-    if type(core) == "table" and type(core.IsForeverClient) == "function" then
-        local ok, val = pcall(core.IsForeverClient)
-        if ok and type(val) == "boolean" then
-            return val
-        end
-    end
-    local insp = inspector
-    if not insp and type(namespace.TacoTipAdapter) == "table" and type(namespace.TacoTipAdapter.GetInspector) == "function" then
-        local okI, got = pcall(namespace.TacoTipAdapter.GetInspector)
-        if okI and type(got) == "table" then
-            insp = got
-        end
-    end
-    if type(insp) == "table" and type(insp.IsForever) == "function" then
-        local okF, res = pcall(insp.IsForever, insp)
-        if okF and type(res) == "boolean" then
-            return res
-        end
-    end
-    return false
-end
+local isRetailClient
 
-local function isClassDisplayName(name, classToken)
-    if isSecretValue(name) or type(name) ~= "string" or name == "" then
-        return true
-    end
-    if isSecretValue(classToken) or type(classToken) ~= "string" or classToken == "" or classToken == "UNKNOWN" then
-        return false
-    end
-    local lowerName = string.lower(name)
-    if lowerName == string.lower(classToken) then
-        return true
-    end
-    local loc = rawget(_G, "TACOEXTRAS_LOCALE")
-    if type(loc) == "table" then
-        local clsStr = loc["CLASS_" .. classToken]
-        if type(clsStr) == "string" and clsStr ~= "" and lowerName == string.lower(clsStr) then
-            return true
-        end
-    end
-    local male = rawget(_G, "LOCALIZED_CLASS_NAMES_MALE")
-    if type(male) == "table" and type(male[classToken]) == "string" and lowerName == string.lower(male[classToken]) then
-        return true
-    end
-    local female = rawget(_G, "LOCALIZED_CLASS_NAMES_FEMALE")
-    if type(female) == "table" and type(female[classToken]) == "string" and lowerName == string.lower(female[classToken]) then
-        return true
-    end
-    return false
-end
-
-local function extractForeverSpecFromData(ft, classToken)
-    if type(ft) ~= "table" or isSecretValue(ft) or type(ft.entries) ~= "table" or isSecretValue(ft.entries) then
-        return nil, nil
-    end
-    local activeIdx = (not isSecretValue(ft.active) and type(ft.active) == "number") and ft.active or 1
-    local picked = nil
-    for i = 1, #ft.entries do
-        local e = ft.entries[i]
-        if type(e) == "table" and not isSecretValue(e) then
-            if e.index == activeIdx then
-                picked = e
-                break
-            elseif not picked then
-                picked = e
-            end
-        end
-    end
-    if type(picked) ~= "table" then
-        return nil, nil
-    end
-    local hasPts = (not isSecretValue(picked.p1) and type(picked.p1) == "number")
-        or (not isSecretValue(picked.p2) and type(picked.p2) == "number")
-        or (not isSecretValue(picked.p3) and type(picked.p3) == "number")
-    if hasPts then
-        local p1 = (not isSecretValue(picked.p1) and tonumber(picked.p1)) or 0
-        local p2 = (not isSecretValue(picked.p2) and tonumber(picked.p2)) or 0
-        local p3 = (not isSecretValue(picked.p3) and tonumber(picked.p3)) or 0
-        if (p1 + p2 + p3) <= 0 then
-            return nil, nil
-        end
-    end
-    local sName = picked.name
-    if isSecretValue(sName) or type(sName) ~= "string" or sName == "" or isClassDisplayName(sName, classToken) then
-        return nil, nil
-    end
-    local sIcon = picked.icon
-    if isSecretValue(sIcon) or (type(sIcon) ~= "string" and type(sIcon) ~= "number") or sIcon == "" or sIcon == 0 then
-        sIcon = nil
-    end
-    return sName, sIcon
-end
-
-local function captureForeverSpec(activeInspector, unit, guid, classToken)
-    if not isForeverScannerClient() or type(activeInspector) ~= "table" then
-        return nil, nil
-    end
-    if type(activeInspector.GetForeverTalentData) == "function" then
-        for _, key in ipairs({ unit, guid }) do
-            if type(key) == "string" and not isSecretValue(key) and key ~= "" then
-                local ok, ft = pcall(activeInspector.GetForeverTalentData, activeInspector, key)
-                if ok and type(ft) == "table" then
-                    local sName, sIcon = extractForeverSpecFromData(ft, classToken)
-                    if sName then
-                        return sName, sIcon
-                    end
-                end
-            end
-        end
-    end
-    if type(activeInspector.GetUnitData) == "function" then
-        for _, key in ipairs({ guid, unit }) do
-            if type(key) == "string" and not isSecretValue(key) and key ~= "" then
-                local okD, cached = pcall(activeInspector.GetUnitData, activeInspector, key)
-                if okD and type(cached) == "table" and type(cached.foreverTalents) == "table" then
-                    local sName, sIcon = extractForeverSpecFromData(cached.foreverTalents, classToken)
-                    if sName then
-                        return sName, sIcon
-                    end
-                end
-            end
-        end
-    end
-    return nil, nil
-end
-
--- Numeric spec id only, never a localized name. Modern path: the engine's
--- group-aware form (the same call the vendored library resolves in
--- getModernSpecData), then GetInspectSpecialization for inspect targets.
--- Classic-family clients resolve nothing useful here (open question Q3), so
--- the positive-number test below stores 0 rather than inventing an encoding.
--- Never derived by string-matching the localized name.
-local function captureSpecID(unit)
-    if isForeverScannerClient() then
+local function computeFallbackAverageItemLevel(revision)
+    if type(revision) ~= "table" or type(revision.slots) ~= "table" then
         return 0
     end
-    if type(unit) ~= "string" or unit == "" then
-        return 0
-    end
-    local CSI = rawget(_G, "C_SpecializationInfo")
-    if type(CSI) == "table"
-        and type(CSI.GetSpecialization) == "function"
-        and type(CSI.GetSpecializationInfo) == "function" then
-        local isSelf = (unit == "player")
-        -- GetSpecialization answers a 1-based specialization INDEX, not a specID
-        -- (SpecializationInfoDocumentation.lua:237-251 forever / :213-227 live).
-        -- Storing that index put 1..3 on the wire where a real specID belongs.
-        -- Convert through GetSpecializationInfo's FIRST return -- the same
-        -- resolution the vendored library uses (getModernSpecData). Both the
-        -- call and its numeric validation are guarded: the arguments are
-        -- SecretArguments="AllowedWhenUntainted" and the returned specID can
-        -- be secret under identity restriction, so no comparison runs outside.
-        local ok, index = pcall(CSI.GetSpecialization, not isSelf, false, 1, 1)
-        if ok and not Core.IsSecretValue(index)
-            and type(index) == "number" and index >= 1 and index % 1 == 0 then
-            local inspectTarget = nil
-            if not isSelf then inspectTarget = unit end
-            local okInfo, specID = pcall(CSI.GetSpecializationInfo, index,
-                not isSelf, false, inspectTarget)
-            if okInfo and not Core.IsSecretValue(specID)
-                and type(specID) == "number" and specID >= 1 then
-                return math.floor(specID)
+    local total = 0
+    local hasAny = false
+    for _, slotID in ipairs(REQUIRED_SLOTS) do
+        local slot = revision.slots[slotID]
+        if type(slot) == "table" and slot.state == "occupied" then
+            local cell = slot.effectiveItemLevel
+            if type(cell) ~= "table" or cell.status ~= "complete" then
+                cell = slot.scoringItemLevel
+            end
+            if type(cell) == "table" and cell.status == "complete"
+                    and type(cell.value) == "number" and isFiniteNumber(cell.value) and cell.value > 0 then
+                total = total + cell.value
+                hasAny = true
             end
         end
     end
-    if type(CSI) == "table" and type(CSI.GetInspectSpecialization) == "function" then
-        -- SecretWhenUnitIdentityRestricted on Forever: the returned id can be a
-        -- secret number, so the read AND the numeric validation run inside one
-        -- pcall -- `id > 0` outside it would be a boolean test on a secret
-        -- value and throw. Only a validated plain number escapes the closure.
-        local ok, id = pcall(function()
-            local inspectedID = CSI.GetInspectSpecialization(unit)
-            if type(inspectedID) == "number" and inspectedID > 0 then return inspectedID end
-            return nil
-        end)
-        if ok and id then
-            return math.floor(id)
+    if not hasAny or total <= 0 then
+        return 0
+    end
+    local mainHand = revision.slots[16]
+    local offHand = revision.slots[17]
+    if type(mainHand) == "table" and mainHand.state == "occupied"
+            and type(mainHand.equipLoc) == "table" and mainHand.equipLoc.status == "complete"
+            and mainHand.equipLoc.value == "INVTYPE_2HWEAPON"
+            and type(offHand) == "table" and offHand.state == "confirmed-empty" then
+        local cell = mainHand.effectiveItemLevel
+        if type(cell) ~= "table" or cell.status ~= "complete" then
+            cell = mainHand.scoringItemLevel
+        end
+        if type(cell) == "table" and cell.status == "complete"
+                and type(cell.value) == "number" and isFiniteNumber(cell.value) and cell.value > 0 then
+            total = total + cell.value
         end
     end
-    return 0
+    local slotCount = (type(isRetailClient) == "function" and isRetailClient()) and 16 or #REQUIRED_SLOTS
+    return total / math.max(1, slotCount)
 end
 
 -- Retail/Forever wire rule: both PvP fields are 0, always -- never synced,
@@ -807,37 +667,6 @@ local function snapshotRemoteMeta(meta, unit, guid)
         if gName ~= "" then
             meta.guild = gName
         end
-        local isForever = isForeverScannerClient()
-        if inspector then
-            if isForever then
-                local fSpec, fIcon = captureForeverSpec(inspector, liveUnit, guid, meta.classToken)
-                if fSpec then
-                    meta.specName = fSpec
-                end
-                if fIcon then
-                    meta.specIcon = fIcon
-                end
-            else
-                if type(inspector.GetLocalizedSpecName) == "function" then
-                    local ok, sName = pcall(inspector.GetLocalizedSpecName, inspector, liveUnit)
-                    if ok and not isSecretValue(sName) and type(sName) == "string" and sName ~= "" then
-                        meta.specName = sName
-                    end
-                end
-                if type(inspector.GetLocalizedSpecIcon) == "function" then
-                    local ok, sIcon = pcall(inspector.GetLocalizedSpecIcon, inspector, liveUnit)
-                    if ok and not isSecretValue(sIcon) and sIcon then
-                        meta.specIcon = sIcon
-                    end
-                end
-            end
-        end
-        if not isForever then
-            local sID = captureSpecID(liveUnit)
-            if sID > 0 then
-                meta.specID = sID
-            end
-        end
         local pRank, pArena = capturePvPFields(liveUnit)
         if pRank > 0 or meta.pvpRank == nil then
             meta.pvpRank = pRank
@@ -850,7 +679,6 @@ local function snapshotRemoteMeta(meta, unit, guid)
     if inspector and type(inspector.GetUnitData) == "function" and type(guid) == "string" and not isSecretValue(guid) and guid ~= "" then
         local okData, cached = pcall(inspector.GetUnitData, inspector, guid)
         if okData and type(cached) == "table" then
-            local isForever = isForeverScannerClient()
             if not meta.name and isUsablePlayerName(cached.name) then
                 meta.name = cached.name
             end
@@ -865,28 +693,6 @@ local function snapshotRemoteMeta(meta, unit, guid)
             end
             if (not meta.guild or meta.guild == "") and not isSecretValue(cached.guild) and type(cached.guild) == "string" and cached.guild ~= "" then
                 meta.guild = cached.guild
-            end
-            if isForever and (not meta.specName or meta.specName == "") then
-                local fSpec, fIcon = captureForeverSpec(inspector, liveUnit, guid, meta.classToken)
-                if fSpec then
-                    meta.specName = fSpec
-                end
-                if fIcon and not meta.specIcon then
-                    meta.specIcon = fIcon
-                end
-            end
-            if (not meta.specName or meta.specName == "")
-                    and not isSecretValue(cached.specName) and type(cached.specName) == "string" and cached.specName ~= ""
-                    and (not isForever or not isClassDisplayName(cached.specName, meta.classToken)) then
-                meta.specName = cached.specName
-            end
-            if not meta.specIcon and not isSecretValue(cached.specIcon) and cached.specIcon
-                    and (not isForever or meta.specName ~= nil) then
-                meta.specIcon = cached.specIcon
-            end
-            if not isForever and (not meta.specID or meta.specID == 0)
-                    and not isSecretValue(cached.specID) and type(cached.specID) == "number" and cached.specID > 0 then
-                meta.specID = math.floor(cached.specID)
             end
         end
     end
@@ -905,7 +711,7 @@ local function snapshotRemoteMeta(meta, unit, guid)
     end
 end
 
-local function queueRankSync(guid, unit, classToken, result, sourceTag, levelCell, meta)
+local function queueRankSync(guid, unit, classToken, result, sourceTag, levelCell, meta, revision)
     local rankSync = namespace.RankSync
     if type(rankSync) ~= "table" or type(rankSync.QueueInspectRecord) ~= "function" then
         return
@@ -941,18 +747,29 @@ local function queueRankSync(guid, unit, classToken, result, sourceTag, levelCel
             ilvl = rawVal
         end
     end
+    if (type(ilvl) ~= "number" or ilvl <= 0) and type(revision) == "table" then
+        ilvl = computeFallbackAverageItemLevel(revision)
+    end
 
-    -- Low-level characters (e.g. grey/white gear or hunters without ranged weapons)
+    -- Low-level / new characters (e.g. grey/white starter gear or missing slots)
     -- can score 0 in strict enhancement evaluation even with valid equipped gear.
-    -- Fall back to TacoTip's native scorer or rounded iLvl when GS status is complete
-    -- so low-level characters are still recorded cleanly on the leaderboard.
-    if gsComplete and (type(gs) ~= "number" or gs <= 0) then
+    -- Query TacoTip's native TT_GS:GetScore(unit, false) for BOTH GearScore and iLvl
+    -- fallback, and fall back to rounded iLvl when GS status is complete so new
+    -- players are still recorded cleanly on the leaderboard.
+    if gsComplete and ((type(gs) ~= "number" or gs <= 0) or (type(ilvl) ~= "number" or ilvl <= 0)) then
         local ttGSMod = rawget(_G, "TT_GS")
         if type(ttGSMod) == "table" and type(ttGSMod.GetScore) == "function" then
             local targetArg = (type(unit) == "string" and not isSecretValue(unit) and unit ~= "" and unit ~= guid) and unit or guid
-            local okGS, fallbackGS = pcall(ttGSMod.GetScore, ttGSMod, targetArg, false)
-            if okGS and not isSecretValue(fallbackGS) and type(fallbackGS) == "number" and fallbackGS > 0 then
-                gs = math.floor(fallbackGS + 0.5)
+            local okGS, fallbackGS, fallbackILvl = pcall(ttGSMod.GetScore, ttGSMod, targetArg, false)
+            if okGS then
+                if (type(gs) ~= "number" or gs <= 0)
+                        and not isSecretValue(fallbackGS) and type(fallbackGS) == "number" and fallbackGS > 0 then
+                    gs = math.floor(fallbackGS + 0.5)
+                end
+                if (type(ilvl) ~= "number" or ilvl <= 0)
+                        and not isSecretValue(fallbackILvl) and type(fallbackILvl) == "number" and fallbackILvl > 0 then
+                    ilvl = fallbackILvl
+                end
             end
         end
         if (type(gs) ~= "number" or gs <= 0) and type(ilvl) == "number" and ilvl > 0 then
@@ -977,10 +794,14 @@ local function queueRankSync(guid, unit, classToken, result, sourceTag, levelCel
     if not pName and type(meta) == "table" and isUsablePlayerName(meta.name) then
         pName = meta.name
     end
-    if (not pName) and inspector and type(inspector.GetUnitData) == "function" then
+    local inspCached = nil
+    if inspector and type(inspector.GetUnitData) == "function" then
         local okData, cached = pcall(inspector.GetUnitData, inspector, guid)
-        if okData and type(cached) == "table" and isUsablePlayerName(cached.name) then
-            pName = cached.name
+        if okData and type(cached) == "table" then
+            inspCached = cached
+            if (not pName) and isUsablePlayerName(cached.name) then
+                pName = cached.name
+            end
         end
     end
     local gClass, gName, _, gFaction = resolvePlayerInfoByGUID(guid)
@@ -999,48 +820,45 @@ local function queueRankSync(guid, unit, classToken, result, sourceTag, levelCel
     if pFaction == "Unknown" and type(meta) == "table" and (meta.faction == "Alliance" or meta.faction == "Horde") then
         pFaction = meta.faction
     end
-    if pFaction == "Unknown" and inspector and type(inspector.GetUnitData) == "function" then
-        local okData, cached = pcall(inspector.GetUnitData, inspector, guid)
-        if okData and type(cached) == "table" and not isSecretValue(cached.faction)
-            and (cached.faction == "Alliance" or cached.faction == "Horde") then
-            pFaction = cached.faction
-        end
+    if pFaction == "Unknown" and inspCached and not isSecretValue(inspCached.faction)
+        and (inspCached.faction == "Alliance" or inspCached.faction == "Horde") then
+        pFaction = inspCached.faction
     end
     if pFaction == "Unknown" and gFaction then
         pFaction = gFaction
     end
 
+    local db = namespace.RankDB
+    local existing = type(db) == "table" and type(db.GetRecord) == "function" and db.GetRecord(guid) or nil
+
     local cToken = (type(classToken) == "table" and classToken.value)
         or (type(classToken) == "string" and classToken)
-        or (type(meta) == "table" and meta.classToken)
-        or gClass
-        or "UNKNOWN"
-    local isForever = isForeverScannerClient()
-    local specName, specIcon
-    if isForever then
-        specName, specIcon = captureForeverSpec(inspector, liveUnit, guid, cToken)
-    elseif inspector and liveUnit then
-        if type(inspector.GetLocalizedSpecName) == "function" then
-            local ok, sName = pcall(inspector.GetLocalizedSpecName, inspector, liveUnit)
-            if ok and not isSecretValue(sName) and type(sName) == "string" then
-                specName = sName
-            end
-        end
-        if type(inspector.GetLocalizedSpecIcon) == "function" then
-            local ok, sIcon = pcall(inspector.GetLocalizedSpecIcon, inspector, liveUnit)
-            if ok and not isSecretValue(sIcon) and sIcon then
-                specIcon = sIcon
+        or nil
+    if (not cToken or cToken == "" or cToken == "UNKNOWN") and liveUnit then
+        local uClass = rawget(g, "UnitClass")
+        if type(uClass) == "function" then
+            local okC, _, token = pcall(uClass, liveUnit)
+            if okC and not isSecretValue(token) and type(token) == "string" and token ~= "" then
+                cToken = token
             end
         end
     end
-    if (not specName or specName == "") and type(meta) == "table" and type(meta.specName) == "string" and meta.specName ~= ""
-            and (not isForever or not isClassDisplayName(meta.specName, cToken)) then
-        specName = meta.specName
+    if (not cToken or cToken == "" or cToken == "UNKNOWN") and type(meta) == "table"
+            and not isSecretValue(meta.classToken) and type(meta.classToken) == "string" and meta.classToken ~= "" then
+        cToken = meta.classToken
     end
-    if not specIcon and type(meta) == "table" and meta.specIcon
-            and (not isForever or (specName ~= nil and specName ~= "")) then
-        specIcon = meta.specIcon
+    if (not cToken or cToken == "" or cToken == "UNKNOWN") and inspCached
+            and not isSecretValue(inspCached.class) and type(inspCached.class) == "string" and inspCached.class ~= "" then
+        cToken = inspCached.class
     end
+    if (not cToken or cToken == "" or cToken == "UNKNOWN") and type(gClass) == "string" and gClass ~= "" then
+        cToken = gClass
+    end
+    if (not cToken or cToken == "" or cToken == "UNKNOWN") and type(existing) == "table"
+            and type(existing.class) == "string" and existing.class ~= "" and existing.class ~= "UNKNOWN" then
+        cToken = existing.class
+    end
+    cToken = cToken or "UNKNOWN"
 
     -- The server clock, for the record's timestamp. pcall-guarded like every
     -- other client read in this file: this runs inside the library's
@@ -1065,6 +883,8 @@ local function queueRankSync(guid, unit, classToken, result, sourceTag, levelCel
 
     -- Stage-3 cheap-field capture (all feature-detected, all pcall-guarded;
     -- anything unresolvable degrades to ""/0, never a raise).
+    -- Leaderboard records class-only (specName = "", specID = 0, specIcon = nil)
+    -- to keep large 12k+ realm tables compact and consistent across clients.
     local guild = captureGuildName(liveUnit or unit)
     if guild == "" and type(meta) == "table" and type(meta.guild) == "string" and meta.guild ~= "" then
         guild = meta.guild
@@ -1074,13 +894,6 @@ local function queueRankSync(guid, unit, classToken, result, sourceTag, levelCel
     if level == 0 and type(meta) == "table" and type(meta.level) == "number" and meta.level > 0 then
         level = math.floor(meta.level)
     end
-    local specID = 0
-    if not isForever then
-        specID = liveUnit and captureSpecID(liveUnit) or 0
-        if specID == 0 and type(meta) == "table" and type(meta.specID) == "number" and meta.specID > 0 then
-            specID = math.floor(meta.specID)
-        end
-    end
     local pvpRank, arena = 0, 0
     if liveUnit then
         pvpRank, arena = capturePvPFields(liveUnit)
@@ -1089,8 +902,6 @@ local function queueRankSync(guid, unit, classToken, result, sourceTag, levelCel
         arena = tonumber(meta.arena) or 0
     end
 
-    local db = namespace.RankDB
-    local existing = type(db) == "table" and type(db.GetRecord) == "function" and db.GetRecord(guid) or nil
     if type(existing) == "table" then
         if not pName and isUsablePlayerName(existing.name) then
             pName = existing.name
@@ -1104,6 +915,10 @@ local function queueRankSync(guid, unit, classToken, result, sourceTag, levelCel
         if level == 0 and type(existing.level) == "number" and existing.level > 0 then
             level = existing.level
         end
+        if (type(ilvl) ~= "number" or ilvl <= 0) and type(existing.ilvl) == "number" and existing.ilvl > 0
+                and tonumber(existing.gs) == math.floor(gs + 0.5) then
+            ilvl = existing.ilvl
+        end
     end
 
     rankSync.QueueInspectRecord({
@@ -1111,10 +926,11 @@ local function queueRankSync(guid, unit, classToken, result, sourceTag, levelCel
         name = pName or "Unknown",
         faction = pFaction,
         class = cToken,
-        classID = CLASS_IDS[cToken] or 0,
-        specName = specName or "",
-        specIcon = specIcon,
-        specID = specID,
+        classID = CLASS_IDS[cToken] or (type(existing) == "table" and tonumber(existing.classID)) or 0,
+        specName = "",
+        specIcon = nil,
+        specID = 0,
+        clearSpec = true,
         guild = guild,
         level = level,
         pvpRank = pvpRank,
@@ -1296,7 +1112,7 @@ local function clientHasSockets()
     return false
 end
 
-local function isRetailClient()
+isRetailClient = function()
     local core = namespace.Core
     if type(core) == "table" and type(core.IsRetailClient) == "function" then
         local ok, val = pcall(core.IsRetailClient)
@@ -1869,7 +1685,7 @@ local function capture(targetGeneration)
     if playerGUID then
         -- File the owner's RankDB record BEFORE transition() notifies tooltip subscribers
         -- so first render immediately resolves GS Rank without waiting for a refresh.
-        queueRankSync(playerGUID, "player", classToken, result, "self", level, { deferTooltipRefresh = true })
+        queueRankSync(playerGUID, "player", classToken, result, "self", level, { deferTooltipRefresh = true }, revision)
     end
     transition({
         status = "complete",
@@ -2198,7 +2014,8 @@ captureRemoteBody = function(context)
         result,
         context.sourceTag or "inspect",
         level,
-        context.meta
+        context.meta,
+        revision
     )
 
     local published = Cache.PublishComplete(
@@ -2450,17 +2267,17 @@ function Scanner.HandleInventoryReady(event, guid, isInspect, unit)
                     and namespace.RankDB.GetRecord(guid) or nil
                 local needsUpgrade = (existingRec == nil)
                     or (seededRecordGUIDs[guid] == true)
+                    or ((tonumber(existingRec.ilvl) or 0) <= 0)
+                    or ((tonumber(existingRec.classID) or 0) == 0)
                     or (type(skipMeta.guild) == "string" and skipMeta.guild ~= "" and (existingRec.guild or "") == "")
-                    or (type(skipMeta.specName) == "string" and skipMeta.specName ~= ""
-                        and ((existingRec.specName or "") == ""
-                            or (isForeverScannerClient() and (existingRec.specName or "") ~= skipMeta.specName)))
-                    or (type(skipMeta.specID) == "number" and skipMeta.specID > 0 and (tonumber(existingRec.specID) or 0) == 0)
+                    or (type(skipMeta.level) == "number" and skipMeta.level > 0 and (tonumber(existingRec.level) or 0) == 0)
                     or (type(skipMeta.pvpRank) == "number" and skipMeta.pvpRank > 0 and (tonumber(existingRec.pvpRank) or 0) == 0)
                     or (type(skipMeta.arena) == "number" and skipMeta.arena > 0 and (tonumber(existingRec.arena) or 0) == 0)
                 if needsUpgrade then
                     seededRecordGUIDs[guid] = nil
                     skipMeta.deferTooltipRefresh = true
-                    queueRankSync(guid, resolved, freshEntry.revision.classToken, freshEntry.result, "inspect", freshEntry.revision.level, skipMeta)
+                    queueRankSync(guid, resolved, freshEntry.revision.classToken, freshEntry.result, "inspect",
+                        freshEntry.revision.level, skipMeta, freshEntry.revision)
                     if namespace.Tooltips and type(namespace.Tooltips.RefreshIfBound) == "function" then
                         pcall(namespace.Tooltips.RefreshIfBound, guid)
                     end
@@ -2540,14 +2357,12 @@ function Scanner.HandleTalentsReady(_, guid, unit)
     snapshotRemoteMeta(meta, resolved, guid)
     local db = namespace.RankDB
     local existing = type(db) == "table" and type(db.GetRecord) == "function" and db.GetRecord(guid) or nil
-    local hasNewSpec = (type(meta.specName) == "string" and meta.specName ~= ""
-        and (not existing or (existing.specName or "") ~= meta.specName))
-        or (type(meta.specID) == "number" and meta.specID > 0
-        and (not existing or (tonumber(existing.specID) or 0) ~= meta.specID))
-    if not existing or seededRecordGUIDs[guid] == true or hasNewSpec then
+    if not existing or seededRecordGUIDs[guid] == true
+            or (tonumber(existing.ilvl) or 0) <= 0
+            or (tonumber(existing.classID) or 0) == 0 then
         seededRecordGUIDs[guid] = nil
         meta.deferTooltipRefresh = true
-        queueRankSync(guid, resolved, revision.classToken, result, "inspect", revision.level, meta)
+        queueRankSync(guid, resolved, revision.classToken, result, "inspect", revision.level, meta, revision)
         if namespace.Tooltips and type(namespace.Tooltips.RefreshIfBound) == "function" then
             pcall(namespace.Tooltips.RefreshIfBound, guid)
         end
@@ -2916,7 +2731,8 @@ function Scanner.SeedFromInspectorCache(maxSlice)
                     freshEntry.result,
                     "recent-restore",
                     freshEntry.revision.level,
-                    meta
+                    meta,
+                    freshEntry.revision
                 )
                 seeded = seeded + 1
                 remoteSeededCount = remoteSeededCount + 1

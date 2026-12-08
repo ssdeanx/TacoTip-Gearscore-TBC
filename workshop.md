@@ -19,10 +19,10 @@ api claims.
 
 current version state lives in `README.md`, `CHANGELOG.md`, both TOCs, the
 `main.lua`/`options.lua` fallbacks and the `load_test.lua` pins (`v1.1.4` /
-Extras `v1.3.7`), pending in-game verification. final offline gates: main
-81/81 (lua5.1 only — WoW is Lua 5.1), FOREVER 306/306, `wowlua_ls check .`
-8 warnings / 0 errors (0 warnings across main TacoTip + `LibForeverInspector`,
-8 in untouched `TacoTip_Extras/`), both `--worktree` verifiers PASS.
+Extras `v1.3.8`), pending in-game verification. final offline gates: main
+81/81 (lua5.1 only — WoW is Lua 5.1), Extras 42/42, FOREVER 306/306, `wowlua_ls check .`
+5 warnings / 0 errors (0 warnings across main TacoTip + `LibForeverInspector`,
+5 test-harness exports in `TacoTip_Extras/`), both `--worktree` verifiers PASS.
 
 ## the invariants — do not touch
 
@@ -137,7 +137,7 @@ not style choices. each one has a release behind it.
   the whole-project baseline count; it is the slow path, not the edit loop.
 
   observed 2026-12-08 baseline at
-  v1.1.4: `run_all.sh` 81/81 (lua5.1), `wowlua_ls check .` 8 warnings /
+  v1.1.4 / Extras v1.3.8: `run_all.sh` 81/81 (lua5.1), Extras 42/42, `wowlua_ls check .` 5 warnings /
   0 errors (0 warnings in main TacoTip + `LibForeverInspector`), contract pins 78/78,
   progression 16/16, profiles 18/18 × 5 clients, both verifiers PASS, Forever pins 306/306,
   font and locale suites ALL PASS. `lua5.1 Tests/harness/load_test.lua` alone is NOT a

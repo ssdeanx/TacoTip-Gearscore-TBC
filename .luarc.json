@@ -222,7 +222,8 @@
         "ZONE",
         "clearGearScoreRetry",
         "clearGearScoreMemo",
-        "midX"
+        "midX",
+        "Core"
     ],
     "Lua.runtime.builtin": {
         "basic": "disable",

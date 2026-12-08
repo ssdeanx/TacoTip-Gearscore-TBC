@@ -1025,11 +1025,6 @@ function Scoring.Evaluate(revision, policy)
                 if not mainLevelBlocker then
                     averageTotal = averageTotal + mainEffectiveLevel
                 end
-            elseif type(offHand) == "table" and offHand.state == "occupied" then
-                averageBlocker = mergeBlocker(
-                    averageBlocker,
-                    makeBlocker("contradictory", "two-hand-with-offhand")
-                )
             end
         end
     end

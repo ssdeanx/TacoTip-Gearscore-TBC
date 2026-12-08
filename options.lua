@@ -3787,6 +3787,1004 @@ local function buildDashboardProfileCard(parent, frame, onSettingChanged, cardWi
     return card
 end
 
+---@class TacoTipDashLbRow : Button
+---@field entry table?
+---@field _gsRank number?
+---@field _isPlayer boolean?
+---@field _baseBg number[]
+---@field bg Texture
+---@field podiumBg Texture
+---@field classBar Texture
+---@field gsBar Texture
+---@field classIcon Texture?
+---@field rankTxt FontString
+---@field nameTxt FontString
+---@field guildTxt FontString
+---@field lvlTxt FontString
+---@field classTxt FontString
+---@field ilvlTxt FontString
+---@field gsTxt FontString
+
+local DASH_LB_CLASSES = {
+    { token = "WARRIOR",     label = "Warrior" },
+    { token = "PALADIN",     label = "Paladin" },
+    { token = "HUNTER",      label = "Hunter" },
+    { token = "ROGUE",       label = "Rogue" },
+    { token = "PRIEST",      label = "Priest" },
+    { token = "DEATHKNIGHT", label = "Death Knight" },
+    { token = "SHAMAN",      label = "Shaman" },
+    { token = "MAGE",        label = "Mage" },
+    { token = "WARLOCK",     label = "Warlock" },
+    { token = "MONK",        label = "Monk" },
+    { token = "DRUID",       label = "Druid" },
+    { token = "DEMONHUNTER", label = "Demon Hunter" },
+    { token = "EVOKER",      label = "Evoker" },
+}
+
+local DASH_LB_CLASS_BY_ID = {
+    [1] = "WARRIOR", [2] = "PALADIN", [3] = "HUNTER", [4] = "ROGUE",
+    [5] = "PRIEST", [6] = "DEATHKNIGHT", [7] = "SHAMAN", [8] = "MAGE",
+    [9] = "WARLOCK", [10] = "MONK", [11] = "DRUID", [12] = "DEMONHUNTER",
+    [13] = "EVOKER",
+}
+
+local function lbFormatComma(n)
+    local num = math.floor((tonumber(n) or 0) + 0.5)
+    local s = tostring(num)
+    local formatted = string.gsub(s, "^(-?%d+)(%d%d%d)", "%1,%2")
+    while formatted ~= s do
+        s = formatted
+        formatted = string.gsub(s, "^(-?%d+)(%d%d%d)", "%1,%2")
+    end
+    return formatted
+end
+
+local function lbFormatRelativeTime(ts)
+    local t = tonumber(ts)
+    if (not t or t <= 0) then
+        return "Unknown"
+    end
+    local nowFn = _G.GetServerTime or _G.time
+    local now = (type(nowFn) == "function") and nowFn() or 0
+    if (type(now) ~= "number" or now <= 0) then
+        return "Recorded"
+    end
+    local diff = math.max(0, math.floor(now - t))
+    if (diff < 60) then
+        return "Just now"
+    elseif (diff < 3600) then
+        return string.format("%dm ago", math.floor(diff / 60))
+    elseif (diff < 86400) then
+        return string.format("%dh ago", math.floor(diff / 3600))
+    end
+    return string.format("%dd ago", math.floor(diff / 86400))
+end
+
+local function lbHexColor(r, g, b)
+    local ri = math.min(255, math.max(0, math.floor((r or 1) * 255 + 0.5)))
+    local gi = math.min(255, math.max(0, math.floor((g or 1) * 255 + 0.5)))
+    local bi = math.min(255, math.max(0, math.floor((b or 1) * 255 + 0.5)))
+    return string.format("%02x%02x%02x", ri, gi, bi)
+end
+
+local function lbClassTokenOf(entry)
+    if (type(entry) ~= "table") then
+        return "UNKNOWN"
+    end
+    local id = tonumber(entry.classID)
+    if (id and DASH_LB_CLASS_BY_ID[id]) then
+        return DASH_LB_CLASS_BY_ID[id]
+    end
+    if (type(entry.class) == "string" and entry.class ~= "" and entry.class ~= "UNKNOWN") then
+        return entry.class
+    end
+    return "UNKNOWN"
+end
+
+local function lbClassColor(classToken)
+    if (classToken == "SHAMAN" and (not TacoTipConfig or TacoTipConfig.shaman_blue ~= false)) then
+        return 0.0, 0.44, 0.87
+    end
+    local colors = _G.CUSTOM_CLASS_COLORS or _G.RAID_CLASS_COLORS
+    local c = colors and classToken and colors[classToken]
+    if (c) then
+        return c.r, c.g, c.b
+    end
+    return 0.82, 0.82, 0.82
+end
+
+local function lbClassDisplay(classToken)
+    if (not classToken or classToken == "" or classToken == "UNKNOWN") then
+        return "Unknown"
+    end
+    local exLoc = rawget(_G, "TACOEXTRAS_LOCALE")
+    if (type(exLoc) == "table" and type(exLoc["CLASS_" .. classToken]) == "string" and exLoc["CLASS_" .. classToken] ~= "") then
+        return exLoc["CLASS_" .. classToken]
+    end
+    local male = rawget(_G, "LOCALIZED_CLASS_NAMES_MALE")
+    if (type(male) == "table" and type(male[classToken]) == "string" and male[classToken] ~= "") then
+        return male[classToken]
+    end
+    local female = rawget(_G, "LOCALIZED_CLASS_NAMES_FEMALE")
+    if (type(female) == "table" and type(female[classToken]) == "string" and female[classToken] ~= "") then
+        return female[classToken]
+    end
+    for _, def in ipairs(DASH_LB_CLASSES) do
+        if (def.token == classToken) then
+            return def.label
+        end
+    end
+    return classToken
+end
+
+---@param parent Frame
+---@param frame table
+---@param cardWidth number?
+---@param helpers table?
+local function buildDashboardLeaderboard(parent, frame, cardWidth, helpers)
+    local w = cardWidth or 732
+    local openFlatPickerMenu = helpers and helpers.openFlatPickerMenu
+    local setSyncStatusText = helpers and helpers.setSyncStatusText
+
+    local lbContainer = CreateFrame("Frame", nil, parent)
+    lbContainer:SetSize(w, 418)
+    paintFlatBox(lbContainer, DASH_THEME.cardBg, DASH_THEME.borderGold)
+    lbContainer.searchText = "server leaderboard rankings gearscore ranks class ilvl sync ex"
+
+    local currentTab = "all"
+    local currentClassFilter = "ALL"
+    local currentSort = "gs"
+    local searchQuery = ""
+    local currentOffset = 0
+    local visibleRowsCount = 10
+    local cachedLeaderboardList = {}
+    local viewBestGS = 1
+    local myListIndex = nil
+
+    -- 3-Column KPI Summary Strip (y = -8, height 40)
+    local kpiStrip = CreateFrame("Frame", nil, lbContainer)
+    kpiStrip:SetPoint("TOPLEFT", lbContainer, "TOPLEFT", 10, -8)
+    kpiStrip:SetSize(w - 20, 40)
+    paintFlatBox(kpiStrip, DASH_THEME.headerBg, DASH_THEME.borderSubtle)
+
+    local kSep1 = kpiStrip:CreateTexture(nil, "ARTWORK")
+    kSep1:SetTexture(WHITE8X8)
+    kSep1:SetSize(1, 26)
+    kSep1:SetPoint("LEFT", kpiStrip, "LEFT", 214, 0)
+    kSep1:SetVertexColor(0.24, 0.28, 0.34, 0.85)
+
+    local kSep2 = kpiStrip:CreateTexture(nil, "ARTWORK")
+    kSep2:SetTexture(WHITE8X8)
+    kSep2:SetSize(1, 26)
+    kSep2:SetPoint("LEFT", kpiStrip, "LEFT", 458, 0)
+    kSep2:SetVertexColor(0.24, 0.28, 0.34, 0.85)
+
+    local kpiCountTitle = kpiStrip:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    kpiCountTitle:SetPoint("TOPLEFT", kpiStrip, "TOPLEFT", 10, -5)
+    kpiCountTitle:SetText("REALM POPULATION")
+
+    local kpiCountVal = kpiStrip:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    kpiCountVal:SetPoint("TOPLEFT", kpiCountTitle, "BOTTOMLEFT", 0, -2)
+    kpiCountVal:SetText("|cffffd1000|r players tracked")
+
+    local kpiLeaderTitle = kpiStrip:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    kpiLeaderTitle:SetPoint("TOPLEFT", kpiStrip, "TOPLEFT", 226, -5)
+    kpiLeaderTitle:SetText("TOP REALM LEADER")
+
+    local kpiLeaderVal = kpiStrip:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    kpiLeaderVal:SetPoint("TOPLEFT", kpiLeaderTitle, "BOTTOMLEFT", 0, -2)
+    kpiLeaderVal:SetWidth(224)
+    kpiLeaderVal:SetJustifyH("LEFT")
+    kpiLeaderVal:SetText("|cff888888No leader recorded|r")
+
+    local kpiSelfBtn = CreateFrame("Frame", nil, kpiStrip)
+    kpiSelfBtn:SetPoint("TOPLEFT", kpiStrip, "TOPLEFT", 468, -2)
+    kpiSelfBtn:SetPoint("BOTTOMRIGHT", kpiStrip, "BOTTOMRIGHT", -6, 2)
+    kpiSelfBtn:EnableMouse(true)
+
+    local kpiSelfTitle = kpiSelfBtn:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    kpiSelfTitle:SetPoint("TOPLEFT", kpiSelfBtn, "TOPLEFT", 4, -3)
+    kpiSelfTitle:SetText("YOUR STANDING (CLICK TO JUMP)")
+
+    local kpiSelfVal = kpiSelfBtn:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    kpiSelfVal:SetPoint("TOPLEFT", kpiSelfTitle, "BOTTOMLEFT", 0, -2)
+    kpiSelfVal:SetWidth(234)
+    kpiSelfVal:SetJustifyH("LEFT")
+    kpiSelfVal:SetText("|cff888888Not ranked yet|r")
+
+    -- Toolbar (y = -54)
+    local allBtn = createFlatActionCard(lbContainer, 68, 24, "All", "gold")
+    allBtn:SetPoint("TOPLEFT", lbContainer, "TOPLEFT", 10, -54)
+
+    local allyBtn = createFlatActionCard(lbContainer, 70, 24, "Alliance", "plain")
+    allyBtn:SetPoint("LEFT", allBtn, "RIGHT", 5, 0)
+
+    local hordeBtn = createFlatActionCard(lbContainer, 62, 24, "Horde", "plain")
+    hordeBtn:SetPoint("LEFT", allyBtn, "RIGHT", 5, 0)
+
+    local classFilterBtn = createFlatActionCard(lbContainer, 126, 24, "Class: All", "plain", nil,
+        "Filter by Class", "Filter leaderboard entries by player class.")
+    classFilterBtn:SetPoint("LEFT", hordeBtn, "RIGHT", 6, 0)
+
+    local lbSearch = CreateFrame("EditBox", nil, lbContainer, "InputBoxTemplate")
+    lbSearch:SetSize(116, 20)
+    lbSearch:SetPoint("LEFT", classFilterBtn, "RIGHT", 10, 0)
+    lbSearch:SetAutoFocus(false)
+    lbSearch:SetFontObject("GameFontHighlightSmall")
+
+    local lbSearchPlaceholder = lbSearch:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    lbSearchPlaceholder:SetPoint("LEFT", lbSearch, "LEFT", 4, 0)
+    lbSearchPlaceholder:SetText("Filter player/guild...")
+
+    local lbSearchClearBtn = createFlatActionCard(lbContainer, 18, 18, "x", "plain", function()
+        lbSearch:SetText("")
+        lbSearch:ClearFocus()
+    end, "Clear Filter", "Reset player/guild search filter.")
+    lbSearchClearBtn:SetPoint("LEFT", lbSearch, "RIGHT", 2, 0)
+    lbSearchClearBtn:Hide()
+
+    local syncQuickBtn = createFlatActionCard(lbContainer, 80, 24, "Sync Now", "emerald")
+    syncQuickBtn:SetPoint("TOPRIGHT", lbContainer, "TOPRIGHT", -10, -54)
+
+    local popupBtn = createFlatActionCard(lbContainer, 90, 24, "Open Popup", "plain")
+    popupBtn:SetPoint("RIGHT", syncQuickBtn, "LEFT", -6, 0)
+
+    -- Column Header Bar (y = -84, height 22)
+    local tableHeader = CreateFrame("Frame", nil, lbContainer)
+    tableHeader:SetPoint("TOPLEFT", lbContainer, "TOPLEFT", 10, -84)
+    tableHeader:SetSize(w - 20, 22)
+    paintFlatBox(tableHeader, DASH_THEME.headerBg, DASH_THEME.borderSubtle)
+
+    local colRank = tableHeader:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    colRank:SetPoint("LEFT", tableHeader, "LEFT", 8, 0)
+    colRank:SetText("|cffffd100#|r")
+
+    local colPlayer = tableHeader:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    colPlayer:SetPoint("LEFT", tableHeader, "LEFT", 46, 0)
+    colPlayer:SetText("|cffffd100Player|r")
+
+    local colGuild = tableHeader:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    colGuild:SetPoint("LEFT", tableHeader, "LEFT", 204, 0)
+    colGuild:SetText("|cffffd100Guild|r")
+
+    local colClass = tableHeader:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    colClass:SetPoint("LEFT", tableHeader, "LEFT", 336, 0)
+    colClass:SetText("|cffffd100Class|r")
+
+    local sortLvlBtn = CreateFrame("Button", nil, tableHeader)
+    sortLvlBtn:SetSize(44, 20)
+    sortLvlBtn:SetPoint("LEFT", tableHeader, "LEFT", 436, 0)
+    local colLvl = sortLvlBtn:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    colLvl:SetAllPoints()
+    colLvl:SetJustifyH("CENTER")
+
+    local sortIlvlBtn = CreateFrame("Button", nil, tableHeader)
+    sortIlvlBtn:SetSize(64, 20)
+    sortIlvlBtn:SetPoint("LEFT", tableHeader, "LEFT", 488, 0)
+    local colILvl = sortIlvlBtn:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    colILvl:SetAllPoints()
+    colILvl:SetJustifyH("RIGHT")
+
+    local sortGsBtn = CreateFrame("Button", nil, tableHeader)
+    sortGsBtn:SetSize(120, 20)
+    sortGsBtn:SetPoint("LEFT", tableHeader, "LEFT", 560, 0)
+    local colGS = sortGsBtn:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    colGS:SetAllPoints()
+    colGS:SetJustifyH("RIGHT")
+
+    local function refreshSortColumnLabels()
+        colLvl:SetText(currentSort == "level" and "|cffffd100Lvl ▼|r" or "|cffb0b8c4Lvl|r")
+        colILvl:SetText(currentSort == "ilvl" and "|cffffd100iLvl ▼|r" or "|cffb0b8c4iLvl|r")
+        colGS:SetText(currentSort == "gs" and "|cffffd100GearScore ▼|r" or "|cffb0b8c4GearScore|r")
+    end
+    refreshSortColumnLabels()
+
+    local lbEmptyText = lbContainer:CreateFontString(nil, "ARTWORK", "GameFontDisable")
+    lbEmptyText:SetPoint("CENTER", lbContainer, "CENTER", -8, -32)
+    lbEmptyText:SetWidth(520)
+    lbEmptyText:SetJustifyH("CENTER")
+    lbEmptyText:SetText("No ranked players recorded yet.\nInspect players in-world or trigger a peer sync.")
+    lbEmptyText:Hide()
+
+    local function getGsQualityColor(score)
+        local s = tonumber(score)
+        if (not s or s <= 0) then
+            return 0.50, 0.50, 0.50
+        end
+        local gsModule = rawget(_G, "TT_GS")
+        if (gsModule and type(gsModule.GetQuality) == "function") then
+            local ok, r, g, b = pcall(gsModule.GetQuality, gsModule, s)
+            if (ok and type(r) == "number" and type(g) == "number" and type(b) == "number") then
+                return r, g, b
+            end
+        end
+        local bSize = 1000
+        if (CI and ((CI.IsClassic and CI:IsClassic()) or (CI.IsForever and CI:IsForever()))) then
+            bSize = 200
+        elseif (CI and CI.IsTBC and CI:IsTBC()) then
+            bSize = 400
+        end
+        if (s > bSize * 6) then
+            return 0.92, 0.10, 0.10
+        elseif (s > bSize * 5) then
+            return 1.00, 0.63, 0.00
+        elseif (s > bSize * 4) then
+            return 0.63, 0.20, 0.83
+        elseif (s > bSize * 3) then
+            return 0.12, 0.40, 0.83
+        elseif (s > bSize * 2) then
+            return 0.12, 0.81, 0.04
+        elseif (s > bSize) then
+            return 1.00, 1.00, 1.00
+        end
+        return 0.50, 0.50, 0.50
+    end
+
+    local function getRankRangeColor(rank, total)
+        local rNum = tonumber(rank)
+        if (not rNum) then return 0.62, 0.62, 0.62 end
+        if (rNum == 1) then return 1.00, 0.84, 0.00 end
+        if (rNum == 2) then return 0.82, 0.84, 0.88 end
+        if (rNum == 3) then return 0.85, 0.55, 0.24 end
+
+        local tot = tonumber(total)
+        if (tot and tot > 0) then
+            local fraction = (tot - rNum + 1) / tot
+            if (fraction >= 0.95) then
+                return 1.00, 0.84, 0.00
+            elseif (fraction >= 0.75) then
+                return 0.63, 0.20, 0.83
+            elseif (fraction >= 0.50) then
+                return 0.12, 0.40, 0.83
+            elseif (fraction >= 0.25) then
+                return 0.12, 0.81, 0.04
+            else
+                return 1.00, 1.00, 1.00
+            end
+        end
+        return 0.62, 0.62, 0.62
+    end
+
+    -- 10 Rows (y = -108 .. -347)
+    ---@type TacoTipDashLbRow[]
+    local rows = {}
+    for r = 1, visibleRowsCount do
+        local row = CreateFrame("Button", nil, lbContainer) --[[@as TacoTipDashLbRow]]
+        row:SetSize(692, 23)
+        row:SetPoint("TOPLEFT", lbContainer, "TOPLEFT", 10, -108 - (r - 1) * 24)
+
+        local rbg = row:CreateTexture(nil, "BACKGROUND")
+        rbg:SetAllPoints()
+        if (r % 2 == 0) then
+            row._baseBg = { 1, 1, 1, 0.03 }
+        else
+            row._baseBg = { 0, 0, 0, 0.20 }
+        end
+        rbg:SetColorTexture(row._baseBg[1], row._baseBg[2], row._baseBg[3], row._baseBg[4])
+        row.bg = rbg
+
+        local podiumBg = row:CreateTexture(nil, "BACKGROUND")
+        podiumBg:SetAllPoints()
+        podiumBg:SetColorTexture(1, 0.84, 0.0, 0)
+        podiumBg:Hide()
+        row.podiumBg = podiumBg
+
+        local gsBar = row:CreateTexture(nil, "BORDER")
+        gsBar:SetPoint("LEFT", row, "LEFT", 560, 0)
+        gsBar:SetSize(1, 17)
+        gsBar:SetTexture(WHITE8X8)
+        gsBar:SetVertexColor(0.25, 0.75, 0.50, 0.18)
+        gsBar:Hide()
+        row.gsBar = gsBar
+
+        local classBar = row:CreateTexture(nil, "ARTWORK")
+        classBar:SetPoint("LEFT", row, "LEFT", 0, 0)
+        classBar:SetSize(3, 23)
+        classBar:SetColorTexture(0.7, 0.7, 0.7, 1)
+        row.classBar = classBar
+
+        local rankTxt = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        rankTxt:SetPoint("LEFT", row, "LEFT", 8, 0)
+        row.rankTxt = rankTxt
+
+        local classIcon = row:CreateTexture(nil, "ARTWORK")
+        classIcon:SetPoint("LEFT", row, "LEFT", 44, 0)
+        classIcon:SetSize(14, 14)
+        classIcon:Hide()
+        row.classIcon = classIcon
+
+        local nameTxt = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        nameTxt:SetPoint("LEFT", row, "LEFT", 62, 0)
+        nameTxt:SetWidth(136)
+        nameTxt:SetJustifyH("LEFT")
+        row.nameTxt = nameTxt
+
+        local guildTxt = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+        guildTxt:SetPoint("LEFT", row, "LEFT", 204, 0)
+        guildTxt:SetWidth(126)
+        guildTxt:SetJustifyH("LEFT")
+        row.guildTxt = guildTxt
+
+        local classTxt = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        classTxt:SetPoint("LEFT", row, "LEFT", 336, 0)
+        classTxt:SetWidth(94)
+        classTxt:SetJustifyH("LEFT")
+        row.classTxt = classTxt
+
+        local lvlTxt = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+        lvlTxt:SetPoint("LEFT", row, "LEFT", 436, 0)
+        lvlTxt:SetWidth(44)
+        lvlTxt:SetJustifyH("CENTER")
+        row.lvlTxt = lvlTxt
+
+        local ilvlTxt = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        ilvlTxt:SetPoint("LEFT", row, "LEFT", 488, 0)
+        ilvlTxt:SetWidth(64)
+        ilvlTxt:SetJustifyH("RIGHT")
+        row.ilvlTxt = ilvlTxt
+
+        local gsTxt = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        gsTxt:SetPoint("LEFT", row, "LEFT", 560, 0)
+        gsTxt:SetWidth(120)
+        gsTxt:SetJustifyH("RIGHT")
+        row.gsTxt = gsTxt
+
+        row:SetScript("OnEnter", ---@param self TacoTipDashLbRow
+            function(self)
+                self.bg:SetColorTexture(1.0, 0.78, 0.12, 0.16)
+                if (self.entry and GameTooltip) then
+                    local tok = lbClassTokenOf(self.entry)
+                    local cr, cg, cb = lbClassColor(tok)
+                    local gr, gg, gb = getGsQualityColor(self.entry.gs)
+                    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                    GameTooltip:ClearLines()
+                    GameTooltip:AddLine(tostring(self.entry.name or "Unknown"), cr, cg, cb)
+                    GameTooltip:AddLine(lbClassDisplay(tok), cr, cg, cb)
+                    if (self.entry.guild and self.entry.guild ~= "") then
+                        GameTooltip:AddLine("<" .. tostring(self.entry.guild) .. ">", 0.65, 0.80, 1.0)
+                    end
+                    if ((tonumber(self.entry.level) or 0) > 0) then
+                        GameTooltip:AddDoubleLine("Level:", tostring(self.entry.level), 0.65, 0.70, 0.78, 1, 1, 1)
+                    end
+                    local pctTop = (viewBestGS > 0 and (tonumber(self.entry.gs) or 0) > 0)
+                        and string.format(" (%d%% of #1)", math.floor(((tonumber(self.entry.gs) or 0) / viewBestGS) * 100 + 0.5))
+                        or ""
+                    GameTooltip:AddDoubleLine("GearScore:",
+                        lbFormatComma(self.entry.gs or 0) .. pctTop, 0.65, 0.70, 0.78, gr, gg, gb)
+                    local ilvlV = tonumber(self.entry.ilvl) or 0
+                    GameTooltip:AddDoubleLine("Average iLvl:",
+                        ilvlV > 0 and string.format("%.1f", ilvlV) or "--",
+                        0.65, 0.70, 0.78, gr, gg, gb)
+                    if (self._gsRank) then
+                        GameTooltip:AddDoubleLine("GS Rank:", "#" .. tostring(self._gsRank), 0.65, 0.70, 0.78, 1, 0.84, 0.15)
+                    end
+                    GameTooltip:AddDoubleLine("Last Seen:", lbFormatRelativeTime(self.entry.timestamp),
+                        0.65, 0.70, 0.78, 0.8, 0.84, 0.88)
+                    if (type(rawget(_G, "TacoTipExtrasShowGear")) == "function") then
+                        GameTooltip:AddLine("Click to inspect gear", 0.55, 0.88, 0.65)
+                    end
+                    GameTooltip:Show()
+                end
+            end)
+        row:SetScript("OnLeave", ---@param self TacoTipDashLbRow
+            function(self)
+                self.bg:SetColorTexture(self._baseBg[1], self._baseBg[2], self._baseBg[3], self._baseBg[4])
+                if (GameTooltip) then GameTooltip:Hide() end
+            end)
+        row:SetScript("OnClick", ---@param self TacoTipDashLbRow
+            function(self)
+                local showGear = rawget(_G, "TacoTipExtrasShowGear")
+                if (self.entry and type(showGear) == "function") then
+                    pcall(showGear, self.entry)
+                end
+            end)
+
+        rows[r] = row
+    end
+
+    -- Scroll slider on right
+    local scrollBar = CreateFrame("Slider", nil, lbContainer)
+    scrollBar:SetPoint("TOPRIGHT", lbContainer, "TOPRIGHT", -10, -108)
+    scrollBar:SetPoint("BOTTOMRIGHT", lbContainer, "BOTTOMRIGHT", -10, 62)
+    scrollBar:SetWidth(12)
+    scrollBar:SetOrientation("VERTICAL")
+    scrollBar:SetMinMaxValues(0, 0)
+    scrollBar:SetValue(0)
+    scrollBar:SetValueStep(1)
+    if (scrollBar.SetObeyStepOnDrag) then scrollBar:SetObeyStepOnDrag(true) end
+    paintFlatBox(scrollBar, DASH_THEME.headerBg, DASH_THEME.borderSubtle)
+
+    local sbThumb = scrollBar:CreateTexture(nil, "OVERLAY")
+    sbThumb:SetTexture(WHITE8X8)
+    sbThumb:SetSize(10, 28)
+    sbThumb:SetVertexColor(0.87, 0.72, 0.20, 0.90)
+    scrollBar:SetThumbTexture(sbThumb)
+
+    -- Sync Progress Bar above status strip
+    local lbSyncBar = CreateFrame("StatusBar", nil, lbContainer)
+    lbSyncBar:SetPoint("BOTTOMLEFT", lbContainer, "BOTTOMLEFT", 12, 33)
+    lbSyncBar:SetPoint("BOTTOMRIGHT", lbContainer, "BOTTOMRIGHT", -12, 33)
+    lbSyncBar:SetHeight(16)
+    paintFlatBox(lbSyncBar, DASH_THEME.headerBg, DASH_THEME.borderSubtle)
+    if (lbSyncBar.SetStatusBarTexture) then
+        lbSyncBar:SetStatusBarTexture(WHITE8X8)
+    end
+    if (lbSyncBar.SetStatusBarColor) then
+        lbSyncBar:SetStatusBarColor(0.66, 0.48, 0.86, 0.85)
+    end
+    lbSyncBar:SetMinMaxValues(0, 1)
+    lbSyncBar:SetValue(0)
+    lbSyncBar:Hide()
+
+    local lbSyncText = lbSyncBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    lbSyncText:SetPoint("LEFT", lbSyncBar, "LEFT", 6, 0)
+    lbSyncText:SetText("")
+
+    -- Bottom Status Strip
+    local statusStrip = lbContainer:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    statusStrip:SetPoint("BOTTOMLEFT", lbContainer, "BOTTOMLEFT", 12, 10)
+    statusStrip:SetText("Rankings loading...")
+
+    local topBtn = createFlatActionCard(lbContainer, 50, 20, "Top", "plain", function()
+        scrollBar:SetValue(0)
+    end)
+    topBtn:SetPoint("BOTTOMRIGHT", lbContainer, "BOTTOMRIGHT", -10, 8)
+
+    local function jumpToMyRank()
+        if (myListIndex) then
+            local targetOffset = math.max(0, myListIndex - math.floor(visibleRowsCount / 2))
+            scrollBar:SetValue(targetOffset)
+            return
+        end
+        local myGUID = playerGUID()
+        if (myGUID) then
+            for idx, entry in ipairs(cachedLeaderboardList) do
+                if (entry.guid == myGUID) then
+                    local targetOffset = math.max(0, idx - math.floor(visibleRowsCount / 2))
+                    scrollBar:SetValue(targetOffset)
+                    return
+                end
+            end
+            if (currentTab ~= "all" or currentClassFilter ~= "ALL" or searchQuery ~= "") then
+                currentTab = "all"
+                allBtn:SetFlatColors(DASH_THEME.cardActiveBg, DASH_THEME.borderGold)
+                allyBtn:SetFlatColors(DASH_THEME.cardBg, DASH_THEME.borderSubtle)
+                hordeBtn:SetFlatColors(DASH_THEME.cardBg, DASH_THEME.borderSubtle)
+                currentClassFilter = "ALL"
+                classFilterBtn.text:SetText("Class: All")
+                classFilterBtn:SetFlatColors(DASH_THEME.cardBg, DASH_THEME.borderSubtle)
+                if (searchQuery ~= "") then
+                    searchQuery = ""
+                    lbSearch:SetText("")
+                    lbSearchPlaceholder:Show()
+                    lbSearchClearBtn:Hide()
+                end
+                if (frame and frame.RefreshEmbeddedLeaderboard) then
+                    frame.RefreshEmbeddedLeaderboard()
+                end
+                if (myListIndex) then
+                    local targetOffset = math.max(0, myListIndex - math.floor(visibleRowsCount / 2))
+                    scrollBar:SetValue(targetOffset)
+                end
+            end
+        end
+    end
+
+    local myRankBtn = createFlatActionCard(lbContainer, 70, 20, "My Rank", "gold", jumpToMyRank)
+    myRankBtn:SetPoint("RIGHT", topBtn, "LEFT", -6, 0)
+    kpiSelfBtn:SetScript("OnMouseDown", jumpToMyRank)
+
+    if (frame) then
+        frame._lbMyRankBtn = myRankBtn
+        frame._lbClassFilterBtn = classFilterBtn
+        frame._lbSortButtons = { gs = sortGsBtn, ilvl = sortIlvlBtn, level = sortLvlBtn }
+    end
+
+    local function updateRows()
+        local total = #cachedLeaderboardList
+        local maxScroll = math.max(0, total - visibleRowsCount)
+        if (currentOffset > maxScroll) then currentOffset = maxScroll end
+        if (currentOffset < 0) then currentOffset = 0 end
+        scrollBar:SetMinMaxValues(0, maxScroll)
+        if (sbThumb) then
+            if (sbThumb.SetSize) then
+                local thumbH = total > visibleRowsCount
+                    and math.max(22, math.min(120, math.floor(240 * (visibleRowsCount / total))))
+                    or 28
+                sbThumb:SetSize(10, thumbH)
+            end
+            if (sbThumb.SetAlpha) then
+                sbThumb:SetAlpha(maxScroll > 0 and 0.95 or 0.25)
+            end
+        end
+
+        local myGUID = playerGUID()
+        local getAtlas = rawget(_G, "GetClassAtlas")
+        for r = 1, visibleRowsCount do
+            local entryIdx = currentOffset + r
+            local entry = cachedLeaderboardList[entryIdx]
+            local row = rows[r]
+            if (entry) then
+                row.entry = entry
+                local rank = entry._gsRank or entry.rank or entryIdx
+                row._gsRank = rank
+                local rr, rg, rb = getRankRangeColor(rank, total)
+                row.rankTxt:SetText("#" .. tostring(rank))
+                row.rankTxt:SetTextColor(rr, rg, rb)
+
+                local tok = lbClassTokenOf(entry)
+                local cr, cg, cb = lbClassColor(tok)
+                row.classBar:SetColorTexture(cr, cg, cb, 0.9)
+
+                local isMe = (myGUID ~= nil and entry.guid == myGUID)
+                row._isPlayer = isMe
+                if (isMe) then
+                    row.podiumBg:SetColorTexture(0.70, 0.86, 0.20, 0.14)
+                    row.podiumBg:Show()
+                elseif (rank == 1) then
+                    row.podiumBg:SetColorTexture(1.00, 0.84, 0.00, 0.10)
+                    row.podiumBg:Show()
+                elseif (rank == 2) then
+                    row.podiumBg:SetColorTexture(0.82, 0.84, 0.88, 0.07)
+                    row.podiumBg:Show()
+                elseif (rank == 3) then
+                    row.podiumBg:SetColorTexture(0.85, 0.55, 0.24, 0.07)
+                    row.podiumBg:Show()
+                else
+                    row.podiumBg:Hide()
+                end
+
+                local iconShown = false
+                if (row.classIcon and type(getAtlas) == "function" and tok ~= "UNKNOWN") then
+                    local okAtlas, atlas = pcall(getAtlas, tok)
+                    local setAtlas = row.classIcon.SetAtlas
+                    if (okAtlas and type(atlas) == "string" and atlas ~= "" and type(setAtlas) == "function") then
+                        local okSet = pcall(setAtlas, row.classIcon, atlas)
+                        if (okSet) then
+                            row.classIcon:Show()
+                            iconShown = true
+                        end
+                    end
+                end
+                if (row.classIcon and not iconShown) then
+                    row.classIcon:Hide()
+                end
+                row.nameTxt:ClearAllPoints()
+                row.nameTxt:SetPoint("LEFT", row, "LEFT", iconShown and 62 or 44, 0)
+                row.nameTxt:SetWidth(iconShown and 136 or 154)
+
+                local pName = entry.name or "Unknown"
+                if (isMe) then
+                    pName = "|cffffd100► |r" .. pName
+                end
+                row.nameTxt:SetText(pName)
+                row.nameTxt:SetTextColor(cr, cg, cb)
+
+                row.guildTxt:SetText(entry.guild and entry.guild ~= "" and ("<" .. entry.guild .. ">") or "")
+                row.classTxt:SetText(lbClassDisplay(tok))
+                row.classTxt:SetTextColor(cr, cg, cb)
+
+                local lvl = tonumber(entry.level) or 0
+                row.lvlTxt:SetText(lvl > 0 and tostring(lvl) or "")
+
+                local gsVal = tonumber(entry.gs) or 0
+                local gr, gg, gb = getGsQualityColor(gsVal)
+                row.gsTxt:SetText(lbFormatComma(gsVal))
+                row.gsTxt:SetTextColor(gr, gg, gb)
+
+                if (viewBestGS > 0 and gsVal > 0) then
+                    local ratio = math.min(1, math.max(0.03, gsVal / viewBestGS))
+                    row.gsBar:SetWidth(math.max(2, math.floor(120 * ratio + 0.5)))
+                    row.gsBar:SetVertexColor(gr, gg, gb, 0.16)
+                    row.gsBar:Show()
+                else
+                    row.gsBar:Hide()
+                end
+
+                local ilvlVal = tonumber(entry.ilvl) or 0
+                if (ilvlVal > 0) then
+                    row.ilvlTxt:SetText(string.format("%.1f", ilvlVal))
+                    row.ilvlTxt:SetTextColor(gr, gg, gb)
+                else
+                    row.ilvlTxt:SetText("--")
+                    row.ilvlTxt:SetTextColor(0.55, 0.58, 0.62)
+                end
+
+                row:Show()
+            else
+                row.entry = nil
+                row:Hide()
+            end
+        end
+
+        local realmName = _G.GetRealmName and _G.GetRealmName() or "Realm"
+        if (total == 0) then
+            if (searchQuery ~= "" or currentClassFilter ~= "ALL") then
+                lbEmptyText:SetText("No players match the current filters.\nClear the search box or reset Class filter to All.")
+            else
+                lbEmptyText:SetText("No ranked players recorded yet on " ..
+                    realmName .. ".\nInspect players in-world or trigger a peer sync.")
+            end
+            lbEmptyText:Show()
+            statusStrip:SetText("|cff888888No matching players recorded on " .. realmName .. ".|r")
+        elseif (myListIndex) then
+            lbEmptyText:Hide()
+            statusStrip:SetText(string.format("|cffb4e634Standing:|r View #%s · GS #%s on %s",
+                lbFormatComma(myListIndex),
+                lbFormatComma((cachedLeaderboardList[myListIndex] and cachedLeaderboardList[myListIndex]._gsRank) or myListIndex),
+                realmName))
+        else
+            lbEmptyText:Hide()
+            statusStrip:SetText(string.format("|cff9ba3aeLeaderboard:|r %s player(s) tracked on %s",
+                lbFormatComma(total), realmName))
+        end
+    end
+
+    scrollBar:SetScript("OnValueChanged", function(_, val)
+        currentOffset = math.floor(val + 0.5)
+        updateRows()
+    end)
+
+    lbContainer:EnableMouseWheel(true)
+    lbContainer:SetScript("OnMouseWheel", function(_, delta)
+        local minV, maxV = scrollBar:GetMinMaxValues()
+        local curV = scrollBar:GetValue()
+        local nextV = math.max(minV, math.min(maxV, curV - delta * 2))
+        scrollBar:SetValue(nextV)
+    end)
+
+    local function updateDashboardSyncProgress()
+        local getProg = rawget(_G, "TacoTipExtrasGetSyncProgress")
+        local prog = type(getProg) == "function" and getProg() or nil
+        if (type(prog) ~= "table" or not prog.status or prog.status == "idle") then
+            lbSyncBar:Hide()
+            return
+        end
+        local pct = tonumber(prog.percent) or 0
+        if (pct < 0) then pct = 0 elseif (pct > 1) then pct = 1 end
+        if (prog.status == "syncing" and pct <= 0) then
+            pct = 0.08
+        elseif (prog.status == "complete" or prog.status == "failed") then
+            pct = 1
+        end
+
+        local msg = tostring(prog.message or "")
+        local label
+        if (prog.status == "complete") then
+            if (lbSyncBar.SetStatusBarColor) then lbSyncBar:SetStatusBarColor(0.24, 0.78, 0.34, 0.85) end
+            label = "Complete (100%)" .. (msg ~= "" and (" - " .. msg) or "")
+            if (setSyncStatusText) then setSyncStatusText("|cff40e060✓ " .. label .. "|r") end
+        elseif (prog.status == "failed") then
+            if (lbSyncBar.SetStatusBarColor) then lbSyncBar:SetStatusBarColor(0.86, 0.24, 0.24, 0.85) end
+            label = "Failed" .. (msg ~= "" and (" - " .. msg) or "")
+            if (setSyncStatusText) then setSyncStatusText("|cfff55555✗ " .. label .. "|r") end
+        else
+            if (lbSyncBar.SetStatusBarColor) then lbSyncBar:SetStatusBarColor(0.66, 0.48, 0.86, 0.85) end
+            label = string.format("Syncing (%d%%)%s", math.floor(pct * 100 + 0.5),
+                msg ~= "" and (" - " .. msg) or "")
+            if (setSyncStatusText) then setSyncStatusText("|cffcfa8ff" .. label .. "|r") end
+        end
+
+        lbSyncBar:SetValue(pct)
+        lbSyncText:SetText(label)
+        lbSyncBar:Show()
+    end
+
+    local function refreshLeaderboardData()
+        if (frame and type(frame.IsShown) == "function" and not frame:IsShown()) then
+            return
+        end
+        if (lbContainer and type(lbContainer.IsShown) == "function" and not lbContainer:IsShown()) then
+            return
+        end
+        local rankDB = rawget(_G, "TacoTipExtrasRankDB")
+        if (not rankDB or type(rankDB.GetLeaderboard) ~= "function") then
+            cachedLeaderboardList = {}
+            viewBestGS = 1
+            myListIndex = nil
+            kpiCountVal:SetText("|cff8888880|r players tracked")
+            kpiLeaderVal:SetText("|cff888888Database unavailable|r")
+            kpiSelfVal:SetText("|cff888888Not ranked yet|r")
+            updateRows()
+            updateDashboardSyncProgress()
+            return
+        end
+
+        local rawList, realmTotal = rankDB.GetLeaderboard(nil, currentTab, currentClassFilter, searchQuery, nil)
+        cachedLeaderboardList = rawList or {}
+        local viewTotal = #cachedLeaderboardList
+        local totalAll = tonumber(realmTotal) or viewTotal
+
+        viewBestGS = 1
+        local topEntry = nil
+        local myGUID = playerGUID()
+        for idx = 1, viewTotal do
+            local entry = cachedLeaderboardList[idx]
+            entry._gsRank = entry.rank or idx
+            local gsV = tonumber(entry.gs) or 0
+            if (gsV > viewBestGS) then
+                viewBestGS = gsV
+            end
+            if (not topEntry or gsV > (tonumber(topEntry.gs) or 0)) then
+                topEntry = entry
+            end
+        end
+
+        if (currentSort ~= "gs" and viewTotal > 1) then
+            table.sort(cachedLeaderboardList, function(a, b)
+                if (currentSort == "ilvl") then
+                    local ai = tonumber(a.ilvl) or 0
+                    local bi = tonumber(b.ilvl) or 0
+                    if (ai ~= bi) then return ai > bi end
+                elseif (currentSort == "level") then
+                    local al = tonumber(a.level) or 0
+                    local bl = tonumber(b.level) or 0
+                    if (al ~= bl) then return al > bl end
+                end
+                return (tonumber(a.gs) or 0) > (tonumber(b.gs) or 0)
+            end)
+        end
+
+        myListIndex = nil
+        if (myGUID) then
+            for idx = 1, viewTotal do
+                if (cachedLeaderboardList[idx].guid == myGUID) then
+                    myListIndex = idx
+                    break
+                end
+            end
+        end
+
+        -- Update KPI Strip
+        if (viewTotal ~= totalAll) then
+            kpiCountVal:SetText(string.format("|cffffd100%s|r shown · |cff9ba3ae%s total|r",
+                lbFormatComma(viewTotal), lbFormatComma(totalAll)))
+        else
+            kpiCountVal:SetText(string.format("|cffffd100%s|r player(s) tracked", lbFormatComma(viewTotal)))
+        end
+
+        if (topEntry) then
+            local tTok = lbClassTokenOf(topEntry)
+            local tCr, tCg, tCb = lbClassColor(tTok)
+            local tHex = lbHexColor(tCr, tCg, tCb)
+            local tIlvl = tonumber(topEntry.ilvl) or 0
+            local ilvlPart = tIlvl > 0 and string.format(" · %.1f", tIlvl) or ""
+            kpiLeaderVal:SetText(string.format("|cff%s%s|r · |cffffd100%s|r GS%s",
+                tHex, tostring(topEntry.name or "Unknown"), lbFormatComma(topEntry.gs or 0), ilvlPart))
+        else
+            kpiLeaderVal:SetText("|cff888888No leader recorded|r")
+        end
+
+        local ovRank, classRank, classRankTotal = nil, nil, totalAll
+        if (myGUID and type(rankDB.GetPlayerRank) == "function") then
+            local okR, ov, _, cR, totR = pcall(rankDB.GetPlayerRank, myGUID)
+            if (okR and type(ov) == "number" and ov > 0) then
+                ovRank = ov
+                classRank = tonumber(cR)
+                classRankTotal = tonumber(totR) or totalAll
+            end
+        end
+        if (ovRank) then
+            local pct = math.max(1, math.floor((ovRank / math.max(1, classRankTotal)) * 100 + 0.5))
+            local cPart = (classRank and classRank > 0) and (" · #" .. tostring(classRank) .. " Class") or ""
+            kpiSelfVal:SetText(string.format("|cffb4e634#%s Overall|r%s |cff9ba3ae(Top %d%%)|r",
+                lbFormatComma(ovRank), cPart, pct))
+        elseif (myListIndex) then
+            kpiSelfVal:SetText(string.format("|cffb4e634#%s in view|r", lbFormatComma(myListIndex)))
+        else
+            kpiSelfVal:SetText("|cff888888Not ranked yet|r")
+        end
+
+        updateRows()
+        updateDashboardSyncProgress()
+    end
+
+    local function setTab(tabName)
+        currentTab = tabName
+        allBtn:SetFlatColors(tabName == "all" and DASH_THEME.cardActiveBg or DASH_THEME.cardBg,
+            tabName == "all" and DASH_THEME.borderGold or DASH_THEME.borderSubtle)
+        allyBtn:SetFlatColors(tabName == "alliance" and DASH_THEME.cardActiveBg or DASH_THEME.cardBg,
+            tabName == "alliance" and DASH_THEME.borderGold or DASH_THEME.borderSubtle)
+        hordeBtn:SetFlatColors(tabName == "horde" and DASH_THEME.cardActiveBg or DASH_THEME.cardBg,
+            tabName == "horde" and DASH_THEME.borderGold or DASH_THEME.borderSubtle)
+        currentOffset = 0
+        scrollBar:SetValue(0)
+        refreshLeaderboardData()
+    end
+
+    local function setSort(sortKey)
+        currentSort = sortKey
+        refreshSortColumnLabels()
+        currentOffset = 0
+        scrollBar:SetValue(0)
+        refreshLeaderboardData()
+    end
+
+    sortGsBtn:SetScript("OnClick", function() setSort("gs") end)
+    sortIlvlBtn:SetScript("OnClick", function() setSort("ilvl") end)
+    sortLvlBtn:SetScript("OnClick", function() setSort("level") end)
+
+    local function setClassFilter(tok)
+        currentClassFilter = tok or "ALL"
+        if (currentClassFilter == "ALL") then
+            classFilterBtn.text:SetText("Class: All")
+            classFilterBtn:SetFlatColors(DASH_THEME.cardBg, DASH_THEME.borderSubtle)
+        else
+            local cr, cg, cb = lbClassColor(currentClassFilter)
+            classFilterBtn.text:SetText("|cff" .. lbHexColor(cr, cg, cb) .. lbClassDisplay(currentClassFilter) .. "|r")
+            classFilterBtn:SetFlatColors(DASH_THEME.cardActiveBg, DASH_THEME.borderGold)
+        end
+        currentOffset = 0
+        scrollBar:SetValue(0)
+        refreshLeaderboardData()
+    end
+
+    classFilterBtn:SetScript("OnMouseDown", function(self)
+        if (type(openFlatPickerMenu) ~= "function") then
+            setClassFilter("ALL")
+            return
+        end
+        local choices = {
+            { value = "ALL", text = "All Classes" },
+        }
+        for _, def in ipairs(DASH_LB_CLASSES) do
+            local cr, cg, cb = lbClassColor(def.token)
+            choices[#choices + 1] = {
+                value = def.token,
+                text = "|cff" .. lbHexColor(cr, cg, cb) .. lbClassDisplay(def.token) .. "|r",
+            }
+        end
+        openFlatPickerMenu(self, choices, currentClassFilter, function(val)
+            setClassFilter(val)
+        end)
+    end)
+
+    allBtn:SetScript("OnMouseDown", function() setTab("all") end)
+    allyBtn:SetScript("OnMouseDown", function() setTab("alliance") end)
+    hordeBtn:SetScript("OnMouseDown", function() setTab("horde") end)
+
+    lbSearch:SetScript("OnTextChanged", function(self)
+        local q = self:GetText() or ""
+        if (q == "") then
+            lbSearchPlaceholder:Show()
+            lbSearchClearBtn:Hide()
+        else
+            lbSearchPlaceholder:Hide()
+            lbSearchClearBtn:Show()
+        end
+        searchQuery = q
+        currentOffset = 0
+        scrollBar:SetValue(0)
+        refreshLeaderboardData()
+    end)
+
+    syncQuickBtn:SetScript("OnMouseDown", function()
+        local syncNow = rawget(_G, "TacoTipExtrasSyncNow")
+        if (type(syncNow) == "function") then
+            pcall(syncNow, true)
+        elseif (type(_G.SlashCmdList) == "table" and type(_G.SlashCmdList.TTGSSYNC) == "function") then
+            pcall(_G.SlashCmdList.TTGSSYNC, "")
+        end
+        refreshLeaderboardData()
+    end)
+
+    popupBtn:SetScript("OnMouseDown", function()
+        local toggle = rawget(_G, "TacoTipExtrasToggleLeaderboard")
+        if (type(toggle) == "function") then
+            pcall(toggle)
+        elseif (type(_G.SlashCmdList) == "table" and type(_G.SlashCmdList.TACOTIPEXTRAS) == "function") then
+            pcall(_G.SlashCmdList.TACOTIPEXTRAS, "ranks")
+        end
+    end)
+
+    if (frame) then
+        frame.RefreshEmbeddedLeaderboard = refreshLeaderboardData
+    end
+    rawset(_G, "TacoTip_RefreshExtrasLeaderboardUI", refreshLeaderboardData)
+
+    return lbContainer, updateDashboardSyncProgress
+end
+
 local function createDashboard()
     local frame = CreateFrame("Frame", "TacoTipDashboard", UIParent)
     frame:SetSize(1000, 600)
@@ -6687,589 +7685,17 @@ local function createDashboard()
 
         ey = addSectionHeader(extrasChild, "Leaderboard & Server Rankings", ey, "extras")
 
-        -- ====================================================================
-        -- Embedded Leaderboard Surface
-        -- ====================================================================
-        local lbContainer = CreateFrame("Frame", nil, extrasChild)
-        lbContainer:SetSize(DASH_CARD_W, 372)
-        paintFlatBox(lbContainer, DASH_THEME.cardBg, DASH_THEME.borderGold)
-        lbContainer.searchText = "server leaderboard rankings gearscore ranks ex"
-
-        local currentTab = "all"
-        local searchQuery = ""
-        local currentOffset = 0
-        local visibleRowsCount = 10
-        local cachedLeaderboardList = {}
         local syncStatusText
-        local updateDashboardSyncProgress
-
-        -- Toolbar (y = -8)
-        local allBtn = createFlatActionCard(lbContainer, 80, 24, "All Realm", "gold")
-        allBtn:SetPoint("TOPLEFT", lbContainer, "TOPLEFT", 10, -8)
-
-        local allyBtn = createFlatActionCard(lbContainer, 75, 24, "Alliance", "plain")
-        allyBtn:SetPoint("LEFT", allBtn, "RIGHT", 6, 0)
-
-        local hordeBtn = createFlatActionCard(lbContainer, 70, 24, "Horde", "plain")
-        hordeBtn:SetPoint("LEFT", allyBtn, "RIGHT", 6, 0)
-
-        local lbSearch = CreateFrame("EditBox", nil, lbContainer, "InputBoxTemplate")
-        lbSearch:SetSize(124, 20)
-        lbSearch:SetPoint("LEFT", hordeBtn, "RIGHT", 14, 0)
-        lbSearch:SetAutoFocus(false)
-        lbSearch:SetFontObject("GameFontHighlightSmall")
-
-        local lbSearchPlaceholder = lbSearch:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-        lbSearchPlaceholder:SetPoint("LEFT", lbSearch, "LEFT", 4, 0)
-        lbSearchPlaceholder:SetText("Filter player/guild...")
-
-        local lbSearchClearBtn = createFlatActionCard(lbContainer, 18, 18, "x", "plain", function()
-            lbSearch:SetText("")
-            lbSearch:ClearFocus()
-        end, "Clear Filter", "Reset player/guild search filter.")
-        lbSearchClearBtn:SetPoint("LEFT", lbSearch, "RIGHT", 2, 0)
-        lbSearchClearBtn:Hide()
-
-        local syncQuickBtn = createFlatActionCard(lbContainer, 80, 24, "Sync Now", "emerald")
-        syncQuickBtn:SetPoint("TOPRIGHT", lbContainer, "TOPRIGHT", -10, -8)
-
-        local popupBtn = createFlatActionCard(lbContainer, 90, 24, "Open Popup", "plain")
-        popupBtn:SetPoint("RIGHT", syncQuickBtn, "LEFT", -6, 0)
-
-        -- Column Header Bar (y = -38, height 22)
-        local tableHeader = CreateFrame("Frame", nil, lbContainer)
-        tableHeader:SetPoint("TOPLEFT", lbContainer, "TOPLEFT", 10, -38)
-        tableHeader:SetSize(712, 22)
-        paintFlatBox(tableHeader, DASH_THEME.headerBg, DASH_THEME.borderSubtle)
-
-        local colRank = tableHeader:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        colRank:SetPoint("LEFT", tableHeader, "LEFT", 8, 0)
-        colRank:SetText("|cffffd100#|r")
-
-        local colPlayer = tableHeader:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        colPlayer:SetPoint("LEFT", tableHeader, "LEFT", 42, 0)
-        colPlayer:SetText("|cffffd100Player|r")
-
-        local colGuild = tableHeader:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        colGuild:SetPoint("LEFT", tableHeader, "LEFT", 195, 0)
-        colGuild:SetText("|cffffd100Guild|r")
-
-        local colLvl = tableHeader:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        colLvl:SetPoint("LEFT", tableHeader, "LEFT", 335, 0)
-        colLvl:SetText("|cffffd100Lvl|r")
-
-        local colSpec = tableHeader:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        colSpec:SetPoint("LEFT", tableHeader, "LEFT", 375, 0)
-        colSpec:SetText("|cffffd100Spec|r")
-
-        local colILvl = tableHeader:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        colILvl:SetPoint("LEFT", tableHeader, "LEFT", 485, 0)
-        colILvl:SetText("|cffffd100iLvl|r")
-
-        local colGS = tableHeader:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        colGS:SetPoint("LEFT", tableHeader, "LEFT", 545, 0)
-        colGS:SetText("|cffffd100GearScore|r")
-
-        local lbEmptyText = lbContainer:CreateFontString(nil, "ARTWORK", "GameFontDisable")
-        lbEmptyText:SetPoint("CENTER", lbContainer, "CENTER", -8, -12)
-        lbEmptyText:SetWidth(520)
-        lbEmptyText:SetJustifyH("CENTER")
-        lbEmptyText:SetText("No ranked players recorded yet.\nInspect players in-world or trigger a peer sync.")
-        lbEmptyText:Hide()
-
-        -- 10 Rows
-        local rows = {}
-        for r = 1, visibleRowsCount do
-            local row = CreateFrame("Button", nil, lbContainer)
-            row:SetSize(692, 24)
-            row:SetPoint("TOPLEFT", lbContainer, "TOPLEFT", 10, -62 - (r - 1) * 25)
-
-            local rbg = row:CreateTexture(nil, "BACKGROUND")
-            rbg:SetAllPoints()
-            if (r % 2 == 0) then
-                rbg:SetColorTexture(1, 1, 1, 0.03)
-            else
-                rbg:SetColorTexture(0, 0, 0, 0.20)
-            end
-            row.bg = rbg
-
-            local classBar = row:CreateTexture(nil, "ARTWORK")
-            classBar:SetPoint("LEFT", row, "LEFT", 0, 0)
-            classBar:SetSize(3, 24)
-            classBar:SetColorTexture(0.7, 0.7, 0.7, 1)
-            row.classBar = classBar
-
-            local rankTxt = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-            rankTxt:SetPoint("LEFT", row, "LEFT", 8, 0)
-            row.rankTxt = rankTxt
-
-            local nameTxt = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-            nameTxt:SetPoint("LEFT", row, "LEFT", 42, 0)
-            nameTxt:SetWidth(148)
-            nameTxt:SetJustifyH("LEFT")
-            row.nameTxt = nameTxt
-
-            local guildTxt = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-            guildTxt:SetPoint("LEFT", row, "LEFT", 195, 0)
-            guildTxt:SetWidth(135)
-            guildTxt:SetJustifyH("LEFT")
-            row.guildTxt = guildTxt
-
-            local lvlTxt = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-            lvlTxt:SetPoint("LEFT", row, "LEFT", 335, 0)
-            row.lvlTxt = lvlTxt
-
-            local specTxt = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-            specTxt:SetPoint("LEFT", row, "LEFT", 375, 0)
-            specTxt:SetWidth(105)
-            specTxt:SetJustifyH("LEFT")
-            row.specTxt = specTxt
-
-            local ilvlTxt = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-            ilvlTxt:SetPoint("LEFT", row, "LEFT", 485, 0)
-            row.ilvlTxt = ilvlTxt
-
-            local gsTxt = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-            gsTxt:SetPoint("LEFT", row, "LEFT", 545, 0)
-            row.gsTxt = gsTxt
-
-            row:SetScript("OnEnter", function(self)
-                self.bg:SetColorTexture(1.0, 0.78, 0.12, 0.15)
-                if (self.entry) then
-                    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                    GameTooltip:ClearLines()
-                    GameTooltip:AddLine(tostring(self.entry.name or "Unknown"), 1, 1, 1)
-                    if (self.entry.guild and self.entry.guild ~= "") then
-                        GameTooltip:AddLine("<" .. tostring(self.entry.guild) .. ">", 0.6, 0.8, 1)
-                    end
-                    GameTooltip:AddLine("GearScore: " .. tostring(self.entry.gs or 0), 1, 0.82, 0)
-                    if (self.entry.ilvl and self.entry.ilvl > 0) then
-                        GameTooltip:AddLine("Average iLvl: " .. tostring(self.entry.ilvl), 0.8, 0.8, 0.8)
-                    end
-                    GameTooltip:Show()
-                end
-            end)
-            row:SetScript("OnLeave", function(self)
-                if (r % 2 == 0) then
-                    self.bg:SetColorTexture(1, 1, 1, 0.03)
-                else
-                    self.bg:SetColorTexture(0, 0, 0, 0.20)
-                end
-                GameTooltip:Hide()
-            end)
-
-            rows[r] = row
-        end
-
-        -- Scroll slider on right (vertical flat slider matching chronicle scrollbar)
-        local scrollBar = CreateFrame("Slider", nil, lbContainer)
-        scrollBar:SetPoint("TOPRIGHT", lbContainer, "TOPRIGHT", -10, -62)
-        scrollBar:SetPoint("BOTTOMRIGHT", lbContainer, "BOTTOMRIGHT", -10, 61)
-        scrollBar:SetWidth(12)
-        scrollBar:SetOrientation("VERTICAL")
-        scrollBar:SetMinMaxValues(0, 0)
-        scrollBar:SetValue(0)
-        scrollBar:SetValueStep(1)
-        if (scrollBar.SetObeyStepOnDrag) then scrollBar:SetObeyStepOnDrag(true) end
-        paintFlatBox(scrollBar, DASH_THEME.headerBg, DASH_THEME.borderSubtle)
-
-        local sbThumb = scrollBar:CreateTexture(nil, "OVERLAY")
-        sbThumb:SetTexture(WHITE8X8)
-        sbThumb:SetSize(10, 28)
-        sbThumb:SetVertexColor(0.87, 0.72, 0.20, 0.90)
-        scrollBar:SetThumbTexture(sbThumb)
-
-        -- Sync Progress Bar above status strip
-        local lbSyncBar = CreateFrame("StatusBar", nil, lbContainer)
-        lbSyncBar:SetPoint("BOTTOMLEFT", lbContainer, "BOTTOMLEFT", 12, 33)
-        lbSyncBar:SetPoint("BOTTOMRIGHT", lbContainer, "BOTTOMRIGHT", -12, 33)
-        lbSyncBar:SetHeight(16)
-        paintFlatBox(lbSyncBar, DASH_THEME.headerBg, DASH_THEME.borderSubtle)
-        if (lbSyncBar.SetStatusBarTexture) then
-            lbSyncBar:SetStatusBarTexture(WHITE8X8)
-        end
-        if (lbSyncBar.SetStatusBarColor) then
-            lbSyncBar:SetStatusBarColor(0.66, 0.48, 0.86, 0.85)
-        end
-        lbSyncBar:SetMinMaxValues(0, 1)
-        lbSyncBar:SetValue(0)
-        lbSyncBar:Hide()
-
-        local lbSyncText = lbSyncBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        lbSyncText:SetPoint("LEFT", lbSyncBar, "LEFT", 6, 0)
-        lbSyncText:SetText("")
-
-        -- Bottom Status Strip
-        local statusStrip = lbContainer:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        statusStrip:SetPoint("BOTTOMLEFT", lbContainer, "BOTTOMLEFT", 12, 10)
-        statusStrip:SetText("Rankings loading...")
-
-        local topBtn = createFlatActionCard(lbContainer, 50, 20, "Top", "plain", function()
-            scrollBar:SetValue(0)
-        end)
-        topBtn:SetPoint("BOTTOMRIGHT", lbContainer, "BOTTOMRIGHT", -10, 8)
-
-        local myRankBtn = createFlatActionCard(lbContainer, 70, 20, "My Rank", "gold", function()
-            local myGUID = playerGUID()
-            if (myGUID) then
-                for idx, entry in ipairs(cachedLeaderboardList) do
-                    if (entry.guid == myGUID) then
-                        local targetOffset = math.max(0, idx - math.floor(visibleRowsCount / 2))
-                        scrollBar:SetValue(targetOffset)
-                        break
-                    end
-                end
-            end
-        end)
-        myRankBtn:SetPoint("RIGHT", topBtn, "LEFT", -6, 0)
-        frame._lbMyRankBtn = myRankBtn
-
-        local function getEntryClassColor(classToken)
-            if (classToken == "SHAMAN" and (not TacoTipConfig or TacoTipConfig.shaman_blue ~= false)) then
-                return 0.0, 0.44, 0.87
-            end
-            local colors = _G.CUSTOM_CLASS_COLORS or _G.RAID_CLASS_COLORS
-            local c = colors and classToken and colors[classToken]
-            if (c) then
-                return c.r, c.g, c.b
-            end
-            return 0.82, 0.82, 0.82
-        end
-
-        local function getGsQualityColor(score)
-            local s = tonumber(score)
-            if (not s or s <= 0) then
-                return 0.50, 0.50, 0.50
-            end
-            local gsModule = rawget(_G, "TT_GS")
-            if (gsModule and type(gsModule.GetQuality) == "function") then
-                local ok, r, g, b = pcall(gsModule.GetQuality, gsModule, s)
-                if (ok and type(r) == "number") then
-                    return r, g, b
-                end
-            end
-            -- Client-aware GearScore range bands: Classic Era/Forever: 200, TBC: 400, Retail/Titanforge: 1000
-            local bSize = 1000
-            if (CI and ((CI.IsClassic and CI:IsClassic()) or (CI.IsForever and CI:IsForever()))) then
-                bSize = 200
-            elseif (CI and CI.IsTBC and CI:IsTBC()) then
-                bSize = 400
-            end
-            if (s > bSize * 6) then
-                return 0.92, 0.10, 0.10 -- Artifact
-            elseif (s > bSize * 5) then
-                return 1.00, 0.63, 0.00 -- Legendary
-            elseif (s > bSize * 4) then
-                return 0.63, 0.20, 0.83 -- Epic
-            elseif (s > bSize * 3) then
-                return 0.12, 0.40, 0.83 -- Superior
-            elseif (s > bSize * 2) then
-                return 0.12, 0.81, 0.04 -- Uncommon
-            elseif (s > bSize) then
-                return 1.00, 1.00, 1.00 -- Common
-            end
-            return 0.50, 0.50, 0.50     -- Trash
-        end
-
-        local function getRankRangeColor(rank, total)
-            local rNum = tonumber(rank)
-            if (not rNum) then return 0.62, 0.62, 0.62 end
-            if (rNum == 1) then return 1.00, 0.84, 0.00 end -- #1 Gold medal
-            if (rNum == 2) then return 0.75, 0.75, 0.75 end -- #2 Silver medal
-            if (rNum == 3) then return 0.80, 0.50, 0.20 end -- #3 Bronze medal
-
-            local tot = tonumber(total)
-            if (tot and tot > 0) then
-                local fraction = (tot - rNum + 1) / tot
-                if (fraction >= 0.95) then
-                    return 1.00, 0.84, 0.00 -- Top 5% Gold
-                elseif (fraction >= 0.75) then
-                    return 0.63, 0.20, 0.83 -- Top 25% Epic Purple
-                elseif (fraction >= 0.50) then
-                    return 0.12, 0.40, 0.83 -- Top 50% Superior Blue
-                elseif (fraction >= 0.25) then
-                    return 0.12, 0.81, 0.04 -- Top 75% Uncommon Green
-                else
-                    return 1.00, 1.00, 1.00 -- Common White
-                end
-            end
-            return 0.62, 0.62, 0.62
-        end
-
-        local function isClassSpecValue(text, classToken)
-            if (type(text) ~= "string" or text == "") then
-                return false
-            end
-            local lowerText = string.lower(text)
-            if (type(classToken) == "string" and classToken ~= "" and lowerText == string.lower(classToken)) then
-                return true
-            end
-            local male = _G.LOCALIZED_CLASS_NAMES_MALE
-            if (type(male) == "table" and type(male[classToken]) == "string"
-                    and lowerText == string.lower(male[classToken])) then
-                return true
-            end
-            local female = _G.LOCALIZED_CLASS_NAMES_FEMALE
-            if (type(female) == "table" and type(female[classToken]) == "string"
-                    and lowerText == string.lower(female[classToken])) then
-                return true
-            end
-            return false
-        end
-
-        local function formatEntrySpecText(entry)
-            local isForever = CI and CI.IsForever and CI:IsForever() == true
-            local rawSpec = entry.specName
-            if (type(rawSpec) == "string" and rawSpec ~= "" and rawSpec ~= "Unknown") then
-                if (not isForever or not isClassSpecValue(rawSpec, entry.class)) then
-                    return rawSpec
-                end
-            end
-            if (not isForever) then
-                local sid = tonumber(entry.specID)
-                if (sid and sid > 0 and type(_G.GetSpecializationInfoByID) == "function") then
-                    local okSpec, _, sName = pcall(_G.GetSpecializationInfoByID, sid)
-                    if (okSpec and type(sName) == "string" and sName ~= "") then
-                        return sName
-                    end
-                end
-            end
-            return "--"
-        end
-
-        local function updateRows()
-            local total = #cachedLeaderboardList
-            local maxScroll = math.max(0, total - visibleRowsCount)
-            if (currentOffset > maxScroll) then currentOffset = maxScroll end
-            if (currentOffset < 0) then currentOffset = 0 end
-            scrollBar:SetMinMaxValues(0, maxScroll)
-            if (sbThumb) then
-                if (sbThumb.SetSize) then
-                    local thumbH = total > visibleRowsCount
-                        and math.max(22, math.min(120, math.floor(249 * (visibleRowsCount / total))))
-                        or 28
-                    sbThumb:SetSize(10, thumbH)
-                end
-                if (sbThumb.SetAlpha) then
-                    sbThumb:SetAlpha(maxScroll > 0 and 0.95 or 0.25)
-                end
-            end
-
-            local myGUID = playerGUID()
-            for r = 1, visibleRowsCount do
-                local entryIdx = currentOffset + r
-                local entry = cachedLeaderboardList[entryIdx]
-                local row = rows[r]
-                if (entry) then
-                    row.entry = entry
-                    local rank = entry.rank or entryIdx
-                    local rr, rg, rb = getRankRangeColor(rank, total)
-                    row.rankTxt:SetText("#" .. tostring(rank))
-                    row.rankTxt:SetTextColor(rr, rg, rb)
-
-                    local cr, cg, cb = getEntryClassColor(entry.class)
-                    row.classBar:SetColorTexture(cr, cg, cb, 0.9)
-
-                    local pName = entry.name or "Unknown"
-                    if (entry.guid == myGUID) then
-                        pName = "|cffffd100► |r" .. pName
-                    end
-                    row.nameTxt:SetText(pName)
-                    row.nameTxt:SetTextColor(cr, cg, cb)
-
-                    row.guildTxt:SetText(entry.guild and entry.guild ~= "" and ("<" .. entry.guild .. ">") or "")
-                    row.lvlTxt:SetText(tostring(entry.level or ""))
-
-                    row.specTxt:SetText(formatEntrySpecText(entry))
-
-                    local gsVal = entry.gs or 0
-                    local gr, gg, gb = getGsQualityColor(gsVal)
-                    row.gsTxt:SetText(tostring(gsVal))
-                    row.gsTxt:SetTextColor(gr, gg, gb)
-
-                    local ilvlVal = entry.ilvl or 0
-                    row.ilvlTxt:SetText(ilvlVal > 0 and tostring(ilvlVal) or "")
-                    row.ilvlTxt:SetTextColor(gr, gg, gb)
-
-                    row:Show()
-                else
-                    row.entry = nil
-                    row:Hide()
-                end
-            end
-
-            local realmName = _G.GetRealmName and _G.GetRealmName() or "Realm"
-            local myRank = nil
-            if (myGUID) then
-                for idx, entry in ipairs(cachedLeaderboardList) do
-                    if (entry.guid == myGUID) then
-                        myRank = idx
-                        break
-                    end
-                end
-            end
-            if (total == 0) then
-                if (searchQuery and searchQuery ~= "") then
-                    lbEmptyText:SetText(string.format(
-                        "No players match \"%s\".\nClick 'x' next to the filter box to show all players.",
-                        tostring(searchQuery)))
-                else
-                    lbEmptyText:SetText("No ranked players recorded yet on " ..
-                        realmName .. ".\nInspect players in-world or trigger a peer sync.")
-                end
-                lbEmptyText:Show()
-                statusStrip:SetText("|cff888888No matching players recorded on " .. realmName .. ".|r")
-            elseif (myRank) then
-                lbEmptyText:Hide()
-                statusStrip:SetText(string.format("|cffb4e634Standing:|r Rank |cffffd100#%d|r of %d on %s", myRank, total,
-                    realmName))
-            else
-                lbEmptyText:Hide()
-                statusStrip:SetText(string.format("|cff9ba3aeLeaderboard:|r %d player(s) tracked on %s", total, realmName))
-            end
-        end
-
-        scrollBar:SetScript("OnValueChanged", function(_, val)
-            currentOffset = math.floor(val + 0.5)
-            updateRows()
-        end)
-
-        lbContainer:EnableMouseWheel(true)
-        lbContainer:SetScript("OnMouseWheel", function(_, delta)
-            local minV, maxV = scrollBar:GetMinMaxValues()
-            local curV = scrollBar:GetValue()
-            local nextV = math.max(minV, math.min(maxV, curV - delta * 2))
-            scrollBar:SetValue(nextV)
-        end)
-
-        updateDashboardSyncProgress = function()
-            local getProg = rawget(_G, "TacoTipExtrasGetSyncProgress")
-            local prog = type(getProg) == "function" and getProg() or nil
-            if (type(prog) ~= "table" or not prog.status or prog.status == "idle") then
-                lbSyncBar:Hide()
-                return
-            end
-            local pct = tonumber(prog.percent) or 0
-            if (pct < 0) then
-                pct = 0
-            elseif (pct > 1) then
-                pct = 1
-            end
-            if (prog.status == "syncing" and pct <= 0) then
-                pct = 0.08
-            elseif (prog.status == "complete" or prog.status == "failed") then
-                pct = 1
-            end
-
-            local msg = tostring(prog.message or "")
-            local label
-            if (prog.status == "complete") then
-                if (lbSyncBar.SetStatusBarColor) then
-                    lbSyncBar:SetStatusBarColor(0.24, 0.78, 0.34, 0.85)
-                end
-                label = "Complete (100%)" .. (msg ~= "" and (" - " .. msg) or "")
+        local lbContainer, updateDashboardSyncProgress = buildDashboardLeaderboard(extrasChild, frame, DASH_CARD_W, {
+            openFlatPickerMenu = openFlatPickerMenu,
+            setSyncStatusText = function(txt)
                 if (syncStatusText) then
-                    syncStatusText:SetText("|cff40e060✓ " .. label .. "|r")
+                    syncStatusText:SetText(txt)
                 end
-            elseif (prog.status == "failed") then
-                if (lbSyncBar.SetStatusBarColor) then
-                    lbSyncBar:SetStatusBarColor(0.86, 0.24, 0.24, 0.85)
-                end
-                label = "Failed" .. (msg ~= "" and (" - " .. msg) or "")
-                if (syncStatusText) then
-                    syncStatusText:SetText("|cfff55555✗ " .. label .. "|r")
-                end
-            else
-                if (lbSyncBar.SetStatusBarColor) then
-                    lbSyncBar:SetStatusBarColor(0.66, 0.48, 0.86, 0.85)
-                end
-                label = string.format("Syncing (%d%%)%s", math.floor(pct * 100 + 0.5),
-                    msg ~= "" and (" - " .. msg) or "")
-                if (syncStatusText) then
-                    syncStatusText:SetText("|cffcfa8ff" .. label .. "|r")
-                end
-            end
+            end,
+        })
 
-            lbSyncBar:SetValue(pct)
-            lbSyncText:SetText(label)
-            lbSyncBar:Show()
-        end
-
-        local function refreshLeaderboardData()
-            if (frame and type(frame.IsShown) == "function" and not frame:IsShown()) then
-                return
-            end
-            if (lbContainer and type(lbContainer.IsShown) == "function" and not lbContainer:IsShown()) then
-                return
-            end
-            local rankDB = rawget(_G, "TacoTipExtrasRankDB")
-            if (not rankDB or type(rankDB.GetLeaderboard) ~= "function") then
-                cachedLeaderboardList = {}
-                updateRows()
-                updateDashboardSyncProgress()
-                return
-            end
-            local rawList = rankDB.GetLeaderboard(nil, currentTab, "ALL", searchQuery, nil)
-            cachedLeaderboardList = rawList or {}
-            updateRows()
-            updateDashboardSyncProgress()
-        end
-
-        local function setTab(tabName)
-            currentTab = tabName
-            allBtn:SetFlatColors(tabName == "all" and DASH_THEME.cardActiveBg or DASH_THEME.cardBg,
-                tabName == "all" and DASH_THEME.borderGold or DASH_THEME.borderSubtle)
-            allyBtn:SetFlatColors(tabName == "alliance" and DASH_THEME.cardActiveBg or DASH_THEME.cardBg,
-                tabName == "alliance" and DASH_THEME.borderGold or DASH_THEME.borderSubtle)
-            hordeBtn:SetFlatColors(tabName == "horde" and DASH_THEME.cardActiveBg or DASH_THEME.cardBg,
-                tabName == "horde" and DASH_THEME.borderGold or DASH_THEME.borderSubtle)
-            currentOffset = 0
-            scrollBar:SetValue(0)
-            refreshLeaderboardData()
-        end
-
-        allBtn:SetScript("OnMouseDown", function() setTab("all") end)
-        allyBtn:SetScript("OnMouseDown", function() setTab("alliance") end)
-        hordeBtn:SetScript("OnMouseDown", function() setTab("horde") end)
-
-        lbSearch:SetScript("OnTextChanged", function(self)
-            local q = self:GetText() or ""
-            if (q == "") then
-                lbSearchPlaceholder:Show()
-                lbSearchClearBtn:Hide()
-            else
-                lbSearchPlaceholder:Hide()
-                lbSearchClearBtn:Show()
-            end
-            searchQuery = q
-            currentOffset = 0
-            scrollBar:SetValue(0)
-            refreshLeaderboardData()
-        end)
-
-        syncQuickBtn:SetScript("OnMouseDown", function()
-            local syncNow = rawget(_G, "TacoTipExtrasSyncNow")
-            if (type(syncNow) == "function") then
-                pcall(syncNow, true)
-            elseif (type(_G.SlashCmdList) == "table" and type(_G.SlashCmdList.TTGSSYNC) == "function") then
-                pcall(_G.SlashCmdList.TTGSSYNC, "")
-            end
-            refreshLeaderboardData()
-        end)
-
-        popupBtn:SetScript("OnMouseDown", function()
-            local toggle = rawget(_G, "TacoTipExtrasToggleLeaderboard")
-            if (type(toggle) == "function") then
-                pcall(toggle)
-            elseif (type(_G.SlashCmdList) == "table" and type(_G.SlashCmdList.TACOTIPEXTRAS) == "function") then
-                pcall(_G.SlashCmdList.TACOTIPEXTRAS, "ranks")
-            end
-        end)
-
-        frame.RefreshEmbeddedLeaderboard = refreshLeaderboardData
-        rawset(_G, "TacoTip_RefreshExtrasLeaderboardUI", refreshLeaderboardData)
-
-        ey = registerRow(extrasChild, lbContainer, "extras", ey, 372)
+        ey = registerRow(extrasChild, lbContainer, "extras", ey, 418)
 
         ey = addSectionHeader(extrasChild, "Peer-to-Peer Database Synchronization", ey, "extras")
 

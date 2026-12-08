@@ -174,7 +174,7 @@ local COLUMNS = {
     { key = "rank",  x = 8,   width = 32,  justify = "LEFT",  label = "LB_COL_RANK",      fallback = "RANK",      template = "GameFontHighlightSmall" },
     { key = "name",  x = 64,  width = 148, justify = "LEFT",  label = "LB_COL_PLAYER",    fallback = "PLAYER",    template = "GameFontNormal" },
     { key = "guild", x = 218, width = 144, justify = "LEFT",  label = "LB_GUILD",         headerText = "GUILD",   fallback = "GUILD",     template = "GameFontHighlightSmall" },
-    { key = "spec",  x = 388, width = 120, justify = "LEFT",  label = "LB_COL_SPECCLASS", headerText = "SPEC",    fallback = "SPEC",      template = "GameFontHighlightSmall" },
+    { key = "spec",  x = 388, width = 120, justify = "LEFT",  label = "LB_COL_CLASS",     headerText = "CLASS",   fallback = "CLASS",     template = "GameFontHighlightSmall" },
     { key = "level", x = 514, width = 36,  justify = "RIGHT", label = "LB_COL_LEVEL",     fallback = "LEVEL",     template = "GameFontHighlightSmall" },
     { key = "gs",    x = 556, width = 70,  justify = "RIGHT", label = "LB_COL_GS",        fallback = "GEARSCORE", template = "GameFontHighlight" },
     { key = "ilvl",  x = 632, width = 56,  justify = "RIGHT", label = "LB_COL_ILVL",      fallback = "iLVL",      template = "GameFontHighlightSmall" },
@@ -550,76 +550,25 @@ local function classAtlasOf(classToken)
     return nil
 end
 
-local function isForeverClient()
-    local core = namespace.Core
-    if type(core) == "table" and type(core.IsForeverClient) == "function" then
-        local ok, val = pcall(core.IsForeverClient)
-        if ok and type(val) == "boolean" then
-            return val
-        end
+-- Localized class display name from classID or stored class token.
+local function classDisplayOf(entry)
+    local token = classTokenOf(entry)
+    if token == "UNKNOWN" then
+        return ""
     end
-    return false
-end
-
-local function isClassDisplayName(name, entry)
-    if isSecretValue(name) or type(name) ~= "string" or name == "" then
-        return false
-    end
-    local classToken = classTokenOf(entry)
-    if classToken == "UNKNOWN" then
-        return false
-    end
-    local lowerName = string.lower(name)
-    if lowerName == string.lower(classToken) then
-        return true
-    end
-    local clsLocal = L["CLASS_" .. classToken]
-    if type(clsLocal) == "string" and clsLocal ~= "" and lowerName == string.lower(clsLocal) then
-        return true
+    local clsLocal = L["CLASS_" .. token]
+    if type(clsLocal) == "string" and clsLocal ~= "" then
+        return clsLocal
     end
     local male = rawget(_G, "LOCALIZED_CLASS_NAMES_MALE")
-    if type(male) == "table" and type(male[classToken]) == "string" and lowerName == string.lower(male[classToken]) then
-        return true
+    if type(male) == "table" and type(male[token]) == "string" and male[token] ~= "" then
+        return male[token]
     end
     local female = rawget(_G, "LOCALIZED_CLASS_NAMES_FEMALE")
-    if type(female) == "table" and type(female[classToken]) == "string" and lowerName == string.lower(female[classToken]) then
-        return true
+    if type(female) == "table" and type(female[token]) == "string" and female[token] ~= "" then
+        return female[token]
     end
-    return false
-end
-
--- Spec identity from the numeric specID the wire carries on Retail/non-Forever.
--- WoW Forever (Camelot, WOW_PROJECT_CAMELOT = 18) exposes class-level names
--- from C_SpecializationInfo/GetSpecializationInfoByID (e.g. "Shaman"), so on
--- Forever we only accept stored Camelot talent-tree spec names and never
--- resolve Camelot class-spec IDs through GetSpecializationInfoByID.
-local function specDisplayOf(entry)
-    if type(entry) ~= "table" then
-        return nil, nil
-    end
-    if isForeverClient() then
-        local sName = entry.specName
-        if type(sName) == "string"
-            and not isSecretValue(sName)
-            and sName ~= ""
-            and not isClassDisplayName(sName, entry) then
-            return sName, entry.specIcon
-        end
-        return nil, nil
-    end
-    local specID = tonumber(entry.specID)
-    if specID and specID > 0 then
-        local byID = rawget(_G, "GetSpecializationInfoByID")
-        if type(byID) == "function" then
-            local ok, _, name, _, icon = pcall(byID, specID)
-            if ok and type(name) == "string"
-                and not isSecretValue(name)
-                and name ~= "" then
-                return name, icon
-            end
-        end
-    end
-    return nil, nil
+    return token
 end
 
 -- PvP snapshot display (Stage 3, advisory only, muted like all advisory data).
@@ -970,20 +919,11 @@ local function showRowTooltip(row, entry)
 
     add(entry.name or L["LB_TIP_UNKNOWN"], c[1], c[2], c[3])
 
-    local resolvedName = specDisplayOf(entry)
-    if isForeverClient() then
-        if type(resolvedName) == "string" and resolvedName ~= "" then
-            add(resolvedName, MUTED_R, MUTED_G, MUTED_B)
-        end
+    local classLabel = classDisplayOf(entry)
+    if classLabel ~= "" then
+        add(classLabel, c[1], c[2], c[3])
     else
-        local specName = resolvedName
-        if type(specName) ~= "string" or specName == "" then
-            specName = entry.specName
-        end
-        if type(specName) ~= "string" or specName == "" then
-            specName = classTokenOf(entry)
-        end
-        add(specName ~= "" and specName or L["LB_TIP_UNKNOWNSPEC"], MUTED_R, MUTED_G, MUTED_B)
+        add(L["LB_TIP_UNKNOWN"], MUTED_R, MUTED_G, MUTED_B)
     end
 
     -- Guild renders as its own muted line when known. "" is
@@ -1004,7 +944,12 @@ local function showRowTooltip(row, entry)
     add(string.format(L["LB_TIP_GS"] or "GearScore: %d", entry.gs or 0), gr, gg, gb)
 
     local ir, ig, ib = getGSQualityColor(entry.ilvl, viewBestILVL)
-    add(string.format(L["LB_TIP_ILVL"] or "Average iLvl: %.1f", entry.ilvl or 0), ir, ig, ib)
+    local tipIlvl = (type(entry.ilvl) == "number" and not isSecretValue(entry.ilvl)) and entry.ilvl or 0
+    if tipIlvl > 0 then
+        add(string.format(L["LB_TIP_ILVL"] or "Average iLvl: %.1f", tipIlvl), ir, ig, ib)
+    else
+        add("Average iLvl: --", MUTED_R, MUTED_G, MUTED_B)
+    end
 
     if row.gsRank then
         add(string.format(L["LB_TIP_RANK"] or "GearScore rank: %d", row.gsRank), TEXT_R, TEXT_G, TEXT_B)
@@ -1047,51 +992,13 @@ local function applyRowOverlay(row)
     end
 end
 
--- Show the specialization icon when one is known.
---
--- Two sources: a numeric specID resolves through the engine
--- (GetSpecializationInfoByID, localized at render), and legacy rows carry a
--- stored texture path instead (Scanner stored specIcon from
--- C_SpecializationInfo.GetTalentInfo(...).icon, a FILEID on modern clients).
--- Whether a modern talent fileID resolves against Classic's own texture set
--- is NOT guaranteed, so this is entirely defensive: a missing icon must cost
--- the row a 14px gap, never an error and never a broken-looking box.
-local function applySpecIcon(row, entry)
+-- Leaderboard records class-only data; keep the legacy specIconTexture hidden.
+local function applySpecIcon(row, _)
     local tex = row.specIconTexture
-    if not tex then return end
-
-    -- A numeric specID resolves through the engine (localized name's icon);
-    -- legacy rows carry a stored texture path instead. Either may be absent,
-    -- and absence hides the texture -- never an error, never an empty box.
-    local resolvedName, resolvedIcon = specDisplayOf(entry)
-    local icon
-    if isForeverClient() then
-        icon = resolvedName and (resolvedIcon or entry.specIcon) or nil
-    else
-        icon = resolvedIcon or entry.specIcon
-    end
-    if isSecretValue(icon) then
+    if tex then
         tex:Hide()
-        row.hasSpecIcon = false
-        return
     end
-    local usable = (type(icon) == "string" and icon ~= "")
-        or (type(icon) == "number" and icon ~= 0)
-
-    if not usable then
-        tex:Hide()
-        row.hasSpecIcon = false
-        return
-    end
-
-    local ok = pcall(tex.SetTexture, tex, icon)
-    if ok then
-        tex:Show()
-        row.hasSpecIcon = true
-    else
-        tex:Hide()
-        row.hasSpecIcon = false
-    end
+    row.hasSpecIcon = false
 end
 
 -- Class icon beside the row name (W2). Same defensive shape as applySpecIcon:
@@ -1151,25 +1058,14 @@ local function renderRow(row, entry, index, gsRank, myGUID)
         row.guildText:SetTextColor(MUTED_R, MUTED_G, MUTED_B)
     end
 
-    -- Dedicated Spec column: Camelot talent tree on Forever (never class name);
-    -- engine spec / stored spec / localized class fallback on non-Forever clients.
-    local specName = specDisplayOf(entry)
-    if not isForeverClient() then
-        if type(specName) ~= "string" or specName == "" then
-            specName = entry.specName
-        end
-        if type(specName) ~= "string" or specName == "" then
-            local classToken = classTokenOf(entry)
-            if classToken == "UNKNOWN" then
-                specName = (type(entry.class) == "string" and entry.class ~= "")
-                    and entry.class or ""
-            else
-                specName = L["CLASS_" .. classToken] or classToken
-            end
-        end
+    -- Dedicated Class column (class-only leaderboard across all clients).
+    local classLabel = classDisplayOf(entry)
+    row.specText:SetText(classLabel)
+    if classLabel ~= "" then
+        row.specText:SetTextColor(c[1], c[2], c[3])
+    else
+        row.specText:SetTextColor(MUTED_R, MUTED_G, MUTED_B)
     end
-    row.specText:SetText((type(specName) == "string" and specName ~= "") and specName or "")
-    row.specText:SetTextColor(MUTED_R, MUTED_G, MUTED_B)
 
     -- GearScore and iLvl share the score's quality colour.
     local gs = entry.gs or 0
@@ -1179,8 +1075,13 @@ local function renderRow(row, entry, index, gsRank, myGUID)
     row.gsText:SetTextColor(gr, gg, gb)
     local ilvl = entry.ilvl or 0
     if isSecretValue(ilvl) then ilvl = 0 end
-    row.ilvlText:SetText(string.format("%.1f", ilvl))
-    row.ilvlText:SetTextColor(gr, gg, gb)
+    if type(ilvl) == "number" and ilvl > 0 then
+        row.ilvlText:SetText(string.format("%.1f", ilvl))
+        row.ilvlText:SetTextColor(gr, gg, gb)
+    else
+        row.ilvlText:SetText("--")
+        row.ilvlText:SetTextColor(MUTED_R, MUTED_G, MUTED_B)
+    end
 
     -- Level renders blank when unknown (0) -- old rows stay clean.
     local rawLevel = entry.level
@@ -2022,6 +1923,11 @@ function RankBrowser.ShowGear(entry)
 
         local close = g.CreateFrame("Button", nil, f, "UIPanelCloseButton")
         close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -6, -6)
+        if type(close.SetScript) == "function" then
+            close:SetScript("OnClick", function()
+                RankBrowser.CloseGear()
+            end)
+        end
         f.close = close
 
         f.rows = {}
@@ -2101,6 +2007,18 @@ function RankBrowser.ShowGear(entry)
         and type(cached.revision) == "table"
         and cached.revision.slots
         or nil
+    if type(slots) ~= "table" and type(scanner) == "table"
+            and type(scanner.GetCurrent) == "function" then
+        local myGUID = getPlayerGUID()
+        if myGUID and Core.SafeEquals(entry.guid, myGUID) then
+            local cur = scanner.GetCurrent()
+            if type(cur) == "table" and type(cur.revision) == "table"
+                    and type(cur.revision.slots) == "table" then
+                cached = cur
+                slots = cur.revision.slots
+            end
+        end
+    end
 
     -- Render precedence: fresh session > persisted gear > not-scanned.
     -- Session truth comes from the Scanner cache (in-memory only). When it
@@ -2215,6 +2133,7 @@ function RankBrowser.ShowGear(entry)
             or "This player has not been scanned yet, so no gear is available.")
     end
 
+    applyTopmost(gearFrame, GEAR_STRATA, GEAR_LEVEL)
     gearFrame:Show()
     -- Remember WHICH entry the panel is showing, so a rebuild can re-render
     -- it from live data instead of leaving the old rows on screen.
@@ -2490,9 +2409,32 @@ end
 -- Row construction
 -- ---------------------------------------------------------------------------
 
+---@class TacoTipExtrasRankRow : Button
+---@field entry table?
+---@field hovered boolean?
+---@field focused boolean?
+---@field isPlayer boolean?
+---@field gsRank number?
+---@field overlay Texture?
+---@field classBar Texture?
+---@field specIconTexture Texture?
+---@field hasSpecIcon boolean?
+---@field classIconTexture Texture?
+---@field hasClassIcon boolean?
+---@field freshTick Texture?
+---@field youTag FontString?
+---@field rankText FontString
+---@field nameText FontString
+---@field guildText FontString
+---@field specText FontString
+---@field gsText FontString
+---@field ilvlText FontString
+---@field levelText FontString
+---@field seenText FontString
+
 local function createRow(parent, index)
     local g = _G
-    local row = g.CreateFrame("Button", nil, parent)
+    local row = g.CreateFrame("Button", nil, parent) --[[@as TacoTipExtrasRankRow]]
     row:SetSize(ROW_WIDTH, rowHeight())
     row:SetPoint("TOPLEFT", parent, "TOPLEFT", ROW_LEFT, rowTop() - (index - 1) * rowHeight())
     row.isPlayer = false
@@ -2597,23 +2539,26 @@ local function createRow(parent, index)
     -- Hover: highlight plus the detail tooltip.
     -- SetScript, not HookScript -- these are fresh rows with no template
     -- scripts, and HookScript raises on an undeclared script.
-    row:SetScript("OnEnter", function(self)
-        self.hovered = true
-        applyRowOverlay(self)
-        showRowTooltip(self, self.entry)
-    end)
-    row:SetScript("OnLeave", function(self)
-        self.hovered = false
-        applyRowOverlay(self)
-        hideRowTooltip()
-    end)
+    row:SetScript("OnEnter", ---@param self TacoTipExtrasRankRow
+        function(self)
+            self.hovered = true
+            applyRowOverlay(self)
+            showRowTooltip(self, self.entry)
+        end)
+    row:SetScript("OnLeave", ---@param self TacoTipExtrasRankRow
+        function(self)
+            self.hovered = false
+            applyRowOverlay(self)
+            hideRowTooltip()
+        end)
 
     -- Click opens the gear panel. The row keeps its own entry, so the handler
     -- needs no lookup and cannot open the wrong player after a re-sort -- the
     -- classic bug with index-based handlers.
-    row:SetScript("OnClick", function(self)
-        return RankBrowser.ShowGear(self.entry)
-    end)
+    row:SetScript("OnClick", ---@param self TacoTipExtrasRankRow
+        function(self)
+            return RankBrowser.ShowGear(self.entry)
+        end)
 
     return row
 end
@@ -3401,3 +3346,6 @@ local function toggleLeaderboard()
     return RankBrowser.Toggle()
 end
 rawset(g, "TacoTipExtrasToggleLeaderboard", toggleLeaderboard)
+rawset(g, "TacoTipExtrasShowGear", function(entry)
+    return RankBrowser.ShowGear(entry)
+end)

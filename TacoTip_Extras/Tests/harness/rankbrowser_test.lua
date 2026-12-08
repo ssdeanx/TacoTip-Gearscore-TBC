@@ -1050,9 +1050,12 @@ check(bar ~= nil and near(nr, bar.r) and near(ng, bar.g) and near(nb, bar.b),
     "the class bar matches the name colour",
     "name=" .. tostring(nr) .. "," .. tostring(ng) .. "," .. tostring(nb))
 
--- Spec and last-seen are muted, i.e. secondary to the name.
-local sr = colorOf(rows[1].specText)
-check(near(sr, 0.62), "the spec column is muted", tostring(sr))
+-- Class column carries the player's class colour (like Name).
+local sr, sg, sb = colorOf(rows[1].specText)
+check(near(sr, nr) and near(sg, ng) and near(sb, nb),
+    "the class column matches the player's class colour",
+    ("spec=%s,%s,%s name=%s,%s,%s"):format(tostring(sr), tostring(sg), tostring(sb),
+        tostring(nr), tostring(ng), tostring(nb)))
 
 -- ---------------------------------------------------------------------------
 -- 5. Sorting
@@ -1544,19 +1547,19 @@ searchBox.Fire("OnTextChanged", searchBox)
 check(rows[1] ~= nil and rows[1].entry and rows[1].entry.guid == "Player-9-900",
     "the search narrows to the synced row", visibleRankTexts())
 if rows[1] ~= nil and rows[1].entry then
-    check(rows[1].specText:GetText() == "MockSpec577",
-        "a numeric specID resolves to the engine's localized spec name",
+    check(rows[1].specText:GetText() == "Mage",
+        "classID derives the localized class name for synced rows",
         tostring(rows[1].specText:GetText()))
-    check(rows[1].specIconTexture:IsShown() == true,
-        "a numeric specID shows the engine's spec icon")
+    check(rows[1].specIconTexture:IsShown() == false,
+        "class-only leaderboard keeps specIcon hidden")
     local cr, cg, cb = rows[1].nameText:GetTextColor()
     check(near(cr, 0.41) and near(cg, 0.80) and near(cb, 0.94),
         "the name colour derives from classID with no class string",
         ("r=%s g=%s b=%s"):format(tostring(cr), tostring(cg), tostring(cb)))
     rows[1].Fire("OnEnter")
     local dietJoined = table.concat(tooltipLines, " | ")
-    check(dietJoined:find("MockSpec577", 1, true) ~= nil,
-        "the row tooltip shows the engine-resolved spec name", dietJoined)
+    check(dietJoined:find("Mage", 1, true) ~= nil,
+        "the row tooltip shows the localized class name", dietJoined)
     check(dietJoined:find("Alliance", 1, true) == nil
         and dietJoined:find("Horde", 1, true) == nil
         and dietJoined:find("Unknown", 1, true) == nil,
@@ -1570,8 +1573,8 @@ searchBox.Fire("OnTextChanged", searchBox)
 check(rows[1] ~= nil and rows[1].entry and rows[1].entry.guid == "Player-9-901",
     "the search narrows to the stored row", visibleRankTexts())
 if rows[1] ~= nil and rows[1].entry then
-    check(rows[1].specText:GetText() == "MockSpec71",
-        "the engine path wins over the stored specName while present",
+    check(rows[1].specText:GetText() == "Warrior",
+        "class-only column renders localized class even when legacy specName is stored",
         tostring(rows[1].specText:GetText()))
     rows[1].Fire("OnEnter")
     local storedJoined = table.concat(tooltipLines, " | ")
@@ -1580,10 +1583,7 @@ if rows[1] ~= nil and rows[1].entry then
     rows[1].Fire("OnLeave")
 end
 
--- Without the engine the same rows degrade silently: stored specName first,
--- then the localized class name -- never a raise, never a blank where data
--- exists. Classic-family clients have no equivalent API, so this absence path
--- is the one they always take.
+-- Without GetSpecializationInfoByID the same rows render identically.
 _G.GetSpecializationInfoByID = nil
 RankBrowser.UpdateUI()
 searchBox:SetText("SyncedMage")
@@ -1602,8 +1602,8 @@ searchBox.Fire("OnTextChanged", searchBox)
 check(rows[1] ~= nil and rows[1].entry and rows[1].entry.guid == "Player-9-901",
     "the stored row is found again without the engine", visibleRankTexts())
 if rows[1] ~= nil and rows[1].entry then
-    check(rows[1].specText:GetText() == "StoredSpec",
-        "with no spec engine a row falls back to its stored specName",
+    check(rows[1].specText:GetText() == "Warrior",
+        "with no spec engine class-only display remains consistent",
         tostring(rows[1].specText:GetText()))
 end
 searchBox:SetText("")
@@ -1641,7 +1641,7 @@ check(rows[1] ~= nil and rows[1].entry and rows[1].entry.guid == "Player-9-910",
     "the R2-fed specID-0 row reaches the browser", visibleRankTexts())
 if rows[1] ~= nil and rows[1].entry then
     check(rows[1].specText:GetText() == "Warrior",
-        "specID 0 renders class fallback, nonzero localizes (fallback half)",
+        "R2 specID-0 renders localized class name (Warrior)",
         tostring(rows[1].specText:GetText()))
 end
 searchBox:SetText("SpecIDd")
@@ -1649,8 +1649,8 @@ searchBox.Fire("OnTextChanged", searchBox)
 check(rows[1] ~= nil and rows[1].entry and rows[1].entry.guid == "Player-9-911",
     "the R2-fed nonzero-specID row reaches the browser", visibleRankTexts())
 if rows[1] ~= nil and rows[1].entry then
-    check(rows[1].specText:GetText() == "MockSpec71",
-        "specID 0 renders class fallback, nonzero localizes (localized half)",
+    check(rows[1].specText:GetText() == "Warrior",
+        "R2 class-only display renders localized class regardless of wire specID",
         tostring(rows[1].specText:GetText()))
 end
 searchBox:SetText("")
@@ -3848,27 +3848,27 @@ do
     curSearchBox.Fire("OnTextChanged", curSearchBox)
     check(curRows[1] ~= nil and curRows[1].guildText ~= nil
             and curRows[1].guildText:GetText() == ""
-            and curRows[1].specText:GetText() == "",
-        "v1.3.4 unguilded row keeps Guild blank and Forever filters polluted class-name specName",
-        ("guild='%s' spec='%s'"):format(
+            and curRows[1].specText:GetText() == "Shaman",
+        "v1.3.8 unguilded row keeps Guild blank and shows localized Class ('Shaman')",
+        ("guild='%s' class='%s'"):format(
             tostring(curRows[1] and curRows[1].guildText and curRows[1].guildText:GetText()),
             tostring(curRows[1] and curRows[1].specText and curRows[1].specText:GetText())))
 
     curRows[1].Fire("OnEnter")
     local unguildTip = table.concat(tooltipLines, " | ")
     curRows[1].Fire("OnLeave")
-    check(unguildTip:find("| Shaman |", 1, true) == nil and unguildTip:find("Shaman", 1, true) == nil,
-        "v1.3.4 Forever row tooltip omits polluted class name in spec line",
+    check(unguildTip:find("Shaman", 1, true) ~= nil,
+        "v1.3.8 Forever row tooltip shows player Class line",
         unguildTip)
 
     curSearchBox:SetText("GuildedSham")
     curSearchBox.Fire("OnTextChanged", curSearchBox)
     check(curRows[1] ~= nil and curRows[1].guildText ~= nil
             and curRows[1].guildText:GetText() == "<Ember Covenant>"
-            and curRows[1].specText:GetText() == "Restoration"
-            and curRows[1].specIconTexture:IsShown() == true,
-        "v1.3.4 guilded Forever row shows <Guild> in Guild column, Camelot talent tree in Spec column (not class name), and keeps spec icon",
-        ("guild='%s' spec='%s' icon=%s"):format(
+            and curRows[1].specText:GetText() == "Shaman"
+            and curRows[1].specIconTexture:IsShown() == false,
+        "v1.3.8 guilded Forever row shows <Guild> in Guild column, Class in Class column, and hides specIcon",
+        ("guild='%s' class='%s' icon=%s"):format(
             tostring(curRows[1] and curRows[1].guildText and curRows[1].guildText:GetText()),
             tostring(curRows[1] and curRows[1].specText and curRows[1].specText:GetText()),
             tostring(curRows[1] and curRows[1].specIconTexture and curRows[1].specIconTexture:IsShown())))
