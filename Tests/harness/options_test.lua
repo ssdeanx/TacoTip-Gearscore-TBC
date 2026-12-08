@@ -1058,6 +1058,27 @@ do
                 "texture=" .. tostring(row and row.bg.__texture))
         end
     end
+
+    -- 1.1.3: a disabled dropdown must reject body OnMouseDown clicks and
+    -- re-enable cleanly.
+    picker = picker or findPicker()
+    if (fontDrop and picker) then
+        picker:Hide()
+        fontDrop:SetDisabled(true)
+        local disFlag = fontDrop.isDisabled == true
+        local open = fontDrop:GetScript("OnMouseDown")
+        if (type(open) == "function") then open(fontDrop) end
+        check("1.1.3: disabled dropdown marks isDisabled and ignores body click",
+            disFlag and not picker:IsShown(),
+            "isDisabled=" .. tostring(fontDrop.isDisabled) .. " shown=" .. tostring(picker:IsShown()))
+        fontDrop:SetDisabled(false)
+        local enFlag = fontDrop.isDisabled == false
+        if (type(open) == "function") then open(fontDrop) end
+        check("1.1.3: re-enabled dropdown clears isDisabled and opens picker on body click",
+            enFlag and picker:IsShown(),
+            "isDisabled=" .. tostring(fontDrop.isDisabled) .. " shown=" .. tostring(picker:IsShown()))
+        picker:Hide()
+    end
 end
 
 --------------------------------------------------------------------------

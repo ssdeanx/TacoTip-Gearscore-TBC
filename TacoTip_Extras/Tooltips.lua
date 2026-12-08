@@ -727,11 +727,9 @@ local function isForeverClient()
     end
     local libStub = rawget(_G, "LibStub")
     if libStub then
-        for _, libName in ipairs({ "LibForeverInspector", "LibClassicInspector" }) do
-            local okLib, ci = pcall(libStub, libName, true)
-            if okLib and type(ci) == "table" and type(ci.IsForever) == "function" then
-                return ci:IsForever() and true or false
-            end
+        local okLib, ci = pcall(libStub, "LibForeverInspector", true)
+        if okLib and type(ci) == "table" and type(ci.IsForever) == "function" then
+            return ci:IsForever() and true or false
         end
     end
     if type(_G.GetBuildInfo) == "function" then

@@ -480,15 +480,13 @@ local function queryInspectorFlag(methodName)
     end
     local libStub = rawget(_G, "LibStub")
     if libStub then
-        for _, libName in ipairs({ "LibForeverInspector", "LibClassicInspector" }) do
-            local okLib, ci = pcall(libStub, libName, true)
-            if okLib and ci and type(ci) == "table" then
-                local fn = ci[methodName]
-                if type(fn) == "function" then
-                    local ans, res = pcall(fn, ci)
-                    if ans and not Core.IsSecretValue(res) and type(res) == "boolean" then
-                        return res
-                    end
+        local okLib, ci = pcall(libStub, "LibForeverInspector", true)
+        if okLib and ci and type(ci) == "table" then
+            local fn = ci[methodName]
+            if type(fn) == "function" then
+                local ans, res = pcall(fn, ci)
+                if ans and not Core.IsSecretValue(res) and type(res) == "boolean" then
+                    return res
                 end
             end
         end
@@ -1745,10 +1743,10 @@ local function syncTooltipStyleFromMain(tipStyle)
         runtime.tooltip.mode = "Detailed"
         runtime.tooltip.shiftToDetailed = true
     elseif styleNum == 2 then
-        runtime.tooltip.mode = "Compact"
+        runtime.tooltip.mode = "Detailed"
         runtime.tooltip.shiftToDetailed = true
     elseif styleNum == 3 then
-        runtime.tooltip.mode = "Compact"
+        runtime.tooltip.mode = "Detailed"
         runtime.tooltip.shiftToDetailed = false
     elseif styleNum == 4 then
         runtime.tooltip.mode = "Minimal"

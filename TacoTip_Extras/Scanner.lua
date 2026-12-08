@@ -1267,18 +1267,16 @@ local function clientHasSockets()
     end
     local libStub = rawget(_G, "LibStub")
     if libStub then
-        for _, libName in ipairs({ "LibForeverInspector", "LibClassicInspector" }) do
-            local okLib, ci = pcall(libStub, libName, true)
-            if okLib and type(ci) == "table" then
-                if (type(ci.IsForever) == "function" and ci:IsForever() == true)
-                    or (type(ci.IsClassic) == "function" and ci:IsClassic() == true) then
-                    return false
-                end
-                if (type(ci.IsTBC) == "function" and ci:IsTBC() == true)
-                    or (type(ci.IsWotlk) == "function" and ci:IsWotlk() == true)
-                    or (type(ci.IsRetail) == "function" and ci:IsRetail() == true) then
-                    return true
-                end
+        local okLib, ci = pcall(libStub, "LibForeverInspector", true)
+        if okLib and type(ci) == "table" then
+            if (type(ci.IsForever) == "function" and ci:IsForever() == true)
+                or (type(ci.IsClassic) == "function" and ci:IsClassic() == true) then
+                return false
+            end
+            if (type(ci.IsTBC) == "function" and ci:IsTBC() == true)
+                or (type(ci.IsWotlk) == "function" and ci:IsWotlk() == true)
+                or (type(ci.IsRetail) == "function" and ci:IsRetail() == true) then
+                return true
             end
         end
     end

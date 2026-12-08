@@ -1,6 +1,6 @@
 # TacoTip Extras — Project Memory
 
-> **Version:** `1.3.2` | **License:** MIT (`AcidBomb` & `NS`) | **Required Dependency:** `TacoTip`  
+> **Version:** `1.3.7` | **License:** MIT (`AcidBomb` & `NS`) | **Required Dependency:** `TacoTip`  
 > **Supported Interfaces:** `11509` (Classic Era / SoD), `20506` (TBC Anniversary), `38002` (WotLK Titanforge), `16001` (WoW Forever / Camelot), `120105`, `120107` (Retail)  
 > **Upstream Lineage:** Based on *TacoTip GearScore Enhancer* (`https://www.curseforge.com/wow/addons/tacotip-gearscore-enhancer`) by NS
 

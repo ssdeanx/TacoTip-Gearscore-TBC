@@ -1,9 +1,9 @@
 # TacoTip — Project Memory
 
-> **Version:** `1.0.7` | **CurseForge ID:** `1555962` | **License:** MIT (`AcidBomb` & `kebabstorm`)  
+> **Version:** `1.1.3` | **CurseForge ID:** `1555962` | **License:** MIT (`AcidBomb` & `kebabstorm`)  
 > **Upstream Lineage:** Based on original TacoTip by `kebabstorm` (`https://www.curseforge.com/wow/addons/tacotip-gearscore-talents`) and `GearScoreLite` (`Mirrikat45 & others`)  
 > **Supported Interfaces:** `11509` (Classic Era / SoD), `20506` (TBC Anniversary), `38002` (WotLK Titanforge), `16001` (WoW Forever / Camelot), `120105` (Retail)  
-> **Companion Addon:** `TacoTip_Extras/` (`v1.3.2`, separate package & CurseForge project — see [TacoTip_Extras/MEMORY.md](file:///home/sam/TacoTip-Gearscore-TBC/TacoTip_Extras/MEMORY.md))
+> **Companion Addon:** `TacoTip_Extras/` (`v1.3.7`, separate package & CurseForge project — see [TacoTip_Extras/MEMORY.md](file:///home/sam/TacoTip-Gearscore-TBC/TacoTip_Extras/MEMORY.md))
 
 ---
 
@@ -88,7 +88,6 @@ All WoW API verification references read-only `/home/sam/wow-ui-source` (`origin
 
 - **Compiler Ceilings:** Keep `main.lua` under 200 file-scope locals and `onTooltipSetUnit` under 60 upvalues (`do ... end` helper groups attached to `TT.*`); keep `createDashboard()` tabs inside `do ... end`.
 - **Verification Gates:**
-  - `luacheck .` — **0 warnings / 0 errors** across all 70 files (no inline ignore comments).
-  - `bash Tests/harness/run_all.sh` & `LUA=luajit bash Tests/harness/run_all.sh` — **75 / 75 passed, 0 failed** (plus `TacoTip_Extras/Tests/harness/run_all.sh` on `lua5.1`/`lua5.4`/`luajit`).
-  - `wowlua_ls check . 2>&1 | grep -E "error"` — **0 errors** (`.wowluarc.json` declares `classic_era`, `classic`, `forever`, `retail`).
-  - `bash Tools/verify_release.sh --worktree` (**42** runtime files) & `bash Tools/verify_release_extras.sh --worktree` (**29** runtime files) — both **PASS**. Never run state-changing git commands.
+  - `wowlua_ls check .` — **0 errors**, no new warnings above the `README.md` baseline (`69 warnings / 0 errors`; `luacheck` is retired).
+  - `bash Tests/harness/run_all.sh` — **75 / 75 passed, 0 failed** (`lua5.1` only; plus `TacoTip_Extras/Tests/harness/run_all.sh` **42 / 42**).
+  - `bash Tools/verify_release.sh --worktree` & `bash Tools/verify_release_extras.sh --worktree` — both **PASS**. Never run state-changing git commands.

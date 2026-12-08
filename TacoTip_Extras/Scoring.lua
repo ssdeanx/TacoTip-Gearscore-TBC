@@ -131,13 +131,11 @@ local function isRetailClient()
     end
     local libStub = rawget(_G, "LibStub")
     if libStub then
-        for _, libName in ipairs({ "LibForeverInspector", "LibClassicInspector" }) do
-            local okLib, ci = pcall(libStub, libName, true)
-            if okLib and type(ci) == "table" and type(ci.IsRetail) == "function" then
-                local okAns, res = pcall(ci.IsRetail, ci)
-                if okAns and type(res) == "boolean" then
-                    return res
-                end
+        local okLib, ci = pcall(libStub, "LibForeverInspector", true)
+        if okLib and type(ci) == "table" and type(ci.IsRetail) == "function" then
+            local okAns, res = pcall(ci.IsRetail, ci)
+            if okAns and type(res) == "boolean" then
+                return res
             end
         end
     end
@@ -164,13 +162,11 @@ local function isForeverClient()
     end
     local libStub = rawget(_G, "LibStub")
     if libStub then
-        for _, libName in ipairs({ "LibForeverInspector", "LibClassicInspector" }) do
-            local okLib, ci = pcall(libStub, libName, true)
-            if okLib and type(ci) == "table" and type(ci.IsForever) == "function" then
-                local okAns, res = pcall(ci.IsForever, ci)
-                if okAns and res == true then
-                    return true
-                end
+        local okLib, ci = pcall(libStub, "LibForeverInspector", true)
+        if okLib and type(ci) == "table" and type(ci.IsForever) == "function" then
+            local okAns, res = pcall(ci.IsForever, ci)
+            if okAns and res == true then
+                return true
             end
         end
     end

@@ -1807,8 +1807,8 @@ end
 check(REALG.io.open(ROOT .. "/" .. ADDON_NAME .. ".toc", "r") ~= nil,
     "TOC filename equals add-on folder name",
     "WoW requires it; a mismatch means the add-on never loads at all")
-check(tocMeta.Version == "1.3.6",
-    "TOC ## Version is 1.3.6", "got " .. tostring(tocMeta.Version))
+check(tocMeta.Version == "1.3.7",
+    "TOC ## Version is 1.3.7", "got " .. tostring(tocMeta.Version))
 check(tocMeta.Dependencies == "TacoTip",
     "TOC ## Dependencies is TacoTip", "got " .. tostring(tocMeta.Dependencies))
 check(tocMeta.SavedVariables == "TacoTipExtrasDB",
@@ -12885,6 +12885,185 @@ do
         end
     end
 end
+
+-- ===========================================================================
+-- v1.3.7 — TacoTipExtrasSyncTooltipStyle visual layout contract.
+--
+-- Compact (tip_style = 3) and Compact/Wide unshifted (tip_style = 2) must
+-- sync Extras to "Detailed" (stacked single-column rows matching 1.png),
+-- while Wide (tip_style = 1) and Shift-expanded Compact/Wide render the
+-- 2-column AddDoubleLine layout. Mini (4, 5) keeps "Minimal".
+-- ===========================================================================
+;(function()
+    local syncFn = rawget(REALG, "TacoTipExtrasSyncTooltipStyle")
+    local Core37 = namespace and namespace.Core
+    local Tooltips37 = namespace and namespace.Tooltips
+    local RankDB37 = namespace and namespace.RankDB
+    local Cache37 = namespace and namespace.Cache
+    if VARIANT == "ok" and SURFACE_ACTIVE and type(syncFn) == "function"
+            and type(Core37) == "table" and type(Tooltips37) == "table"
+            and type(RankDB37) == "table" and type(Cache37) == "table"
+            and type(GameTooltipFrame) == "table" then
+        local rtSettings = Core37.GetSettings()
+        local savedTooltipCfg = {
+            mode = rtSettings.tooltip.mode,
+            shiftToDetailed = rtSettings.tooltip.shiftToDetailed,
+        }
+        local cfg37 = rawget(REALG, "TacoTipConfig")
+        local hadTTCfg = type(cfg37) == "table"
+        if not hadTTCfg then
+            cfg37 = { show_gs_player = true, show_avg_ilvl = true }
+            rawset(REALG, "TacoTipConfig", cfg37)
+        end
+        local savedTipStyle = cfg37.tip_style
+        local savedHideCombat = cfg37.hide_in_combat
+        local savedCombatMod = cfg37.combat_modifier
+        local savedShift = REALG.IsShiftKeyDown
+        local savedInCombat = REALG.InCombatLockdown
+        local savedExists = REALG.UnitExists
+        local savedIsPlayer = REALG.UnitIsPlayer
+        local savedUnitGUID = REALG.UnitGUID
+        local savedGUIDIsPlayer = REALG.GUIDIsPlayer
+        local savedUnitClass = REALG.UnitClass
+        local savedUnitName = REALG.UnitName
+        local savedAddLine = GameTooltipFrame.AddLine
+        local savedAddDouble = GameTooltipFrame.AddDoubleLine
+        local savedGetUnit = GameTooltipFrame.GetUnit
+        local savedName = rawget(GameTooltipFrame, "__name")
+
+        local styleGuid = "Player-1407-00003701"
+        cfg37.tip_style = 2
+        cfg37.hide_in_combat = false
+        cfg37.combat_modifier = "NONE"
+        REALG.InCombatLockdown = function() return false end
+        REALG.IsShiftKeyDown = function() return false end
+        REALG.UnitExists = function(u) return u == "player" or u == "target" end
+        REALG.UnitIsPlayer = function(u) return u == "player" or u == "target" end
+        REALG.UnitGUID = function(u)
+            if u == "player" then return "Player-1407-00000001" end
+            if u == "target" then return styleGuid end
+            return nil
+        end
+        REALG.GUIDIsPlayer = function(g) return g == styleGuid end
+        REALG.UnitClass = function() return "Shaman", "SHAMAN", 7 end
+        REALG.UnitName = function() return "Worfz", "" end
+
+        local nowEpoch = REALG.GetServerTime and REALG.GetServerTime() or 2500000
+        RankDB37.StoreRecord({
+            guid = styleGuid, name = "Worfz", faction = "Horde",
+            class = "SHAMAN", classID = 7, gs = 2220, ilvl = 138, timestamp = nowEpoch,
+        })
+        Cache37.Begin(styleGuid, 1, "remote")
+        Cache37.PublishComplete(styleGuid, 1, { level = { status = "complete", value = 70 } }, {
+            metrics = {
+                gearScore = { status = "complete", value = 2220 },
+                potentialGS = { status = "complete", value = 2235 },
+                delta = { status = "complete", value = 15 },
+                averageItemLevel = { status = "complete", value = { display = 138 } },
+                completion = {
+                    status = "complete",
+                    value = { filled = 20, opportunities = 23, displayPercent = 87, ratio = 20 / 23 },
+                },
+            },
+            items = {},
+        })
+
+        local capturedSingle, capturedDouble = {}, {}
+        GameTooltipFrame.AddLine = function(f, text, ...)
+            capturedSingle[#capturedSingle + 1] = tostring(text or "")
+            return savedAddLine(f, text, ...)
+        end
+        GameTooltipFrame.AddDoubleLine = function(f, left, right, ...)
+            capturedDouble[#capturedDouble + 1] = { left = tostring(left or ""), right = tostring(right or "") }
+            return savedAddDouble(f, left, right, ...)
+        end
+        GameTooltipFrame.GetUnit = function() return "Worfz", "target" end
+        rawset(GameTooltipFrame, "__name", "GameTooltip")
+
+        local function renderStyleProbe(tipStyle, shiftDown)
+            cfg37.tip_style = tipStyle
+            rtSettings.tooltip.mode = "Detailed"
+            syncFn(tipStyle)
+            REALG.IsShiftKeyDown = function() return shiftDown end
+            fireScript(GameTooltipFrame, "OnHide")
+            fireScript(GameTooltipFrame, "OnTooltipCleared")
+            GameTooltipFrame:SetUnit("target")
+            GameTooltipFrame:AddLine("Worfz")
+            GameTooltipFrame:AddLine("Level 70 Orc Shaman")
+            capturedSingle, capturedDouble = {}, {}
+            GameTooltipFrame:Show()
+            fireScript(GameTooltipFrame, "OnShow")
+            if TOOLTIP_SHAPE == "mainline" and type(REALG.__ttUnitPostCalls) == "table" and #REALG.__ttUnitPostCalls > 0 then
+                REALG.__ttUnitPostCalls[#REALG.__ttUnitPostCalls](GameTooltipFrame, { guid = styleGuid })
+            else
+                local driveHook = (EXPECTED_DRIVER == "unit-hook") and "OnTooltipSetUnit" or "OnUpdate"
+                fireScript(GameTooltipFrame, driveHook)
+            end
+            return rtSettings.tooltip.mode, rtSettings.tooltip.shiftToDetailed
+        end
+
+        local m2, s2 = renderStyleProbe(2, false)
+        local joined2 = table.concat(capturedSingle, "\n")
+        check(m2 == "Detailed" and s2 == true and #capturedDouble == 0
+                and joined2:find("Current GS:", 1, true) ~= nil
+                and joined2:find("Average iLvl:", 1, true) ~= nil
+                and joined2:find("GS Rank:", 1, true) ~= nil,
+            "v1.3.7 Compact/Wide (tip_style=2) without Shift renders stacked 1.png Detailed lines",
+            ("mode=%s shift=%s doubles=%d singles=%d"):format(
+                tostring(m2), tostring(s2), #capturedDouble, #capturedSingle))
+
+        local m2Shift, _ = renderStyleProbe(2, true)
+        check(m2Shift == "Detailed" and #capturedDouble >= 3,
+            "v1.3.7 Compact/Wide (tip_style=2) with Shift renders 2-column AddDoubleLine Wide rows",
+            ("mode=%s doubles=%d"):format(tostring(m2Shift), #capturedDouble))
+
+        local m3, s3 = renderStyleProbe(3, false)
+        local joined3 = table.concat(capturedSingle, "\n")
+        check(m3 == "Detailed" and s3 == false and #capturedDouble == 0
+                and joined3:find("Current GS:", 1, true) ~= nil
+                and joined3:find("GS Rank:", 1, true) ~= nil,
+            "v1.3.7 Compact (tip_style=3) renders stacked 1.png Detailed lines without Shift expansion",
+            ("mode=%s shift=%s doubles=%d"):format(tostring(m3), tostring(s3), #capturedDouble))
+
+        local m1, _ = renderStyleProbe(1, false)
+        check(m1 == "Detailed" and #capturedDouble >= 3,
+            "v1.3.7 Wide (tip_style=1) renders 2-column AddDoubleLine Wide rows",
+            ("mode=%s doubles=%d"):format(tostring(m1), #capturedDouble))
+
+        syncFn(4)
+        local m4, s4 = rtSettings.tooltip.mode, rtSettings.tooltip.shiftToDetailed
+        syncFn(5)
+        local m5, s5 = rtSettings.tooltip.mode, rtSettings.tooltip.shiftToDetailed
+        check(m4 == "Minimal" and s4 == true and m5 == "Minimal" and s5 == false,
+            "v1.3.7 Mini/Wide (4) and Mini (5) keep Minimal mode sync",
+            ("m4=%s s4=%s m5=%s s5=%s"):format(tostring(m4), tostring(s4), tostring(m5), tostring(s5)))
+
+        fireScript(GameTooltipFrame, "OnHide")
+        fireScript(GameTooltipFrame, "OnTooltipCleared")
+        GameTooltipFrame.AddLine = savedAddLine
+        GameTooltipFrame.AddDoubleLine = savedAddDouble
+        GameTooltipFrame.GetUnit = savedGetUnit
+        rawset(GameTooltipFrame, "__name", savedName)
+        REALG.UnitExists = savedExists
+        REALG.UnitIsPlayer = savedIsPlayer
+        REALG.UnitGUID = savedUnitGUID
+        REALG.GUIDIsPlayer = savedGUIDIsPlayer
+        REALG.UnitClass = savedUnitClass
+        REALG.UnitName = savedUnitName
+        REALG.IsShiftKeyDown = savedShift
+        REALG.InCombatLockdown = savedInCombat
+        if hadTTCfg then
+            cfg37.tip_style = savedTipStyle
+            cfg37.hide_in_combat = savedHideCombat
+            cfg37.combat_modifier = savedCombatMod
+        else
+            rawset(REALG, "TacoTipConfig", nil)
+        end
+        rtSettings.tooltip.mode = savedTooltipCfg.mode
+        rtSettings.tooltip.shiftToDetailed = savedTooltipCfg.shiftToDetailed
+        pcall(RankDB37.PurgeDatabase)
+    end
+end)()
 
 out(("\n-------------------------------------------------------------\n"))
 if #failures == 0 then

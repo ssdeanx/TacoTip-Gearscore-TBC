@@ -137,9 +137,9 @@ not style choices. each one has a release behind it.
   same engine). Run the repo-wide `wowlua_ls check .` only when the gate needs
   the whole-project baseline count; it is the slow path, not the edit loop.
 
-  observed 2026-11-27 baseline at
-  v1.1.2: `run_all.sh` 75/75 (lua5.1), `wowlua_ls check .` (0.39) 70 warnings /
-  0 errors, contract pins 72/72, both verifiers PASS, Forever pins 304/304, font
+  observed 2026-12-08 baseline at
+  v1.1.3: `run_all.sh` 75/75 (lua5.1), `wowlua_ls check .` 69 warnings /
+  0 errors, contract pins 72/72, both verifiers PASS, Forever pins 306/306, font
   and locale suites ALL PASS. `lua5.1 Tests/harness/load_test.lua` alone is NOT a
   gate: the script needs `<projectId> <interface> <layout> <expectFamily> <expectBracket>`
   and a bare call raises at line 637. use `run_all.sh` or pass all five args.

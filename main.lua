@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.1.2"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.1.3"
 
 
 
@@ -4713,37 +4713,34 @@ local function onTooltipSetUnit(tooltip, data)
                 local foreverTalents = CI and CI.GetForeverTalentData
                     and CI:GetForeverTalentData(tooltipUnit) or nil
                 if (foreverTalents and foreverTalents.entries and #foreverTalents.entries > 0) then
+                    local entries = foreverTalents.entries
                     local activeGroup = foreverTalents.active or 1
-                    local ordered = {}
-                    for _, entry in ipairs(foreverTalents.entries) do
-                        if (entry.index == activeGroup) then
-                            ordered[#ordered + 1] = entry
-                        end
-                    end
-                    for _, entry in ipairs(foreverTalents.entries) do
-                        if (entry.index ~= activeGroup) then
-                            ordered[#ordered + 1] = entry
-                        end
-                    end
-                    for i, entry in ipairs(ordered) do
-                        -- forcePoints keeps the [0/0/0] template visible before
-                        -- the first point is spent, like the TBC reference.
-                        local specText = formatSpecializationText(class, entry.index, entry.p1, entry.p2,
-                            entry.p3, i > 1, entry.name, entry.icon, true)
-                        if (specText) then
-                            if (i > 1) then
-                                if (wide_style) then
-                                    addLineDouble(" ", specText, NORMAL_FONT_COLOR.r, NORMAL_FONT_COLOR.g,
-                                        NORMAL_FONT_COLOR.b, 1, 1, 1)
-                                else
-                                    addLineSingle(string.format("|c00000000%s: |r%s", L["Talents"], specText), 1, 1, 1)
-                                end
-                            else
-                                if (wide_style) then
-                                    addLineDouble(L["Talents"] .. ":", specText, NORMAL_FONT_COLOR.r,
-                                        NORMAL_FONT_COLOR.g, NORMAL_FONT_COLOR.b, 1, 1, 1)
-                                else
-                                    addLineSingle(string.format("%s: %s", L["Talents"], specText), 1, 1, 1)
+                    local entryIdx = 0
+                    for pass = 1, 2 do
+                        for j = 1, #entries do
+                            local entry = entries[j]
+                            if ((pass == 1) == (entry.index == activeGroup)) then
+                                entryIdx = entryIdx + 1
+                                -- forcePoints keeps the [0/0/0] template visible before
+                                -- the first point is spent, like the TBC reference.
+                                local specText = formatSpecializationText(class, entry.index, entry.p1, entry.p2,
+                                    entry.p3, entryIdx > 1, entry.name, entry.icon, true)
+                                if (specText) then
+                                    if (entryIdx > 1) then
+                                        if (wide_style) then
+                                            addLineDouble(" ", specText, NORMAL_FONT_COLOR.r, NORMAL_FONT_COLOR.g,
+                                                NORMAL_FONT_COLOR.b, 1, 1, 1)
+                                        else
+                                            addLineSingle(string.format("|c00000000%s: |r%s", L["Talents"], specText), 1, 1, 1)
+                                        end
+                                    else
+                                        if (wide_style) then
+                                            addLineDouble(L["Talents"] .. ":", specText, NORMAL_FONT_COLOR.r,
+                                                NORMAL_FONT_COLOR.g, NORMAL_FONT_COLOR.b, 1, 1, 1)
+                                        else
+                                            addLineSingle(string.format("%s: %s", L["Talents"], specText), 1, 1, 1)
+                                        end
+                                    end
                                 end
                             end
                         end
@@ -8175,6 +8172,7 @@ local function onEvent(self, event, ...)
             local invData = (CI and type(CI.GetUnitData) == "function") and CI:GetUnitData(guid) or nil
             local rev = invData and invData._itemsRev
             TT._lastItemsRev = TT._lastItemsRev or {}
+            TT._lastItemsRevSeq = TT._lastItemsRevSeq or {}
             local prevRev = TT._lastItemsRev[guid]
             local itemsUpdated = (not invData) or (not invData.incomplete) or (rev ~= nil and rev ~= prevRev)
             -- Only reset GearScore retry/memo when committed gear actually completed or
@@ -8186,14 +8184,26 @@ local function onEvent(self, event, ...)
                         TT._lastItemsRevCount = (TT._lastItemsRevCount or 0) + 1
                         if (TT._lastItemsRevCount > GS_SCORE_MEMO_CAP) then
                             local target = math.floor(GS_SCORE_MEMO_CAP / 2)
+                            local seqMap = TT._lastItemsRevSeq
+                            local evictKeys = {}
                             for k in pairs(TT._lastItemsRev) do
-                                TT._lastItemsRev[k] = nil
-                                TT._lastItemsRevCount = TT._lastItemsRevCount - 1
+                                evictKeys[#evictKeys + 1] = k
+                            end
+                            table.sort(evictKeys, function(a, b)
+                                return (seqMap[a] or 0) < (seqMap[b] or 0)
+                            end)
+                            for i = 1, #evictKeys do
                                 if (TT._lastItemsRevCount <= target) then break end
+                                local k = evictKeys[i]
+                                TT._lastItemsRev[k] = nil
+                                seqMap[k] = nil
+                                TT._lastItemsRevCount = math.max(TT._lastItemsRevCount - 1, 0)
                             end
                         end
                     end
                     TT._lastItemsRev[guid] = rev
+                    TT._lastItemsRevClock = (TT._lastItemsRevClock or 0) + 1
+                    TT._lastItemsRevSeq[guid] = TT._lastItemsRevClock
                 end
                 TT.clearGearScoreRetry(guid)
                 TT.clearPawnRetry(guid)
@@ -8331,7 +8341,7 @@ do
                     end
                     local clientTag = (CI and CI.GetClientLabel and CI:GetClientLabel()) or "WoW"
                     tooltip:AddLine(string.format("|cff59f0dcTacoTip|r |cffffb81cv%s|r",
-                        tostring(addOnVersion or "1.1.2")))
+                        tostring(addOnVersion or "1.1.3")))
                     tooltip:AddLine("|cff9ca3af" .. tostring(clientTag) .. "|r", 0.7, 0.72, 0.75)
                     if (TT.GetPlayerProgression) then
                         local okProg, rec = pcall(TT.GetPlayerProgression, TT)

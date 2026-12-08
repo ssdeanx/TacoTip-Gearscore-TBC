@@ -1218,6 +1218,25 @@ do
     check("P1e: inactive line is Arms [33/28/0]",
         STD.string.find(txt, "Arms|r [33/28/0]", 1, true) ~= nil,
         STD.string.gsub(txt, "\n", " | "))
+    do
+        local pActive = STD.string.find(txt, "Fury|r [0/21/0]", 1, true)
+        local pInactive = STD.string.find(txt, "Arms|r [33/28/0]", 1, true)
+        check("1.1.3 P1e: active spec renders before inactive spec",
+            pActive ~= nil and pInactive ~= nil and pActive < pInactive,
+            tostring(pActive) .. "<" .. tostring(pInactive))
+    end
+    if (record.foreverTalents and record.foreverTalents.entries and #record.foreverTalents.entries >= 2) then
+        local savedActive = record.foreverTalents.active
+        record.foreverTalents.active = 2
+        seedPlayer()
+        local txt2 = drive("mouseover")
+        local pArms = STD.string.find(txt2, "Arms|r [33/28/0]", 1, true)
+        local pFury = STD.string.find(txt2, "Fury|r [0/21/0]", 1, true)
+        check("1.1.3 P1e: active=2 orders entry 2 before entry 1 without allocation",
+            pArms ~= nil and pFury ~= nil and pArms < pFury,
+            tostring(pArms) .. "<" .. tostring(pFury))
+        record.foreverTalents.active = savedActive
+    end
 
     -- A client that does not answer the inactive query must draw no second
     -- line and must not throw.

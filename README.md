@@ -12,7 +12,7 @@ __              _____ _____
 
 ```yaml
 name: TacoTip
-version: 1.1.2
+version: 1.1.3
 author: AcidBomb
 maintainer: AcidBomb (Pilsung)
 upstream: TacoTip (GearScore & Talents & Item Level) by kebabstorm
@@ -24,11 +24,11 @@ clients: [Classic Era / SoD, TBC Anniversary, WotLK Titanforge, WoW Forever, Ret
 interfaces: ["11509", "20506", "38002", "16001", "120105"]
 tags: [tooltip, gearscore, gear-score, 3d-portrait, class-colors, talents, pawn, inspect, enhancement, cross-engine]
 requires: [LibStub, CallbackHandler-1.0, LibDetours-1.0, LibDataBroker-1.1, LibDBIcon-1.0, Pawn, LibSharedMedia-3.0, SharedMedia]
-status: 1.1.2 PvP enemy tooltips on WoW Forever + honest restriction reporting, pending in-game verification
-linter: wowlua_ls check — 70 warnings / 0 errors (build 0.39), no new errors; luacheck retired, it has no WoW API model (2026-11-27)
+status: 1.1.3 WoW Forever zero-allocation talent ordering, deterministic _lastItemsRev LRU eviction, and disabled dropdown body-click guard, pending in-game verification
+linter: wowlua_ls check — 69 warnings / 0 errors, no new errors; luacheck retired, it has no WoW API model (2026-12-08)
 contract audit: 119 Unit/Item call sites audited, 22 corrected, independent review PASS (2026-11-10); shape-first return-shape review PASS on 1.0.7 diffs (2026-11-17)
-gates: main run_all 75/75 (lua5.1), forever_tooltip 304/304, contract pins 72/72, tooltip CLASSIC_ERA/TBC_ANNIV/TITANFORGE 261/261, FOREVER 268/268, RETAIL 267/267, verify_release --worktree PASS (2026-11-27)
-updated: 2026-11-27
+gates: main run_all 75/75 (lua5.1), forever_tooltip 306/306, contract pins 72/72, tooltip CLASSIC_ERA/TBC_ANNIV/TITANFORGE 261/261, FOREVER 268/268, RETAIL 267/267, verify_release --worktree PASS (2026-12-08)
+updated: 2026-12-08
 ```
 
 # ⚡ <span style="color:#b4e634">**_**TacoTip**_**</span> ⚡
@@ -38,7 +38,7 @@ updated: 2026-11-27
 
 <p align="center">
   <a href="https://www.curseforge.com/wow/addons/tacotip-gearscore"><img src="https://img.shields.io/badge/Downloads-350%2C000%2B-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white" alt="Downloads" /></a>
-  <a href="https://www.curseforge.com/wow/addons/tacotip-gearscore"><img src="https://img.shields.io/badge/Release-v1.1.2-gold?style=for-the-badge&logo=worldofwarcraft&logoColor=white" alt="Version" /></a>
+  <a href="https://www.curseforge.com/wow/addons/tacotip-gearscore"><img src="https://img.shields.io/badge/Release-v1.1.3-gold?style=for-the-badge&logo=worldofwarcraft&logoColor=white" alt="Version" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="License" /></a>
   <a href="https://discord.gg/JuVJBwXqv"><img src="https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord" /></a>
 </p>
@@ -49,7 +49,7 @@ updated: 2026-11-27
   <img src="https://img.shields.io/badge/WotLK%20Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white" alt="Titanforge" />
   <img src="https://img.shields.io/badge/WoW%20Forever-16.0.01-9b59b6?style=flat-square&logo=battledotnet&logoColor=white" alt="WoW Forever" />
   <img src="https://img.shields.io/badge/Retail%20Live-12.01.05-e74c3c?style=flat-square&logo=battledotnet&logoColor=white" alt="Retail" />
-  <img src="https://img.shields.io/badge/Quality-0%20Warnings-success?style=flat-square&logo=checkmarx&logoColor=white" alt="Luacheck Clean" />
+  <img src="https://img.shields.io/badge/wowlua__ls-0%20Errors-success?style=flat-square&logo=checkmarx&logoColor=white" alt="wowlua_ls 0 Errors" />
   <img src="https://img.shields.io/badge/Verification-75%2F75%20Automated%20Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white" alt="Automated harness 75/75 (offline pins, not in-game verification)" />
 </p>
 
@@ -123,6 +123,16 @@ _Your passionate feedback, bug reports, and community support have powered TacoT
 | `/tt minimap` or `/tt icon` | Toggle the **LibDBIcon minimap launcher button** |
 | `/tt default` | Reset tooltip placement back to stock game default |
 | `/tt help` | Display full in-game command reference |
+
+---
+
+## <span style="color:#e67e23">What's New in v1.1.3</span>
+
+⚡ **<span style="color:#b4e634">WoW Forever zero-allocation talent ordering (`main.lua`):</span>** Bumped TacoTip to `1.1.3`. On WoW Forever (`isForever`), the 0.2 s unit-frame tooltip refresh loop previously allocated a new `ordered` table and ran three `ipairs` loops on every render to sort active/inactive Camelot spec groups. The Forever talent block now iterates `foreverTalents.entries` in two allocation-free indexed passes (active group first, inactive second) with identical tooltip output.
+
+🧹 **<span style="color:#b4e634">Deterministic `_lastItemsRev` LRU eviction (`main.lua`):</span>** Closed the last remaining arbitrary `pairs()` half-table wipe missed in the `1.0.6` LRU pass. `TT._lastItemsRev` now records a monotonic sequence number per GUID in `TT._lastItemsRevSeq` and evicts the oldest half deterministically when `GS_SCORE_MEMO_CAP` is exceeded, avoiding re-clearing active hover revisions in crowded cities.
+
+🎛️ **<span style="color:#b4e634">Disabled dropdown body-click guard (`options.lua`):</span>** Fixed the latent issue noted since `0.9.6` where clicking the body of a disabled Blizzard Options dropdown still opened the custom media picker. `setDropDownEnabled` now sets `dropDown.isDisabled = not enabled`, so `toggleMediaPicker` ignores clicks while disabled.
 
 ---
 
