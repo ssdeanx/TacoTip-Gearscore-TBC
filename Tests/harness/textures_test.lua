@@ -227,6 +227,32 @@ check("refuted and third-party paths stay out of the lists", #back == 0,
     #back == 0 and (RETIRED[1] .. " and " .. (#RETIRED - 1) .. " others checked")
         or table.concat(back, ", "))
 
+-- Every bundled TacoTip border under Interface\AddOns\TacoTip\Media\Borders\
+-- must exist as a non-empty .tga file on disk so a rename or missing file
+-- fails loudly instead of drawing a blank border in-game.
+local bundledBorders, missingBorders = 0, {}
+for _, entry in ipairs(TT.builtinTooltipBorders or {}) do
+    local rel = tostring(entry.value):match("^[Ii][Nn][Tt][Ee][Rr][Ff][Aa][Cc][Ee]\\[Aa][Dd][Dd][Oo][Nn][Ss]\\[Tt][Aa][Cc][Oo][Tt][Ii][Pp]\\(.+)$")
+    if rel and rel:lower():match("^media\\borders\\.*%.tga$") then
+        bundledBorders = bundledBorders + 1
+        local diskPath = root .. "/" .. rel:gsub("\\", "/")
+        local f = io.open(diskPath, "rb")
+        if f then
+            local bytes = f:read("*a")
+            f:close()
+            if not bytes or #bytes == 0 then
+                missingBorders[#missingBorders + 1] = diskPath .. " (empty)"
+            end
+        else
+            missingBorders[#missingBorders + 1] = diskPath .. " (missing)"
+        end
+    end
+end
+check("bundled Media/Borders/*.tga files exist and are non-empty",
+    bundledBorders >= 5 and #missingBorders == 0,
+    #missingBorders == 0 and (bundledBorders .. " bundled border(s) verified on disk")
+        or table.concat(missingBorders, ", "))
+
 print(table.concat(results, "\n"))
 print(string.format("\n%d paths shipped, %d reviewed (%d verified-present, %d unverified, %d sentinel)",
     total, counts.VERIFIED + counts.UNVERIFIED + counts.SENTINEL,

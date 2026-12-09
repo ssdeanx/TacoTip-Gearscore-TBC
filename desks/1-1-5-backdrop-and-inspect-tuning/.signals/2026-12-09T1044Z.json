@@ -1,0 +1,23 @@
+{
+  "signal_type": "execution",
+  "subtype": "done",
+  "timestamp": "2026-12-09T10:44:00Z",
+  "run_id": "v1.1.5-final",
+  "agent_name": "1-1-5-backdrop-and-inspect-tuning",
+  "self_assessment": {
+    "intent": 5,
+    "confidence": 5,
+    "accuracy": 5,
+    "completeness": 5
+  },
+  "patterns": {
+    "what_worked": "Guarded Backdrop.lua:226 SetupTextureCoordinates and anchorTooltipPortrait GetRight() against secret anchoring; eliminated 3D portrait jump via SetUnit(unit, false), SetKeepModelOnHide(true), RefreshCamera() in OnModelLoaded, and restricted-unit identity in onTooltipShow; tuned inspect retry/backoff and hover preemption. Main run_all.sh 81/81 (lua5.1), wowlua_ls 0 errors / 0 main warnings, verify_release.sh --worktree PASS.",
+    "what_was_hard": "Caught Lua multi-return truncation when combining tooltip.GetRight and pcall(...) in one expression; fixed cleanly with explicit if (tooltip.GetRight) block and verified across all 5 client profiles.",
+    "skill_gap": null
+  },
+  "escalation": {
+    "reason": null,
+    "blocked_on": null,
+    "recommendation": null
+  }
+}

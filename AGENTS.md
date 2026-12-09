@@ -223,6 +223,13 @@ source at the pin and, for the mechanism, [warcraft wiki "it's secret"](https://
   a comment why it cannot be secret. `detect_test` pins the nameplate
   isolation separately from the token test — a refused token is *not* a
   distance skip.
+- **a TacoTip-created `BackdropTemplate` frame anchored to a tooltip inherits
+  secret anchoring**: on Forever/Live `GetWidth`/`GetHeight` are
+  `SecretWhenAnchoringSecret` (`SimpleScriptRegionAPIDocumentation.lua:323-337`),
+  and our tainted overlay triggers arithmetic on secret `width`/`height` inside
+  `BackdropTemplateMixin:SetupTextureCoordinates` (`Backdrop.lua:189-226`), so
+  its `SetupTextureCoordinates` must go through
+  `TT.SafeBackdropSetupTextureCoordinates`.
 
 **`main.lua` is at Lua 5.1's 200-local chunk ceiling — watch it.** the client
 compiles a chunk with at most 200 LOCAL variables (measured: 200 loads, 201

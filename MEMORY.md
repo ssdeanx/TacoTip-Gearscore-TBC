@@ -1,6 +1,6 @@
 # TacoTip — Project Memory
 
-> **Version:** `1.1.4` | **CurseForge ID:** `1555962` | **License:** MIT (`AcidBomb` & `kebabstorm`)  
+> **Version:** `1.1.5` | **CurseForge ID:** `1555962` | **License:** MIT (`AcidBomb` & `kebabstorm`)  
 > **Upstream Lineage:** Based on original TacoTip by `kebabstorm` (`https://www.curseforge.com/wow/addons/tacotip-gearscore-talents`) and `GearScoreLite` (`Mirrikat45 & others`)  
 > **Supported Interfaces:** `11509` (Classic Era / SoD), `20506` (TBC Anniversary), `38002` (WotLK Titanforge), `16001` (WoW Forever / Camelot), `120105` & `120107` (Retail)  
 > **Companion Addon:** `TacoTip_Extras/` (`v1.3.7`, separate package & CurseForge project — see [TacoTip_Extras/MEMORY.md](file:///home/sam/TacoTip-Gearscore-TBC/TacoTip_Extras/MEMORY.md))
@@ -63,7 +63,7 @@ All WoW API verification references read-only `/home/sam/wow-ui-source` (`origin
   - Slot weights (`SlotMOD`): standalone 2H retains `2.000`, Titan's Grip applies `0.5` dampening only when dual-wielding, Hunter melee `0.3164x` / ranged `5.3224x`. Formula/bracket tables are frozen invariants.
 - **Inspect Pipeline (`LibForeverInspector` + `main.lua`):**
   - **Range Policy:** Classic Era / TBC / Titanforge strictly require `CanInspect(unit)` (**1 arg only**) **AND** `CheckInteractDistance(unit, 1)` (`INSPECT_INTERACT_DISTANCE_INDEX = 1`, distance-first + learned range ceiling); Forever / Retail keep `CanInspect` **OR** `CheckInteractDistance`. Never replace `_G.PlaySound` (use `GetGameMessageInfo` in `UIErrorsMixin:TryDisplayMessage`).
-  - **Priority & Recovery:** Priority 1 (`mouseover`/`target`/`focus`) ahead of lazy 4-role Priority 2 buckets (`Tank > Healer > DPS > None`) and time-sliced nameplate sweeps (`SCAN_SLICE_LIMIT = 20`); progressive failed-read retry backoffs (`1.5s → 3.0s → 4.0s` `CACHE_FAILED_BACKOFFS`), incomplete inspect gear stays `incomplete = true` (`GS_RETRY_MAX = 2.0s`) rather than committing partial GS, `PLAYER_REGEN_ENABLED`/`PLAYER_ENTERING_WORLD`/`PLAYER_FOCUS_CHANGED`/`InspectFrame_Show` hooks, and unit-level GS/Pawn memoization (`getGearScoreMemo`, `getPawnScoreMemo`).
+  - **Priority & Recovery:** Priority 1 (`mouseover`/`target`/`focus`) ahead of lazy 4-role Priority 2 buckets (`Tank > Healer > DPS > None`) and time-sliced nameplate sweeps (`SCAN_SLICE_LIMIT = 20`); hover preempts in-flight `nameplate*` scan inspects; faster retry/backoff ladders (`CACHE_RETRY_DELAYS` `{0.10, 0.20, 0.30, 0.45, 0.65, 0.90}`, `0.5s → 1.0s → 2.0s` `CACHE_FAILED_BACKOFFS`, `0.75s → 1.5s → 2.5s` `INSPECT_TIMEOUT_BACKOFFS`), incomplete inspect gear stays `incomplete = true` (`GS_RETRY_FIRST = 0.25s`, `GS_RETRY_MAX = 1.0s`) rather than committing partial GS, `PLAYER_REGEN_ENABLED`/`PLAYER_ENTERING_WORLD`/`PLAYER_FOCUS_CHANGED`/`InspectFrame_Show` hooks, and unit-level GS/Pawn memoization (`getGearScoreMemo`, `getPawnScoreMemo`).
   - **Cross-Reload Cache:** `LibForeverInspector` (`RECENT_CACHE_MAX_ENTRIES = 128`, `RECENT_CACHE_TTL = 1800s`) + `main.lua` (`SaveRecentInspectEntry`/`Cache`/`RestoreRecentInspectCache`) persist recent inspect snapshots in `TacoTipConfig.recentCache`.
 
 ---

@@ -585,6 +585,7 @@ lib.inspectStats = lib.inspectStats or {
     -- request). No gate, throttle, or timing behavior reads them.
     queueOverflowDrops = 0,
     queueDrainedDrops = 0,
+    hoverPreemptedScan = 0,
 }
 
 function lib:GetInspectStats()
@@ -4348,12 +4349,15 @@ end
 -- call. (The old budget was per entry and could start exhausted.)
 local CACHE_MAX_ENTRIES = 512
 local CACHE_RETRY_LIMIT = 6
-local CACHE_RETRY_DELAYS = { 0.15, 0.25, 0.40, 0.65, 1.00, 1.50 }
+local CACHE_RETRY_DELAYS = { 0.10, 0.20, 0.30, 0.45, 0.65, 0.90 }
 -- How long a read that exhausted its retries parks the entry before another
--- hover may ask again. Progressive short ladder (1.5s -> 3s -> 4s) so moving
+-- hover may ask again. Progressive short ladder (0.5s -> 1.0s -> 2.0s) so moving
 -- between players in a city recovers quickly instead of stalling for 15-30s,
 -- while still stopping every single frame from firing NotifyInspect.
-local CACHE_FAILED_BACKOFFS = { 1.5, 3.0, 4.0 }
+local CACHE_FAILED_BACKOFFS = { 0.5, 1.0, 2.0 }
+-- Slightly more conservative ladder for pending inspect timeouts, which often
+-- reflect server throttling rather than missing item links.
+local INSPECT_TIMEOUT_BACKOFFS = { 0.75, 1.5, 2.5 }
 -- 2 x CACHE_REFRESH_DELAY (300). Literal because that constant is declared
 -- further down, beside the inspect tick; a local declared later is a global
 -- lookup here, not the value.
@@ -4668,7 +4672,7 @@ local function cacheUnitData(unit, guid, isRetry)
         -- that player showed no GearScore and was never re-inspected for five
         -- minutes. Keeping the last complete stamp (or none at all) means the
         -- record stays honestly incomplete, and the short GetTime backoff
-        -- below (1.5s -> 3.0s -> 4.0s) is what stops it from re-asking on every render.
+        -- below (0.5s -> 1.0s -> 2.0s) is what stops it from re-asking on every render.
         data.incomplete = true
         data.retryCount = nil
         data.retryPending = false
@@ -5594,8 +5598,8 @@ local function noteInspectTimeout(guid)
     if (not prev) then
         pruneRejectLedger(lib.inspectTimedOut, now, INSPECT_TIMEOUT_PRUNE_AGE, true)
     end
-    local step = math.min(((type(prev) == "table" and prev.count) or 0) + 1, #CACHE_FAILED_BACKOFFS)
-    local backoff = CACHE_FAILED_BACKOFFS[step] or CACHE_FAILED_BACKOFFS[#CACHE_FAILED_BACKOFFS]
+    local step = math.min(((type(prev) == "table" and prev.count) or 0) + 1, #INSPECT_TIMEOUT_BACKOFFS)
+    local backoff = INSPECT_TIMEOUT_BACKOFFS[step] or INSPECT_TIMEOUT_BACKOFFS[#INSPECT_TIMEOUT_BACKOFFS]
     lib.inspectTimedOut[guid] = {
         count = step,
         time = now,
@@ -6325,6 +6329,14 @@ local function isPendingUnitDead()
     return true
 end
 
+local function isScanPendingPreemptable(newGUID)
+    local p = inspectPendingUnit
+    if (type(p) ~= "string" or isSecretValue(p) or not p:find("^nameplate")) then return false end
+    if (not newGUID or isSecretValue(newGUID)) then return false end
+    if (inspectPendingGUID and safeEquals(newGUID, inspectPendingGUID)) then return false end
+    return true
+end
+
 local function doInspectInternal(unitorguid, gateAlreadyChecked)
     if (not unitorguid or isSecretValue(unitorguid)) then return false end
     local unit = unitorguid
@@ -6375,6 +6387,14 @@ local function doInspectInternal(unitorguid, gateAlreadyChecked)
             inspectPendingGUID = nil
             inspectPendingSince = 0
             pendingRefusal = nil
+        elseif (unit == "mouseover" and isScanPendingPreemptable(guid)) then
+            inspectPendingUnit = nil
+            inspectPendingGUID = nil
+            inspectPendingSince = 0
+            pendingRefusal = nil
+            if (lib.inspectStats) then
+                lib.inspectStats.hoverPreemptedScan = (lib.inspectStats.hoverPreemptedScan or 0) + 1
+            end
         elseif (inspectPendingUnit and inspectPendingSince > 0 and (now - inspectPendingSince) > INSPECT_PENDING_TIMEOUT) then
             local timedOutGUID = inspectPendingGUID
             inspectPendingUnit = nil
@@ -6398,7 +6418,8 @@ local function doInspectInternal(unitorguid, gateAlreadyChecked)
         if (holdingRetry and inspectBufferHoldUntil > wakeAt) then
             wakeAt = inspectBufferHoldUntil
         end
-        if (inspectPendingUnit and inspectPendingUnit ~= "mouseover" and inspectPendingSince > 0) then
+        if (inspectPendingUnit and inspectPendingUnit ~= "mouseover" and inspectPendingSince > 0
+                and not (unit == "mouseover" and isScanPendingPreemptable(guid))) then
             local timeoutAt = inspectPendingSince + INSPECT_PENDING_TIMEOUT + 0.01
             if (timeoutAt > wakeAt) then
                 wakeAt = timeoutAt
@@ -6462,10 +6483,33 @@ local function inspectQueueTickImpl()
                 end
             end
         else
-            if (#queue > 0 and inspectPendingSince > 0) then
-                scheduleQueueWakeup(math.max(inspectPendingSince + INSPECT_PENDING_TIMEOUT + 0.01, nextInspectTime))
+            local preempted = false
+            if (#queue > 0 and safeUnitExists("mouseover")) then
+                local moGUID = safeUnitGUID("mouseover")
+                if (moGUID and not isSecretValue(moGUID) and isScanPendingPreemptable(moGUID)) then
+                    for i = #queue, 1, -1 do
+                        local item = queue[i]
+                        local itemGuid = type(item) == "table" and item.guid or item
+                        if (itemGuid and not isSecretValue(itemGuid) and safeEquals(itemGuid, moGUID)) then
+                            inspectPendingUnit = nil
+                            inspectPendingGUID = nil
+                            inspectPendingSince = 0
+                            pendingRefusal = nil
+                            if (lib.inspectStats) then
+                                lib.inspectStats.hoverPreemptedScan = (lib.inspectStats.hoverPreemptedScan or 0) + 1
+                            end
+                            preempted = true
+                            break
+                        end
+                    end
+                end
             end
-            return
+            if (not preempted) then
+                if (#queue > 0 and inspectPendingSince > 0) then
+                    scheduleQueueWakeup(math.max(inspectPendingSince + INSPECT_PENDING_TIMEOUT + 0.01, nextInspectTime))
+                end
+                return
+            end
         end
     end
     queueWakeupAt = 0

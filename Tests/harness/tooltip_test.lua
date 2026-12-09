@@ -2182,6 +2182,156 @@ do
         if (backdrop) then backdrop._tacoTipBackdropSig = savedSig end
     end
 
+    -- ---- v1.1.5: SafeBackdropSetupTextureCoordinates ----------------------
+    --
+    -- On Forever/Live, GetWidth/GetHeight are SecretWhenAnchoringSecret. When
+    -- the tooltip carries secret content, our SetAllPoints BackdropTemplate
+    -- overlay inherits secret anchoring and Blizzard's SetupTextureCoordinates
+    -- raises "attempt to perform arithmetic on local 'width' (a secret number
+    -- value)". The overlay instance must route SetupTextureCoordinates through
+    -- TT.SafeBackdropSetupTextureCoordinates and skip re-tiling on secret dims.
+    do
+        local nsTip = REALG.CreateFrame("GameTooltip")
+        nsTip.NineSlice = {}
+        TT:ApplyTooltipAppearance(nsTip, "player")
+        local backdrop = nsTip.TacoTipBackdropFrame
+        check("v1.1.5: NineSlice backdrop overlay exists for SetupTextureCoordinates guard",
+            backdrop ~= nil and backdrop ~= nsTip and backdrop.isBorderOnly == true)
+        if (backdrop) then
+            check("v1.1.5: backdrop overlay installs TT.SafeBackdropSetupTextureCoordinates",
+                type(TT.SafeBackdropSetupTextureCoordinates) == "function"
+                    and backdrop.SetupTextureCoordinates == TT.SafeBackdropSetupTextureCoordinates,
+                "fn=" .. tostring(backdrop.SetupTextureCoordinates))
+
+            local savedMixin = REALG.BackdropTemplateMixin
+            local savedSecret = REALG.issecretvalue
+            local savedW = backdrop.__w
+            local savedH = backdrop.__h
+            local SECRET_W = {}
+            local spyCount = 0
+
+            REALG.BackdropTemplateMixin = REALG.BackdropTemplateMixin or {}
+            local savedImpl = REALG.BackdropTemplateMixin.SetupTextureCoordinates
+            REALG.BackdropTemplateMixin.SetupTextureCoordinates = function()
+                spyCount = spyCount + 1
+            end
+            REALG.issecretvalue = function(v) return v == SECRET_W end
+
+            backdrop.__w = SECRET_W
+            backdrop.__h = 120
+            local okSec, errSec = pcall(backdrop.SetupTextureCoordinates, backdrop)
+            check("v1.1.5: secret backdrop width skips SetupTextureCoordinates without error",
+                okSec and spyCount == 0,
+                "ok=" .. tostring(okSec) .. " err=" .. tostring(errSec) .. " spy=" .. tostring(spyCount))
+
+            backdrop.__w = 240
+            local okPlain, errPlain = pcall(backdrop.SetupTextureCoordinates, backdrop)
+            check("v1.1.5: plain backdrop dimensions forward to BackdropTemplateMixin.SetupTextureCoordinates",
+                okPlain and spyCount == 1,
+                "ok=" .. tostring(okPlain) .. " err=" .. tostring(errPlain) .. " spy=" .. tostring(spyCount))
+
+            local savedGetWidth = backdrop.GetWidth
+            backdrop.GetWidth = function() return nil end
+            local okNilW, errNilW = pcall(backdrop.SetupTextureCoordinates, backdrop)
+            check("v1.1.5: non-numeric backdrop width skips SetupTextureCoordinates without error",
+                okNilW and spyCount == 1,
+                "ok=" .. tostring(okNilW) .. " err=" .. tostring(errNilW) .. " spy=" .. tostring(spyCount))
+            local okNilSelf = pcall(TT.SafeBackdropSetupTextureCoordinates, nil)
+            check("v1.1.5: SafeBackdropSetupTextureCoordinates(nil) is a safe no-op", okNilSelf)
+            backdrop.GetWidth = savedGetWidth
+
+            backdrop.__w = savedW
+            backdrop.__h = savedH
+            REALG.BackdropTemplateMixin.SetupTextureCoordinates = savedImpl
+            REALG.BackdropTemplateMixin = savedMixin
+            REALG.issecretvalue = savedSecret
+        end
+    end
+
+    -- ---- v1.1.5: 3D portrait stabilization & secret GetRight guard -------
+    do
+        local CFG = REALG.TacoTipConfig
+        local prevPortrait = CFG.tooltip_portrait
+        local prev3D = CFG.tooltip_portrait_3d
+        local prevZoom = CFG.tooltip_portrait_zoom
+        local prevCustomPos = CFG.custom_pos
+        local savedCreateFrame = REALG.CreateFrame
+        local savedSecret = REALG.issecretvalue
+
+        CFG.tooltip_portrait = true
+        CFG.tooltip_portrait_3d = true
+        CFG.tooltip_portrait_zoom = 0.65
+        CFG.custom_pos = nil
+
+        local keepOnHideArg = nil
+        local refreshCamCalls = 0
+        local lastZoomArg = nil
+        local lastSetUnit, lastSetBlend = nil, nil
+        REALG.CreateFrame = function(kind, name, parent, template)
+            local f = savedCreateFrame(kind, name, parent, template)
+            if (kind == "PlayerModel") then
+                f.SetKeepModelOnHide = function(_, v) keepOnHideArg = v end
+                f.RefreshCamera = function() refreshCamCalls = refreshCamCalls + 1 end
+                f.SetPortraitZoom = function(_, z) lastZoomArg = z end
+                f.SetUnit = function(_, u, b)
+                    lastSetUnit = u
+                    lastSetBlend = b
+                    return true
+                end
+            end
+            return f
+        end
+
+        local savedUIRight = REALG.UIParent and REALG.UIParent.__right
+        if (REALG.UIParent) then REALG.UIParent.__right = 1000 end
+        local pTip = REALG.CreateFrame("GameTooltip")
+        pTip.NineSlice = {}
+        pTip.__right = 100
+        TT:ApplyTooltipAppearance(pTip, "player")
+        local model = pTip.TacoTipPortrait3D
+        check("v1.1.5: 3D portrait sets SetKeepModelOnHide(true) on creation",
+            model ~= nil and keepOnHideArg == true,
+            "keep=" .. tostring(keepOnHideArg))
+        check("v1.1.5: 3D portrait calls SetUnit with blend=false",
+            lastSetUnit == "player" and lastSetBlend == false,
+            "unit=" .. tostring(lastSetUnit) .. " blend=" .. tostring(lastSetBlend))
+
+        local onModelLoaded = model and model.GetScript and model:GetScript("OnModelLoaded")
+        check("v1.1.5: 3D portrait installs OnModelLoaded handler", type(onModelLoaded) == "function")
+        if (type(onModelLoaded) == "function") then
+            model._tacoTipZoom = nil
+            lastZoomArg = nil
+            onModelLoaded(model)
+            check("v1.1.5: OnModelLoaded refreshes camera, sets zoom, and syncs _tacoTipZoom",
+                refreshCamCalls == 1 and lastZoomArg == 0.65 and model._tacoTipZoom == 0.65,
+                "cam=" .. tostring(refreshCamCalls) .. " zoom=" .. tostring(lastZoomArg)
+                    .. " cached=" .. tostring(model._tacoTipZoom))
+        end
+
+        local initialSide = model and model._tacoTipAnchorSide
+        local SECRET_RIGHT = {}
+        REALG.issecretvalue = function(v) return v == SECRET_RIGHT end
+        pTip.__right = SECRET_RIGHT
+        if (pTip._tacoTipState) then
+            pTip._tacoTipState.portraitSide = nil
+            pTip._tacoTipState.portraitAnchored = false
+        end
+        local okSecretRight, errSecretRight = pcall(TT.ApplyTooltipAppearance, TT, pTip, "player")
+        check("v1.1.5: anchorTooltipPortrait handles secret GetRight() without error and preserves side",
+            okSecretRight and model ~= nil and initialSide == "right" and model._tacoTipAnchorSide == initialSide,
+            "ok=" .. tostring(okSecretRight) .. " err=" .. tostring(errSecretRight)
+                .. " init=" .. tostring(initialSide) .. " side=" .. tostring(model and model._tacoTipAnchorSide))
+
+        if (REALG.UIParent) then REALG.UIParent.__right = savedUIRight end
+
+        REALG.CreateFrame = savedCreateFrame
+        REALG.issecretvalue = savedSecret
+        CFG.tooltip_portrait = prevPortrait
+        CFG.tooltip_portrait_3d = prev3D
+        CFG.tooltip_portrait_zoom = prevZoom
+        CFG.custom_pos = prevCustomPos
+    end
+
     -- ---- FIX 4: tooltip_max_width never reached item tooltips -----------
     --
     -- applyTooltipMaxWidth had exactly one call site and it was inside
@@ -4766,7 +4916,7 @@ do
                 "incomplete=" .. tostring(d6 and d6.incomplete)
                 .. " time=" .. tostring(d6 and d6.time))
             check("cache: exhaustion parks the entry for a short GetTime backoff",
-                type(d6) == "table" and d6.failedUntil == 1001.5 and d6.failedCount == 1,
+                type(d6) == "table" and d6.failedUntil == 1000.5 and d6.failedCount == 1,
                 "failedUntil=" .. tostring(d6 and d6.failedUntil)
                 .. " failedCount=" .. tostring(d6 and d6.failedCount))
             check("cache: the backoff suppresses the next ask inside its window",
@@ -4774,7 +4924,7 @@ do
             REALG.__testClock = 1002
             check("cache: the backoff expires and the entry is askable again",
                 CI:IsCacheFresh(guid) == false)
-            -- Repeated exhaustions step progressively (1.5 -> 3.0 -> 4.0s cap).
+            -- Repeated exhaustions step progressively (0.5 -> 1.0 -> 2.0s cap).
             triggerInspect()
             guard = 0
             while (type(REALG.__pendingRetry) == "function" and guard < 12) do
@@ -4783,8 +4933,8 @@ do
                 pcall(fn)
                 guard = guard + 1
             end
-            check("cache: 2nd exhaustion steps to 3.0s backoff",
-                d6.failedUntil == 1005.0 and d6.failedCount == 2,
+            check("cache: 2nd exhaustion steps to 1.0s backoff",
+                d6.failedUntil == 1003.0 and d6.failedCount == 2,
                 "failedUntil=" .. tostring(d6 and d6.failedUntil))
             REALG.__testClock = 1006
             triggerInspect()
@@ -4795,8 +4945,8 @@ do
                 pcall(fn)
                 guard = guard + 1
             end
-            check("cache: 3rd exhaustion caps at 4.0s backoff (not 20s)",
-                d6.failedUntil == 1010.0 and d6.failedCount == 3,
+            check("cache: 3rd exhaustion caps at 2.0s backoff (not 20s)",
+                d6.failedUntil == 1008.0 and d6.failedCount == 3,
                 "failedUntil=" .. tostring(d6 and d6.failedUntil))
             REALG.__testClock = 1000
 
@@ -5919,20 +6069,20 @@ do
                 calls == 1, "calls=" .. tostring(calls))
 
             renderBackoffUnit()
-            check("GS backoff: a render inside the 0.5s window does not re-attempt",
+            check("GS backoff: a render inside the 0.25s window does not re-attempt",
                 calls == 1, "calls=" .. tostring(calls))
 
-            REALG.__testClock = 1000.5
+            REALG.__testClock = 1000.25
             renderBackoffUnit()
-            check("GS backoff: the next attempt happens after 0.5s",
+            check("GS backoff: the next attempt happens after 0.25s",
                 calls == 2, "calls=" .. tostring(calls))
 
-            REALG.__testClock = 1001.0
+            REALG.__testClock = 1000.50
             renderBackoffUnit()
-            check("GS backoff: the window doubles to 1s",
+            check("GS backoff: the window doubles to 0.5s",
                 calls == 2, "calls=" .. tostring(calls))
 
-            REALG.__testClock = 1001.5
+            REALG.__testClock = 1000.75
             renderBackoffUnit()
             check("GS backoff: the doubled window expires",
                 calls == 3, "calls=" .. tostring(calls))

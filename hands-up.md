@@ -138,7 +138,7 @@ re-learn them the hard way.
   locked in a partial score for 5 minutes. **the fix:** check
   `GetInventoryItemTexture`. If a texture exists but link is nil, mark
   `incomplete = true`, do not stamp cache time, and retry on the
-  `{0.15, 0.25, 0.40, 0.65, 1.00, 1.50}` ladder (`CACHE_RETRY_DELAYS`) with
+  `{0.10, 0.20, 0.30, 0.45, 0.65, 0.90}` ladder (`CACHE_RETRY_DELAYS`) with
   `PlayerGUIDToUnitToken(guid)`.
 - **the same defect survived in the exhaustion branch (found in 0.8.8).** The
   0.8.7 fix applied "do not stamp cache time" to the retry path, but the
@@ -147,7 +147,7 @@ re-learn them the hard way.
   yet looked fresh for the full 300 s window: no GearScore line and no
   re-inspect for five minutes, which is exactly the reported "sometimes no
   score". **the fix:** leave `.time` alone, keep `incomplete = true`, clear
-  `retryPending`, and park the entry on the progressive `{1.5, 3.0, 4.0}` s
+  `retryPending`, and park the entry on the progressive `{0.5, 1.0, 2.0}` s
   (`failedUntil`, `GetTime`, `CACHE_FAILED_BACKOFFS`) so it
   is asked again soon without hammering `NotifyInspect` on every hover. Also:
   failed records are now reclaimable by eviction (aged by `lastAttempt`), so

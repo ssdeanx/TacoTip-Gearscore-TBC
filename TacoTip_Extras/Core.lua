@@ -81,6 +81,23 @@ function Core.SafeEquals(a, b)
     return ok and eq == true
 end
 
+-- Guard BackdropTemplateMixin:SetupTextureCoordinates on Extras backdrop frames
+-- against secret GetWidth/GetHeight dimensions (SecretWhenAnchoringSecret on
+-- Forever/Live) or nil/non-numeric reads, mirroring TacoTip's main.lua guard.
+function Core.SafeBackdropSetupTextureCoordinates(self)
+    if (not self) then return end
+    local mixin = rawget(_G, "BackdropTemplateMixin")
+    local impl = type(mixin) == "table" and mixin.SetupTextureCoordinates or nil
+    if (type(impl) ~= "function") then return end
+    local okW, w = pcall(self.GetWidth, self)
+    local okH, h = pcall(self.GetHeight, self)
+    if (not okW or not okH or type(w) ~= "number" or type(h) ~= "number"
+            or Core.IsSecretValue(w) or Core.IsSecretValue(h)) then
+        return
+    end
+    return impl(self)
+end
+
 -- Race -> faction, keyed by the ENGLISH race token from GetPlayerInfoByGUID.
 --
 -- The race tokens are the language-independent identity the client returns on

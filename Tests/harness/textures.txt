@@ -45,16 +45,23 @@
 # refuted and deleted, 68 unverified and kept. A 0.7.9 pass also removed 3
 # third-party Details borders on policy, not on art evidence.
 #
-# Of the 96 paths that survive in textures.lua, 95 are distinct: 30 are
-# verified-present (31 confirmed entries, but Interface\Buttons\WHITE8X8 is
+# Of the 105 paths that survive in textures.lua, 104 are distinct: 40 are
+# verified-present (41 confirmed entries, because Interface\Buttons\WHITE8X8 is
 # listed in both the status bar and the background list), 64 are unverified,
-# and 1 is the sentinel below.
+# and 0 sentinel entries remain.
 
 # ===========================================================================
-# VERIFIED-PRESENT  (30 distinct) -- an art file of this name exists in the
-# mirror, on the live branch, the classic branch, or both. These are the only
-# paths that may be described as confirmed.
+# VERIFIED-PRESENT  (40 distinct) -- an art file of this name exists on disk
+# in this repo (Media/Borders/) or in the mirror (live, classic, or both).
+# These are the only paths that may be described as confirmed.
 # ===========================================================================
+
+# TacoTip bundled borders (Media/Borders/*.tga)
+Interface\AddOns\TacoTip\Media\Borders\StormBar.tga
+Interface\AddOns\TacoTip\Media\Borders\NameplateAggro.tga
+Interface\AddOns\TacoTip\Media\Borders\NameplateCast.tga
+Interface\AddOns\TacoTip\Media\Borders\NameplateSelected.tga
+Interface\AddOns\TacoTip\Media\Borders\NameplateTargeted.tga
 
 # Interface\AchievementFrame
 Interface\AchievementFrame\UI-Achievement-Parchment-Horizontal

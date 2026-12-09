@@ -217,6 +217,9 @@ local CONTEXTS = {
 }
 
 local function isFiniteNumber(value)
+    if Core and type(Core.IsSecretValue) == "function" and Core.IsSecretValue(value) then
+        return false
+    end
     return type(value) == "number"
         and value == value
         and value ~= math.huge

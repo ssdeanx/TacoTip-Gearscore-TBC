@@ -79,6 +79,12 @@
 /Libs/LibRangeCheck-2.0/** export-ignore
 /Libs/LibSharedMedia-3.0/** export-ignore
 
-# Unreferenced media source assets (only Media/Fonts/*.ttf ships)
+# Unreferenced media source assets (only Media/Fonts/*.ttf and the 5 compiled
+# 256x32 WoW Backdrop TGAs under Media/Borders/ ship)
 /Media/Background/** export-ignore
 /Media/Borders/** export-ignore
+/Media/Borders/StormBar.tga -export-ignore
+/Media/Borders/NameplateAggro.tga -export-ignore
+/Media/Borders/NameplateCast.tga -export-ignore
+/Media/Borders/NameplateSelected.tga -export-ignore
+/Media/Borders/NameplateTargeted.tga -export-ignore

@@ -7,6 +7,8 @@ end
 local MinimapButton = {}
 namespace.Minimap = MinimapButton
 
+local Core = namespace.Core
+
 -- Bound at file scope. TacoExtrasApplyLocale MUTATES this table rather than
 -- replacing it, so the reference stays live across a language change.
 local L = _G.TACOEXTRAS_LOCALE or {}
@@ -24,6 +26,9 @@ local initialized = false
 local dragging = false
 
 local function isFinite(value)
+    if Core and type(Core.IsSecretValue) == "function" and Core.IsSecretValue(value) then
+        return false
+    end
     return type(value) == "number"
         and value == value
         and value ~= math.huge
@@ -50,13 +55,22 @@ end
 
 local function minimapRadius()
     local minimap = _G.Minimap
-    local width = type(minimap.GetWidth) == "function" and minimap:GetWidth() or 140
-    local height = type(minimap.GetHeight) == "function" and minimap:GetHeight() or 140
-    if not isFinite(width) or width < 0 then
-        width = 140
+    if type(minimap) ~= "table" then
+        return math.max(0, math.min(MAX_RADIUS, 140 * 0.5 + 4))
     end
-    if not isFinite(height) or height < 0 then
-        height = 140
+    local width = 140
+    if type(minimap.GetWidth) == "function" then
+        local okW, rawW = pcall(minimap.GetWidth, minimap)
+        if okW and isFinite(rawW) and type(rawW) == "number" and rawW >= 0 then
+            width = rawW
+        end
+    end
+    local height = 140
+    if type(minimap.GetHeight) == "function" then
+        local okH, rawH = pcall(minimap.GetHeight, minimap)
+        if okH and isFinite(rawH) and type(rawH) == "number" and rawH >= 0 then
+            height = rawH
+        end
     end
     return math.max(0, math.min(MAX_RADIUS, math.min(width, height) * 0.5 + 4))
 end

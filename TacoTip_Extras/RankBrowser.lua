@@ -1859,6 +1859,10 @@ local function createBackdropFrame(name, parent)
             pcall(mix, f, mixin)
         end
     end
+    local core = namespace.Core
+    if type(core) == "table" and type(core.SafeBackdropSetupTextureCoordinates) == "function" then
+        f.SetupTextureCoordinates = core.SafeBackdropSetupTextureCoordinates
+    end
     return f
 end
 
@@ -2622,6 +2626,11 @@ function RankBrowser.CreateUI()
         ok, f = pcall(g.CreateFrame, "Frame", "TacoTipRankFrame", g.UIParent)
     end
     if not ok or type(f) ~= "table" then return nil end
+
+    local core = namespace.Core
+    if type(core) == "table" and type(core.SafeBackdropSetupTextureCoordinates) == "function" then
+        f.SetupTextureCoordinates = core.SafeBackdropSetupTextureCoordinates
+    end
 
     -- The client's CreateFrame leaves a NEW frame VISIBLE, and no template
     -- hides it.

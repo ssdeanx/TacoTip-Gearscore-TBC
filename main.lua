@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.1.4"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.1.5"
 
 
 
@@ -1520,10 +1520,17 @@ local function ensureTooltipPortrait(tooltip)
                 tooltip.TacoTipPortrait3D = model
                 tooltip.TacoTipPortrait3D:SetFrameLevel(tooltip:GetFrameLevel() + 1)
                 tooltip.TacoTipPortrait3D:EnableMouse(false)
+                if (type(model.SetKeepModelOnHide) == "function") then
+                    pcall(model.SetKeepModelOnHide, model, true)
+                end
                 if (type(model.SetScript) == "function") then
                     pcall(model.SetScript, model, "OnModelLoaded", function(self)
+                        if (type(self.RefreshCamera) == "function") then
+                            pcall(self.RefreshCamera, self)
+                        end
                         local zoom = (TacoTipConfig and TacoTipConfig.tooltip_portrait_zoom) or 0.7
                         pcall(self.SetPortraitZoom, self, zoom)
+                        self._tacoTipZoom = zoom
                     end)
                 end
                 -- No OnUpdate. It used to run every 0.05s forever, on every
@@ -1812,6 +1819,30 @@ end
 TT.ApplyTooltipFonts = applyTooltipFonts
 TT.ApplyRememberedLineFonts = applyRememberedLineFonts
 
+-- On Forever/Live, GetWidth/GetHeight are SecretWhenAnchoringSecret
+-- (SimpleScriptRegionAPIDocumentation.lua:323-337). A TacoTip-created
+-- BackdropTemplate frame anchored to a tooltip (bf:SetAllPoints()) inherits
+-- secret anchoring when the tooltip carries secret content (restricted maps,
+-- combat, encounters). Because our overlay is tainted by TacoTip, Blizzard's
+-- BackdropTemplateMixin:SetupTextureCoordinates (Blizzard_SharedXML/Backdrop.lua:189-226)
+-- raises "attempt to perform arithmetic on local 'width' (a secret number value)"
+-- inside OnBackdropSizeChanged / ApplyBackdrop. Skip re-tiling while either
+-- dimension is secret; the last tex coords stay intact until the next readable
+-- OnSizeChanged.
+function TT.SafeBackdropSetupTextureCoordinates(self)
+    if (not self) then return end
+    local mixin = rawget(_G, "BackdropTemplateMixin")
+    local impl = type(mixin) == "table" and mixin.SetupTextureCoordinates or nil
+    if (type(impl) ~= "function") then return end
+    local okW, w = pcall(self.GetWidth, self)
+    local okH, h = pcall(self.GetHeight, self)
+    if (not okW or not okH or type(w) ~= "number" or type(h) ~= "number"
+            or TT.isSecretValue(w) or TT.isSecretValue(h)) then
+        return -- keep last tex coords; the next readable OnSizeChanged re-tiles
+    end
+    return impl(self)
+end
+
 local function getOrCreateBackdropFrame(tooltip)
     if (not tooltip) then
         return nil, false
@@ -1828,6 +1859,7 @@ local function getOrCreateBackdropFrame(tooltip)
     if (tooltip.NineSlice) then
         local template = BackdropTemplateMixin and "BackdropTemplate" or nil
         local bf = CreateFrame("Frame", nil, tooltip, template)
+        bf.SetupTextureCoordinates = TT.SafeBackdropSetupTextureCoordinates
         bf:SetAllPoints()
         bf:SetFrameLevel(2)
         bf.isCustom = true
@@ -2231,7 +2263,13 @@ local function anchorTooltipPortrait(tooltip, portrait, fromShow)
     if (not needsAnchor) then
         return
     end
-    local tooltipRight = tooltip:GetRight() or 0
+    local tooltipRight = 0
+    if (tooltip.GetRight) then
+        local okRight, rawRight = pcall(tooltip.GetRight, tooltip)
+        if (okRight and type(rawRight) == "number" and not isSecretValue(rawRight)) then
+            tooltipRight = rawRight
+        end
+    end
     if (TacoTipConfig and TacoTipConfig.custom_pos) then
         -- Once the user has positioned their tooltip with the mover, always anchor
         -- on the right. Do not check whether it is off-screen.
@@ -2240,8 +2278,14 @@ local function anchorTooltipPortrait(tooltip, portrait, fromShow)
         -- Unconfigured default (first run, docked to bottom-right corner of screen):
         -- place on the left only if placing on the right would push it off-screen.
         if (tooltipRight > 0) then
-            local screenWidth = (UIParent and UIParent:GetRight())
-                or (_G["GetScreenWidth"] and _G["GetScreenWidth"]()) or 1000
+            local screenWidth
+            if (UIParent and UIParent.GetRight) then
+                local okScreen, rawScreen = pcall(UIParent.GetRight, UIParent)
+                if (okScreen and type(rawScreen) == "number" and not isSecretValue(rawScreen)) then
+                    screenWidth = rawScreen
+                end
+            end
+            screenWidth = screenWidth or (_G["GetScreenWidth"] and _G["GetScreenWidth"]()) or 1000
             local fitsRight = (tooltipRight + portraitW + 8) <= screenWidth
             cachedSide = fitsRight and "right" or "left"
         else
@@ -2454,7 +2498,7 @@ local function applyPortrait3DUnit(tooltip, portrait, unit, source, identity)
     elseif (errClear) then
         TT:RecordError("Portrait", errClear, "ClearModel")
     end
-    local okCall, setResult = pcall(portrait.SetUnit, portrait, unit)
+    local okCall, setResult = pcall(portrait.SetUnit, portrait, unit, false)
     -- SetUnit reports success with a boolean, so a non-throwing false is still
     -- a failure. Caching it as tacoTipModelKey would leave the previous mesh
     -- under the new tooltip and make the retry counter unreachable.
@@ -2752,14 +2796,14 @@ end
 -- client's own AddCallback asks for that item on EVERY registration, so calling
 -- GetScore on every unit render (5x/s) re-registers and re-requests the same
 -- item for as long as the tooltip stays up. This gate makes one attempt, then
--- backs off 0.5s -> 1s -> 2s -> 4s -> 8s (capped) until the data arrives. A
+-- backs off 0.25s -> 0.5s -> 1s (capped) until the data arrives. A
 -- completion callback or a fresh inspection resets the ladder.
 --
 -- It is a timestamp, not a state machine: no timer is scheduled and no work is
 -- done between attempts. The next due time is checked on the next render.
 do
-    local GS_RETRY_FIRST = 0.5
-    local GS_RETRY_MAX = 2
+    local GS_RETRY_FIRST = 0.25
+    local GS_RETRY_MAX = 1
     local GS_RETRY_CAP = 512
 
     local function pruneRetryLedger(retries, count, now)
@@ -5918,7 +5962,25 @@ local function onTooltipShow(tooltip)
             anchorTooltipPortrait(tooltip, portrait, true)
             if (TacoTipConfig.tooltip_portrait_3d and portrait == tooltip.TacoTipPortrait3D
                     and portrait._tacoTipPendingSetUnit and unit and portrait.SetUnit) then
-                local hidePortrait = applyPortrait3DUnit(tooltip, portrait, unit, "onshow")
+                local restricted = state and state.restrictedUnit
+                local modelIdentity
+                local hidePortrait
+                if (restricted) then
+                    modelIdentity = TT.safeUnitGUID(unit) or TT.restrictedUnitNameKey(unit)
+                end
+                if (restricted and not modelIdentity) then
+                    hidePortrait = true
+                    if (type(portrait.ClearModel) == "function") then
+                        pcall(portrait.ClearModel, portrait)
+                    end
+                    portrait.tacoTipModelKey = nil
+                    portrait.tacoTipSetRetries = nil
+                    portrait._tacoTipFailedKey = nil
+                    portrait._tacoTipPendingSetUnit = nil
+                    TT.ev.portraitNoIdentity = (TT.ev.portraitNoIdentity or 0) + 1
+                else
+                    hidePortrait = applyPortrait3DUnit(tooltip, portrait, unit, "onshow", modelIdentity)
+                end
                 if (hidePortrait) then
                     if (portrait.Hide) then
                         portrait:Hide()
@@ -7704,7 +7766,7 @@ do
                     end
                     local clientTag = (CI and CI.GetClientLabel and CI:GetClientLabel()) or "WoW"
                     tooltip:AddLine(string.format("|cff59f0dcTacoTip|r |cffffb81cv%s|r",
-                        tostring(addOnVersion or "1.1.4")))
+                        tostring(addOnVersion or "1.1.5")))
                     tooltip:AddLine("|cff9ca3af" .. tostring(clientTag) .. "|r", 0.7, 0.72, 0.75)
                     if (TT.GetPlayerProgression) then
                         local okProg, rec = pcall(TT.GetPlayerProgression, TT)

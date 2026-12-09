@@ -214,6 +214,15 @@ end
 -- not resolve renders as a missing-texture placeholder, never an error.
 TT.builtinTooltipBackgrounds = {
 
+    -- TacoTip bundled borders (Media/Borders/, 256x32 8-cell WoW Backdrop TGAs)
+    { value = "Interface\\AddOns\\TacoTip\\Media\\Background\\bricks.tga",             text = "TacoTip - Bricks" },
+    { value = "Interface\\AddOns\\TacoTip\\Media\\Background\\brushedmetal.tga",       text = "TacoTip - Brushed Metal" },
+    { value = "Interface\\AddOns\\TacoTip\\Media\\Background\\copper.tga",             text = "TacoTip - Copper" },
+    { value = "Interface\\AddOns\\TacoTip\\Media\\Background\\moo.tga",                text = "TacoTip - Moo" },
+    { value = "Interface\\AddOns\\TacoTip\\Media\\Background\\smoke.tga",              text = "TacoTip - Smoke" },
+    { value = "Interface\\AddOns\\TacoTip\\Media\\Background\\OverlayRect.tga",        text = "TacoTip - OverlayRect" },
+    { value = "Interface\\AddOns\\TacoTip\\Media\\Background\\ScreenOverlay.tga",      text = "TacoTip - ScreenOverlay" },
+
     -- DialogFrame
     { value = "Interface\\DialogFrame\\UI-DialogBox-Background",                       text = "Blizzard - Dialog Background" },
     { value = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",                  text = "Blizzard - Dialog Background Dark" },
@@ -336,31 +345,38 @@ TT.builtinTooltipBackgrounds = {
 -- drops the Details fonts for exactly that reason.
 TT.builtinTooltipBorders = {
 
+    -- TacoTip bundled borders (Media/Borders/, 256x32 8-cell WoW Backdrop TGAs)
+    { value = "Interface\\AddOns\\TacoTip\\Media\\Borders\\StormBar.tga",          text = "TacoTip - Storm Bar" },
+    { value = "Interface\\AddOns\\TacoTip\\Media\\Borders\\NameplateAggro.tga",    text = "TacoTip - Nameplate Aggro" },
+    { value = "Interface\\AddOns\\TacoTip\\Media\\Borders\\NameplateCast.tga",     text = "TacoTip - Nameplate Cast" },
+    { value = "Interface\\AddOns\\TacoTip\\Media\\Borders\\NameplateSelected.tga", text = "TacoTip - Nameplate Selected" },
+    { value = "Interface\\AddOns\\TacoTip\\Media\\Borders\\NameplateTargeted.tga", text = "TacoTip - Nameplate Targeted" },
+
     -- AchievementFrame
-    { value = "Interface\\AchievementFrame\\UI-Achievement-WoodBorder", text = "Blizzard - Achievement Wood" },
+    { value = "Interface\\AchievementFrame\\UI-Achievement-WoodBorder",            text = "Blizzard - Achievement Wood" },
 
     -- ArenaEnemyFrame
-    { value = "Interface\\ArenaEnemyFrame\\UI-Arena-Border",            text = "Blizzard - Arena Border",      edgeSize = 32 },
+    { value = "Interface\\ArenaEnemyFrame\\UI-Arena-Border",                       text = "Blizzard - Arena Border",        edgeSize = 32 },
 
     -- Buttons
-    { value = "Interface\\Buttons\\UI-SliderBar-Border",                text = "Blizzard - Slider Bar",       edgeSize = 8 },
+    { value = "Interface\\Buttons\\UI-SliderBar-Border",                           text = "Blizzard - Slider Bar",          edgeSize = 8 },
 
     -- CharacterFrame
-    { value = "Interface\\CHARACTERFRAME\\UI-Party-Border",             text = "Blizzard - Party Border" },
+    { value = "Interface\\CHARACTERFRAME\\UI-Party-Border",                        text = "Blizzard - Party Border" },
 
     -- DialogFrame
-    { value = "Interface\\DialogFrame\\UI-DialogBox-Border",            text = "Blizzard - Dialog Border" },
-    { value = "Interface\\DialogFrame\\UI-DialogBox-Gold-Border",       text = "Blizzard - Dialog Border Gold" },
+    { value = "Interface\\DialogFrame\\UI-DialogBox-Border",                       text = "Blizzard - Dialog Border" },
+    { value = "Interface\\DialogFrame\\UI-DialogBox-Gold-Border",                  text = "Blizzard - Dialog Border Gold" },
 
     -- FriendsFrame
-    { value = "Interface\\FriendsFrame\\UI-Toast-Border",               text = "Blizzard - Toast Border",      edgeSize = 12 },
+    { value = "Interface\\FriendsFrame\\UI-Toast-Border",                          text = "Blizzard - Toast Border",        edgeSize = 12 },
 
     -- Glues / Common
-    { value = "Interface\\Glues\\Common\\TextPanel-Border",             text = "Blizzard - Text Panel",       edgeSize = 16 },
+    { value = "Interface\\Glues\\Common\\TextPanel-Border",                        text = "Blizzard - Text Panel",          edgeSize = 16 },
 
     -- Tooltips
-    { value = "Interface\\Tooltips\\ChatBubble-Backdrop",               text = "Blizzard - Chat Bubble" },
-    { value = "Interface\\Tooltips\\UI-Tooltip-Border",                 text = "Blizzard - Tooltip Border" },
+    { value = "Interface\\Tooltips\\ChatBubble-Backdrop",                          text = "Blizzard - Chat Bubble" },
+    { value = "Interface\\Tooltips\\UI-Tooltip-Border",                            text = "Blizzard - Tooltip Border" },
 
     -- Tooltips, themed. Present on Retail and WoW Forever, ABSENT from the
     -- Classic art mirror (verified against Gethe/wow-ui-textures: 35 files under
@@ -371,66 +387,66 @@ TT.builtinTooltipBorders = {
     -- the 16 the plain border uses. Listed unconditionally for simplicity; a
     -- Classic player who picks one gets a missing-texture placeholder, which is
     -- why each carries its own edgeSize below rather than sharing the global one.
-    { value = "Interface\\Tooltips\\UI-Tooltip-Border-Azerite",   text = "Blizzard - Tooltip Azerite",   edgeSize = 32 },
-    { value = "Interface\\Tooltips\\UI-Tooltip-Border-Corrupted", text = "Blizzard - Tooltip Corrupted", edgeSize = 32 },
-    { value = "Interface\\Tooltips\\UI-Tooltip-Border-Maw",       text = "Blizzard - Tooltip Maw",       edgeSize = 32 },
+    { value = "Interface\\Tooltips\\UI-Tooltip-Border-Azerite",                    text = "Blizzard - Tooltip Azerite",     edgeSize = 32 },
+    { value = "Interface\\Tooltips\\UI-Tooltip-Border-Corrupted",                  text = "Blizzard - Tooltip Corrupted",   edgeSize = 32 },
+    { value = "Interface\\Tooltips\\UI-Tooltip-Border-Maw",                        text = "Blizzard - Tooltip Maw",         edgeSize = 32 },
 
     -- TutorialFrame
-    { value = "Interface\\TutorialFrame\\UI-TutorialFrame-CalloutGlow", text = "Blizzard - Tutorial Glow",    edgeSize = 16 },
+    { value = "Interface\\TutorialFrame\\UI-TutorialFrame-CalloutGlow",            text = "Blizzard - Tutorial Glow",       edgeSize = 16 },
 
     -- TrainingFrame
-    { value = "Interface\\TrainingFrame\\TrainingFrame-Border",         text = "Blizzard - Training Frame" },
+    { value = "Interface\\TrainingFrame\\TrainingFrame-Border",                    text = "Blizzard - Training Frame" },
 
     -- PetFrame
-    { value = "Interface\\PetFrame\\PetFrame-Border",                   text = "Blizzard - Pet Frame" },
+    { value = "Interface\\PetFrame\\PetFrame-Border",                              text = "Blizzard - Pet Frame" },
 
     -- StableFrame
-    { value = "Interface\\StableFrame\\StableFrameBorder",              text = "Blizzard - Stable Frame" },
+    { value = "Interface\\StableFrame\\StableFrameBorder",                         text = "Blizzard - Stable Frame" },
 
     -- OrderHall
-    { value = "Interface\\OrderHall\\OrderHall-Border",                 text = "Blizzard - Order Hall Border" },
+    { value = "Interface\\OrderHall\\OrderHall-Border",                            text = "Blizzard - Order Hall Border" },
 
     -- Covenant
-    { value = "Interface\\Covenant\\Covenant-Border",                   text = "Blizzard - Covenant Border" },
+    { value = "Interface\\Covenant\\Covenant-Border",                              text = "Blizzard - Covenant Border" },
 
     -- Artifact
-    { value = "Interface\\Artifact\\Artifact-Border",                   text = "Blizzard - Artifact Border" },
+    { value = "Interface\\Artifact\\Artifact-Border",                              text = "Blizzard - Artifact Border" },
 
     -- Scenario
-    { value = "Interface\\Scenario\\Scenario-Border",                   text = "Blizzard - Scenario Border" },
+    { value = "Interface\\Scenario\\Scenario-Border",                              text = "Blizzard - Scenario Border" },
 
     -- Bank
-    { value = "Interface\\Bank\\Bank-Border",                           text = "Blizzard - Bank Border" },
+    { value = "Interface\\Bank\\Bank-Border",                                      text = "Blizzard - Bank Border" },
 
     -- PartyFrame
-    { value = "Interface\\PartyFrame\\PartyFrame-Border",               text = "Blizzard - Party Frame Border" },
+    { value = "Interface\\PartyFrame\\PartyFrame-Border",                          text = "Blizzard - Party Frame Border" },
 
     -- Stable
-    { value = "Interface\\Stable\\StableFrame-Border",                  text = "Blizzard - Stable Frame Border" },
+    { value = "Interface\\Stable\\StableFrame-Border",                             text = "Blizzard - Stable Frame Border" },
 
     -- Trainer
-    { value = "Interface\\Trainer\\TrainerFrame-Border",                text = "Blizzard - Trainer Frame Border" },
+    { value = "Interface\\Trainer\\TrainerFrame-Border",                           text = "Blizzard - Trainer Frame Border" },
 
     -- DungeonFind
-    { value = "Interface\\DungeonFind\\DungeonFind-Border",             text = "Blizzard - Dungeon Find Border" },
+    { value = "Interface\\DungeonFind\\DungeonFind-Border",                        text = "Blizzard - Dungeon Find Border" },
 
     -- BattlePet
-    { value = "Interface\\BattlePet\\BattlePet-Border",                 text = "Blizzard - Battle Pet Border" },
+    { value = "Interface\\BattlePet\\BattlePet-Border",                            text = "Blizzard - Battle Pet Border" },
 
     -- PetJournal
-    { value = "Interface\\PetJournal\\PetJournal-Border",               text = "Blizzard - Pet Journal Border" },
+    { value = "Interface\\PetJournal\\PetJournal-Border",                          text = "Blizzard - Pet Journal Border" },
 
     -- Mounts
-    { value = "Interface\\Mounts\\Mounts-Border",                       text = "Blizzard - Mounts Border" },
+    { value = "Interface\\Mounts\\Mounts-Border",                                  text = "Blizzard - Mounts Border" },
 
     -- Archaeology
-    { value = "Interface\\Archaeology\\Archaeology-Border",             text = "Blizzard - Archaeology Border" },
+    { value = "Interface\\Archaeology\\Archaeology-Border",                        text = "Blizzard - Archaeology Border" },
 
     -- TalkingHead
-    { value = "Interface\\TalkingHead\\TalkingHead-Border",             text = "Blizzard - Talking Head Border" },
+    { value = "Interface\\TalkingHead\\TalkingHead-Border",                        text = "Blizzard - Talking Head Border" },
 
     -- Ornament
-    { value = "Interface\\Ornament\\Ornament-Border",                   text = "Blizzard - Ornament Border" },
+    { value = "Interface\\Ornament\\Ornament-Border",                              text = "Blizzard - Ornament Border" },
 
 }
 
@@ -593,10 +609,10 @@ TT.filterBuiltinTooltipFonts = ttFilterFontList
 local SCRIPT_CYRILLIC, SCRIPT_HANGUL, SCRIPT_CJK = 1, 2, 4
 
 local FACE_SCRIPT_COVERAGE = {
-    ["fonts\\frizqt__.ttf"] = 0,                     -- roman only: the defect case
-    ["fonts\\morpheus.ttf"] = 0,                     -- roman only (Blizzard built-in)
-    ["fonts\\skurri.ttf"] = 0,                       -- roman only (Blizzard built-in)
-    ["fonts\\frizqt___cyr.ttf"] = SCRIPT_CYRILLIC,   -- Cyrillic + basic Latin, no é/ï/ö
+    ["fonts\\frizqt__.ttf"] = 0,                   -- roman only: the defect case
+    ["fonts\\morpheus.ttf"] = 0,                   -- roman only (Blizzard built-in)
+    ["fonts\\skurri.ttf"] = 0,                     -- roman only (Blizzard built-in)
+    ["fonts\\frizqt___cyr.ttf"] = SCRIPT_CYRILLIC, -- Cyrillic + basic Latin, no é/ï/ö
     -- ARIALN is in ruRU's SCRIPT_FONTS set on LibSharedMedia's coverage table
     -- (Cyrillic + Latin), and a Russian player who picked it must keep it.
     ["fonts\\arialn.ttf"] = SCRIPT_CYRILLIC,

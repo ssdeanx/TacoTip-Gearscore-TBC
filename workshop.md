@@ -57,9 +57,9 @@ not style choices. each one has a release behind it.
   non-nil but `GetInventoryItemLink` is nil, item data is still in-flight from
   the server. Never commit the staged table, never stamp `data.time`, and never
   finalize GearScore: keep the last complete snapshot and retry on the
-  `{0.15, 0.25, 0.40, 0.65, 1.00, 1.50}` ladder (`CACHE_RETRY_DELAYS`, six
+  `{0.10, 0.20, 0.30, 0.45, 0.65, 0.90}` ladder (`CACHE_RETRY_DELAYS`, six
   attempts, reset per inspection). If the read exhausts, leave the record
-  `incomplete` with a progressive `{1.5, 3.0, 4.0}` s `GetTime` backoff
+  `incomplete` with a progressive `{0.5, 1.0, 2.0}` s `GetTime` backoff
   (`failedUntil`, `CACHE_FAILED_BACKOFFS`) instead of claiming freshness -- a failed
   read is not a fresh read, and stamping one makes an EMPTY first-inspect record
   look complete for the whole 300 s window.

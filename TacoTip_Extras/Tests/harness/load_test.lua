@@ -1807,8 +1807,8 @@ end
 check(REALG.io.open(ROOT .. "/" .. ADDON_NAME .. ".toc", "r") ~= nil,
     "TOC filename equals add-on folder name",
     "WoW requires it; a mismatch means the add-on never loads at all")
-check(tocMeta.Version == "1.3.8",
-    "TOC ## Version is 1.3.8", "got " .. tostring(tocMeta.Version))
+check(tocMeta.Version == "1.3.9",
+    "TOC ## Version is 1.3.9", "got " .. tostring(tocMeta.Version))
 check(tocMeta.Dependencies == "TacoTip",
     "TOC ## Dependencies is TacoTip", "got " .. tostring(tocMeta.Dependencies))
 check(tocMeta.SavedVariables == "TacoTipExtrasDB",
@@ -13236,6 +13236,95 @@ end)()
         end
 
         pcall(RankDB38.PurgeDatabase)
+    end
+end)()
+
+-- ===========================================================================
+-- v1.3.9 — Secret-geometry & BackdropTextureCoordinates hardening
+-- ===========================================================================
+;(function()
+    local Core39 = namespace and namespace.Core
+    local Minimap39 = namespace and namespace.Minimap
+    local Frames39 = namespace and namespace.Frames
+    if type(Core39) == "table" then
+        check(type(Core39.SafeBackdropSetupTextureCoordinates) == "function",
+            "v1.3.9 Core.SafeBackdropSetupTextureCoordinates is defined")
+
+        local rankFrame = rawget(RAWL, "TacoTipRankFrame")
+        if type(rankFrame) == "table" then
+            check(rankFrame.SetupTextureCoordinates == Core39.SafeBackdropSetupTextureCoordinates,
+                "v1.3.9 TacoTipRankFrame installs Core.SafeBackdropSetupTextureCoordinates",
+                "fn=" .. tostring(rankFrame.SetupTextureCoordinates))
+        end
+
+        local savedMixin = rawget(REALG, "BackdropTemplateMixin")
+        local savedSecret = rawget(REALG, "issecretvalue")
+        local spyCount = 0
+        local mixinTbl = type(savedMixin) == "table" and savedMixin or {}
+        local savedImpl = mixinTbl.SetupTextureCoordinates
+        mixinTbl.SetupTextureCoordinates = function()
+            spyCount = spyCount + 1
+        end
+        rawset(REALG, "BackdropTemplateMixin", mixinTbl)
+
+        local SECRET_DIM = 9876.54321
+        rawset(REALG, "issecretvalue", function(v) return v == SECRET_DIM end)
+
+        local okNilSelf = pcall(Core39.SafeBackdropSetupTextureCoordinates, nil)
+        check(okNilSelf, "v1.3.9 SafeBackdropSetupTextureCoordinates(nil) is a safe no-op")
+
+        local testW, testH = SECRET_DIM, 180
+        local mockBF = {
+            GetWidth = function() return testW end,
+            GetHeight = function() return testH end,
+        }
+        mockBF.SetupTextureCoordinates = Core39.SafeBackdropSetupTextureCoordinates
+
+        local okSec = pcall(mockBF.SetupTextureCoordinates, mockBF)
+        check(okSec and spyCount == 0,
+            "v1.3.9 secret backdrop width skips SetupTextureCoordinates without error",
+            ("ok=%s spy=%s"):format(tostring(okSec), tostring(spyCount)))
+
+        testW = nil
+        local okNilDim = pcall(mockBF.SetupTextureCoordinates, mockBF)
+        check(okNilDim and spyCount == 0,
+            "v1.3.9 non-numeric backdrop width skips SetupTextureCoordinates without error",
+            ("ok=%s spy=%s"):format(tostring(okNilDim), tostring(spyCount)))
+
+        testW = 480
+        local okPlain = pcall(mockBF.SetupTextureCoordinates, mockBF)
+        check(okPlain and spyCount == 1,
+            "v1.3.9 plain backdrop dimensions forward to BackdropTemplateMixin.SetupTextureCoordinates",
+            ("ok=%s spy=%s"):format(tostring(okPlain), tostring(spyCount)))
+
+        if type(Minimap39) == "table" and type(Minimap39.RefreshPosition) == "function" then
+            local mm = rawget(REALG, "Minimap")
+            if type(mm) == "table" then
+                local savedGW, savedGH = mm.GetWidth, mm.GetHeight
+                mm.GetWidth = function() return SECRET_DIM end
+                mm.GetHeight = function() return SECRET_DIM end
+                local okMM = pcall(Minimap39.RefreshPosition)
+                check(okMM, "v1.3.9 Minimap.RefreshPosition survives secret GetWidth/GetHeight")
+                mm.GetWidth, mm.GetHeight = savedGW, savedGH
+            end
+        end
+
+        if type(Frames39) == "table" and type(Frames39.ApplySettings) == "function" then
+            local cf = rawget(REALG, "CharacterFrame")
+            local savedRect = type(cf) == "table" and cf.GetRect or nil
+            if type(cf) == "table" then
+                cf.GetRect = function() return SECRET_DIM, SECRET_DIM, SECRET_DIM, SECRET_DIM end
+            end
+            local okFr = pcall(Frames39.ApplySettings)
+            check(okFr, "v1.3.9 Frames.ApplySettings survives secret GetRect dimensions")
+            if type(cf) == "table" then
+                cf.GetRect = savedRect
+            end
+        end
+
+        mixinTbl.SetupTextureCoordinates = savedImpl
+        rawset(REALG, "BackdropTemplateMixin", savedMixin)
+        rawset(REALG, "issecretvalue", savedSecret)
     end
 end)()
 

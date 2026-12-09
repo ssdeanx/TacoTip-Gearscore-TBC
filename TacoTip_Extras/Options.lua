@@ -654,11 +654,13 @@ local function createHelpRegion(id, x, y, width, height, helpKey)
 end
 
 local function measuredTextDimension(fontString, method, fallback)
+    local core = namespace.Core
     local reader = type(fontString) == "table" and fontString[method] or nil
     if type(reader) == "function" then
         local ok, value = pcall(reader, fontString)
         if ok
             and type(value) == "number"
+            and not (core and type(core.IsSecretValue) == "function" and core.IsSecretValue(value))
             and value == value
             and value > 0
             and value ~= math.huge then
@@ -887,17 +889,19 @@ local function applyCheckboxHitRect(check, label, cap)
     if type(check) ~= "table" or type(label) ~= "table" then
         return 0
     end
+    local core = namespace.Core
+    local isSec = core and type(core.IsSecretValue) == "function" and core.IsSecretValue or nil
     local measured = 0
     if type(label.GetStringWidth) == "function" then
         local okWidth, width = pcall(label.GetStringWidth, label)
-        if okWidth and type(width) == "number" and width > 0 then
+        if okWidth and type(width) == "number" and not (isSec and isSec(width)) and width > 0 then
             measured = width
         end
     end
     local own = 0
     if type(label.GetWidth) == "function" then
         local okOwn, width = pcall(label.GetWidth, label)
-        if okOwn and type(width) == "number" and width > 0 then
+        if okOwn and type(width) == "number" and not (isSec and isSec(width)) and width > 0 then
             own = width
         end
     end

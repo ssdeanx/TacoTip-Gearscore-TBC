@@ -2,7 +2,7 @@
 
 <p style="text-align:center;">![tbc-ss1](https://media.forgecdn.net/attachments/2178/795/1-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-450,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.1.4-gold?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-450,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.1.5-gold?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
 <p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![wowlua_ls Clean](<https://img.shields.io/badge/Quality-0 Warnings-success?style=flat-square&logo=checkmarx&logoColor=white>) ![Automated harness 81/81 (offline pins, not in-game verification)](<https://img.shields.io/badge/Verification-81/81 Automated Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
@@ -72,9 +72,21 @@
 
 ***
 
-## <span style="color:#e67e23">What's New in v1.1.4</span>
+## <span style="color:#e67e23">What's New in v1.1.5</span>
 
 _Current build status: offline verification gates passed (81/81 Lua 5.1 harness invocations, 0 warnings across main TacoTip + `LibForeverInspector.lua`); in-game verification pending._
+
+🛡️ **<span style="color:#b4e634">WoW Forever Secret-Geometry &amp; 3D Portrait Stabilization (<code>main.lua</code>):</span>** Guarded TacoTip's NineSlice border overlay (`TT.SafeBackdropSetupTextureCoordinates`) and `anchorTooltipPortrait` `GetRight()` reads against secret dimensions inherited from tooltips displaying secret content (combat, encounters, and restricted battleground/instance maps). Stabilized 3D portraits on first hover and fast unit switches by disabling `SetUnit` blend animations (`SetUnit(unit, false)`), enabling `SetKeepModelOnHide(true)`, refreshing the model camera in `OnModelLoaded`, and forwarding restricted-unit identity on deferred `OnShow` loads.
+
+⚡ **<span style="color:#b4e634">Snappier City Inspect Queue, Hover Preemption &amp; Faster Backoff Recovery (<code>LibForeverInspector</code>, <code>main.lua</code>):</span>** Active `mouseover` hovers now immediately preempt in-flight background `nameplate*` scan inspects instead of waiting up to `1.2 s`–`3.0 s` behind a background scan, while shortening retry/backoff ladders (`CACHE_RETRY_DELAYS` `0.10–0.90 s`, `CACHE_FAILED_BACKOFFS` `0.5s → 1.0s → 2.0s`, dedicated `INSPECT_TIMEOUT_BACKOFFS` `0.75s → 1.5s → 2.5s`, and GearScore item-load retries `0.25s → 1.0s`) for near-instant tooltips in crowded capitals.
+
+🎨 **<span style="color:#b4e634">5 Bundled Custom Tooltip Borders (<code>Media/Borders/*.tga</code>, <code>textures.lua</code>):</span>** Added five custom `256x32` WoW backdrop borders selectable directly in `/tt` → **Appearance &amp; Bars** → **Border Texture**: **TacoTip - Storm Bar** (`StormBar.tga`), **TacoTip - Nameplate Aggro** (`NameplateAggro.tga`), **TacoTip - Nameplate Cast** (`NameplateCast.tga`), **TacoTip - Nameplate Selected** (`NameplateSelected.tga`), and **TacoTip - Nameplate Targeted** (`NameplateTargeted.tga`).
+
+***
+
+## <span style="color:#e67e23">What's New in v1.1.4</span>
+
+_Release notes from v1.1.4:_
 
 📦 **<span style="color:#b4e634">Shareable Settings Profiles (<code>!TT1!</code>) (<code>profiles.lua</code>, <code>options.lua</code>):</span>** Export, preview, import, and undo your TacoTip configuration cleanly across characters and accounts from **General → Profiles (Import / Export)** or `/tt profile`. Profile strings use an Adler-32 checksummed pure-Lua codec (`!TT1!`), validate strictly against default types without touching your personal progression chronicle or inspect cache, offer an opt-in **`Include custom position`** toggle, keep one-click **Undo**, and enforce client-family safety gates automatically (Classic Era pink Shamans never leak onto WoW Forever/TBC/Titanforge/Retail; achievement points remain Retail-only).
 
@@ -250,6 +262,6 @@ Full attribution and license notices are available in [THIRD\_PARTY\_NOTICES.md]
 
 <!--
 release-metadata (verified by Tools/verify_release.sh --worktree)
-version: 1.1.4
+version: 1.1.5
 linter: wowlua_ls check . — 0 errors, 5 warnings (0 in main TacoTip + LibForeverInspector; 5 test-harness exports in TacoTip_Extras)
 -->

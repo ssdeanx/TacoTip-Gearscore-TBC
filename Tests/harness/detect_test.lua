@@ -3697,7 +3697,7 @@ do
         type(wkDelay2) == "number" and wkDelay2 <= 0.4,
         "delay=" .. tostring(wkDelay2))
 
-    -- Timed-out target enters 1.5s progressive backoff so active mouseover / queue proceeds
+    -- Timed-out target enters 0.75s progressive backoff so active mouseover / queue proceeds
     -- without immediately re-requesting the stalled unit; INSPECT_READY clears timeout backoff.
     local toClock = 7000
     local toSent = {}
@@ -3734,20 +3734,24 @@ do
     toCI:DoInspect("target")
     toCI:DoInspect("mouseover")
     toClock = toClock + 1.25 -- past INSPECT_PENDING_TIMEOUT (1.2s)
+    local timedOutAt = toClock
     if (toTick) then toTick() end
     local afterTimeoutSent = toSent[2]
     local timeoutCount = toCI:GetInspectStats().timeouts or 0
-    -- Finish mouseover so queue drains, then advance past 1.5s timeout backoff -> target retries
+    local timedOutEntry = toCI.inspectTimedOut and toCI.inspectTimedOut["Player-target"]
+    local timeoutUntilOk = type(timedOutEntry) == "table" and timedOutEntry.untilTime == timedOutAt + 0.75
+    -- Finish mouseover so queue drains, then advance past 0.75s timeout backoff -> target retries
     toScripts["OnEvent"](nil, "INSPECT_READY", "Player-mouseover")
     toClock = toClock + 1.6
     if (toTick) then toTick() end
     local retriedTarget = toSent[3]
     toScripts["OnEvent"](nil, "INSPECT_READY", "Player-target")
     local clearedBackoff = toCI.inspectTimedOut and toCI.inspectTimedOut["Player-target"] == nil
-    check("v1.0.7 timeout backoff: timed-out target yields to queued mouseover, retries after 1.5s, clears on ready",
-        timeoutCount == 1 and afterTimeoutSent == "mouseover" and retriedTarget == "target" and clearedBackoff,
-        "timeouts=" .. tostring(timeoutCount) .. " sent=" .. table.concat(toSent, ",")
-            .. " cleared=" .. tostring(clearedBackoff))
+    check("v1.0.7 timeout backoff: timed-out target yields to queued mouseover, retries after 0.75s, clears on ready",
+        timeoutCount == 1 and timeoutUntilOk and afterTimeoutSent == "mouseover"
+            and retriedTarget == "target" and clearedBackoff,
+        "timeouts=" .. tostring(timeoutCount) .. " untilOk=" .. tostring(timeoutUntilOk)
+            .. " sent=" .. table.concat(toSent, ",") .. " cleared=" .. tostring(clearedBackoff))
 
     -- Abandoned mouseover does NOT set timeout backoff so moving back re-inspects immediately.
     local abClock = 8000
@@ -4067,6 +4071,68 @@ do
             and rE1.icon == 136052 and rE1.p1 == 5 and rE1.p3 == 46,
         "restored=" .. tostring(restoredN) .. " name=" .. tostring(rE1 and rE1.name))
     if (hTick) then hTick() end
+end
+
+-- v1.1.5: Active mouseover preempts an in-flight nameplate scan inspect instead of
+-- waiting behind INSPECT_PENDING_TIMEOUT (1.2s Forever/Retail, 3.0s Classic); a
+-- pending non-scan inspect (e.g. target) is NOT preempted.
+do
+    local npClock = 9000
+    local npSent = {}
+    local npTick = nil
+    local npScripts = {}
+    local npExist = { player = true, nameplate3 = true, mouseover = true, target = true }
+    local npCI = run(P.WOW_PROJECT_CAMELOT or P.WOW_PROJECT_MAINLINE, 16001, "slot4", CONSTS, {
+        CreateFrame = function()
+            return {
+                RegisterEvent = function() end,
+                SetScript = function(_, k, fn) npScripts[k] = fn end,
+            }
+        end,
+        UnitExists = function(u) return npExist[u] == true end,
+        UnitIsConnected = function() return true end,
+        UnitIsDeadOrGhost = function() return false end,
+        UnitIsPlayer = function() return true end,
+        UnitIsUnit = function() return false end,
+        UnitGUID = function(u) return "Player-" .. tostring(u) end,
+        CanInspect = function() return true end,
+        CheckInteractDistance = function() return true end,
+        NotifyInspect = function(u)
+            npSent[#npSent + 1] = u
+            return true
+        end,
+        GetTime = function() return npClock end,
+        IsInGroup = function() return false end,
+        C_Timer = {
+            NewTicker = function(interval, cb)
+                if (interval == 0.5) then npTick = cb end
+            end,
+        },
+    })
+    npCI:DoInspect("nameplate3")
+    npClock = npClock + 0.45 -- past INSPECT_DELAY (0.4s), inside INSPECT_PENDING_TIMEOUT (1.2s)
+    local moPreemptOk = npCI:DoInspect("mouseover")
+    local st1 = npCI:GetInspectStats()
+    check("v1.1.5 hover preempts pending nameplate scan without timeout",
+        moPreemptOk == true and npSent[#npSent] == "mouseover"
+            and (st1.timeouts or 0) == 0 and (st1.hoverPreemptedScan or 0) == 1,
+        "ok=" .. tostring(moPreemptOk) .. " sent=" .. table.concat(npSent, ",")
+            .. " timeouts=" .. tostring(st1.timeouts) .. " preempted=" .. tostring(st1.hoverPreemptedScan))
+
+    -- Complete mouseover, then verify pending target is NOT preempted by mouseover
+    if (npScripts["OnEvent"]) then npScripts["OnEvent"](nil, "INSPECT_READY", "Player-mouseover") end
+    npClock = npClock + 0.45
+    npExist.mouseover = false
+    npCI:DoInspect("target")
+    npClock = npClock + 0.45 -- past INSPECT_DELAY, inside INSPECT_PENDING_TIMEOUT
+    npExist.mouseover = true
+    local tgtBefore = #npSent
+    npCI:DoInspect("mouseover")
+    local st2 = npCI:GetInspectStats()
+    check("v1.1.5 pending target is NOT preempted by mouseover",
+        #npSent == tgtBefore and npSent[#npSent] == "target" and (st2.hoverPreemptedScan or 0) == 1,
+        "sent=" .. table.concat(npSent, ",") .. " preempted=" .. tostring(st2.hoverPreemptedScan))
+    if (npTick) then npTick() end
 end
 
 STD.io.write(table.concat(results, "\n") .. "\n")

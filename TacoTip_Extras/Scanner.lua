@@ -1850,7 +1850,7 @@ local function captureRemote(context)
     return published
 end
 
-local REMOTE_ITEM_RETRY_DELAYS = { 0.25, 0.75, 2.0 }
+local REMOTE_ITEM_RETRY_DELAYS = { 0.15, 0.45, 1.20 }
 
 local function scheduleRemoteItemRetry(context)
     if type(context) ~= "table"
