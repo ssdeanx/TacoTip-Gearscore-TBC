@@ -69,6 +69,30 @@ RankDB.GEAR_SLOTS = {
 local dirtyFlags = {}
 local cachedIndices = {}
 local cachedLookups = {}
+local MAX_CACHED_INDEX_REALMS = 2
+local realmIndexOrder = {}
+
+local function removeRealmIndexOrder(realmKey)
+    for i = 1, #realmIndexOrder do
+        if realmIndexOrder[i] == realmKey then
+            table.remove(realmIndexOrder, i)
+            return
+        end
+    end
+end
+
+local function touchRealmIndexCache(realmKey)
+    removeRealmIndexOrder(realmKey)
+    realmIndexOrder[#realmIndexOrder + 1] = realmKey
+    while #realmIndexOrder > MAX_CACHED_INDEX_REALMS do
+        local evictedRealm = table.remove(realmIndexOrder, 1)
+        if evictedRealm and evictedRealm ~= realmKey then
+            cachedIndices[evictedRealm] = nil
+            cachedLookups[evictedRealm] = nil
+            dirtyFlags[evictedRealm] = true
+        end
+    end
+end
 
 -- Amortized capacity bookkeeping (storage-expansion audit §6.2 Stage 2 item 2).
 --
@@ -112,21 +136,35 @@ local function forgetRealm(realmKey)
     dirtyFlags[realmKey] = nil
     cachedIndices[realmKey] = nil
     cachedLookups[realmKey] = nil
+    removeRealmIndexOrder(realmKey)
     forgetRowBookkeeping(realmKey)
 end
 
-local function heapLess(a, b)
-    if a.ts ~= b.ts then
-        return a.ts < b.ts
+-- Parallel-array binary min-heap ({ ts = {}, guid = {}, n = 0 }) to avoid
+-- allocating up to 22,000 { ts, guid } wrapper tables per realm.
+local function heapLess(heap, i, j)
+    local aTs, bTs = heap.ts[i], heap.ts[j]
+    if aTs ~= bTs then
+        return aTs < bTs
     end
-    return a.guid < b.guid
+    return heap.guid[i] < heap.guid[j]
 end
 
-local function heapUp(heap, index)
+local function heapSwap(heap, i, j)
+    heap.ts[i], heap.ts[j] = heap.ts[j], heap.ts[i]
+    heap.guid[i], heap.guid[j] = heap.guid[j], heap.guid[i]
+end
+
+local function heapPush(heap, ts, guid)
+    local n = heap.n + 1
+    heap.n = n
+    heap.ts[n] = ts
+    heap.guid[n] = guid
+    local index = n
     while index > 1 do
         local parent = math.floor(index / 2)
-        if heapLess(heap[index], heap[parent]) then
-            heap[index], heap[parent] = heap[parent], heap[index]
+        if heapLess(heap, index, parent) then
+            heapSwap(heap, index, parent)
             index = parent
         else
             break
@@ -135,22 +173,39 @@ local function heapUp(heap, index)
 end
 
 local function heapDown(heap, index)
-    local size = #heap
+    local size = heap.n
     while true do
         local child = index * 2
         if child > size then
             break
         end
-        if child + 1 <= size and heapLess(heap[child + 1], heap[child]) then
+        if child + 1 <= size and heapLess(heap, child + 1, child) then
             child = child + 1
         end
-        if heapLess(heap[child], heap[index]) then
-            heap[index], heap[child] = heap[child], heap[index]
+        if heapLess(heap, child, index) then
+            heapSwap(heap, index, child)
             index = child
         else
             break
         end
     end
+end
+
+local function heapPop(heap)
+    local last = heap.n
+    local oldestTs = heap.ts[1]
+    local oldestGuid = heap.guid[1]
+    if last > 1 then
+        heap.ts[1] = heap.ts[last]
+        heap.guid[1] = heap.guid[last]
+    end
+    heap.ts[last] = nil
+    heap.guid[last] = nil
+    heap.n = last - 1
+    if last - 1 > 1 then
+        heapDown(heap, 1)
+    end
+    return oldestTs, oldestGuid
 end
 
 -- Build the heap from the live rows: one pairs() walk, at most once per
@@ -161,14 +216,15 @@ local function ensureOldestHeap(realmKey, db)
     if heap then
         return heap
     end
-    heap = {}
+    local tsArr, guidArr = {}, {}
+    local n = 0
     for guid, entry in pairs(db) do
-        heap[#heap + 1] = {
-            ts = (type(entry) == "table" and tonumber(entry.timestamp) or 0),
-            guid = guid,
-        }
+        n = n + 1
+        tsArr[n] = (type(entry) == "table" and tonumber(entry.timestamp) or 0)
+        guidArr[n] = guid
     end
-    for i = math.floor(#heap / 2), 1, -1 do
+    heap = { ts = tsArr, guid = guidArr, n = n }
+    for i = math.floor(n / 2), 1, -1 do
         heapDown(heap, i)
     end
     oldestHeap[realmKey] = heap
@@ -477,8 +533,9 @@ function RankDB.StoreRecord(record, realm)
 
     if existing and recordsHaveSameRankingState(existing, clean) then
         existing.timestamp = clean.timestamp
+        local lk = cachedLookups[realmKey]
         if not cachedIndices[realmKey]
-                or not (cachedLookups[realmKey] and cachedLookups[realmKey][clean.guid]) then
+                or not (lk and lk.overall and lk.overall[clean.guid]) then
             dirtyFlags[realmKey] = true
         end
         return true, "stored"
@@ -519,8 +576,7 @@ function RankDB.StoreRecord(record, realm)
         -- push (and skipping it would let the newest row leak into the
         -- oldest-first eviction twice over).
         if isNewRow and heapExisted then
-            heap[#heap + 1] = { ts = clean.timestamp, guid = clean.guid }
-            heapUp(heap, #heap)
+            heapPush(heap, clean.timestamp, clean.guid)
         end
         -- Pop the oldest candidates until the realm is at capacity. Each
         -- popped candidate is validated against the live row: absent means it
@@ -530,10 +586,10 @@ function RankDB.StoreRecord(record, realm)
         -- newer data (a store never moves a timestamp backwards, and the heap
         -- stays smallest-first, so this converges); a match evicts.
         while entryCount[realmKey] > MAX_CAPACITY do
-            if #heap == 0 then
+            if heap.n == 0 then
                 oldestHeap[realmKey] = nil
                 heap = ensureOldestHeap(realmKey, db)
-                if #heap == 0 then
+                if heap.n == 0 then
                     -- The count claims over capacity but no rows remain to
                     -- evict: the bookkeeping is wrong, not the data. Re-measure
                     -- and stop -- correctness here is self-healing, never
@@ -546,18 +602,9 @@ function RankDB.StoreRecord(record, realm)
                     break
                 end
             end
-            -- Pop the root: swap it with the last leaf, drop the leaf, and
-            -- sift the new root down. (table.remove(heap, 1) would be the
-            -- same result but shifts the whole table on every pop.)
-            local last = #heap
-            local oldest = heap[1]
-            heap[1] = heap[last]
-            heap[last] = nil
-            if last > 1 then
-                heapDown(heap, 1)
-            end
+            local oldestTs, oldestGuid = heapPop(heap)
 
-            local row = db[oldest.guid]
+            local row = db[oldestGuid]
             if row ~= nil then
                 local rowTs = type(row) == "table"
                     and tonumber(row.timestamp) or nil
@@ -565,15 +612,14 @@ function RankDB.StoreRecord(record, realm)
                     -- Not a row this file could have written (non-table junk
                     -- or a timestamp-less row cannot rank into oldest-order).
                     -- Drop it and keep the count honest.
-                    db[oldest.guid] = nil
+                    db[oldestGuid] = nil
                     entryCount[realmKey] = entryCount[realmKey] - 1
-                elseif rowTs ~= oldest.ts then
+                elseif rowTs ~= oldestTs then
                     -- Forward-replaced row: re-file the candidate with the
                     -- live timestamp rather than evicting newer data.
-                    heap[#heap + 1] = { ts = rowTs, guid = oldest.guid }
-                    heapUp(heap, #heap)
+                    heapPush(heap, rowTs, oldestGuid)
                 else
-                    db[oldest.guid] = nil
+                    db[oldestGuid] = nil
                     entryCount[realmKey] = entryCount[realmKey] - 1
                 end
             end
@@ -608,6 +654,7 @@ function RankDB.BuildSortedIndices(realm)
     local db, realmKey = getDB(realm)
 
     if not dirtyFlags[realmKey] and cachedIndices[realmKey] and cachedLookups[realmKey] then
+        touchRealmIndexCache(realmKey)
         return cachedIndices[realmKey], cachedLookups[realmKey]
     end
 
@@ -627,7 +674,29 @@ function RankDB.BuildSortedIndices(realm)
 
     table.sort(allList, sortComparator)
 
-    local lookups = {}
+    -- Reuse flat per-realm rank maps instead of allocating 20,000 sub-tables
+    -- on every rebuild (~4.5 MB garbage eliminated per rebuild).
+    local lookups = cachedLookups[realmKey]
+    local overallMap, factionMap, classMap
+    if type(lookups) == "table" and type(lookups.overall) == "table"
+        and type(lookups.faction) == "table" and type(lookups.class) == "table" then
+        overallMap = lookups.overall
+        factionMap = lookups.faction
+        classMap = lookups.class
+        for k in pairs(overallMap) do overallMap[k] = nil end
+        for k in pairs(factionMap) do factionMap[k] = nil end
+        for k in pairs(classMap) do classMap[k] = nil end
+    else
+        overallMap = {}
+        factionMap = {}
+        classMap = {}
+        lookups = {
+            overall = overallMap,
+            faction = factionMap,
+            class = classMap,
+        }
+    end
+
     for rank, entry in ipairs(allList) do
         local fRank = nil
         if entry.faction == "Alliance" then
@@ -644,11 +713,10 @@ function RankDB.BuildSortedIndices(realm)
             classLists[c] = cList
         end
         cList[#cList + 1] = entry
-        lookups[entry.guid] = {
-            overallRank = rank,
-            factionRank = fRank,
-            classRank = #cList,
-        }
+        local guid = entry.guid
+        overallMap[guid] = rank
+        factionMap[guid] = fRank
+        classMap[guid] = #cList
     end
 
     local indices = {
@@ -662,6 +730,7 @@ function RankDB.BuildSortedIndices(realm)
     cachedIndices[realmKey] = indices
     cachedLookups[realmKey] = lookups
     dirtyFlags[realmKey] = false
+    touchRealmIndexCache(realmKey)
 
     return indices, lookups
 end
@@ -672,12 +741,12 @@ function RankDB.GetPlayerRank(guid, realm)
     end
 
     local indices, lookups = RankDB.BuildSortedIndices(realm)
-    local lk = lookups[guid]
-    if not lk then
+    local overallRank = lookups.overall and lookups.overall[guid] or nil
+    if not overallRank then
         return nil, nil, nil, indices.total or 0
     end
 
-    return lk.overallRank, lk.factionRank, lk.classRank, indices.total or 0
+    return overallRank, lookups.faction[guid], lookups.class[guid], indices.total or 0
 end
 
 -- The raw stored record for one GUID, or nil.
@@ -887,14 +956,15 @@ local function ensureGearOldestHeap(realmKey, db)
     if heap then
         return heap
     end
-    heap = {}
+    local tsArr, guidArr = {}, {}
+    local n = 0
     for guid, entry in pairs(db) do
-        heap[#heap + 1] = {
-            ts = (type(entry) == "table" and tonumber(entry.t) or 0),
-            guid = guid,
-        }
+        n = n + 1
+        tsArr[n] = (type(entry) == "table" and tonumber(entry.t) or 0)
+        guidArr[n] = guid
     end
-    for i = math.floor(#heap / 2), 1, -1 do
+    heap = { ts = tsArr, guid = guidArr, n = n }
+    for i = math.floor(n / 2), 1, -1 do
         heapDown(heap, i)
     end
     gearOldestHeap[realmKey] = heap
@@ -1118,15 +1188,14 @@ function RankDB.StoreGear(guid, t, ids, realm)
         -- new row; only a heap that survived from an earlier insert needs the
         -- push.
         if isNewRow and heapExisted then
-            heap[#heap + 1] = { ts = stamp, guid = clean }
-            heapUp(heap, #heap)
+            heapPush(heap, stamp, clean)
         end
         local localGuid = localPlayerGUID()
         while gearEntryCount[realmKey] > RankDB.GEAR_MAX_ENTRIES do
-            if #heap == 0 then
+            if heap.n == 0 then
                 gearOldestHeap[realmKey] = nil
                 heap = ensureGearOldestHeap(realmKey, db)
-                if #heap == 0 then
+                if heap.n == 0 then
                     -- The count claims over capacity but no rows remain to
                     -- evict: the bookkeeping is wrong, not the data.
                     -- Re-measure and stop -- correctness here is self-healing,
@@ -1139,32 +1208,23 @@ function RankDB.StoreGear(guid, t, ids, realm)
                     break
                 end
             end
-            -- Pop the root: swap it with the last leaf, drop the leaf, and
-            -- sift the new root down.
-            local last = #heap
-            local oldest = heap[1]
-            heap[1] = heap[last]
-            heap[last] = nil
-            if last > 1 then
-                heapDown(heap, 1)
-            end
+            local oldestTs, oldestGuid = heapPop(heap)
 
-            local row = db[oldest.guid]
+            local row = db[oldestGuid]
             if row ~= nil then
                 local rowTs = type(row) == "table" and tonumber(row.t) or nil
                 if rowTs == nil then
                     -- Not a row this file could have written (non-table junk
                     -- or a timestamp-less row cannot rank into oldest-order).
                     -- Drop it and keep the count honest.
-                    db[oldest.guid] = nil
+                    db[oldestGuid] = nil
                     gearEntryCount[realmKey] = gearEntryCount[realmKey] - 1
-                elseif rowTs ~= oldest.ts then
+                elseif rowTs ~= oldestTs then
                     -- Forward-replaced row: re-file the candidate with the
                     -- live timestamp rather than evicting newer data.
-                    heap[#heap + 1] = { ts = rowTs, guid = oldest.guid }
-                    heapUp(heap, #heap)
-                elseif oldest.guid ~= localGuid then
-                    db[oldest.guid] = nil
+                    heapPush(heap, rowTs, oldestGuid)
+                elseif oldestGuid ~= localGuid then
+                    db[oldestGuid] = nil
                     gearEntryCount[realmKey] = gearEntryCount[realmKey] - 1
                 end
             end
@@ -1346,8 +1406,31 @@ function RankDB.PurgeDatabase(realm)
     dirtyFlags[realmKey] = true
     cachedIndices[realmKey] = nil
     cachedLookups[realmKey] = nil
+    removeRealmIndexOrder(realmKey)
     forgetRowBookkeeping(realmKey)
     return count
+end
+
+function RankDB.GetMemoryStats()
+    local trackedRealms = 0
+    local totalRows = 0
+    local root = rawget(_G, "TacoTipExtrasDB")
+    if type(root) == "table" and type(root.ranks) == "table" then
+        for _, db in pairs(root.ranks) do
+            if type(db) == "table" then
+                trackedRealms = trackedRealms + 1
+                for _ in pairs(db) do
+                    totalRows = totalRows + 1
+                end
+            end
+        end
+    end
+    return {
+        cachedIndexRealms = #realmIndexOrder,
+        maxCachedIndexRealms = MAX_CACHED_INDEX_REALMS,
+        trackedRealms = trackedRealms,
+        totalRows = totalRows,
+    }
 end
 
 rawset(_G, "TacoTipExtrasRankDB", RankDB)

@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.1.5"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.1.6"
 
 
 
@@ -1852,19 +1852,28 @@ local function getOrCreateBackdropFrame(tooltip)
     end
 
     -- NineSlice-equipped tooltips (verified on all supported clients):
-    -- create a border-only overlay frame.
-    -- NineSlice stays visible and provides the default tooltip background.
-    -- Our frame only draws the border edge (edgeFile) on top of NineSlice's
-    -- own border at frame level 2 — above NineSlice (0), below text (3+).
+    -- create a full backdrop frame (background + border) anchored behind the
+    -- tooltip's text while suppressing NineSlice via alpha=0 so only ONE border
+    -- and ONE customizable background render.
     if (tooltip.NineSlice) then
         local template = BackdropTemplateMixin and "BackdropTemplate" or nil
         local bf = CreateFrame("Frame", nil, tooltip, template)
         bf.SetupTextureCoordinates = TT.SafeBackdropSetupTextureCoordinates
         bf:SetAllPoints()
-        bf:SetFrameLevel(2)
+        if (type(bf.SetFrameLevel) == "function") then
+            local parentLevel = 1
+            if (type(tooltip.GetFrameLevel) == "function") then
+                local okLvl, rawLvl = pcall(tooltip.GetFrameLevel, tooltip)
+                if (okLvl and type(rawLvl) == "number" and not isSecretValue(rawLvl)) then
+                    parentLevel = rawLvl
+                end
+            end
+            local targetLevel = math.max(0, parentLevel - 1)
+            bf:SetFrameLevel(targetLevel)
+            bf._tacoTipFrameLevel = targetLevel
+        end
         bf.isCustom = true
-        bf.isBorderOnly = true
-        -- Keep NineSlice visible — it provides the default background
+        bf.isBorderOnly = false
         tooltip.TacoTipBackdropFrame = bf
         return bf, true
     end
@@ -1878,21 +1887,116 @@ local function getOrCreateBackdropFrame(tooltip)
     return tooltip, false
 end
 
--- Shared insets for applyTooltipBackdrop. Allocated once: the backdrop info was
--- rebuilt on every render, and the nested insets table with it, so two table
--- allocations per hover bought nothing -- SetBackdrop does not retain the insets
--- table, it reads four numbers out of it and copies them.
-local TOOLTIP_BACKDROP_INSETS = { left = 4, right = 4, top = 4, bottom = 4 }
-
 -- Colour for a power type PowerBarColor does not key. Shared and read-only: the
 -- consumer only reads .r/.g/.b, and one table for the whole session replaces the
 -- per-update throwaway this replaced. See the power-bar Update closure.
 local FALLBACK_POWER_COLOR = { r = 0, g = 0, b = 1 }
 
+-- Forever / Camelot: leave the loot-window tooltip exactly as the client
+-- builds it.
+--
+-- GameTooltip:SetLootItem is a secure tooltip-data accessor delegate around
+-- C_TooltipInfo.GetLootItem (origin/forever TooltipDataHandler.lua:495-517,
+-- `SetLootItem = "GetLootItem"` at :537). The loot item's data carries secret
+-- lines (the item has not been awarded yet), and the loot element re-runs its
+-- own OnEnter from the item button's OnUpdate while the tooltip is owned
+-- (LootFrame.lua:464-469), so that tooltip is rebuilt every frame. The game's
+-- own warning is explicit: taint reaching ProcessInfo plus secret line
+-- data/text can make the tooltip display no lines (GameTooltip.lua:994-1003).
+-- The reported symptom is exactly the armour-type row disappearing from the
+-- loot-window tooltip, so the addon must not touch that tooltip at all.
+--
+-- The owner is the loot element itself (LootFrameItemElementMixin:OnEnter
+-- calls SetOwner(self, ...)), identified by the two slot methods it mixes in
+-- rather than by reading the tooltip's tooltip-data table: that read is the
+-- one Blizzard guards with securecallfunction.
+-- Group loot roll items (GroupLootFrame1..4) similarly use SetLootRollItem
+-- with rollID on the frame or its parent and must also stay 100% native.
+local function isForeverLootTooltip(tooltip)
+    if (not isForever or not tooltip) then
+        return false
+    end
+    local owner = tooltip.GetOwner and tooltip:GetOwner()
+    if (not owner or type(owner) ~= "table") then
+        return false
+    end
+    if (type(owner.GetSlotIndex) == "function" and type(owner.GetItemSlotType) == "function") then
+        return true
+    end
+    if (owner.rollID ~= nil) then
+        return true
+    end
+    local parent = type(owner.GetParent) == "function" and owner:GetParent()
+    if (parent and type(parent) == "table" and parent.rollID ~= nil) then
+        return true
+    end
+    local ownerName = type(owner.GetName) == "function" and owner:GetName()
+    if (ownerName and type(ownerName) == "string") then
+        if (string.find(ownerName, "GroupLoot") or string.find(ownerName, "LootFrame")
+                or string.find(ownerName, "BonusRoll") or string.find(ownerName, "LootHistory")
+                or string.find(ownerName, "MasterLoot")) then
+            return true
+        end
+    end
+    local parentName = parent and type(parent.GetName) == "function" and parent:GetName()
+    if (parentName and type(parentName) == "string") then
+        if (string.find(parentName, "GroupLoot") or string.find(parentName, "LootFrame")
+                or string.find(parentName, "BonusRoll") or string.find(parentName, "LootHistory")
+                or string.find(parentName, "MasterLoot")) then
+            return true
+        end
+    end
+    return false
+end
+
+function TT.SuppressNativeNineSlice(tooltip)
+    if (not tooltip) then
+        return
+    end
+    if (tooltip.NineSlice and type(tooltip.NineSlice.SetAlpha) == "function") then
+        tooltip.NineSlice:SetAlpha(0)
+    end
+    local backdrop = tooltip.TacoTipBackdropFrame
+    if (backdrop and backdrop.isCustom and type(backdrop.Show) == "function") then
+        backdrop:Show()
+    end
+end
+
+function TT.RestoreNativeNineSlice(tooltip)
+    if (not tooltip) then
+        return
+    end
+    if (tooltip.NineSlice and type(tooltip.NineSlice.SetAlpha) == "function") then
+        tooltip.NineSlice:SetAlpha(1)
+    end
+    local backdrop = tooltip.TacoTipBackdropFrame
+    if (backdrop and backdrop.isCustom and type(backdrop.Hide) == "function") then
+        backdrop:Hide()
+    end
+end
+
+function TT.ApplyTooltipBackgroundColor(tooltip, r, g, b, a)
+    if (not tooltip) then
+        return
+    end
+    local backdrop = tooltip.TacoTipBackdropFrame
+    if (backdrop and type(backdrop.SetBackdropColor) == "function") then
+        backdrop:SetBackdropColor(r, g, b, a)
+    end
+    if (tooltip.NineSlice and type(tooltip.NineSlice.SetCenterColor) == "function") then
+        tooltip.NineSlice:SetCenterColor(r, g, b, a)
+    end
+end
+
 local function applyTooltipBackdrop(tooltip)
+    if (isForeverLootTooltip(tooltip)) then
+        TT.RestoreNativeNineSlice(tooltip)
+        return false
+    end
+
     local backdrop = getOrCreateBackdropFrame(tooltip)
     if (not backdrop or not backdrop.SetBackdrop) then
-        return
+        return false
     end
 
     local backgroundTexture = (TT.GetResolvedTooltipBackground and TT:GetResolvedTooltipBackground()) or
@@ -1912,16 +2016,9 @@ local function applyTooltipBackdrop(tooltip)
     -- Resolve what this branch will actually draw, then compare. SetBackdrop
     -- reassigns the backdrop, re-applies both colours and re-tiles the edge
     -- texture, none of which depends on the render -- so on a re-render with
-    -- unchanged settings it was pure cost. The signature covers exactly the
-    -- inputs the ACTIVE branch reads:
-    --
-    --  * edgeFile/edgeSize always, and bgFile only on the legacy branch, which
-    --    is the only one that draws a background. Including bgFile in the
-    --    border-only signature would re-tile whenever the background setting
-    --    changed, for a pixel that branch never draws.
-    --  * NOT tooltip_border_alpha. That is applied by SetBackdropBorderColor in
-    --    applyTooltipBorderOverlay -- a different call on a different path -- so
-    --    an alpha change must not drag a re-tile along with it.
+    -- unchanged settings it was pure cost. NOT tooltip_border_alpha or
+    -- tooltip_background_alpha: those travel through SetBackdropBorderColor /
+    -- SetBackdropColor, so an alpha or colour change never re-tiles.
     --
     -- tostring() rather than concatenation, because edgeFile is nil when
     -- hasBorder is false and "nil" has to be distinguishable from a real path.
@@ -1929,34 +2026,79 @@ local function applyTooltipBackdrop(tooltip)
     local edgeSize = hasBorder and ((TT.GetResolvedTooltipBorderEdgeSize
             and TT:GetResolvedTooltipBorderEdgeSize())
         or TacoTipConfig.tooltip_border_edge_size or 16) or 0
-    local signature = tostring(edgeFile) .. "|" .. tostring(edgeSize)
-    if (not backdrop.isBorderOnly) then
-        signature = signature .. "|" .. tostring(backgroundTexture) .. "|tile16"
+
+    local rawInset = tonumber(TacoTipConfig and TacoTipConfig.tooltip_border_inset) or 0
+    if (rawInset < -16) then
+        rawInset = -16
+    elseif (rawInset > 16) then
+        rawInset = 16
     end
+    local borderInset = math.floor(rawInset + 0.5)
+
+    if (backdrop.isCustom) then
+        TT.SuppressNativeNineSlice(tooltip)
+        if (type(backdrop.SetFrameLevel) == "function") then
+            local parentLevel = 1
+            if (type(tooltip.GetFrameLevel) == "function") then
+                local okLvl, rawLvl = pcall(tooltip.GetFrameLevel, tooltip)
+                if (okLvl and type(rawLvl) == "number" and not isSecretValue(rawLvl)) then
+                    parentLevel = rawLvl
+                end
+            end
+            local targetLevel = math.max(0, parentLevel - 1)
+            if (backdrop._tacoTipFrameLevel ~= targetLevel) then
+                backdrop:SetFrameLevel(targetLevel)
+                backdrop._tacoTipFrameLevel = targetLevel
+            end
+        end
+        if (backdrop._tacoTipBorderInset ~= borderInset
+                and type(backdrop.ClearAllPoints) == "function"
+                and type(backdrop.SetPoint) == "function") then
+            backdrop:ClearAllPoints()
+            backdrop:SetPoint("TOPLEFT", tooltip, "TOPLEFT", borderInset, -borderInset)
+            backdrop:SetPoint("BOTTOMRIGHT", tooltip, "BOTTOMRIGHT", -borderInset, borderInset)
+            backdrop._tacoTipBorderInset = borderInset
+        end
+    end
+
+    local bgInset = hasBorder and math.max(0, math.min(math.floor(edgeSize * 0.25), 8)) or 0
+    if (not backdrop.isCustom and borderInset > 0) then
+        bgInset = bgInset + borderInset
+    end
+
+    local rawTile = tonumber(TacoTipConfig and TacoTipConfig.tooltip_background_tile_size)
+    local tileSize = (rawTile == 0 or rawTile == 16 or rawTile == 32 or rawTile == 64 or rawTile == 128) and rawTile or 16
+    local useTile = (tileSize > 0)
+
+    local signature = tostring(edgeFile) .. "|" .. tostring(edgeSize)
+        .. "|" .. tostring(backgroundTexture) .. "|" .. tostring(bgInset) .. "|tile" .. tostring(tileSize)
     if (backdrop._tacoTipBackdropSig == signature) then
-        return
+        return false
     end
     backdrop._tacoTipBackdropSig = signature
 
-    if (backdrop.isBorderOnly) then
-        -- NineSlice-equipped tooltip: border overlay only. NineSlice provides
-        -- the default background — we only draw the colored border on top.
-        callLabeled("applyTooltipBackdrop", backdrop, "SetBackdrop", {
-            edgeFile = edgeFile,
-            edgeSize = edgeSize,
-            insets = TOOLTIP_BACKDROP_INSETS
-        })
-    else
-        -- Legacy full backdrop: background + border on the tooltip itself
-        callLabeled("applyTooltipBackdrop", backdrop, "SetBackdrop", {
-            bgFile = backgroundTexture,
-            edgeFile = edgeFile,
-            tile = true,
-            tileSize = 16,
-            edgeSize = edgeSize,
-            insets = TOOLTIP_BACKDROP_INSETS
-        })
+    local insets = backdrop._tacoTipBackdropInsets
+    if (type(insets) ~= "table") then
+        insets = {}
+        backdrop._tacoTipBackdropInsets = insets
     end
+    insets.left = bgInset
+    insets.right = bgInset
+    insets.top = bgInset
+    insets.bottom = bgInset
+
+    -- Pass a fresh backdropInfo table when the signature changes because
+    -- Blizzard's BackdropTemplateMixin:SetBackdrop skips ApplyBackdrop when
+    -- self.backdropInfo == backdropInfo.
+    callLabeled("applyTooltipBackdrop", backdrop, "SetBackdrop", {
+        bgFile = backgroundTexture,
+        edgeFile = edgeFile,
+        tile = useTile,
+        tileSize = tileSize,
+        edgeSize = edgeSize,
+        insets = insets
+    })
+    return true
 end
 
 local function applyTooltipBorderOverlay(tooltip, unit, borderR, borderG, borderB)
@@ -1997,6 +2139,10 @@ local function resetTooltipBorderToDefault(tooltip)
     if (not tooltip) then
         return
     end
+    if (isForeverLootTooltip(tooltip)) then
+        TT.RestoreNativeNineSlice(tooltip)
+        return
+    end
 
     local r = TacoTipConfig.tooltip_border_color_r or 1
     local g = TacoTipConfig.tooltip_border_color_g or 1
@@ -2010,19 +2156,15 @@ local function resetTooltipBorderToDefault(tooltip)
     end
 
     local backdrop = tooltip and tooltip.TacoTipBackdropFrame
-    if (backdrop) then
-        if (backdrop.SetBackdropBorderColor) then
-            backdrop:SetBackdropBorderColor(r, g, b, a)
-        end
-        if (backdrop.SetBackdropColor and not backdrop.isBorderOnly) then
-            backdrop:SetBackdropColor(
-                TacoTipConfig.tooltip_background_color_r or 0,
-                TacoTipConfig.tooltip_background_color_g or 0,
-                TacoTipConfig.tooltip_background_color_b or 0,
-                TacoTipConfig.tooltip_background_alpha or 0.85
-            )
-        end
+    if (backdrop and backdrop.SetBackdropBorderColor) then
+        backdrop:SetBackdropBorderColor(r, g, b, a)
     end
+    TT.ApplyTooltipBackgroundColor(tooltip,
+        TacoTipConfig.tooltip_background_color_r or 0,
+        TacoTipConfig.tooltip_background_color_g or 0,
+        TacoTipConfig.tooltip_background_color_b or 0,
+        TacoTipConfig.tooltip_background_alpha or 0.85
+    )
 end
 
 local function resolveUnitTokenFromGUID(guid, tooltip)
@@ -2585,10 +2727,7 @@ function TT:ApplyTooltipAppearance(tooltip, unit)
     end
 
     local bgAlpha = TacoTipConfig.tooltip_background_alpha or 0.85
-    local backdrop = tooltip and tooltip.TacoTipBackdropFrame
-    if (backdrop and backdrop.SetBackdropColor and not backdrop.isBorderOnly) then
-        backdrop:SetBackdropColor(bgR, bgG, bgB, bgAlpha)
-    end
+    TT.ApplyTooltipBackgroundColor(tooltip, bgR, bgG, bgB, bgAlpha)
     applyTooltipBorderOverlay(tooltip, unit, borderR, borderG, borderB)
 
     -- Defensive follow-up: re-apply the class-tinted border a short tick
@@ -3355,6 +3494,31 @@ function TT:RefreshOpenUnitTooltip()
     return ok
 end
 
+function TT.RefreshShownTooltipAppearance()
+    if (not GameTooltip or not GameTooltip.IsShown or not GameTooltip:IsShown()) then
+        return false
+    end
+    if (isForeverLootTooltip(GameTooltip)) then
+        TT.RestoreNativeNineSlice(GameTooltip)
+        return false
+    end
+    local unit = resolveTooltipUnit(GameTooltip)
+    if (unit and safeUnitExists(unit)) then
+        TT:ApplyTooltipAppearance(GameTooltip, unit)
+        return true
+    end
+    applyTooltipBackdrop(GameTooltip)
+    resetTooltipBorderToDefault(GameTooltip)
+    local state = getTooltipState(GameTooltip)
+    local savedItemBorderColor = state and state.itemBorderColor
+    if (savedItemBorderColor and TacoTipConfig.tooltip_border_item_quality ~= false) then
+        applyTooltipBorderOverlay(GameTooltip, nil, savedItemBorderColor.r, savedItemBorderColor.g,
+            savedItemBorderColor.b)
+    end
+    applyTooltipFonts(GameTooltip)
+    return true
+end
+
 local function cancelDelayedTooltip(tooltip)
     cancelTooltipTimer(tooltip, "delayedTooltipTimer")
 end
@@ -3935,63 +4099,6 @@ local function getUnitZoneName(unit)
     end
     mapZoneCache[mapID] = name
     return name
-end
-
--- Forever / Camelot: leave the loot-window tooltip exactly as the client
--- builds it.
---
--- GameTooltip:SetLootItem is a secure tooltip-data accessor delegate around
--- C_TooltipInfo.GetLootItem (origin/forever TooltipDataHandler.lua:495-517,
--- `SetLootItem = "GetLootItem"` at :537). The loot item's data carries secret
--- lines (the item has not been awarded yet), and the loot element re-runs its
--- own OnEnter from the item button's OnUpdate while the tooltip is owned
--- (LootFrame.lua:464-469), so that tooltip is rebuilt every frame. The game's
--- own warning is explicit: taint reaching ProcessInfo plus secret line
--- data/text can make the tooltip display no lines (GameTooltip.lua:994-1003).
--- The reported symptom is exactly the armour-type row disappearing from the
--- loot-window tooltip, so the addon must not touch that tooltip at all.
---
--- The owner is the loot element itself (LootFrameItemElementMixin:OnEnter
--- calls SetOwner(self, ...)), identified by the two slot methods it mixes in
--- rather than by reading the tooltip's tooltip-data table: that read is the
--- one Blizzard guards with securecallfunction.
--- Group loot roll items (GroupLootFrame1..4) similarly use SetLootRollItem
--- with rollID on the frame or its parent and must also stay 100% native.
-local function isForeverLootTooltip(tooltip)
-    if (not isForever or not tooltip) then
-        return false
-    end
-    local owner = tooltip.GetOwner and tooltip:GetOwner()
-    if (not owner or type(owner) ~= "table") then
-        return false
-    end
-    if (type(owner.GetSlotIndex) == "function" and type(owner.GetItemSlotType) == "function") then
-        return true
-    end
-    if (owner.rollID ~= nil) then
-        return true
-    end
-    local parent = type(owner.GetParent) == "function" and owner:GetParent()
-    if (parent and type(parent) == "table" and parent.rollID ~= nil) then
-        return true
-    end
-    local ownerName = type(owner.GetName) == "function" and owner:GetName()
-    if (ownerName and type(ownerName) == "string") then
-        if (string.find(ownerName, "GroupLoot") or string.find(ownerName, "LootFrame")
-                or string.find(ownerName, "BonusRoll") or string.find(ownerName, "LootHistory")
-                or string.find(ownerName, "MasterLoot")) then
-            return true
-        end
-    end
-    local parentName = parent and type(parent.GetName) == "function" and parent:GetName()
-    if (parentName and type(parentName) == "string") then
-        if (string.find(parentName, "GroupLoot") or string.find(parentName, "LootFrame")
-                or string.find(parentName, "BonusRoll") or string.find(parentName, "LootHistory")
-                or string.find(parentName, "MasterLoot")) then
-            return true
-        end
-    end
-    return false
 end
 
 function TT:IsCombatModifierDown()
@@ -5418,6 +5525,7 @@ local function itemToolTipHook(self, data)
     -- built. Returning before clearTooltipVisuals also keeps the per-frame
     -- work off a tooltip that is rebuilt many times per second.
     if (isForeverLootTooltip(self)) then
+        TT.RestoreNativeNineSlice(self)
         return
     end
     clearTooltipVisuals(self, nil, nil, "item")
@@ -5626,15 +5734,12 @@ local function itemToolTipHook(self, data)
     -- above are in place, because the cap walks the pooled lines by index and
     -- the iLvl / GearScore / HunterScore lines were added above.
     applyTooltipMaxWidth(self)
-    local backdrop = self and self.TacoTipBackdropFrame
-    if (backdrop and backdrop.SetBackdropColor and not backdrop.isBorderOnly) then
-        backdrop:SetBackdropColor(
-            TacoTipConfig.tooltip_background_color_r or 0,
-            TacoTipConfig.tooltip_background_color_g or 0,
-            TacoTipConfig.tooltip_background_color_b or 0,
-            TacoTipConfig.tooltip_background_alpha or 0.85
-        )
-    end
+    TT.ApplyTooltipBackgroundColor(self,
+        TacoTipConfig.tooltip_background_color_r or 0,
+        TacoTipConfig.tooltip_background_color_g or 0,
+        TacoTipConfig.tooltip_background_color_b or 0,
+        TacoTipConfig.tooltip_background_alpha or 0.85
+    )
     local borderR = TacoTipConfig.tooltip_border_color_r or 1
     local borderG = TacoTipConfig.tooltip_border_color_g or 1
     local borderB = TacoTipConfig.tooltip_border_color_b or 1
@@ -5889,12 +5994,17 @@ local function onTooltipShow(tooltip)
         -- from a previous unit display must be cleared. OnTooltipCleared may
         -- not have fired on this transition path (e.g. ClearLines + Show).
         clearTooltipVisuals(tooltip, preservePendingItem, nil, "show-no-class-cache", true)
-        if (not lootTooltip and tooltip) then
-            local allowFont = true
+        if (lootTooltip) then
+            TT.RestoreNativeNineSlice(tooltip)
+        elseif (tooltip) then
+            local allowStyle = true
             if (TT.IsWorldMapPinTooltip and TT.IsWorldMapPinTooltip(tooltip)) then
-                allowFont = (TT.CanStyleWorldMapTooltip and TT.CanStyleWorldMapTooltip()) or false
+                allowStyle = (TT.CanStyleWorldMapTooltip and TT.CanStyleWorldMapTooltip()) or false
             end
-            if (allowFont) then
+            if (allowStyle) then
+                if (applyTooltipBackdrop(tooltip)) then
+                    resetTooltipBorderToDefault(tooltip)
+                end
                 local fontChanged = applyTooltipFonts(tooltip)
                 if (fontChanged and tooltip.IsShown and tooltip:IsShown()
                         and type(tooltip.Show) == "function" and not state.inTooltipRefreshShow) then
@@ -7766,7 +7876,7 @@ do
                     end
                     local clientTag = (CI and CI.GetClientLabel and CI:GetClientLabel()) or "WoW"
                     tooltip:AddLine(string.format("|cff59f0dcTacoTip|r |cffffb81cv%s|r",
-                        tostring(addOnVersion or "1.1.5")))
+                        tostring(addOnVersion or "1.1.6")))
                     tooltip:AddLine("|cff9ca3af" .. tostring(clientTag) .. "|r", 0.7, 0.72, 0.75)
                     if (TT.GetPlayerProgression) then
                         local okProg, rec = pcall(TT.GetPlayerProgression, TT)

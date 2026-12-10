@@ -45,16 +45,25 @@
 # refuted and deleted, 68 unverified and kept. A 0.7.9 pass also removed 3
 # third-party Details borders on policy, not on art evidence.
 #
-# Of the 105 paths that survive in textures.lua, 104 are distinct: 40 are
-# verified-present (41 confirmed entries, because Interface\Buttons\WHITE8X8 is
+# Of the 112 paths that survive in textures.lua, 111 are distinct: 47 are
+# verified-present (48 confirmed entries, because Interface\Buttons\WHITE8X8 is
 # listed in both the status bar and the background list), 64 are unverified,
 # and 0 sentinel entries remain.
 
 # ===========================================================================
-# VERIFIED-PRESENT  (40 distinct) -- an art file of this name exists on disk
-# in this repo (Media/Borders/) or in the mirror (live, classic, or both).
-# These are the only paths that may be described as confirmed.
+# VERIFIED-PRESENT  (47 distinct) -- an art file of this name exists on disk
+# in this repo (Media/Borders/ or Media/Background/) or in the mirror (live,
+# classic, or both). These are the only paths that may be described as confirmed.
 # ===========================================================================
+
+# TacoTip bundled backgrounds (Media/Background/*.tga)
+Interface\AddOns\TacoTip\Media\Background\bricks.tga
+Interface\AddOns\TacoTip\Media\Background\brushedmetal.tga
+Interface\AddOns\TacoTip\Media\Background\copper.tga
+Interface\AddOns\TacoTip\Media\Background\moo.tga
+Interface\AddOns\TacoTip\Media\Background\smoke.tga
+Interface\AddOns\TacoTip\Media\Background\OverlayRect.tga
+Interface\AddOns\TacoTip\Media\Background\ScreenOverlay.tga
 
 # TacoTip bundled borders (Media/Borders/*.tga)
 Interface\AddOns\TacoTip\Media\Borders\StormBar.tga

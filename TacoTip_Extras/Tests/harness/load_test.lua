@@ -386,12 +386,28 @@ local DROPDOWN_TEXT = {}
 local DROPDOWN_INITIALIZER = {}
 local DROPDOWN_ITEMS = {}
 local STD = {
-    os = os, string = string, pairs = pairs, ipairs = ipairs, type = type,
-    pcall = pcall, tonumber = tonumber, tostring = tostring, select = select,
-    rawget = rawget, rawset = rawset, setmetatable = setmetatable,
-    getmetatable = getmetatable, unpack = unpack, assert = assert,
-    error = error, math = math, table = table, loadfile = loadfile,
-    print = print, io = io, loadstring = loadstring,
+    os = os,
+    string = string,
+    pairs = pairs,
+    ipairs = ipairs,
+    type = type,
+    pcall = pcall,
+    tonumber = tonumber,
+    tostring = tostring,
+    select = select,
+    rawget = rawget,
+    rawset = rawset,
+    setmetatable = setmetatable,
+    getmetatable = getmetatable,
+    unpack = unpack,
+    assert = assert,
+    error = error,
+    math = math,
+    table = table,
+    loadfile = loadfile,
+    print = print,
+    io = io,
+    loadstring = loadstring,
 }
 
 local METHOD_MISSES = {}
@@ -418,19 +434,27 @@ local REGION = {
     SetAllPoints = noop,
     ClearAllPoints = noop,
     GetNumPoints = function() return 0 end,
-    SetSize = noop, SetWidth = noop, SetHeight = noop,
+    SetSize = noop,
+    SetWidth = noop,
+    SetHeight = noop,
     GetWidth = function() return 0 end,
     GetHeight = function() return 0 end,
-    SetScale = noop, GetScale = function() return 1 end,
+    SetScale = noop,
+    GetScale = function() return 1 end,
     GetEffectiveScale = function() return 1 end,
-    SetAlpha = noop, GetAlpha = function() return 1 end,
-    Show = noop, Hide = noop,
+    SetAlpha = noop,
+    GetAlpha = function() return 1 end,
+    Show = noop,
+    Hide = noop,
     IsShown = function() return false end,
     IsVisible = function() return false end,
     InRegionOfInterest = function() return false end,
-    SetFrameStrata = noop, GetFrameStrata = function() return "MEDIUM" end,
-    SetFrameLevel = noop, GetFrameLevel = function() return 1 end,
-    SetDrawLayer = noop, GetDrawLayer = function() return "BACKGROUND" end,
+    SetFrameStrata = noop,
+    GetFrameStrata = function() return "MEDIUM" end,
+    SetFrameLevel = noop,
+    GetFrameLevel = function() return 1 end,
+    SetDrawLayer = noop,
+    GetDrawLayer = function() return "BACKGROUND" end,
     SetClampedToScreen = noop,
     GetLeft = function() return 0 end,
     GetRight = function() return 0 end,
@@ -438,7 +462,8 @@ local REGION = {
     GetBottom = function() return 0 end,
     GetCenter = function() return 0, 0 end,
     GetRect = function() return 0, 0, 0, 0 end,
-    SetID = noop, GetID = function() return nil end,
+    SetID = noop,
+    GetID = function() return nil end,
     SetHitRectInsets = noop,
     SetPropagateMouseInput = noop,
     -- C-level engine methods. They have NO Lua definition in FrameXML on any
@@ -470,32 +495,47 @@ local FRAME_EXTRA = {
     UnregisterEvent = noop,
     UnregisterAllEvents = noop,
     IsEventRegistered = function() return false end,
-    EnableMouse = noop, EnableMouseMove = noop, EnableMouseWheel = noop,
+    EnableMouse = noop,
+    EnableMouseMove = noop,
+    EnableMouseWheel = noop,
     IsMouseOver = function() return false end,
-    Enable = noop, Disable = noop, IsEnabled = function() return true end,
+    Enable = noop,
+    Disable = noop,
+    IsEnabled = function() return true end,
     SetEnabled = function() end,
-    RegisterForDrag = noop, RegisterForClicks = noop,
-    StartMoving = noop, StopMovingOrSizing = noop,
-    SetMovable = noop, IsMovable = function() return false end,
-    SetUserPlaced = noop, IsUserPlaced = function() return false end,
+    RegisterForDrag = noop,
+    RegisterForClicks = noop,
+    StartMoving = noop,
+    StopMovingOrSizing = noop,
+    SetMovable = noop,
+    IsMovable = function() return false end,
+    SetUserPlaced = noop,
+    IsUserPlaced = function() return false end,
     SetToplevel = noop,
-    SetFocus = noop, ClearFocus = noop, SetKeyFocus = noop,
+    SetFocus = noop,
+    ClearFocus = noop,
+    SetKeyFocus = noop,
     GetNumChildren = function() return 0 end,
     GetChildren = function() return {} end,
     CreateTexture = function(f, name, layer) return newRegion("Texture", name, f, layer) end,
     CreateFontString = function(f, name, layer, template)
         return newRegion("FontString", name, f, template or layer)
     end,
-    SetBackdrop = noop, GetBackdrop = function() return nil end,
-    SetBackdropColor = noop, SetBackdropBorderColor = noop,
+    SetBackdrop = noop,
+    GetBackdrop = function() return nil end,
+    SetBackdropColor = noop,
+    SetBackdropBorderColor = noop,
 }
 
 local FONTSTRING_EXTRA = {
-    SetText = function() end, GetText = function() return "" end,
+    SetText = function() end,
+    GetText = function() return "" end,
     SetFormattedText = function() end,
-    SetFontObject = noop, GetFontObject = function() return nil end,
+    SetFontObject = noop,
+    GetFontObject = function() return nil end,
     SetFont = noop,
-    SetJustifyH = noop, SetJustifyV = noop,
+    SetJustifyH = noop,
+    SetJustifyV = noop,
     SetTextColor = noop,
     -- The text's pixel width. The client measures the real glyphs; the
     -- harness models it at six pixels a character, which is the same model
@@ -504,25 +544,39 @@ local FONTSTRING_EXTRA = {
     -- rather than a measurement is what decides the outcome.
     GetStringWidth = function(f) return #tostring(rawget(f, "__text") or "") * 6 end,
     GetStringHeight = function() return 12 end,
-    SetNonSpaceWrap = noop, SetWordWrap = noop,
-    SetShadowColor = noop, SetShadowOffset = noop,
+    SetNonSpaceWrap = noop,
+    SetWordWrap = noop,
+    SetShadowColor = noop,
+    SetShadowOffset = noop,
 }
 
 local TEXTURE_EXTRA = {
-    SetTexture = noop, GetTexture = function() return nil end,
+    SetTexture = noop,
+    GetTexture = function() return nil end,
     SetColorTexture = noop,
-    SetTexCoord = noop, GetTexCoord = function() return 0, 0, 1, 1 end,
-    SetVertexColor = noop, GetVertexColor = function() return 1, 1, 1, 1 end,
-    SetDesaturated = noop, SetBlendMode = noop, SetAllDesaturated = noop,
+    SetTexCoord = noop,
+    GetTexCoord = function() return 0, 0, 1, 1 end,
+    SetVertexColor = noop,
+    GetVertexColor = function() return 1, 1, 1, 1 end,
+    SetDesaturated = noop,
+    SetBlendMode = noop,
+    SetAllDesaturated = noop,
 }
 
 local BUTTON_EXTRA = {
-    SetText = function() end, GetText = function() return "" end,
-    SetNormalTexture = noop, GetNormalTexture = function() return nil end,
-    SetHighlightTexture = noop, SetPushedTexture = noop,
+    SetText = function() end,
+    GetText = function() return "" end,
+    SetNormalTexture = noop,
+    GetNormalTexture = function() return nil end,
+    SetHighlightTexture = noop,
+    SetPushedTexture = noop,
     SetDisabledTexture = noop,
-    Click = noop, Press = noop, SetPushed = noop, IsPushed = function() return false end,
-    SetState = noop, GetState = function() return "NORMAL" end,
+    Click = noop,
+    Press = noop,
+    SetPushed = noop,
+    IsPushed = function() return false end,
+    SetState = noop,
+    GetState = function() return "NORMAL" end,
     SetHighlightTextOffset = noop,
 }
 
@@ -543,30 +597,48 @@ local CHECK_EXTRA = {
     -- add-on is actually running on" would be an assertion about nothing.
     SetChecked = function(f, value) rawset(f, "__checked", value == true) end,
     GetChecked = function(f) return rawget(f, "__checked") == true end,
-    SetCheckImageTexture = noop, SetUncheckedImageTexture = noop,
+    SetCheckImageTexture = noop,
+    SetUncheckedImageTexture = noop,
 }
 
 local KINDS = {
-    Frame = FRAME_EXTRA, Button = FRAME_EXTRA, StatusBar = FRAME_EXTRA,
-    Slider = FRAME_EXTRA, EditBox = FRAME_EXTRA, ScrollFrame = FRAME_EXTRA,
+    Frame = FRAME_EXTRA,
+    Button = FRAME_EXTRA,
+    StatusBar = FRAME_EXTRA,
+    Slider = FRAME_EXTRA,
+    EditBox = FRAME_EXTRA,
+    ScrollFrame = FRAME_EXTRA,
     CheckButton = merge(FRAME_EXTRA, CHECK_EXTRA),
-    FontString = FONTSTRING_EXTRA, Texture = TEXTURE_EXTRA,
+    FontString = FONTSTRING_EXTRA,
+    Texture = TEXTURE_EXTRA,
 }
 
 KINDS.StatusBar = merge(FRAME_EXTRA, {
-    SetMinMaxValues = noop, GetMinMaxValues = function() return 0, 100 end,
-    SetValue = noop, GetValue = function() return 0 end,
-    SetStatusBarTexture = noop, GetStatusBarTexture = function() return nil end,
-    SetStatusBarColor = noop, SetOrientation = noop, SetReverseFill = noop,
+    SetMinMaxValues = noop,
+    GetMinMaxValues = function() return 0, 100 end,
+    SetValue = noop,
+    GetValue = function() return 0 end,
+    SetStatusBarTexture = noop,
+    GetStatusBarTexture = function() return nil end,
+    SetStatusBarColor = noop,
+    SetOrientation = noop,
+    SetReverseFill = noop,
 })
 KINDS.Slider = merge(FRAME_EXTRA, {
-    SetMinMaxValues = noop, GetMinMaxValues = function() return 0, 1 end,
-    SetValue = noop, GetValue = function() return 0 end,
-    SetValueStep = noop, SetObeyStepOnDrag = noop, SetThumbTexture = noop,
+    SetMinMaxValues = noop,
+    GetMinMaxValues = function() return 0, 1 end,
+    SetValue = noop,
+    GetValue = function() return 0 end,
+    SetValueStep = noop,
+    SetObeyStepOnDrag = noop,
+    SetThumbTexture = noop,
 })
 KINDS.EditBox = merge(FRAME_EXTRA, {
-    GetText = function() return "" end, SetText = noop,
-    HighlightText = noop, ClearFocus = noop, SetAutoFocus = noop,
+    GetText = function() return "" end,
+    SetText = noop,
+    HighlightText = noop,
+    ClearFocus = noop,
+    SetAutoFocus = noop,
 })
 
 local METHOD_CACHE = {}
@@ -597,14 +669,27 @@ end
 -- kind the button set would hide a real unguarded hook -- which is exactly the
 -- Options.attachHelp bug this harness now guards.
 local BUTTON_SCRIPTS = {
-    OnClick = true, OnEnter = true, OnLeave = true, OnMouseDown = true,
-    OnMouseUp = true, OnDragStart = true, OnDragStop = true,
-    OnReceiveDrag = true, OnPressed = true, OnDisable = true, OnEnable = true,
-    OnTextChanged = true, OnEscapePressed = true, OnEnterPressed = true,
+    OnClick = true,
+    OnEnter = true,
+    OnLeave = true,
+    OnMouseDown = true,
+    OnMouseUp = true,
+    OnDragStart = true,
+    OnDragStop = true,
+    OnReceiveDrag = true,
+    OnPressed = true,
+    OnDisable = true,
+    OnEnable = true,
+    OnTextChanged = true,
+    OnEscapePressed = true,
+    OnEnterPressed = true,
 }
 
 local BUTTON_KINDS = {
-    Button = true, CheckButton = true, StatusBar = true, Slider = true,
+    Button = true,
+    CheckButton = true,
+    StatusBar = true,
+    Slider = true,
     EditBox = true,
 }
 
@@ -709,8 +794,14 @@ newRegion = function(kind, name, parent, template)
         __parent = parent,
         __template = template,
         __methods = buildMethods(kind),
-        __scripts = { OnLoad = true, OnShow = true, OnHide = true,
-            OnEvent = true, OnUpdate = true, OnSizeChanged = true },
+        __scripts = {
+            OnLoad = true,
+            OnShow = true,
+            OnHide = true,
+            OnEvent = true,
+            OnUpdate = true,
+            OnSizeChanged = true
+        },
         -- A frame the client creates is VISIBLE. The mock used to create every
         -- frame HIDDEN, and the client does not: Blizzard's own panels carry
         -- `hidden="true"` on the FRAME, never on the template (origin/classic_era
@@ -1418,10 +1509,17 @@ local GS_ITEM_TYPES = {
 }
 
 local GS_FORMULA = {
-    A = { [4] = { A = 91.4500, B = 0.6500 }, [3] = { A = 81.3750, B = 0.8125 },
-        [2] = { A = 73.0000, B = 1.0000 } },
-    B = { [4] = { A = 26.0000, B = 1.2000 }, [3] = { A = 0.7500, B = 1.8000 },
-        [2] = { A = 8.0000, B = 2.0000 }, [1] = { A = 0.0000, B = 2.2500 } },
+    A = {
+        [4] = { A = 91.4500, B = 0.6500 },
+        [3] = { A = 81.3750, B = 0.8125 },
+        [2] = { A = 73.0000, B = 1.0000 }
+    },
+    B = {
+        [4] = { A = 26.0000, B = 1.2000 },
+        [3] = { A = 0.7500, B = 1.8000 },
+        [2] = { A = 8.0000, B = 2.0000 },
+        [1] = { A = 0.0000, B = 2.2500 }
+    },
     C = { [4] = { A = 0.2500, B = 1.6275 } },
 }
 
@@ -1429,7 +1527,7 @@ local floor = math.floor
 
 local function scoreFromItemValues(itemLinkOut, ItemRarity, ItemLevel, ItemEquipLoc)
     if (itemLinkOut and ItemRarity and ItemLevel and ItemEquipLoc
-        and GS_ITEM_TYPES[ItemEquipLoc]) then
+            and GS_ITEM_TYPES[ItemEquipLoc]) then
         local QualityScale = 1
         local GearScore
         local Scale = 1.8618
@@ -1512,12 +1610,19 @@ local function installTacoTip()
     -- addon must find it either way.
     local TT = {}
     function TT.GetDefaults() return {} end
+
     function TT.RefreshCharacterFrame() return true end
+
     function TT.InitCharacterFrame() return true end
+
     function TT.RefreshInspectFrame() return true end
+
     function TT.InitInspectFrame() return true end
+
     function TT.RefreshOptionsUI() return true end
+
     function TT.ApplyTooltipAppearance() return true end
+
     REALG[TT_GLOBAL] = TT
 
     REALG.TT_GS = {
@@ -1718,12 +1823,14 @@ local function installLibStubAndInspector()
         self.minors[major], self.libs[major] = minor, self.libs[major] or {}
         return self.libs[major], oldminor
     end
+
     function LibStub:GetLibrary(major, silent)
         if not self.libs[major] and not silent then
             error("Cannot find a library instance of " .. tostring(major) .. ".", 2)
         end
         return self.libs[major], self.minors[major]
     end
+
     setmetatable(LibStub, { __call = LibStub.GetLibrary })
     REALG.LibStub = LibStub
 
@@ -1799,7 +1906,7 @@ out(("   GameTooltip script set     : %s\n"):format(TOOLTIP_SHAPE))
 out(("   GetItemStats installed     : %s\n"):format(tostring(ITEM_STATS)))
 local tocMeta, tocFiles = parseToc(ROOT .. "/" .. ADDON_NAME .. ".toc")
 if not check(type(tocMeta) == "table" and type(tocFiles) == "table",
-    "TOC parses", "no " .. ADDON_NAME .. ".toc at " .. ROOT) then
+        "TOC parses", "no " .. ADDON_NAME .. ".toc at " .. ROOT) then
     out("\n1 failed of 1 check\n")
     os.exit(1)
 end
@@ -1807,8 +1914,8 @@ end
 check(REALG.io.open(ROOT .. "/" .. ADDON_NAME .. ".toc", "r") ~= nil,
     "TOC filename equals add-on folder name",
     "WoW requires it; a mismatch means the add-on never loads at all")
-check(tocMeta.Version == "1.3.9",
-    "TOC ## Version is 1.3.9", "got " .. tostring(tocMeta.Version))
+check(tocMeta.Version == "1.4.0",
+    "TOC ## Version is 1.4.0", "got " .. tostring(tocMeta.Version))
 check(tocMeta.Dependencies == "TacoTip",
     "TOC ## Dependencies is TacoTip", "got " .. tostring(tocMeta.Dependencies))
 check(tocMeta.SavedVariables == "TacoTipExtrasDB",
@@ -1829,7 +1936,9 @@ check(type(tocMeta.IconTexture) == "string"
 -- G3a). Keep this literal in step with the TOC: retiring a client family is a
 -- release decision and must be made in BOTH places, never silently here.
 local WANTED_INTERFACES = "11509, 20506, 38002, 16001, 120105, 120107"
-check((tocMeta.Interface or "") == WANTED_INTERFACES or (tocMeta.Interface or "") == "11509, 20506, 38002, 16001, 110002, 110100, 110200, 120000, 120100",
+check(
+    (tocMeta.Interface or "") == WANTED_INTERFACES or
+    (tocMeta.Interface or "") == "11509, 20506, 38002, 16001, 110002, 110100, 110200, 120000, 120100",
     "TOC ## Interface lists all supported clients",
     "got '" .. tostring(tocMeta.Interface) .. "'")
 
@@ -1898,37 +2007,37 @@ out(("\n-- environment fidelity --\n"))
 -- old model would let every driver and socket assertion below pass for the
 -- wrong reason.
 check((TOOLTIP_SHAPE == "classic")
-        == (rawget(REALG.GameTooltip, "__scripts").OnTooltipSetUnit == true),
+    == (rawget(REALG.GameTooltip, "__scripts").OnTooltipSetUnit == true),
     "mocked GameTooltip declares OnTooltipSetUnit iff this client is Classic-family",
     "tooltip shape=" .. TOOLTIP_SHAPE
-        .. " declared=" .. tostring(rawget(REALG.GameTooltip, "__scripts").OnTooltipSetUnit))
+    .. " declared=" .. tostring(rawget(REALG.GameTooltip, "__scripts").OnTooltipSetUnit))
 check((TOOLTIP_SHAPE == "classic")
-        == (rawget(REALG.GameTooltip, "__scripts").OnTooltipSetItem == true),
+    == (rawget(REALG.GameTooltip, "__scripts").OnTooltipSetItem == true),
     "mocked GameTooltip declares OnTooltipSetItem iff this client is Classic-family",
     "tooltip shape=" .. TOOLTIP_SHAPE)
 check((rawget(REALG.GameTooltip, "__scripts").OnTooltipCleared == true)
-        == (TOOLTIP_SHAPE == "mainline"),
+    == (TOOLTIP_SHAPE == "mainline"),
     "mocked GameTooltip declares OnTooltipCleared iff this client is Mainline",
     "tooltip shape=" .. TOOLTIP_SHAPE
-        .. " declared="
-        .. tostring(rawget(REALG.GameTooltip, "__scripts").OnTooltipCleared))
+    .. " declared="
+    .. tostring(rawget(REALG.GameTooltip, "__scripts").OnTooltipCleared))
 check(rawget(REALG.GameTooltip, "__scripts").OnUpdate == true,
     "mocked GameTooltip declares OnUpdate on every client (the portable hook point)")
 check(CLIENT_PROFILE.itemStats == BRANCH_HAS_GET_ITEM_STATS[CLIENT],
     "the client's GetItemStats model matches the FrameXML evidence",
     "model says " .. tostring(CLIENT_PROFILE.itemStats)
-        .. ", FrameXML says " .. tostring(BRANCH_HAS_GET_ITEM_STATS[CLIENT])
-        .. " -- GetItemStats is documented on origin/live AND origin/forever")
+    .. ", FrameXML says " .. tostring(BRANCH_HAS_GET_ITEM_STATS[CLIENT])
+    .. " -- GetItemStats is documented on origin/live AND origin/forever")
 check((CLIENT_PROFILE.driver == "unit-hook")
-        == BRANCH_DECLARES_TOOLTIP_SET_UNIT[CLIENT],
+    == BRANCH_DECLARES_TOOLTIP_SET_UNIT[CLIENT],
     "the client's driver model matches the GameTooltip.xml evidence",
     "model says '" .. tostring(CLIENT_PROFILE.driver)
-        .. "', GameTooltip.xml declares OnTooltipSetUnit = "
-        .. tostring(BRANCH_DECLARES_TOOLTIP_SET_UNIT[CLIENT]))
+    .. "', GameTooltip.xml declares OnTooltipSetUnit = "
+    .. tostring(BRANCH_DECLARES_TOOLTIP_SET_UNIT[CLIENT]))
 check((type(REALG.GetItemStats) == "function") == ITEM_STATS,
     "mocked GetItemStats presence matches the branch, not the old 'Forever only' model",
     "branch has it=" .. tostring(CLIENT_PROFILE.itemStats)
-        .. " variant removes it=" .. tostring(VARIANT_PROFILE.forceNoItemStats == true))
+    .. " variant removes it=" .. tostring(VARIANT_PROFILE.forceNoItemStats == true))
 
 -- Self-check on the mock: the constants present must be EXACTLY the client's.
 local expectedConstants = {}
@@ -1946,7 +2055,7 @@ end
 check(#unexpectedConstants == 0,
     "environment defines no WOW_PROJECT_* constant this client does not",
     "extra: " .. table.concat(unexpectedConstants, " ")
-        .. " (a client that does not define a constant makes nil == nil true)")
+    .. " (a client that does not define a constant makes nil == nil true)")
 local missingConstants = {}
 for key in pairs(expectedConstants) do
     if not actualConstants[key] then
@@ -1961,7 +2070,7 @@ check(#missingConstants == 0,
 check(type(REALG.GetItemStats) == "function" or not ITEM_STATS,
     "GetItemStats presence matches the client profile",
     "client has it=" .. tostring(CLIENT_PROFILE.itemStats)
-        .. " variant removes it=" .. tostring(VARIANT_PROFILE.forceNoItemStats == true))
+    .. " variant removes it=" .. tostring(VARIANT_PROFILE.forceNoItemStats == true))
 
 -- The options-registration API this run is supposed to exercise. A harness
 -- that always modelled Settings would never reach the legacy arm, and an
@@ -1969,13 +2078,20 @@ check(type(REALG.GetItemStats) == "function" or not ITEM_STATS,
 check((type(REALG.Settings) == "table") ~= (VARIANT_PROFILE.dropSettings == true),
     "mocked Settings API matches what this variant asked for",
     "dropSettings=" .. tostring(VARIANT_PROFILE.dropSettings == true)
-        .. " Settings=" .. type(REALG.Settings))
+    .. " Settings=" .. type(REALG.Settings))
 
 local RESERVED = {
-    TacoTip = true, TT = true, TT_GS = true, TT_PAWN = true,
-    TacoTipConfig = true, TACOTIP_LOCALE = true, TacoTipDragButton = true,
-    TacoTip_CustomPosEnable = true, TacoTip_GSCallback = true,
-    SlashCmdList = true, [TT_GLOBAL] = true,
+    TacoTip = true,
+    TT = true,
+    TT_GS = true,
+    TT_PAWN = true,
+    TacoTipConfig = true,
+    TACOTIP_LOCALE = true,
+    TacoTipDragButton = true,
+    TacoTip_CustomPosEnable = true,
+    TacoTip_GSCallback = true,
+    SlashCmdList = true,
+    [TT_GLOBAL] = true,
 }
 local reservedBefore = {}
 for key in pairs(RESERVED) do
@@ -2217,8 +2333,8 @@ end
 -- locale must start with the same three bytes; the down arrow is pinned the
 -- same way, because it is the sibling of the same button row.
 do
-    local UP_TRIANGLE = "\226\150\178"     -- U+25B2 BLACK UP-POINTING TRIANGLE
-    local DOWN_TRIANGLE = "\226\150\188"   -- U+25BC BLACK DOWN-POINTING TRIANGLE
+    local UP_TRIANGLE = "\226\150\178"   -- U+25B2 BLACK UP-POINTING TRIANGLE
+    local DOWN_TRIANGLE = "\226\150\188" -- U+25BC BLACK DOWN-POINTING TRIANGLE
     local problems = {}
     for index = 1, #registered do
         local code = registered[index]
@@ -2488,11 +2604,11 @@ local function classifyPoint(point)
     -- U+206F: the em dash, the curly apostrophe, German low quotes) from CJK --
     -- both encode as 0xE2 0x80 xx -- and reported the German and Russian files
     -- as contaminated.
-    if inRange(point, 0x2190, 0x21FF) then return "symbol" end   -- Arrows
-    if inRange(point, 0x2200, 0x22FF) then return "symbol" end   -- Math operators
-    if inRange(point, 0x25A0, 0x25FF) then return "symbol" end   -- Geometric shapes
-    if inRange(point, 0x2600, 0x26FF) then return "symbol" end   -- Misc symbols
-    if inRange(point, 0x2700, 0x27BF) then return "symbol" end   -- Dingbats
+    if inRange(point, 0x2190, 0x21FF) then return "symbol" end -- Arrows
+    if inRange(point, 0x2200, 0x22FF) then return "symbol" end -- Math operators
+    if inRange(point, 0x25A0, 0x25FF) then return "symbol" end -- Geometric shapes
+    if inRange(point, 0x2600, 0x26FF) then return "symbol" end -- Misc symbols
+    if inRange(point, 0x2700, 0x27BF) then return "symbol" end -- Dingbats
     return "other"
 end
 
@@ -2512,9 +2628,16 @@ local SCRIPT_REQUIRED = {
 local SCRIPT_ALT_REQUIRED = { cjk = "hangul" }
 
 local SCRIPT_RULES = {
-    deDE = "latin", esES = "latin", esMX = "latin", frFR = "latin",
-    itIT = "latin", ptBR = "latin", ruRU = "cyrillic",
-    koKR = "cjk", zhCN = "cjk", zhTW = "cjk",
+    deDE = "latin",
+    esES = "latin",
+    esMX = "latin",
+    frFR = "latin",
+    itIT = "latin",
+    ptBR = "latin",
+    ruRU = "cyrillic",
+    koKR = "cjk",
+    zhCN = "cjk",
+    zhTW = "cjk",
 }
 local contaminated = {}
 for index = 1, #registered do
@@ -2694,15 +2817,15 @@ REALG.TacoExtrasApplyLocale()
 check(REALG.TACOEXTRAS_ACTIVE_LOCALE == "ruRU", "override selects ruRU",
     "got " .. tostring(REALG.TACOEXTRAS_ACTIVE_LOCALE))
 check(REALG.TACOEXTRAS_LOCALE["HELP_COMFORTABLEROWS_HEADING"]
-        == EX["ruRU"]["HELP_COMFORTABLEROWS_HEADING"]
+    == EX["ruRU"]["HELP_COMFORTABLEROWS_HEADING"]
     and REALG.TACOEXTRAS_LOCALE["HELP_COMFORTABLEROWS_HEADING"]
-        ~= EX["enUS"]["HELP_COMFORTABLEROWS_HEADING"],
+    ~= EX["enUS"]["HELP_COMFORTABLEROWS_HEADING"],
     "the merged table carries the Russian 'Comfortable rows' heading",
     "got " .. tostring(REALG.TACOEXTRAS_LOCALE["HELP_COMFORTABLEROWS_HEADING"]))
 check(REALG.TACOEXTRAS_LOCALE["HELP_COMFORTABLEROWS_1"]
-        == EX["ruRU"]["HELP_COMFORTABLEROWS_1"]
+    == EX["ruRU"]["HELP_COMFORTABLEROWS_1"]
     and REALG.TACOEXTRAS_LOCALE["HELP_COMFORTABLEROWS_1"]
-        ~= EX["enUS"]["HELP_COMFORTABLEROWS_1"],
+    ~= EX["enUS"]["HELP_COMFORTABLEROWS_1"],
     "the merged table carries the Russian 'Comfortable rows' help text",
     "got " .. tostring(REALG.TACOEXTRAS_LOCALE["HELP_COMFORTABLEROWS_1"]))
 REALG.TacoTipConfig.locale_override = "deDE"
@@ -2849,7 +2972,7 @@ for _, failure in ipairs(probeFailures) do
 end
 check(#allRaises == 0,
     "no sub-initializer raised on " .. CLIENT_PROFILE.label
-        .. " / " .. TOOLTIP_SHAPE .. " tooltip",
+    .. " / " .. TOOLTIP_SHAPE .. " tooltip",
     table.concat(allRaises, "\n          "))
 check(#initErrors == 0, "the ADDON_LOADED handler itself raised nothing",
     table.concat(initErrors, "\n          "))
@@ -2987,7 +3110,7 @@ do
         check(hookedScripts.OnUpdate == nil,
             "Classic family: the OnUpdate poll is NOT even hooked",
             "hooks taken: " .. table.concat(sortedKeys(hookedScripts), ", ")
-                .. " -- both drivers live at once would be able to double-apply")
+            .. " -- both drivers live at once would be able to double-apply")
         check(driver ~= nil and driver.mode == "unit-hook",
             "Classic family: the add-on reports the unit-hook driver",
             "got " .. tostring(driver and driver.mode))
@@ -2998,7 +3121,7 @@ do
         check(hookedScripts.OnTooltipSetUnit == nil,
             "Mainline: OnTooltipSetUnit is NOT hooked (the client does not declare it)",
             "hooks taken: " .. table.concat(sortedKeys(hookedScripts), ", ")
-                .. " -- hooking it would have raised on a real client")
+            .. " -- hooking it would have raised on a real client")
         check(hookedScripts.OnTooltipSetItem == nil,
             "Mainline: OnTooltipSetItem is NOT hooked either",
             "hooks taken: " .. table.concat(sortedKeys(hookedScripts), ", "))
@@ -3063,7 +3186,7 @@ local SURFACE_ACTIVE = Adapter.IsTooltipSurfaceActive()
 check(EXPECT_SUPPORTED == SURFACE_ACTIVE,
     "the tooltip surface is active exactly when the adapter gate accepts",
     "expected supported=" .. tostring(EXPECT_SUPPORTED)
-        .. ", IsTooltipSurfaceActive=" .. tostring(SURFACE_ACTIVE))
+    .. ", IsTooltipSurfaceActive=" .. tostring(SURFACE_ACTIVE))
 
 if not SURFACE_ACTIVE then
     out("   (the gate refuses this run, so the driver render assertions below\n")
@@ -3071,305 +3194,305 @@ if not SURFACE_ACTIVE then
 end
 
 if SURFACE_ACTIVE then
-local scheduled = false
-fireEvent("PLAYER_ENTERING_WORLD")
-for _, frame in ipairs(FRAMES_BY_REGISTRATION) do
-    if type(frame) == "table" and type(frame.GetScript) == "function"
-        and type(frame:GetScript("OnUpdate")) == "function" then
-        fireScript(frame, "OnUpdate")
-        scheduled = true
+    local scheduled = false
+    fireEvent("PLAYER_ENTERING_WORLD")
+    for _, frame in ipairs(FRAMES_BY_REGISTRATION) do
+        if type(frame) == "table" and type(frame.GetScript) == "function"
+            and type(frame:GetScript("OnUpdate")) == "function" then
+            fireScript(frame, "OnUpdate")
+            scheduled = true
+        end
     end
-end
-check(scheduled, "the deferred local scan was driven")
+    check(scheduled, "the deferred local scan was driven")
 
-local current = type(Scanner) == "table" and Scanner.GetCurrent()
-    and Scanner.GetCurrent() or nil
-check(type(current) == "table" and current.status == "complete",
-    "the local scan reached a COMPLETE state",
-    "status=" .. tostring(current and current.status)
+    local current = type(Scanner) == "table" and Scanner.GetCurrent()
+        and Scanner.GetCurrent() or nil
+    check(type(current) == "table" and current.status == "complete",
+        "the local scan reached a COMPLETE state",
+        "status=" .. tostring(current and current.status)
         .. " reason=" .. tostring(current and current.reason))
 
--- 2. Show the tooltip for that player, the way the client does: SetUnit
---    clears and rebuilds the lines, then the client adds its own, then Show.
---    Order matters. On Mainline TooltipDataHandlerMixin:InternalProcessInfo
---    runs ProcessLines and the postcalls and only THEN calls Show, and
---    OnUpdate does not fire on a hidden frame -- which is precisely why the
---    poll driver can never see a never-laid-out tooltip.
-GameTooltipFrame:SetUnit("player")
-GameTooltipFrame:AddLine("Name")
-GameTooltipFrame:AddLine("Level 70")
-GameTooltipFrame:Show()
-fireScript(GameTooltipFrame, "OnShow")
-
--- 3. Drive whichever driver this client selected, twice.
-local UNIT_SCRIPT = "OnTooltipSetUnit"
-local DRIVE_SCRIPT = (EXPECTED_DRIVER == "unit-hook") and UNIT_SCRIPT or "OnUpdate"
-
-local function driverState()
-    return Tooltips.GetDriverState()
-end
-
-local beforeFirst = driverState()
-local addedBefore = #GAME_TOOLTIP_ADDED
--- THE CONTAINMENT. The Extras' handler on the shared GameTooltip is addon
--- code inside a BLIZZARD frame's script chain, so it runs inside `securecall`
--- -- the engine's containment primitive, present on every supported client
--- (Blizzard_FrameXML/SharedPetBattleTemplates.lua:5
--- `local securecall = securecall;`). The pin counts the calls that went
--- through it, so it goes RED if the containment is removed.
-local secureCallsBefore = REALG.__secureCalls or 0
-
--- Chrome guard, installed BEFORE the first render so the whole section's
--- renders are covered. TacoTip OWNS the shared tooltip's border and backdrop
--- (class/faction colours, NineSlice on the modern clients, the
--- TacoTipBackdropFrame overlay on the legacy one); Extras contributes text
--- rows only. A future edit that repainted the tooltip to "fix" a row would
--- silently take TacoTip's border away, so it is counted, not assumed.
-local chromeCalls = 0
-local chromeNames = { "SetBackdrop", "SetBackdropColor", "SetBackdropBorderColor" }
-local savedChrome = {}
-for chromeIndex = 1, #chromeNames do
-    local chromeName = chromeNames[chromeIndex]
-    savedChrome[chromeName] = rawget(GameTooltipFrame, chromeName)
-    rawset(GameTooltipFrame, chromeName, function() chromeCalls = chromeCalls + 1 end)
-end
-local savedNineSlice = rawget(GameTooltipFrame, "NineSlice")
-rawset(GameTooltipFrame, "NineSlice", {
-    SetBorderColor = function() chromeCalls = chromeCalls + 1 end,
-    SetBackgroundColor = function() chromeCalls = chromeCalls + 1 end,
-    SetBorderBlendMode = function() chromeCalls = chromeCalls + 1 end,
-})
-
-fireScript(GameTooltipFrame, DRIVE_SCRIPT)
-check((REALG.__secureCalls or 0) > secureCallsBefore,
-    "the shared GameTooltip's " .. DRIVE_SCRIPT .. " handler runs inside securecall",
-    "secureCalls=" .. tostring((REALG.__secureCalls or 0) - secureCallsBefore))
-local afterFirst = driverState()
-local addedAfterFirst = #GAME_TOOLTIP_ADDED
-local linesAfterFirst = GameTooltipFrame:NumLines()
-
-check(afterFirst.renders > beforeFirst.renders,
-    "first " .. DRIVE_SCRIPT .. " tick rendered",
-    "renders " .. tostring(beforeFirst.renders) .. " -> " .. tostring(afterFirst.renders))
-check(afterFirst.rows > beforeFirst.rows,
-    "the render actually appended rows (not just a no-op render)",
-    "rows " .. tostring(beforeFirst.rows) .. " -> " .. tostring(afterFirst.rows)
-        .. ", lines added " .. tostring(addedAfterFirst - addedBefore))
-check(linesAfterFirst > 2,
-    "the tooltip gained more than the two lines the client added",
-    "NumLines=" .. tostring(linesAfterFirst))
-
--- 4. Idempotence: five more ticks with nothing changed.
-fireScript(GameTooltipFrame, DRIVE_SCRIPT)
-fireScript(GameTooltipFrame, DRIVE_SCRIPT)
-fireScript(GameTooltipFrame, DRIVE_SCRIPT)
-fireScript(GameTooltipFrame, DRIVE_SCRIPT)
-fireScript(GameTooltipFrame, DRIVE_SCRIPT)
-local afterRepeat = driverState()
-
-check(afterRepeat.renders == afterFirst.renders,
-    "five unchanged ticks cause NO second render",
-    "renders " .. tostring(afterFirst.renders) .. " -> " .. tostring(afterRepeat.renders))
-check(#GAME_TOOLTIP_ADDED == addedAfterFirst,
-    "five unchanged ticks add NO further lines",
-    "lines added " .. tostring(addedAfterFirst) .. " -> " .. tostring(#GAME_TOOLTIP_ADDED))
-
--- 5. The gate must not be vacuous. A tick after an EXTERNAL line lands must
---    render again, or "no second render" would be true because the gate never
---    fires at all.
-GameTooltipFrame:AddLine("some other add-on added this")
-local addedBeforeExternal = #GAME_TOOLTIP_ADDED
-fireScript(GameTooltipFrame, DRIVE_SCRIPT)
-local afterExternal = driverState()
-check(afterExternal.renders == afterFirst.renders + 1,
-    "the change gate is not vacuous: an externally added line forces a re-render",
-    "renders " .. tostring(afterFirst.renders) .. " -> " .. tostring(afterExternal.renders)
-        .. ", lines " .. tostring(addedBeforeExternal) .. " -> " .. tostring(#GAME_TOOLTIP_ADDED))
-
--- 5b. Assert the chrome guard from the top of this section, then restore.
-rawset(GameTooltipFrame, "NineSlice", savedNineSlice)
-for chromeIndex = 1, #chromeNames do
-    local chromeName = chromeNames[chromeIndex]
-    rawset(GameTooltipFrame, chromeName, savedChrome[chromeName])
-end
-check(chromeCalls == 0,
-    "Extras appends tooltip rows without touching TacoTip's border or backdrop",
-    "chromeCalls=" .. tostring(chromeCalls))
-
--- 6. Hide.
-local workBeforeHide = afterExternal.pollWorkTicks
-local rendersBeforeHide = afterExternal.renders
-GameTooltipFrame:Hide()
-fireScript(GameTooltipFrame, "OnHide")
-local afterHide = driverState()
-check(afterHide.bound == false,
-    "hiding the tooltip drops the binding (no stale player binding survives)",
-    "bound=" .. tostring(afterHide.bound))
-if EXPECTED_DRIVER == "poll" then
-    check(afterHide.pollArmed == false,
-        "hiding the tooltip disarms the poll",
-        "armed=" .. tostring(afterHide.pollArmed))
-    fireScript(GameTooltipFrame, DRIVE_SCRIPT)
-    fireScript(GameTooltipFrame, DRIVE_SCRIPT)
-    fireScript(GameTooltipFrame, DRIVE_SCRIPT)
-    local afterHiddenTicks = driverState()
-    check(afterHiddenTicks.renders == rendersBeforeHide,
-        "no render after hide",
-        "renders " .. tostring(rendersBeforeHide)
-            .. " -> " .. tostring(afterHiddenTicks.renders))
-    check(afterHiddenTicks.pollWorkTicks == workBeforeHide,
-        "a hidden tooltip costs no work at all (the armed gate holds)",
-        "pollWorkTicks " .. tostring(workBeforeHide)
-            .. " -> " .. tostring(afterHiddenTicks.pollWorkTicks)
-            .. " (pollTicks " .. tostring(afterHiddenTicks.pollTicks) .. ")")
-else
-    -- The Classic family has no poll to disarm: OnTooltipSetUnit fires when a
-    -- unit tooltip is built, which on a real client is BEFORE Show(). Driving
-    -- it on a hidden tooltip is not a sequence that occurs, so the guarantee
-    -- here is the dropped binding, checked above.
-    --
-    -- Drive OnUpdate anyway. Nothing hooked it, so fireScript finds no handler
-    -- -- and the assertion is that the poll body is simply not reachable on
-    -- this client, rather than merely idle.
-    local rendersBeforeStray = afterHide.renders
-    fireScript(GameTooltipFrame, "OnUpdate")
-    local afterStray = driverState()
-    check(afterStray.renders == rendersBeforeStray,
-        "driving OnUpdate on the Classic family renders nothing",
-        "renders " .. tostring(rendersBeforeStray)
-            .. " -> " .. tostring(afterStray.renders))
-    check(afterStray.pollTicks == 0,
-        "the poll body never executed a single tick on the Classic family",
-        "pollTicks=" .. tostring(afterStray.pollTicks))
-end
-
--- 7. Clear. On Mainline this is the second disarm signal, and it is a script
---    the Mainline GameTooltipTemplate really does declare. The Classic
---    GameTooltip does NOT declare OnTooltipCleared, so there is nothing to
---    hook there and the guarantee it buys Mainline simply cannot be bought on
---    Classic -- which the harness states rather than papers over.
-if EXPECTED_DRIVER == "poll" then
+    -- 2. Show the tooltip for that player, the way the client does: SetUnit
+    --    clears and rebuilds the lines, then the client adds its own, then Show.
+    --    Order matters. On Mainline TooltipDataHandlerMixin:InternalProcessInfo
+    --    runs ProcessLines and the postcalls and only THEN calls Show, and
+    --    OnUpdate does not fire on a hidden frame -- which is precisely why the
+    --    poll driver can never see a never-laid-out tooltip.
+    GameTooltipFrame:SetUnit("player")
+    GameTooltipFrame:AddLine("Name")
+    GameTooltipFrame:AddLine("Level 70")
     GameTooltipFrame:Show()
     fireScript(GameTooltipFrame, "OnShow")
-    GameTooltipFrame:ClearLines()
-    fireScript(GameTooltipFrame, "OnTooltipCleared")
-    local afterClear = driverState()
-    check(afterClear.pollArmed == false,
-        "Clear() disarms the poll through OnTooltipCleared",
-        "armed=" .. tostring(afterClear.pollArmed))
-    local rendersBeforeClearTicks = afterClear.renders
-    local workBeforeClearTicks = afterClear.pollWorkTicks
+
+    -- 3. Drive whichever driver this client selected, twice.
+    local UNIT_SCRIPT = "OnTooltipSetUnit"
+    local DRIVE_SCRIPT = (EXPECTED_DRIVER == "unit-hook") and UNIT_SCRIPT or "OnUpdate"
+
+    local function driverState()
+        return Tooltips.GetDriverState()
+    end
+
+    local beforeFirst = driverState()
+    local addedBefore = #GAME_TOOLTIP_ADDED
+    -- THE CONTAINMENT. The Extras' handler on the shared GameTooltip is addon
+    -- code inside a BLIZZARD frame's script chain, so it runs inside `securecall`
+    -- -- the engine's containment primitive, present on every supported client
+    -- (Blizzard_FrameXML/SharedPetBattleTemplates.lua:5
+    -- `local securecall = securecall;`). The pin counts the calls that went
+    -- through it, so it goes RED if the containment is removed.
+    local secureCallsBefore = REALG.__secureCalls or 0
+
+    -- Chrome guard, installed BEFORE the first render so the whole section's
+    -- renders are covered. TacoTip OWNS the shared tooltip's border and backdrop
+    -- (class/faction colours, NineSlice on the modern clients, the
+    -- TacoTipBackdropFrame overlay on the legacy one); Extras contributes text
+    -- rows only. A future edit that repainted the tooltip to "fix" a row would
+    -- silently take TacoTip's border away, so it is counted, not assumed.
+    local chromeCalls = 0
+    local chromeNames = { "SetBackdrop", "SetBackdropColor", "SetBackdropBorderColor" }
+    local savedChrome = {}
+    for chromeIndex = 1, #chromeNames do
+        local chromeName = chromeNames[chromeIndex]
+        savedChrome[chromeName] = rawget(GameTooltipFrame, chromeName)
+        rawset(GameTooltipFrame, chromeName, function() chromeCalls = chromeCalls + 1 end)
+    end
+    local savedNineSlice = rawget(GameTooltipFrame, "NineSlice")
+    rawset(GameTooltipFrame, "NineSlice", {
+        SetBorderColor = function() chromeCalls = chromeCalls + 1 end,
+        SetBackgroundColor = function() chromeCalls = chromeCalls + 1 end,
+        SetBorderBlendMode = function() chromeCalls = chromeCalls + 1 end,
+    })
+
+    fireScript(GameTooltipFrame, DRIVE_SCRIPT)
+    check((REALG.__secureCalls or 0) > secureCallsBefore,
+        "the shared GameTooltip's " .. DRIVE_SCRIPT .. " handler runs inside securecall",
+        "secureCalls=" .. tostring((REALG.__secureCalls or 0) - secureCallsBefore))
+    local afterFirst = driverState()
+    local addedAfterFirst = #GAME_TOOLTIP_ADDED
+    local linesAfterFirst = GameTooltipFrame:NumLines()
+
+    check(afterFirst.renders > beforeFirst.renders,
+        "first " .. DRIVE_SCRIPT .. " tick rendered",
+        "renders " .. tostring(beforeFirst.renders) .. " -> " .. tostring(afterFirst.renders))
+    check(afterFirst.rows > beforeFirst.rows,
+        "the render actually appended rows (not just a no-op render)",
+        "rows " .. tostring(beforeFirst.rows) .. " -> " .. tostring(afterFirst.rows)
+        .. ", lines added " .. tostring(addedAfterFirst - addedBefore))
+    check(linesAfterFirst > 2,
+        "the tooltip gained more than the two lines the client added",
+        "NumLines=" .. tostring(linesAfterFirst))
+
+    -- 4. Idempotence: five more ticks with nothing changed.
     fireScript(GameTooltipFrame, DRIVE_SCRIPT)
     fireScript(GameTooltipFrame, DRIVE_SCRIPT)
-    local afterClearTicks = driverState()
-    check(afterClearTicks.renders == rendersBeforeClearTicks,
-        "no render after Clear()",
-        "renders " .. tostring(rendersBeforeClearTicks)
+    fireScript(GameTooltipFrame, DRIVE_SCRIPT)
+    fireScript(GameTooltipFrame, DRIVE_SCRIPT)
+    fireScript(GameTooltipFrame, DRIVE_SCRIPT)
+    local afterRepeat = driverState()
+
+    check(afterRepeat.renders == afterFirst.renders,
+        "five unchanged ticks cause NO second render",
+        "renders " .. tostring(afterFirst.renders) .. " -> " .. tostring(afterRepeat.renders))
+    check(#GAME_TOOLTIP_ADDED == addedAfterFirst,
+        "five unchanged ticks add NO further lines",
+        "lines added " .. tostring(addedAfterFirst) .. " -> " .. tostring(#GAME_TOOLTIP_ADDED))
+
+    -- 5. The gate must not be vacuous. A tick after an EXTERNAL line lands must
+    --    render again, or "no second render" would be true because the gate never
+    --    fires at all.
+    GameTooltipFrame:AddLine("some other add-on added this")
+    local addedBeforeExternal = #GAME_TOOLTIP_ADDED
+    fireScript(GameTooltipFrame, DRIVE_SCRIPT)
+    local afterExternal = driverState()
+    check(afterExternal.renders == afterFirst.renders + 1,
+        "the change gate is not vacuous: an externally added line forces a re-render",
+        "renders " .. tostring(afterFirst.renders) .. " -> " .. tostring(afterExternal.renders)
+        .. ", lines " .. tostring(addedBeforeExternal) .. " -> " .. tostring(#GAME_TOOLTIP_ADDED))
+
+    -- 5b. Assert the chrome guard from the top of this section, then restore.
+    rawset(GameTooltipFrame, "NineSlice", savedNineSlice)
+    for chromeIndex = 1, #chromeNames do
+        local chromeName = chromeNames[chromeIndex]
+        rawset(GameTooltipFrame, chromeName, savedChrome[chromeName])
+    end
+    check(chromeCalls == 0,
+        "Extras appends tooltip rows without touching TacoTip's border or backdrop",
+        "chromeCalls=" .. tostring(chromeCalls))
+
+    -- 6. Hide.
+    local workBeforeHide = afterExternal.pollWorkTicks
+    local rendersBeforeHide = afterExternal.renders
+    GameTooltipFrame:Hide()
+    fireScript(GameTooltipFrame, "OnHide")
+    local afterHide = driverState()
+    check(afterHide.bound == false,
+        "hiding the tooltip drops the binding (no stale player binding survives)",
+        "bound=" .. tostring(afterHide.bound))
+    if EXPECTED_DRIVER == "poll" then
+        check(afterHide.pollArmed == false,
+            "hiding the tooltip disarms the poll",
+            "armed=" .. tostring(afterHide.pollArmed))
+        fireScript(GameTooltipFrame, DRIVE_SCRIPT)
+        fireScript(GameTooltipFrame, DRIVE_SCRIPT)
+        fireScript(GameTooltipFrame, DRIVE_SCRIPT)
+        local afterHiddenTicks = driverState()
+        check(afterHiddenTicks.renders == rendersBeforeHide,
+            "no render after hide",
+            "renders " .. tostring(rendersBeforeHide)
+            .. " -> " .. tostring(afterHiddenTicks.renders))
+        check(afterHiddenTicks.pollWorkTicks == workBeforeHide,
+            "a hidden tooltip costs no work at all (the armed gate holds)",
+            "pollWorkTicks " .. tostring(workBeforeHide)
+            .. " -> " .. tostring(afterHiddenTicks.pollWorkTicks)
+            .. " (pollTicks " .. tostring(afterHiddenTicks.pollTicks) .. ")")
+    else
+        -- The Classic family has no poll to disarm: OnTooltipSetUnit fires when a
+        -- unit tooltip is built, which on a real client is BEFORE Show(). Driving
+        -- it on a hidden tooltip is not a sequence that occurs, so the guarantee
+        -- here is the dropped binding, checked above.
+        --
+        -- Drive OnUpdate anyway. Nothing hooked it, so fireScript finds no handler
+        -- -- and the assertion is that the poll body is simply not reachable on
+        -- this client, rather than merely idle.
+        local rendersBeforeStray = afterHide.renders
+        fireScript(GameTooltipFrame, "OnUpdate")
+        local afterStray = driverState()
+        check(afterStray.renders == rendersBeforeStray,
+            "driving OnUpdate on the Classic family renders nothing",
+            "renders " .. tostring(rendersBeforeStray)
+            .. " -> " .. tostring(afterStray.renders))
+        check(afterStray.pollTicks == 0,
+            "the poll body never executed a single tick on the Classic family",
+            "pollTicks=" .. tostring(afterStray.pollTicks))
+    end
+
+    -- 7. Clear. On Mainline this is the second disarm signal, and it is a script
+    --    the Mainline GameTooltipTemplate really does declare. The Classic
+    --    GameTooltip does NOT declare OnTooltipCleared, so there is nothing to
+    --    hook there and the guarantee it buys Mainline simply cannot be bought on
+    --    Classic -- which the harness states rather than papers over.
+    if EXPECTED_DRIVER == "poll" then
+        GameTooltipFrame:Show()
+        fireScript(GameTooltipFrame, "OnShow")
+        GameTooltipFrame:ClearLines()
+        fireScript(GameTooltipFrame, "OnTooltipCleared")
+        local afterClear = driverState()
+        check(afterClear.pollArmed == false,
+            "Clear() disarms the poll through OnTooltipCleared",
+            "armed=" .. tostring(afterClear.pollArmed))
+        local rendersBeforeClearTicks = afterClear.renders
+        local workBeforeClearTicks = afterClear.pollWorkTicks
+        fireScript(GameTooltipFrame, DRIVE_SCRIPT)
+        fireScript(GameTooltipFrame, DRIVE_SCRIPT)
+        local afterClearTicks = driverState()
+        check(afterClearTicks.renders == rendersBeforeClearTicks,
+            "no render after Clear()",
+            "renders " .. tostring(rendersBeforeClearTicks)
             .. " -> " .. tostring(afterClearTicks.renders))
-    check(afterClearTicks.pollWorkTicks == workBeforeClearTicks,
-        "a cleared tooltip costs no work at all",
-        "pollWorkTicks " .. tostring(workBeforeClearTicks)
+        check(afterClearTicks.pollWorkTicks == workBeforeClearTicks,
+            "a cleared tooltip costs no work at all",
+            "pollWorkTicks " .. tostring(workBeforeClearTicks)
             .. " -> " .. tostring(afterClearTicks.pollWorkTicks))
-else
-    check(hookedScripts.OnTooltipCleared == nil,
-        "Classic family: nothing hooks OnTooltipCleared, because that client "
+    else
+        check(hookedScripts.OnTooltipCleared == nil,
+            "Classic family: nothing hooks OnTooltipCleared, because that client "
             .. "declares no such script",
-        "the Classic GameTooltip.xml has no OnTooltipCleared element")
-end
+            "the Classic GameTooltip.xml has no OnTooltipCleared element")
+    end
 
--- 8. Re-show and re-drive: the surface must come back, which is the show /
---    hide / clear / re-show cycle the brief asks about.
-GameTooltipFrame:SetUnit("player")
-GameTooltipFrame:AddLine("Name")
-GameTooltipFrame:Show()
-fireScript(GameTooltipFrame, "OnShow")
-local beforeReshow = driverState()
-if EXPECTED_DRIVER == "poll" then
-    check(beforeReshow.pollArmed == true,
-        "re-showing re-arms the poll",
-        "armed=" .. tostring(beforeReshow.pollArmed))
-end
-fireScript(GameTooltipFrame, DRIVE_SCRIPT)
-local afterReshow = driverState()
-check(afterReshow.rows > beforeReshow.rows,
-    "the surface renders again after a show/hide/clear/re-show cycle",
-    "rows " .. tostring(beforeReshow.rows) .. " -> " .. tostring(afterReshow.rows))
-
--- 9. An item tooltip must not inherit the player binding.
-local rowsBeforeItem = afterReshow.rows
-GameTooltipFrame:ClearLines()
-GameTooltipFrame:AddLine("Some Item")
-GameTooltipFrame:SetUnit(nil)
-if fireScript(GameTooltipFrame, "OnTooltipSetItem", GameTooltipFrame) then
-    local afterItem = driverState()
-    check(afterItem.rows == rowsBeforeItem,
-        "an item tooltip adds no enhancer rows",
-        "rows " .. tostring(rowsBeforeItem) .. " -> " .. tostring(afterItem.rows))
-    check(afterItem.bound == false,
-        "an item tooltip drops the player binding",
-        "bound=" .. tostring(afterItem.bound))
-end
-
--- 10. The render LATCH must survive a raise (final hunter H-2).
---
--- The driver's `rendering` flag is a latch: while it is true every later
--- render is refused. It used to be cleared only on the four NORMAL returns
--- out of the render, so a raise ANYWHERE inside left it true for the rest of
--- the session -- the Extras tooltip surface stopped rendering, with no error,
--- no counter, and no way back short of /reload.
---
--- The failure is injected the way the real ones arrive: the raw engine call
--- the render makes (target:AddLine) raises once. Everything after it must
--- still work.
-do
-    local methods = rawget(GameTooltipFrame, "__methods")
-    local originalAddLine = methods.AddLine
-    local injected = false
-
-    -- Put the tooltip back into a state where the next tick really renders:
-    -- a unit set, the tooltip shown, and no binding (the item tooltip above
-    -- dropped it).
+    -- 8. Re-show and re-drive: the surface must come back, which is the show /
+    --    hide / clear / re-show cycle the brief asks about.
     GameTooltipFrame:SetUnit("player")
     GameTooltipFrame:AddLine("Name")
     GameTooltipFrame:Show()
     fireScript(GameTooltipFrame, "OnShow")
+    local beforeReshow = driverState()
+    if EXPECTED_DRIVER == "poll" then
+        check(beforeReshow.pollArmed == true,
+            "re-showing re-arms the poll",
+            "armed=" .. tostring(beforeReshow.pollArmed))
+    end
+    fireScript(GameTooltipFrame, DRIVE_SCRIPT)
+    local afterReshow = driverState()
+    check(afterReshow.rows > beforeReshow.rows,
+        "the surface renders again after a show/hide/clear/re-show cycle",
+        "rows " .. tostring(beforeReshow.rows) .. " -> " .. tostring(afterReshow.rows))
 
-    methods.AddLine = function(f, text)
-        if not injected then
-            injected = true
-            error("harness: injected AddLine raise")
-        end
-        return originalAddLine(f, text)
+    -- 9. An item tooltip must not inherit the player binding.
+    local rowsBeforeItem = afterReshow.rows
+    GameTooltipFrame:ClearLines()
+    GameTooltipFrame:AddLine("Some Item")
+    GameTooltipFrame:SetUnit(nil)
+    if fireScript(GameTooltipFrame, "OnTooltipSetItem", GameTooltipFrame) then
+        local afterItem = driverState()
+        check(afterItem.rows == rowsBeforeItem,
+            "an item tooltip adds no enhancer rows",
+            "rows " .. tostring(rowsBeforeItem) .. " -> " .. tostring(afterItem.rows))
+        check(afterItem.bound == false,
+            "an item tooltip drops the player binding",
+            "bound=" .. tostring(afterItem.bound))
     end
 
-    local beforeRaise = driverState()
-    local raised = pcall(fireScript, GameTooltipFrame, DRIVE_SCRIPT)
-    methods.AddLine = originalAddLine
-    local afterRaise = driverState()
+    -- 10. The render LATCH must survive a raise (final hunter H-2).
+    --
+    -- The driver's `rendering` flag is a latch: while it is true every later
+    -- render is refused. It used to be cleared only on the four NORMAL returns
+    -- out of the render, so a raise ANYWHERE inside left it true for the rest of
+    -- the session -- the Extras tooltip surface stopped rendering, with no error,
+    -- no counter, and no way back short of /reload.
+    --
+    -- The failure is injected the way the real ones arrive: the raw engine call
+    -- the render makes (target:AddLine) raises once. Everything after it must
+    -- still work.
+    do
+        local methods = rawget(GameTooltipFrame, "__methods")
+        local originalAddLine = methods.AddLine
+        local injected = false
 
-    check(raised,
-        "a raising render does not escape the driver script",
-        "the boundary must absorb it")
-    check(afterRaise.renderErrors == (beforeRaise.renderErrors or 0) + 1,
-        "a raising render is counted",
-        "renderErrors " .. tostring(beforeRaise.renderErrors)
+        -- Put the tooltip back into a state where the next tick really renders:
+        -- a unit set, the tooltip shown, and no binding (the item tooltip above
+        -- dropped it).
+        GameTooltipFrame:SetUnit("player")
+        GameTooltipFrame:AddLine("Name")
+        GameTooltipFrame:Show()
+        fireScript(GameTooltipFrame, "OnShow")
+
+        methods.AddLine = function(f, text)
+            if not injected then
+                injected = true
+                error("harness: injected AddLine raise")
+            end
+            return originalAddLine(f, text)
+        end
+
+        local beforeRaise = driverState()
+        local raised = pcall(fireScript, GameTooltipFrame, DRIVE_SCRIPT)
+        methods.AddLine = originalAddLine
+        local afterRaise = driverState()
+
+        check(raised,
+            "a raising render does not escape the driver script",
+            "the boundary must absorb it")
+        check(afterRaise.renderErrors == (beforeRaise.renderErrors or 0) + 1,
+            "a raising render is counted",
+            "renderErrors " .. tostring(beforeRaise.renderErrors)
             .. " -> " .. tostring(afterRaise.renderErrors))
-    check(type(afterRaise.lastRenderError) == "string"
-        and afterRaise.lastRenderError:find("injected AddLine raise", 1, true) ~= nil,
-        "a raising render records the message",
-        "lastRenderError=" .. tostring(afterRaise.lastRenderError))
+        check(type(afterRaise.lastRenderError) == "string"
+            and afterRaise.lastRenderError:find("injected AddLine raise", 1, true) ~= nil,
+            "a raising render records the message",
+            "lastRenderError=" .. tostring(afterRaise.lastRenderError))
 
-    -- The point of the boundary: the surface can STILL render. The latch was
-    -- released, so the next tick appends rows again.
-    local beforeRecovery = afterRaise
-    fireScript(GameTooltipFrame, DRIVE_SCRIPT)
-    local afterRecovery = driverState()
-    check(afterRecovery.rows > beforeRecovery.rows,
-        "the surface renders again after a raising render (the latch was released)",
-        "rows " .. tostring(beforeRecovery.rows) .. " -> " .. tostring(afterRecovery.rows)
+        -- The point of the boundary: the surface can STILL render. The latch was
+        -- released, so the next tick appends rows again.
+        local beforeRecovery = afterRaise
+        fireScript(GameTooltipFrame, DRIVE_SCRIPT)
+        local afterRecovery = driverState()
+        check(afterRecovery.rows > beforeRecovery.rows,
+            "the surface renders again after a raising render (the latch was released)",
+            "rows " .. tostring(beforeRecovery.rows) .. " -> " .. tostring(afterRecovery.rows)
             .. ", renders " .. tostring(beforeRecovery.renders)
             .. " -> " .. tostring(afterRecovery.renders))
-end
+    end
 end -- SURFACE_ACTIVE
 
 -- ---------------------------------------------------------------------------
@@ -3428,20 +3551,21 @@ do
             and socketCell.value.capacity == 0,
             "on clients without sockets (Era/Forever) socket capacity is zero",
             "socket cell=" .. tostring(socketCell and socketCell.status)
-                .. " capacity=" .. tostring(socketCell and socketCell.value and socketCell.value.capacity))
+            .. " capacity=" .. tostring(socketCell and socketCell.value and socketCell.value.capacity))
         local scanResult = scanState and scanState.result or nil
         local metrics = scanResult and scanResult.metrics or nil
         local potential = metrics and metrics.potentialGS or nil
         check(potential ~= nil and potential.status == "complete",
             "on clients without sockets potential GS is complete without socket dependency",
-            "potentialGS=" .. tostring(potential and potential.status) .. " reason=" .. tostring(potential and potential.reason))
+            "potentialGS=" ..
+            tostring(potential and potential.status) .. " reason=" .. tostring(potential and potential.reason))
     elseif not SOCKETS_ENABLED then
         check(type(socketCell) == "table"
             and socketCell.status == "unavailable"
             and socketCell.reason == "socket-capability-unavailable",
             "without socket API the socket path degrades on socket-capable client",
             "socket cell=" .. tostring(socketCell and socketCell.status)
-                .. " reason=" .. tostring(socketCell and socketCell.reason))
+            .. " reason=" .. tostring(socketCell and socketCell.reason))
     elseif not slotOne then
         -- This run's scanner produced no occupied slot (the adapter refused,
         -- so there was nothing to inspect). The pin does not apply.
@@ -3453,8 +3577,8 @@ do
             and socketCell.value.capacity == 2,
             "the scanner reads the socket capacity from C_Item.GetItemNumSockets",
             "socket cell=" .. tostring(socketCell and socketCell.status)
-                .. " capacity=" .. tostring(socketCell and socketCell.value
-                    and socketCell.value.capacity))
+            .. " capacity=" .. tostring(socketCell and socketCell.value
+                and socketCell.value.capacity))
         local scanResult = scanState and scanState.result or nil
         local metrics = scanResult and scanResult.metrics or nil
         local potential = metrics and metrics.potentialGS or nil
@@ -3463,7 +3587,7 @@ do
             and tostring(potential.reason or ""):find("socket-gem-mismatch", 1, true) == nil,
             "the socket capacity no longer contradicts the parsed gem list",
             "potentialGS=" .. tostring(potential and potential.status)
-                .. " reason=" .. tostring(potential and potential.reason))
+            .. " reason=" .. tostring(potential and potential.reason))
     end
 
     -- The two items the OLD stat-table sum got wrong. Under the fixed
@@ -3532,7 +3656,7 @@ do
             and oneEmpty.value == 0,
             "a one-socket item with one gem publishes ZERO empty sockets, not the fixed triple's two",
             "empty=" .. tostring(oneEmpty and oneEmpty.value)
-                .. " status=" .. tostring(oneEmpty and oneEmpty.status))
+            .. " status=" .. tostring(oneEmpty and oneEmpty.status))
 
         serveItem(50011, NO_SOCKET_LINK)
         local noneState = driveLocalScan("socket-no-socket-pin")
@@ -3545,7 +3669,7 @@ do
             and noneEmpty.value == 0,
             "a sockless item publishes ZERO empty sockets, not the fixed triple's three",
             "empty=" .. tostring(noneEmpty and noneEmpty.value)
-                .. " status=" .. tostring(noneEmpty and noneEmpty.status))
+            .. " status=" .. tostring(noneEmpty and noneEmpty.status))
     end
 
     -- Put the harness's own inventory back and re-drive the scan, so the
@@ -3981,7 +4105,7 @@ if type(REALG.TacoTipExtrasDB) == "table" then
         -- one, so these three values are now written in one place and all
         -- three are pinned here.
         check(s.equipmentDisplay ~= nil
-                and s.equipmentDisplay.showUnenhanced == false,
+            and s.equipmentDisplay.showUnenhanced == false,
             "default equipment display leaves Unenhanced GS off",
             "got " .. tostring(s.equipmentDisplay and s.equipmentDisplay.showUnenhanced))
         check(s.equipmentDisplay ~= nil and s.equipmentDisplay.locked == true,
@@ -4099,7 +4223,10 @@ do
         local top = p.y - (insets.top or 0)
         local bottom = p.y + height - (insets.bottom or 0)
         return {
-            left = left, right = right, top = top, bottom = bottom,
+            left = left,
+            right = right,
+            top = top,
+            bottom = bottom,
             name = rawget(widget, "__name") or "control",
             widget = widget,
         }
@@ -4350,7 +4477,7 @@ do
         check(otherRed == nil and otherGreen == nil and otherBlue == nil,
             "the Shaman-blue override never touches another class",
             "got " .. tostring(otherRed) .. "," .. tostring(otherGreen)
-                .. "," .. tostring(otherBlue))
+            .. "," .. tostring(otherBlue))
 
         if type(rootSettings) == "table" then
             rootSettings.shamanBlue = false
@@ -4380,10 +4507,10 @@ do
         degraded[#degraded + 1] = core.IsShamanBlueEnabled()
         REALG.TacoTipConfig = savedConfig
         check(degraded[1] == true and degraded[2] == true and degraded[3] == true
-                and degraded[4] == true,
+            and degraded[4] == true,
             "an absent, nil or non-boolean main add-on value degrades to the Extras' own setting",
             "got " .. tostring(degraded[1]) .. "," .. tostring(degraded[2]) .. ","
-                .. tostring(degraded[3]) .. "," .. tostring(degraded[4]))
+            .. tostring(degraded[3]) .. "," .. tostring(degraded[4]))
         check(degraded[5] == false,
             "an explicit false in the main add-on suppresses the rule",
             "got " .. tostring(degraded[5]))
@@ -4423,28 +4550,28 @@ do
     for _, file in ipairs({ "Tooltips.lua", "Frames.lua", "RankBrowser.lua" }) do
         local source = readFile(ROOT .. "/" .. file)
         check(type(source) == "string"
-                and source:find("GetClassColor(", 1, true) ~= nil,
+            and source:find("GetClassColor(", 1, true) ~= nil,
             file .. " resolves the class colour through the shared Core resolver",
             "no Core.GetClassColor call in " .. file)
         check(type(source) == "string"
-                and source:find("SHAMAN_BLUE_COLOR", 1, true) == nil,
+            and source:find("SHAMAN_BLUE_COLOR", 1, true) == nil,
             file .. " carries no second copy of the Shaman blue",
             "a SHAMAN_BLUE_COLOR literal found in " .. file)
         -- The chain itself must exist in exactly one place. A surface that
         -- read the client's colour tables for itself would be a second copy
         -- of the chain, and the two copies could drift again.
         check(type(source) == "string"
-                and source:find("CUSTOM_CLASS_COLORS", 1, true) == nil
-                and source:find("RAID_CLASS_COLORS", 1, true) == nil,
+            and source:find("CUSTOM_CLASS_COLORS", 1, true) == nil
+            and source:find("RAID_CLASS_COLORS", 1, true) == nil,
             file .. " reads no class-colour table of its own",
             "a class-colour table literal found in " .. file)
     end
     do
         local coreSource = readFile(ROOT .. "/Core.lua")
         check(type(coreSource) == "string"
-                and coreSource:find("CUSTOM_CLASS_COLORS", 1, true) ~= nil
-                and coreSource:find("RAID_CLASS_COLORS", 1, true) ~= nil
-                and coreSource:find("function Core.GetClassColor(", 1, true) ~= nil,
+            and coreSource:find("CUSTOM_CLASS_COLORS", 1, true) ~= nil
+            and coreSource:find("RAID_CLASS_COLORS", 1, true) ~= nil
+            and coreSource:find("function Core.GetClassColor(", 1, true) ~= nil,
             "Core.lua owns the whole class-colour chain",
             "the chain is not in Core.lua")
     end
@@ -4542,12 +4669,12 @@ do
         local expectedLabel = type(_G.TACOEXTRAS_LOCALE) == "table"
             and _G.TACOEXTRAS_LOCALE["HELP_SHAMANBLUE_HEADING"] or nil
         check(expectedLabel ~= nil and expectedLabel ~= ""
-                and type(shamanCheck.optionLabel) == "table"
-                and shamanCheck.optionLabel:GetText() == expectedLabel,
+            and type(shamanCheck.optionLabel) == "table"
+            and shamanCheck.optionLabel:GetText() == expectedLabel,
             "the Shaman Blue option is labelled with the localized heading",
             "wanted=" .. tostring(expectedLabel) .. " got="
-                .. tostring(shamanCheck.optionLabel
-                    and shamanCheck.optionLabel:GetText()))
+            .. tostring(shamanCheck.optionLabel
+                and shamanCheck.optionLabel:GetText()))
         if type(options) == "table" and type(options.Refresh) == "function"
             and type(shamanCheck) == "table" then
             options.Refresh()
@@ -4629,16 +4756,16 @@ if EXPECT_SUPPORTED then
 elseif VARIANT == "older" then
     check(supported == false and reason == "tacotip-version-unsupported",
         "gate refuses TacoTip " .. TACOTIP_VERSION .. " (below minimum "
-            .. GATE_MIN_VERSION .. ")",
+        .. GATE_MIN_VERSION .. ")",
         "got " .. tostring(supported) .. ", " .. tostring(reason))
 elseif VARIANT == "nocaps" then
     check(supported == false and reason == "inspector-capability-unsupported",
         "gate refuses an inspector missing "
-            .. tostring(VARIANT_PROFILE.dropInspector),
+        .. tostring(VARIANT_PROFILE.dropInspector),
         "got " .. tostring(supported) .. ", " .. tostring(reason))
     check(report ~= nil
         and table.concat(report.inspectorCapabilitiesMissing, ",")
-            == VARIANT_PROFILE.dropInspector,
+        == VARIANT_PROFILE.dropInspector,
         "the capability report names exactly the missing function",
         "missing: " .. tostring(report
             and table.concat(report.inspectorCapabilitiesMissing, ",")))
@@ -4657,384 +4784,384 @@ check(REALG.C_AddOns.GetAddOnMetadata(TT_GLOBAL, "Version") == TACOTIP_VERSION,
 out(("\n-- scoring: base score is TT_GS's, deltas are additive --\n"))
 
 do
-local Scoring = namespace.Scoring
+    local Scoring = namespace.Scoring
 
-local function cell(value) return { status = "complete", value = value } end
-local function blocked(status, blockedReason)
-    return { status = status, value = nil, reason = blockedReason }
-end
-
--- A 20-field item link: item, id, enchant, 3 gems, then 14 trailing fields.
-local function makeLink(itemID, enchant, g1, g2, g3)
-    local fields = { "item", itemID, enchant, g1, g2, g3 }
-    for _ = 7, 20 do fields[#fields + 1] = 0 end
-    return "|cffffffff|H" .. table.concat(fields, ":") .. "|h[Item]|h|r"
-end
-
-local ENCHANT_MULTIPLIER = 1.05
-local GEM_BONUS = 5
-
--- Two HEAD items at ilvl 200, quality 4 -- above the ilvl 120 line where
--- TacoTip switches from formula table B to table A, which is exactly the
--- region the old in-file formula got wrong.
-local LINK_ENCHANTED = makeLink(50001, 3789, 0, 0, 0)
-local LINK_GEMMED = makeLink(50002, 0, 41398, 41398, 0)
-registerItem({ link = LINK_ENCHANTED, quality = 4, level = 200, equipLoc = "INVTYPE_HEAD" })
-registerItem({ link = LINK_GEMMED, quality = 4, level = 200, equipLoc = "INVTYPE_HEAD" })
-
--- The unshifted GetItemInfo result TT_GS expects.
-local function makeInfo(link, quality, level, equipLoc)
-    return { "Item", link, quality, level, 1, "Armor", "Cloth", 1, equipLoc }
-end
-
-local REQUIRED_SLOTS = { 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 }
-
-local function occupiedSlot(link, itemID, enchant, g1, g2, g3, capacity, g4)
-    -- The socket cell's gemIDs must have EXACTLY `capacity` entries:
-    -- Scoring.validateSockets rejects any index past capacity as a
-    -- contradiction, which is correct (a socket list longer than its own
-    -- capacity is incoherent data) and which a sloppy fixture silently
-    -- trips. So the list is trimmed to the capacity here, and the fixture
-    -- can model a one-socket or a sockless item.
-    local socketGemIDs = {}
-    local gemList = { g1, g2, g3, g4 }
-    for index = 1, capacity do
-        socketGemIDs[index] = gemList[index]
+    local function cell(value) return { status = "complete", value = value } end
+    local function blocked(status, blockedReason)
+        return { status = status, value = nil, reason = blockedReason }
     end
-    return {
-        state = "occupied",
-        itemID = cell(itemID),
-        nativeLink = cell(link),
-        quality = cell(4),
-        scoringItemLevel = cell(200),
-        effectiveItemLevel = cell(200),
-        equipLoc = cell("INVTYPE_HEAD"),
-        itemClassID = cell(4),
-        itemSubclassID = cell(1),
-        permanentEnchantID = cell(enchant),
-        scoreGemIDs = cell({ g1, g2, g3 }),
-        sockets = SOCKETS_ENABLED and cell({
-            capacity = capacity,
-            gemIDs = socketGemIDs,
-        }) or (CLIENT_PROFILE.hasSockets and blocked("unavailable", "socket-capability-unavailable") or cell({
-            capacity = 0,
-            gemIDs = {},
-        })),
-        scopeCapablePhysicalRanged = cell(false),
-        itemInfoValue = makeInfo(link, 4, 200, "INVTYPE_HEAD"),
+
+    -- A 20-field item link: item, id, enchant, 3 gems, then 14 trailing fields.
+    local function makeLink(itemID, enchant, g1, g2, g3)
+        local fields = { "item", itemID, enchant, g1, g2, g3 }
+        for _ = 7, 20 do fields[#fields + 1] = 0 end
+        return "|cffffffff|H" .. table.concat(fields, ":") .. "|h[Item]|h|r"
+    end
+
+    local ENCHANT_MULTIPLIER = 1.05
+    local GEM_BONUS = 5
+
+    -- Two HEAD items at ilvl 200, quality 4 -- above the ilvl 120 line where
+    -- TacoTip switches from formula table B to table A, which is exactly the
+    -- region the old in-file formula got wrong.
+    local LINK_ENCHANTED = makeLink(50001, 3789, 0, 0, 0)
+    local LINK_GEMMED = makeLink(50002, 0, 41398, 41398, 0)
+    registerItem({ link = LINK_ENCHANTED, quality = 4, level = 200, equipLoc = "INVTYPE_HEAD" })
+    registerItem({ link = LINK_GEMMED, quality = 4, level = 200, equipLoc = "INVTYPE_HEAD" })
+
+    -- The unshifted GetItemInfo result TT_GS expects.
+    local function makeInfo(link, quality, level, equipLoc)
+        return { "Item", link, quality, level, 1, "Armor", "Cloth", 1, equipLoc }
+    end
+
+    local REQUIRED_SLOTS = { 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 }
+
+    local function occupiedSlot(link, itemID, enchant, g1, g2, g3, capacity, g4)
+        -- The socket cell's gemIDs must have EXACTLY `capacity` entries:
+        -- Scoring.validateSockets rejects any index past capacity as a
+        -- contradiction, which is correct (a socket list longer than its own
+        -- capacity is incoherent data) and which a sloppy fixture silently
+        -- trips. So the list is trimmed to the capacity here, and the fixture
+        -- can model a one-socket or a sockless item.
+        local socketGemIDs = {}
+        local gemList = { g1, g2, g3, g4 }
+        for index = 1, capacity do
+            socketGemIDs[index] = gemList[index]
+        end
+        return {
+            state = "occupied",
+            itemID = cell(itemID),
+            nativeLink = cell(link),
+            quality = cell(4),
+            scoringItemLevel = cell(200),
+            effectiveItemLevel = cell(200),
+            equipLoc = cell("INVTYPE_HEAD"),
+            itemClassID = cell(4),
+            itemSubclassID = cell(1),
+            permanentEnchantID = cell(enchant),
+            scoreGemIDs = cell({ g1, g2, g3 }),
+            sockets = SOCKETS_ENABLED and cell({
+                capacity = capacity,
+                gemIDs = socketGemIDs,
+            }) or (CLIENT_PROFILE.hasSockets and blocked("unavailable", "socket-capability-unavailable") or cell({
+                capacity = 0,
+                gemIDs = {},
+            })),
+            scopeCapablePhysicalRanged = cell(false),
+            itemInfoValue = makeInfo(link, 4, 200, "INVTYPE_HEAD"),
+        }
+    end
+
+    local revision = {
+        classToken = cell("WARRIOR"),
+        level = cell(70),
+        socketCapability = cell(SOCKETS_ENABLED or not CLIENT_PROFILE.hasSockets),
+        slots = {},
     }
-end
+    for _, slotID in ipairs(REQUIRED_SLOTS) do
+        revision.slots[slotID] = { state = "confirmed-empty" }
+    end
+    revision.slots[1] = occupiedSlot(LINK_ENCHANTED, 50001, 3789, 0, 0, 0, 3)
+    revision.slots[2] = occupiedSlot(LINK_GEMMED, 50002, 0, 41398, 41398, 0, 3)
 
-local revision = {
-    classToken = cell("WARRIOR"),
-    level = cell(70),
-    socketCapability = cell(SOCKETS_ENABLED or not CLIENT_PROFILE.hasSockets),
-    slots = {},
-}
-for _, slotID in ipairs(REQUIRED_SLOTS) do
-    revision.slots[slotID] = { state = "confirmed-empty" }
-end
-revision.slots[1] = occupiedSlot(LINK_ENCHANTED, 50001, 3789, 0, 0, 0, 3)
-revision.slots[2] = occupiedSlot(LINK_GEMMED, 50002, 0, 41398, 41398, 0, 3)
+    -- The policy is now EXPLICIT. Scoring.Evaluate used to take an optional
+    -- policy and default a nil one to "restricted to level 70" -- which is what
+    -- hid the bug this harness now pins: no production call site passed a policy,
+    -- so the level-70 gate applied to every player on every client. A nil policy
+    -- is now an explicit failure (see the "no policy" block below), so the
+    -- scoring assertions below state the policy they run under. The revision's
+    -- level is 70, so the restriction does not suppress anything here and the
+    -- numbers are the ones the pre-policy code produced.
+    local result = Scoring.Evaluate(revision, { restrictEnhancementMetricsToLevel70 = true })
+    local enchanted = result.items[1]
+    local gemmed = result.items[2]
 
--- The policy is now EXPLICIT. Scoring.Evaluate used to take an optional
--- policy and default a nil one to "restricted to level 70" -- which is what
--- hid the bug this harness now pins: no production call site passed a policy,
--- so the level-70 gate applied to every player on every client. A nil policy
--- is now an explicit failure (see the "no policy" block below), so the
--- scoring assertions below state the policy they run under. The revision's
--- level is 70, so the restriction does not suppress anything here and the
--- numbers are the ones the pre-policy code produced.
-local result = Scoring.Evaluate(revision, { restrictEnhancementMetricsToLevel70 = true })
-local enchanted = result.items[1]
-local gemmed = result.items[2]
+    local expectedBase = REALG.TT_GS:GetItemScore(LINK_ENCHANTED)
+    local expectedGemmBase = REALG.TT_GS:GetItemScore(LINK_GEMMED)
 
-local expectedBase = REALG.TT_GS:GetItemScore(LINK_ENCHANTED)
-local expectedGemmBase = REALG.TT_GS:GetItemScore(LINK_GEMMED)
+    out(("   TT_GS base(head ilvl200)   = %d\n"):format(expectedBase))
+    out(("   TT_GS base(head gemmed)    = %d\n"):format(expectedGemmBase))
 
-out(("   TT_GS base(head ilvl200)   = %d\n"):format(expectedBase))
-out(("   TT_GS base(head gemmed)    = %d\n"):format(expectedGemmBase))
-
-check(enchanted.base.status == "complete"
-    and enchanted.base.value == expectedBase,
-    "Scoring's base for an item equals TT_GS:GetItemScore for the same item",
-    "scoring=" .. tostring(enchanted.base.value)
+    check(enchanted.base.status == "complete"
+        and enchanted.base.value == expectedBase,
+        "Scoring's base for an item equals TT_GS:GetItemScore for the same item",
+        "scoring=" .. tostring(enchanted.base.value)
         .. " TT_GS=" .. tostring(expectedBase))
 
--- A tripwire on the formula itself: at ilvl 200 TacoTip is on table A. The old
--- in-file copy only had table B and answered 269 here against TacoTip's 310.
--- If the numbers ever converge the harness mock has drifted from the library
--- and this test is measuring nothing.
-check(expectedBase == 310,
-    "mock TT_GS reproduces TacoTip's table-A score (310) at ilvl 200",
-    "got " .. tostring(expectedBase)
+    -- A tripwire on the formula itself: at ilvl 200 TacoTip is on table A. The old
+    -- in-file copy only had table B and answered 269 here against TacoTip's 310.
+    -- If the numbers ever converge the harness mock has drifted from the library
+    -- and this test is measuring nothing.
+    check(expectedBase == 310,
+        "mock TT_GS reproduces TacoTip's table-A score (310) at ilvl 200",
+        "got " .. tostring(expectedBase)
         .. " -- if this changed, re-derive GS_FORMULA from gearscore.lua")
 
-local expectedEnchanted = math.floor(expectedBase * ENCHANT_MULTIPLIER)
-check(enchanted.current.status == "complete"
-    and enchanted.current.value == expectedEnchanted,
-    "enchant bonus is ADDITIVE on top of TT_GS's number (x1.05)",
-    "got " .. tostring(enchanted.current.value)
+    local expectedEnchanted = math.floor(expectedBase * ENCHANT_MULTIPLIER)
+    check(enchanted.current.status == "complete"
+        and enchanted.current.value == expectedEnchanted,
+        "enchant bonus is ADDITIVE on top of TT_GS's number (x1.05)",
+        "got " .. tostring(enchanted.current.value)
         .. ", expected " .. tostring(expectedEnchanted))
 
-local expectedGemmed = expectedGemmBase + 2 * GEM_BONUS
-check(gemmed.current.status == "complete"
-    and gemmed.current.value == expectedGemmed,
-    "gem bonus is ADDITIVE on top of TT_GS's number (+5 per socket)",
-    "got " .. tostring(gemmed.current.value)
+    local expectedGemmed = expectedGemmBase + 2 * GEM_BONUS
+    check(gemmed.current.status == "complete"
+        and gemmed.current.value == expectedGemmed,
+        "gem bonus is ADDITIVE on top of TT_GS's number (+5 per socket)",
+        "got " .. tostring(gemmed.current.value)
         .. ", expected " .. tostring(expectedGemmed))
 
-check(enchanted.missingEnchant.value == false
-    and gemmed.missingEnchant.value == true,
-    "missing-enchant detection still distinguishes the two items",
-    "enchanted=" .. tostring(enchanted.missingEnchant.value)
+    check(enchanted.missingEnchant.value == false
+        and gemmed.missingEnchant.value == true,
+        "missing-enchant detection still distinguishes the two items",
+        "enchanted=" .. tostring(enchanted.missingEnchant.value)
         .. " gemmed=" .. tostring(gemmed.missingEnchant.value))
 
-local expectedMissingDelta = expectedEnchanted - expectedBase
-check(gemmed.missingEnchantDelta.status == "complete"
-    and gemmed.missingEnchantDelta.value == expectedMissingDelta,
-    "potential enchant delta = floor(base x 1.05) - base",
-    "got " .. tostring(gemmed.missingEnchantDelta.value)
+    local expectedMissingDelta = expectedEnchanted - expectedBase
+    check(gemmed.missingEnchantDelta.status == "complete"
+        and gemmed.missingEnchantDelta.value == expectedMissingDelta,
+        "potential enchant delta = floor(base x 1.05) - base",
+        "got " .. tostring(gemmed.missingEnchantDelta.value)
         .. ", expected " .. tostring(expectedMissingDelta))
 
-check(result.metrics.baseGS.status == "complete"
-    and result.metrics.baseGS.value == expectedBase + expectedGemmBase,
-    "character base total is the sum of the delegated per-item scores",
-    "got " .. tostring(result.metrics.baseGS.value)
+    check(result.metrics.baseGS.status == "complete"
+        and result.metrics.baseGS.value == expectedBase + expectedGemmBase,
+        "character base total is the sum of the delegated per-item scores",
+        "got " .. tostring(result.metrics.baseGS.value)
         .. ", expected " .. tostring(expectedBase + expectedGemmBase))
 
-check(result.metrics.gearScore.status == "complete"
-    and result.metrics.gearScore.value == expectedEnchanted + expectedGemmed,
-    "character current total adds every delta to the delegated base",
-    "got " .. tostring(result.metrics.gearScore.value)
+    check(result.metrics.gearScore.status == "complete"
+        and result.metrics.gearScore.value == expectedEnchanted + expectedGemmed,
+        "character current total adds every delta to the delegated base",
+        "got " .. tostring(result.metrics.gearScore.value)
         .. ", expected " .. tostring(expectedEnchanted + expectedGemmed))
 
-local shortLink = "|cffffffff|Hitem:50001:0:41398:0:0:0:0:0:0:0:0:0:0:0:0|h[Short Item]|h|r"
-local parsedShort, shortReason = Scoring.ParseEquippedLink(shortLink, 50001)
-check(parsedShort ~= nil and parsedShort.itemID == 50001,
-    "ParseEquippedLink accepts variable-length modern link (< 20 fields)",
-    "reason: " .. tostring(shortReason))
+    local shortLink = "|cffffffff|Hitem:50001:0:41398:0:0:0:0:0:0:0:0:0:0:0:0|h[Short Item]|h|r"
+    local parsedShort, shortReason = Scoring.ParseEquippedLink(shortLink, 50001)
+    check(parsedShort ~= nil and parsedShort.itemID == 50001,
+        "ParseEquippedLink accepts variable-length modern link (< 20 fields)",
+        "reason: " .. tostring(shortReason))
 
-local longLink = "|cffffffff|Hitem:50001:0:41398:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0|h[Long Item]|h|r"
-local parsedLong, longReason = Scoring.ParseEquippedLink(longLink, 50001)
-check(parsedLong ~= nil and parsedLong.itemID == 50001,
-    "ParseEquippedLink accepts variable-length modern link (> 20 fields)",
-    "reason: " .. tostring(longReason))
+    local longLink = "|cffffffff|Hitem:50001:0:41398:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0|h[Long Item]|h|r"
+    local parsedLong, longReason = Scoring.ParseEquippedLink(longLink, 50001)
+    check(parsedLong ~= nil and parsedLong.itemID == 50001,
+        "ParseEquippedLink accepts variable-length modern link (> 20 fields)",
+        "reason: " .. tostring(longReason))
 
-if CLIENT == "retail" then
-    local expectedRaw = (200 + 200) / 16
-    local expectedDisplay = math.floor(expectedRaw + 0.5)
-    check(result.metrics.averageItemLevel.status == "complete"
-        and result.metrics.averageItemLevel.value.display == expectedDisplay,
-        "Retail averageItemLevel divisor is 16 slots (not 17)",
-        "got " .. tostring(result.metrics.averageItemLevel.value and result.metrics.averageItemLevel.value.display)
+    if CLIENT == "retail" then
+        local expectedRaw = (200 + 200) / 16
+        local expectedDisplay = math.floor(expectedRaw + 0.5)
+        check(result.metrics.averageItemLevel.status == "complete"
+            and result.metrics.averageItemLevel.value.display == expectedDisplay,
+            "Retail averageItemLevel divisor is 16 slots (not 17)",
+            "got " .. tostring(result.metrics.averageItemLevel.value and result.metrics.averageItemLevel.value.display)
             .. ", expected " .. tostring(expectedDisplay))
-else
-    local expectedRaw = (200 + 200) / 17
-    local expectedDisplay = math.floor(expectedRaw + 0.5)
-    check(result.metrics.averageItemLevel.status == "complete"
-        and result.metrics.averageItemLevel.value.display == expectedDisplay,
-        "Classic/Forever averageItemLevel divisor is 17 slots",
-        "got " .. tostring(result.metrics.averageItemLevel.value and result.metrics.averageItemLevel.value.display)
+    else
+        local expectedRaw = (200 + 200) / 17
+        local expectedDisplay = math.floor(expectedRaw + 0.5)
+        check(result.metrics.averageItemLevel.status == "complete"
+            and result.metrics.averageItemLevel.value.display == expectedDisplay,
+            "Classic/Forever averageItemLevel divisor is 17 slots",
+            "got " .. tostring(result.metrics.averageItemLevel.value and result.metrics.averageItemLevel.value.display)
             .. ", expected " .. tostring(expectedDisplay))
-end
-
--- ---------------------------------------------------------------------------
--- Socket degradation where GetItemStats does not exist
--- ---------------------------------------------------------------------------
-
-out(("\n-- socket path without GetItemStats --\n"))
-
-if SOCKETS_ENABLED then
-    check(gemmed.emptyScoreBearingSockets.status == "complete"
-        and gemmed.emptyScoreBearingSockets.value == 1,
-        "with sockets enabled, one empty socket is counted",
-        "got " .. tostring(gemmed.emptyScoreBearingSockets.value))
-    check(result.metrics.potentialGS.status == "complete",
-        "with sockets enabled the potential total is complete",
-        "status " .. tostring(result.metrics.potentialGS.status))
-    out("   (this client has sockets; run the nostats variant for the degraded path)\n")
-elseif CLIENT_PROFILE.hasSockets then
-    check(gemmed.current.status == "complete",
-        "gem count still scores where socket API is absent",
-        "status " .. tostring(gemmed.current.status))
-    check(gemmed.current.value == expectedGemmed,
-        "the gem bonus is still applied from the item LINK without socket API",
-        "got " .. tostring(gemmed.current.value)
-            .. ", expected " .. tostring(expectedGemmed))
-    check(gemmed.emptyScoreBearingSockets.status ~= "complete",
-        "empty socket count is omitted, not guessed",
-        "status " .. tostring(gemmed.emptyScoreBearingSockets.status))
-    check(gemmed.completion.status ~= "complete",
-        "completion is omitted rather than reported as a wrong number",
-        "status " .. tostring(gemmed.completion.status))
-    check(result.metrics.potentialGS.status ~= "complete",
-        "potential total is suppressed rather than wrong",
-        "status " .. tostring(result.metrics.potentialGS.status))
-    check(result.metrics.gearScore.status == "complete",
-        "current total survives the degradation",
-        "status " .. tostring(result.metrics.gearScore.status))
-else
-    check(result.metrics.potentialGS.status == "complete",
-        "on clients without sockets (Era/Forever) potential total is complete without sockets",
-        "status " .. tostring(result.metrics.potentialGS.status))
-    check(result.metrics.gearScore.status == "complete",
-        "current total is complete",
-        "status " .. tostring(result.metrics.gearScore.status))
-end
-
--- ---------------------------------------------------------------------------
--- The socket capacity: a reconciling item, and a contradicting one
--- ---------------------------------------------------------------------------
---
--- These drive the REAL Scoring.Evaluate, with the socket cell carrying the
--- capacity the documented API (C_Item.GetItemNumSockets) would have
--- returned for that item.
---
--- (a) RECONCILING -- a two-socket item with one gem. The capacity and the
---     item's own gem list agree, so the published Potential GS, Delta and
---     Completion must equal the hand-derived truth:
---       current   = base + 5 per gem in the LINK
---       delta     = (floor(base x 1.05) - base) + 5 per EMPTY socket
---       potential = current + delta
---       completion= 1 filled socket of (1 enchant opportunity + 2 sockets);
---                   the enchant slot is an OPPORTUNITY, not a filled one,
---                   because this item carries no enchant.
---     The base is the delegated TT_GS number, so the truth is derived from
---     the same source the add-on uses -- it is not copied out of the
---     add-on's own output, which would prove nothing.
---
--- (b) CONTRADICTING, in BOTH directions:
---       too small -- a capacity of 1 on an item whose link carries two gems.
---       too large -- a capacity of 4 on an item whose link carries three gem
---                    positions. An item link carries exactly three gem
---                    positions (Scoring's parser reads the enchant field and
---                    then exactly three gem fields), so a capacity above
---                    three cannot be reconciled with the item's gem list.
---     In both cases the socket-based metrics must be UNAVAILABLE and never a
---     number: a capacity that contradicts the item's own gems may not
---     publish one.
---
--- The pins run where the socket path is ENABLED. Where it is not -- the
--- three Classic clients, and the forced `nostats` variant -- the metrics are
--- unavailable by the capability gate, and a contradiction pin there would
--- pass for the wrong reason.
-out(("\n-- socket capacity: reconciling and contradicting items --\n"))
-
-if SOCKETS_ENABLED then
-    local RECONCILING_LINK = makeLink(50020, 0, 41398, 0, 0)
-    local TOO_SMALL_LINK = makeLink(50021, 0, 41398, 41398, 0)
-    local TOO_LARGE_LINK = makeLink(50022, 0, 41398, 0, 0)
-    registerItem({ link = RECONCILING_LINK, quality = 4, level = 200, equipLoc = "INVTYPE_HEAD" })
-    registerItem({ link = TOO_SMALL_LINK, quality = 4, level = 200, equipLoc = "INVTYPE_HEAD" })
-    registerItem({ link = TOO_LARGE_LINK, quality = 4, level = 200, equipLoc = "INVTYPE_HEAD" })
-
-    local function singleItemRevision(slot)
-        local rev = {
-            classToken = cell("WARRIOR"),
-            level = cell(70),
-            socketCapability = cell(true),
-            slots = {},
-        }
-        for _, slotID in ipairs(REQUIRED_SLOTS) do
-            rev.slots[slotID] = { state = "confirmed-empty" }
-        end
-        rev.slots[1] = slot
-        return rev
     end
 
-    local SOCKET_POLICY = { restrictEnhancementMetricsToLevel70 = true }
+    -- ---------------------------------------------------------------------------
+    -- Socket degradation where GetItemStats does not exist
+    -- ---------------------------------------------------------------------------
 
-    -- (a) the reconciling item.
-    local reconciled = Scoring.Evaluate(
-        singleItemRevision(occupiedSlot(RECONCILING_LINK, 50020, 0, 41398, 0, 0, 2)),
-        SOCKET_POLICY
-    )
-    local truthBase = REALG.TT_GS:GetItemScore(RECONCILING_LINK)
-    local truthCurrent = truthBase + 1 * GEM_BONUS
-    local truthEnchantDelta = math.floor(truthBase * ENCHANT_MULTIPLIER) - truthBase
-    local truthEmptySockets = 1
-    local truthDelta = truthEnchantDelta + truthEmptySockets * GEM_BONUS
-    local truthPotential = truthCurrent + truthDelta
+    out(("\n-- socket path without GetItemStats --\n"))
 
-    out(("   reconciling item: base=%d current=%d delta=%d potential=%d\n")
-        :format(truthBase, truthCurrent, truthDelta, truthPotential))
+    if SOCKETS_ENABLED then
+        check(gemmed.emptyScoreBearingSockets.status == "complete"
+            and gemmed.emptyScoreBearingSockets.value == 1,
+            "with sockets enabled, one empty socket is counted",
+            "got " .. tostring(gemmed.emptyScoreBearingSockets.value))
+        check(result.metrics.potentialGS.status == "complete",
+            "with sockets enabled the potential total is complete",
+            "status " .. tostring(result.metrics.potentialGS.status))
+        out("   (this client has sockets; run the nostats variant for the degraded path)\n")
+    elseif CLIENT_PROFILE.hasSockets then
+        check(gemmed.current.status == "complete",
+            "gem count still scores where socket API is absent",
+            "status " .. tostring(gemmed.current.status))
+        check(gemmed.current.value == expectedGemmed,
+            "the gem bonus is still applied from the item LINK without socket API",
+            "got " .. tostring(gemmed.current.value)
+            .. ", expected " .. tostring(expectedGemmed))
+        check(gemmed.emptyScoreBearingSockets.status ~= "complete",
+            "empty socket count is omitted, not guessed",
+            "status " .. tostring(gemmed.emptyScoreBearingSockets.status))
+        check(gemmed.completion.status ~= "complete",
+            "completion is omitted rather than reported as a wrong number",
+            "status " .. tostring(gemmed.completion.status))
+        check(result.metrics.potentialGS.status ~= "complete",
+            "potential total is suppressed rather than wrong",
+            "status " .. tostring(result.metrics.potentialGS.status))
+        check(result.metrics.gearScore.status == "complete",
+            "current total survives the degradation",
+            "status " .. tostring(result.metrics.gearScore.status))
+    else
+        check(result.metrics.potentialGS.status == "complete",
+            "on clients without sockets (Era/Forever) potential total is complete without sockets",
+            "status " .. tostring(result.metrics.potentialGS.status))
+        check(result.metrics.gearScore.status == "complete",
+            "current total is complete",
+            "status " .. tostring(result.metrics.gearScore.status))
+    end
 
-    check(reconciled.metrics.potentialGS.status == "complete"
-        and reconciled.metrics.potentialGS.value == truthPotential,
-        "a reconciling item publishes the hand-derived Potential GS",
-        "got " .. tostring(reconciled.metrics.potentialGS.value)
+    -- ---------------------------------------------------------------------------
+    -- The socket capacity: a reconciling item, and a contradicting one
+    -- ---------------------------------------------------------------------------
+    --
+    -- These drive the REAL Scoring.Evaluate, with the socket cell carrying the
+    -- capacity the documented API (C_Item.GetItemNumSockets) would have
+    -- returned for that item.
+    --
+    -- (a) RECONCILING -- a two-socket item with one gem. The capacity and the
+    --     item's own gem list agree, so the published Potential GS, Delta and
+    --     Completion must equal the hand-derived truth:
+    --       current   = base + 5 per gem in the LINK
+    --       delta     = (floor(base x 1.05) - base) + 5 per EMPTY socket
+    --       potential = current + delta
+    --       completion= 1 filled socket of (1 enchant opportunity + 2 sockets);
+    --                   the enchant slot is an OPPORTUNITY, not a filled one,
+    --                   because this item carries no enchant.
+    --     The base is the delegated TT_GS number, so the truth is derived from
+    --     the same source the add-on uses -- it is not copied out of the
+    --     add-on's own output, which would prove nothing.
+    --
+    -- (b) CONTRADICTING, in BOTH directions:
+    --       too small -- a capacity of 1 on an item whose link carries two gems.
+    --       too large -- a capacity of 4 on an item whose link carries three gem
+    --                    positions. An item link carries exactly three gem
+    --                    positions (Scoring's parser reads the enchant field and
+    --                    then exactly three gem fields), so a capacity above
+    --                    three cannot be reconciled with the item's gem list.
+    --     In both cases the socket-based metrics must be UNAVAILABLE and never a
+    --     number: a capacity that contradicts the item's own gems may not
+    --     publish one.
+    --
+    -- The pins run where the socket path is ENABLED. Where it is not -- the
+    -- three Classic clients, and the forced `nostats` variant -- the metrics are
+    -- unavailable by the capability gate, and a contradiction pin there would
+    -- pass for the wrong reason.
+    out(("\n-- socket capacity: reconciling and contradicting items --\n"))
+
+    if SOCKETS_ENABLED then
+        local RECONCILING_LINK = makeLink(50020, 0, 41398, 0, 0)
+        local TOO_SMALL_LINK = makeLink(50021, 0, 41398, 41398, 0)
+        local TOO_LARGE_LINK = makeLink(50022, 0, 41398, 0, 0)
+        registerItem({ link = RECONCILING_LINK, quality = 4, level = 200, equipLoc = "INVTYPE_HEAD" })
+        registerItem({ link = TOO_SMALL_LINK, quality = 4, level = 200, equipLoc = "INVTYPE_HEAD" })
+        registerItem({ link = TOO_LARGE_LINK, quality = 4, level = 200, equipLoc = "INVTYPE_HEAD" })
+
+        local function singleItemRevision(slot)
+            local rev = {
+                classToken = cell("WARRIOR"),
+                level = cell(70),
+                socketCapability = cell(true),
+                slots = {},
+            }
+            for _, slotID in ipairs(REQUIRED_SLOTS) do
+                rev.slots[slotID] = { state = "confirmed-empty" }
+            end
+            rev.slots[1] = slot
+            return rev
+        end
+
+        local SOCKET_POLICY = { restrictEnhancementMetricsToLevel70 = true }
+
+        -- (a) the reconciling item.
+        local reconciled = Scoring.Evaluate(
+            singleItemRevision(occupiedSlot(RECONCILING_LINK, 50020, 0, 41398, 0, 0, 2)),
+            SOCKET_POLICY
+        )
+        local truthBase = REALG.TT_GS:GetItemScore(RECONCILING_LINK)
+        local truthCurrent = truthBase + 1 * GEM_BONUS
+        local truthEnchantDelta = math.floor(truthBase * ENCHANT_MULTIPLIER) - truthBase
+        local truthEmptySockets = 1
+        local truthDelta = truthEnchantDelta + truthEmptySockets * GEM_BONUS
+        local truthPotential = truthCurrent + truthDelta
+
+        out(("   reconciling item: base=%d current=%d delta=%d potential=%d\n")
+            :format(truthBase, truthCurrent, truthDelta, truthPotential))
+
+        check(reconciled.metrics.potentialGS.status == "complete"
+            and reconciled.metrics.potentialGS.value == truthPotential,
+            "a reconciling item publishes the hand-derived Potential GS",
+            "got " .. tostring(reconciled.metrics.potentialGS.value)
             .. ", expected " .. tostring(truthPotential))
-    check(reconciled.metrics.delta.status == "complete"
-        and reconciled.metrics.delta.value == truthDelta,
-        "a reconciling item publishes the hand-derived Delta",
-        "got " .. tostring(reconciled.metrics.delta.value)
+        check(reconciled.metrics.delta.status == "complete"
+            and reconciled.metrics.delta.value == truthDelta,
+            "a reconciling item publishes the hand-derived Delta",
+            "got " .. tostring(reconciled.metrics.delta.value)
             .. ", expected " .. tostring(truthDelta))
-    check(reconciled.metrics.completion.status == "complete"
-        and reconciled.metrics.completion.value.filled == 1
-        and reconciled.metrics.completion.value.opportunities == 3
-        and reconciled.metrics.completion.value.displayPercent == 33,
-        "a reconciling item publishes the hand-derived Completion",
-        "filled=" .. tostring(reconciled.metrics.completion.value
-            and reconciled.metrics.completion.value.filled)
+        check(reconciled.metrics.completion.status == "complete"
+            and reconciled.metrics.completion.value.filled == 1
+            and reconciled.metrics.completion.value.opportunities == 3
+            and reconciled.metrics.completion.value.displayPercent == 33,
+            "a reconciling item publishes the hand-derived Completion",
+            "filled=" .. tostring(reconciled.metrics.completion.value
+                and reconciled.metrics.completion.value.filled)
             .. " opportunities=" .. tostring(reconciled.metrics.completion.value
                 and reconciled.metrics.completion.value.opportunities)
             .. " percent=" .. tostring(reconciled.metrics.completion.value
                 and reconciled.metrics.completion.value.displayPercent))
-    check(reconciled.items[1].emptyScoreBearingSockets.status == "complete"
-        and reconciled.items[1].emptyScoreBearingSockets.value == truthEmptySockets,
-        "a reconciling item counts exactly its one empty socket",
-        "got " .. tostring(reconciled.items[1].emptyScoreBearingSockets.value))
+        check(reconciled.items[1].emptyScoreBearingSockets.status == "complete"
+            and reconciled.items[1].emptyScoreBearingSockets.value == truthEmptySockets,
+            "a reconciling item counts exactly its one empty socket",
+            "got " .. tostring(reconciled.items[1].emptyScoreBearingSockets.value))
 
-    -- (b) a capacity that contradicts the item's own gem list, in EITHER
-    -- direction. The metrics must be withheld -- never a number.
-    local function assertContradiction(label, slot, expectedReason)
-        local contradicted = Scoring.Evaluate(singleItemRevision(slot), SOCKET_POLICY)
-        local metrics = contradicted.metrics
-        check(metrics.potentialGS.status == "contradictory"
-            and metrics.potentialGS.value == nil,
-            label .. ": Potential GS is withheld, never a number",
-            "status=" .. tostring(metrics.potentialGS.status)
+        -- (b) a capacity that contradicts the item's own gem list, in EITHER
+        -- direction. The metrics must be withheld -- never a number.
+        local function assertContradiction(label, slot, expectedReason)
+            local contradicted = Scoring.Evaluate(singleItemRevision(slot), SOCKET_POLICY)
+            local metrics = contradicted.metrics
+            check(metrics.potentialGS.status == "contradictory"
+                and metrics.potentialGS.value == nil,
+                label .. ": Potential GS is withheld, never a number",
+                "status=" .. tostring(metrics.potentialGS.status)
                 .. " value=" .. tostring(metrics.potentialGS.value)
                 .. " reason=" .. tostring(metrics.potentialGS.reason))
-        check(metrics.delta.status == "contradictory"
-            and metrics.delta.value == nil,
-            label .. ": Delta is withheld, never a number",
-            "status=" .. tostring(metrics.delta.status)
+            check(metrics.delta.status == "contradictory"
+                and metrics.delta.value == nil,
+                label .. ": Delta is withheld, never a number",
+                "status=" .. tostring(metrics.delta.status)
                 .. " value=" .. tostring(metrics.delta.value)
                 .. " reason=" .. tostring(metrics.delta.reason))
-        check(metrics.completion.status == "contradictory"
-            and metrics.completion.value == nil,
-            label .. ": Completion is withheld, never a number",
-            "status=" .. tostring(metrics.completion.status)
+            check(metrics.completion.status == "contradictory"
+                and metrics.completion.value == nil,
+                label .. ": Completion is withheld, never a number",
+                "status=" .. tostring(metrics.completion.status)
                 .. " value=" .. tostring(metrics.completion.value)
                 .. " reason=" .. tostring(metrics.completion.reason))
-        check(contradicted.items[1].emptyScoreBearingSockets.status == "contradictory"
-            and contradicted.items[1].emptyScoreBearingSockets.value == nil,
-            label .. ": the empty-socket count is withheld, never a number",
-            "status=" .. tostring(contradicted.items[1].emptyScoreBearingSockets.status)
+            check(contradicted.items[1].emptyScoreBearingSockets.status == "contradictory"
+                and contradicted.items[1].emptyScoreBearingSockets.value == nil,
+                label .. ": the empty-socket count is withheld, never a number",
+                "status=" .. tostring(contradicted.items[1].emptyScoreBearingSockets.status)
                 .. " value=" .. tostring(
                     contradicted.items[1].emptyScoreBearingSockets.value))
-        check(tostring(metrics.potentialGS.reason or "") == expectedReason,
-            label .. ": the contradiction names itself",
-            "reason=" .. tostring(metrics.potentialGS.reason)
+            check(tostring(metrics.potentialGS.reason or "") == expectedReason,
+                label .. ": the contradiction names itself",
+                "reason=" .. tostring(metrics.potentialGS.reason)
                 .. ", expected " .. tostring(expectedReason))
-    end
+        end
 
-    assertContradiction(
-        "a capacity too small for the item's gems",
-        occupiedSlot(TOO_SMALL_LINK, 50021, 0, 41398, 41398, 0, 1),
-        "socket-gem-mismatch-2"
-    )
-    assertContradiction(
-        "a capacity too large for the item's gem list",
-        occupiedSlot(TOO_LARGE_LINK, 50022, 0, 41398, 0, 0, 4, 0),
-        "socket-capacity-exceeds-gem-list"
-    )
-else
-    out("   (the socket path is gated off on this client, so the socket capacity\n")
-    out("    pins do not apply -- run the `ok` variant on a Mainline client)\n")
-end
+        assertContradiction(
+            "a capacity too small for the item's gems",
+            occupiedSlot(TOO_SMALL_LINK, 50021, 0, 41398, 41398, 0, 1),
+            "socket-gem-mismatch-2"
+        )
+        assertContradiction(
+            "a capacity too large for the item's gem list",
+            occupiedSlot(TOO_LARGE_LINK, 50022, 0, 41398, 0, 0, 4, 0),
+            "socket-capacity-exceeds-gem-list"
+        )
+    else
+        out("   (the socket path is gated off on this client, so the socket capacity\n")
+        out("    pins do not apply -- run the `ok` variant on a Mainline client)\n")
+    end
 end
 
 -- ---------------------------------------------------------------------------
@@ -5044,121 +5171,121 @@ end
 out(("\n-- remote inspection: INVENTORY_READY handling and InspectFrame unit resolution --\n"))
 
 do
-local Cache = namespace.Cache
-local REMOTE_GUID_A = "Player-9999-00112233"
-local REMOTE_GUID_B = "Player-9999-00445566"
-local REMOTE_GUID_C = "Player-9999-00778899"
+    local Cache = namespace.Cache
+    local REMOTE_GUID_A = "Player-9999-00112233"
+    local REMOTE_GUID_B = "Player-9999-00445566"
+    local REMOTE_GUID_C = "Player-9999-00778899"
 
-local origUnitExists = REALG.UnitExists
-local origUnitIsPlayer = REALG.UnitIsPlayer
-local origUnitGUID = REALG.UnitGUID
-local origGUIDIsPlayer = REALG.GUIDIsPlayer
-local origUnitClass = REALG.UnitClass
-local origUnitLevel = REALG.UnitLevel
-local origGetInventoryItemID = REALG.GetInventoryItemID
-local origGetInventoryItemLink = REALG.GetInventoryItemLink
+    local origUnitExists = REALG.UnitExists
+    local origUnitIsPlayer = REALG.UnitIsPlayer
+    local origUnitGUID = REALG.UnitGUID
+    local origGUIDIsPlayer = REALG.GUIDIsPlayer
+    local origUnitClass = REALG.UnitClass
+    local origUnitLevel = REALG.UnitLevel
+    local origGetInventoryItemID = REALG.GetInventoryItemID
+    local origGetInventoryItemLink = REALG.GetInventoryItemLink
 
-REALG.UnitExists = function(unit)
-    return unit == "player" or unit == "target" or unit == "party1"
-end
-REALG.UnitIsPlayer = function(unit)
-    return unit == "player" or unit == "target" or unit == "party1"
-end
--- Same contract as the base mock: three values on the modern pair, two on
--- the Classic family (Tests/harness/mock_contract.lua). The classID the
--- modern pair publishes is the real Warrior (1) and Mage (8) class ID.
-REALG.UnitClass = MOCKC.unitClassMock(function(unit)
-    if unit == "target" or unit == "party1" then
-        return "Mage", "MAGE"
+    REALG.UnitExists = function(unit)
+        return unit == "player" or unit == "target" or unit == "party1"
     end
-    return "Warrior", "WARRIOR"
-end, function(_, name)
-    return name == "Mage" and 8 or 1
-end)
-REALG.UnitLevel = function(unit)
-    return (unit == "player" or unit == "target" or unit == "party1") and 70 or 0
-end
-
-local remoteUnitMap = {
-    target = REMOTE_GUID_A,
-    party1 = REMOTE_GUID_C,
-}
-
-REALG.UnitGUID = function(unit)
-    if unit == "player" then return HARNESS_PLAYER_GUID end
-    return remoteUnitMap[unit]
-end
-
-REALG.GUIDIsPlayer = function(guid)
-    return guid == HARNESS_PLAYER_GUID or guid == REMOTE_GUID_A or guid == REMOTE_GUID_B or guid == REMOTE_GUID_C
-end
-
-REALG.GetInventoryItemID = function(unit, slotID)
-    if (unit == "player" or unit == "target" or unit == "party1") and slotID == 1 then
-        return 50003
+    REALG.UnitIsPlayer = function(unit)
+        return unit == "player" or unit == "target" or unit == "party1"
     end
-    return nil
-end
-
-REALG.GetInventoryItemLink = function(unit, slotID)
-    if (unit == "player" or unit == "target" or unit == "party1") and slotID == 1 then
-        return HARNESS_ITEM_LINK
+    -- Same contract as the base mock: three values on the modern pair, two on
+    -- the Classic family (Tests/harness/mock_contract.lua). The classID the
+    -- modern pair publishes is the real Warrior (1) and Mage (8) class ID.
+    REALG.UnitClass = MOCKC.unitClassMock(function(unit)
+        if unit == "target" or unit == "party1" then
+            return "Mage", "MAGE"
+        end
+        return "Warrior", "WARRIOR"
+    end, function(_, name)
+        return name == "Mage" and 8 or 1
+    end)
+    REALG.UnitLevel = function(unit)
+        return (unit == "player" or unit == "target" or unit == "party1") and 70 or 0
     end
-    return nil
-end
 
--- 1. Omitted isInspect and unit (as LibForeverInspector on Retail/Forever passes)
--- Target currently holds REMOTE_GUID_A.
-remoteUnitMap.target = REMOTE_GUID_A
-REALG.InspectFrame.unit = "target"
-local handledA = Scanner.HandleInventoryReady("INVENTORY_READY", REMOTE_GUID_A)
-check(handledA == true,
-    "HandleInventoryReady accepts omitted isInspect and resolves unit from target/InspectFrame",
-    "got " .. tostring(handledA))
-local cachedA = Cache.Get(REMOTE_GUID_A)
-check(type(cachedA) == "table" and cachedA.state == "complete",
-    "remote scan for REMOTE_GUID_A reached complete state",
-    "state=" .. tostring(cachedA and cachedA.state))
+    local remoteUnitMap = {
+        target = REMOTE_GUID_A,
+        party1 = REMOTE_GUID_C,
+    }
 
--- 2. Explicit isInspect = true and unit = "target" (as LibClassicInspector passes)
-remoteUnitMap.target = REMOTE_GUID_B
-local handledB = Scanner.HandleInventoryReady("INVENTORY_READY", REMOTE_GUID_B, true, "target")
-check(handledB == true,
-    "HandleInventoryReady accepts explicit isInspect=true and explicit unit",
-    "got " .. tostring(handledB))
-local cachedB = Cache.Get(REMOTE_GUID_B)
-check(type(cachedB) == "table" and cachedB.state == "complete",
-    "remote scan for REMOTE_GUID_B reached complete state",
-    "state=" .. tostring(cachedB and cachedB.state))
+    REALG.UnitGUID = function(unit)
+        if unit == "player" then return HARNESS_PLAYER_GUID end
+        return remoteUnitMap[unit]
+    end
 
--- 3. Target is NOT the unit; InspectFrame.unit is "party1" holding REMOTE_GUID_C
-remoteUnitMap.target = nil
-REALG.InspectFrame.unit = "party1"
-local handledC = Scanner.HandleInventoryReady("INVENTORY_READY", REMOTE_GUID_C)
-check(handledC == true,
-    "HandleInventoryReady resolves unit from InspectFrame.unit when target is empty",
-    "got " .. tostring(handledC))
-local cachedC = Cache.Get(REMOTE_GUID_C)
-check(type(cachedC) == "table" and cachedC.state == "complete",
-    "remote scan for REMOTE_GUID_C reached complete state",
-    "state=" .. tostring(cachedC and cachedC.state))
+    REALG.GUIDIsPlayer = function(guid)
+        return guid == HARNESS_PLAYER_GUID or guid == REMOTE_GUID_A or guid == REMOTE_GUID_B or guid == REMOTE_GUID_C
+    end
 
--- 4. Explicit isInspect = false is rejected
-local rejected = Scanner.HandleInventoryReady("INVENTORY_READY", REMOTE_GUID_A, false, "target")
-check(rejected == false,
-    "HandleInventoryReady rejects explicit isInspect=false",
-    "got " .. tostring(rejected))
+    REALG.GetInventoryItemID = function(unit, slotID)
+        if (unit == "player" or unit == "target" or unit == "party1") and slotID == 1 then
+            return 50003
+        end
+        return nil
+    end
 
--- Restore mocks
-REALG.UnitExists = origUnitExists
-REALG.UnitIsPlayer = origUnitIsPlayer
-REALG.UnitGUID = origUnitGUID
-REALG.GUIDIsPlayer = origGUIDIsPlayer
-REALG.UnitClass = origUnitClass
-REALG.UnitLevel = origUnitLevel
-REALG.GetInventoryItemID = origGetInventoryItemID
-REALG.GetInventoryItemLink = origGetInventoryItemLink
-REALG.InspectFrame.unit = nil
+    REALG.GetInventoryItemLink = function(unit, slotID)
+        if (unit == "player" or unit == "target" or unit == "party1") and slotID == 1 then
+            return HARNESS_ITEM_LINK
+        end
+        return nil
+    end
+
+    -- 1. Omitted isInspect and unit (as LibForeverInspector on Retail/Forever passes)
+    -- Target currently holds REMOTE_GUID_A.
+    remoteUnitMap.target = REMOTE_GUID_A
+    REALG.InspectFrame.unit = "target"
+    local handledA = Scanner.HandleInventoryReady("INVENTORY_READY", REMOTE_GUID_A)
+    check(handledA == true,
+        "HandleInventoryReady accepts omitted isInspect and resolves unit from target/InspectFrame",
+        "got " .. tostring(handledA))
+    local cachedA = Cache.Get(REMOTE_GUID_A)
+    check(type(cachedA) == "table" and cachedA.state == "complete",
+        "remote scan for REMOTE_GUID_A reached complete state",
+        "state=" .. tostring(cachedA and cachedA.state))
+
+    -- 2. Explicit isInspect = true and unit = "target" (as LibClassicInspector passes)
+    remoteUnitMap.target = REMOTE_GUID_B
+    local handledB = Scanner.HandleInventoryReady("INVENTORY_READY", REMOTE_GUID_B, true, "target")
+    check(handledB == true,
+        "HandleInventoryReady accepts explicit isInspect=true and explicit unit",
+        "got " .. tostring(handledB))
+    local cachedB = Cache.Get(REMOTE_GUID_B)
+    check(type(cachedB) == "table" and cachedB.state == "complete",
+        "remote scan for REMOTE_GUID_B reached complete state",
+        "state=" .. tostring(cachedB and cachedB.state))
+
+    -- 3. Target is NOT the unit; InspectFrame.unit is "party1" holding REMOTE_GUID_C
+    remoteUnitMap.target = nil
+    REALG.InspectFrame.unit = "party1"
+    local handledC = Scanner.HandleInventoryReady("INVENTORY_READY", REMOTE_GUID_C)
+    check(handledC == true,
+        "HandleInventoryReady resolves unit from InspectFrame.unit when target is empty",
+        "got " .. tostring(handledC))
+    local cachedC = Cache.Get(REMOTE_GUID_C)
+    check(type(cachedC) == "table" and cachedC.state == "complete",
+        "remote scan for REMOTE_GUID_C reached complete state",
+        "state=" .. tostring(cachedC and cachedC.state))
+
+    -- 4. Explicit isInspect = false is rejected
+    local rejected = Scanner.HandleInventoryReady("INVENTORY_READY", REMOTE_GUID_A, false, "target")
+    check(rejected == false,
+        "HandleInventoryReady rejects explicit isInspect=false",
+        "got " .. tostring(rejected))
+
+    -- Restore mocks
+    REALG.UnitExists = origUnitExists
+    REALG.UnitIsPlayer = origUnitIsPlayer
+    REALG.UnitGUID = origUnitGUID
+    REALG.GUIDIsPlayer = origGUIDIsPlayer
+    REALG.UnitClass = origUnitClass
+    REALG.UnitLevel = origUnitLevel
+    REALG.GetInventoryItemID = origGetInventoryItemID
+    REALG.GetInventoryItemLink = origGetInventoryItemLink
+    REALG.InspectFrame.unit = nil
 end
 
 -- ---------------------------------------------------------------------------
@@ -5271,7 +5398,7 @@ do
     check(foundA ~= nil and foundA.reason == "item-data-timeout" and foundA.generation == genA,
         "OPT-4 prune TTL: eviction publishes item-data-timeout for A's generation",
         "found=" .. tostring(foundA and foundA.reason) .. "/" .. tostring(foundA and foundA.generation)
-            .. " genA=" .. tostring(genA))
+        .. " genA=" .. tostring(genA))
     check(callsFor(G_A) == callsABeforeB + 1,
         "OPT-4 prune: cost pin - one generation check for the one walked stale context",
         "delta=" .. tostring(callsFor(G_A) - callsABeforeB))
@@ -5290,10 +5417,10 @@ do
         "pruned " .. tostring(prunedBeforeC) .. " -> " .. tostring(prunedNow()))
     local foundB = publishFor(G_B)
     check(foundB ~= nil and foundB.reason == "item-data-timeout" and foundB.generation == genB
-            and foundB.generation ~= bumped,
+        and foundB.generation ~= bumped,
         "OPT-4 prune generation: eviction publishes B's STORED generation, not the bumped one",
         "found gen=" .. tostring(foundB and foundB.generation) .. " stored=" .. tostring(genB)
-            .. " bumped=" .. tostring(bumped))
+        .. " bumped=" .. tostring(bumped))
 
     -- 4. Fresh context survives: C was just created at the current clock with
     -- the current generation. A subsequent prune must not evict it.
@@ -5418,20 +5545,32 @@ do
         "status=" .. tostring(newerStatus))
 
     -- Populate remaining players
-    RankDB.StoreRecord({ guid = "Player-1-002", name = "Uther", faction = "Alliance", class = "PALADIN", gs = 5200, ilvl = 150, timestamp = testNow - 100 }, testRealm)
-    RankDB.StoreRecord({ guid = "Player-1-003", name = "Thrall", faction = "Horde", class = "SHAMAN", gs = 5100, ilvl = 148, timestamp = testNow - 100 }, testRealm)
-    RankDB.StoreRecord({ guid = "Player-1-004", name = "Sylvanas", faction = "Horde", class = "HUNTER", gs = 5300, ilvl = 155, timestamp = testNow - 100 }, testRealm)
-    RankDB.StoreRecord({ guid = "Player-1-005", name = "Jaina", faction = "Alliance", class = "MAGE", gs = 4900, ilvl = 145, timestamp = testNow - 100 }, testRealm)
+    RankDB.StoreRecord(
+    { guid = "Player-1-002", name = "Uther", faction = "Alliance", class = "PALADIN", gs = 5200, ilvl = 150, timestamp =
+    testNow - 100 }, testRealm)
+    RankDB.StoreRecord(
+    { guid = "Player-1-003", name = "Thrall", faction = "Horde", class = "SHAMAN", gs = 5100, ilvl = 148, timestamp =
+    testNow - 100 }, testRealm)
+    RankDB.StoreRecord(
+    { guid = "Player-1-004", name = "Sylvanas", faction = "Horde", class = "HUNTER", gs = 5300, ilvl = 155, timestamp =
+    testNow - 100 }, testRealm)
+    RankDB.StoreRecord(
+    { guid = "Player-1-005", name = "Jaina", faction = "Alliance", class = "MAGE", gs = 4900, ilvl = 145, timestamp =
+    testNow - 100 }, testRealm)
 
     local allLeaderboard, allCount = RankDB.GetLeaderboard(testRealm, "all")
     check(allCount == 5, "RankDB.GetLeaderboard('all') returns all 5 players", "got " .. tostring(allCount))
-    check(allLeaderboard[1].name == "Sylvanas" and allLeaderboard[2].name == "Uther" and allLeaderboard[5].name == "Arthas",
+    check(
+        allLeaderboard[1].name == "Sylvanas" and allLeaderboard[2].name == "Uther" and allLeaderboard[5].name == "Arthas",
         "RankDB.GetLeaderboard sorts descending by GearScore",
-        "1st=" .. tostring(allLeaderboard[1] and allLeaderboard[1].name) .. ", 5th=" .. tostring(allLeaderboard[5] and allLeaderboard[5].name))
+        "1st=" ..
+        tostring(allLeaderboard[1] and allLeaderboard[1].name) ..
+        ", 5th=" .. tostring(allLeaderboard[5] and allLeaderboard[5].name))
 
     local allyLeaderboard, allyCount = RankDB.GetLeaderboard(testRealm, "alliance")
     check(allyCount == 3, "RankDB.GetLeaderboard('alliance') returns 3 Alliance players", "got " .. tostring(allyCount))
-    check(allyLeaderboard[1].name == "Uther" and allyLeaderboard[2].name == "Jaina" and allyLeaderboard[3].name == "Arthas",
+    check(
+        allyLeaderboard[1].name == "Uther" and allyLeaderboard[2].name == "Jaina" and allyLeaderboard[3].name == "Arthas",
         "RankDB.GetLeaderboard('alliance') sorted correctly",
         "1st=" .. tostring(allyLeaderboard[1] and allyLeaderboard[1].name))
 
@@ -5474,7 +5613,8 @@ do
     RankDB.StoreRecord({ guid = "Player-1-Fresh", name = "Freshie", gs = 4000, timestamp = freshTime }, staleRealm)
 
     local prunedCount = RankDB.PruneStaleRecords(staleRealm, 60, 5000)
-    check(prunedCount == 1, "RankDB.PruneStaleRecords evicts record older than 60 days", "pruned=" .. tostring(prunedCount))
+    check(prunedCount == 1, "RankDB.PruneStaleRecords evicts record older than 60 days",
+        "pruned=" .. tostring(prunedCount))
     local remaining, remCount = RankDB.GetLeaderboard(staleRealm, "all")
     check(remCount == 1 and remaining[1].name == "Freshie",
         "Fresh record survives pruning",
@@ -5512,13 +5652,18 @@ do
         and restoredRec.timestamp == syncRec.timestamp,
         "RankSync.DeserializeRecord reconstructs the record and derives the class token from classID",
         "name=" .. tostring(restoredRec and restoredRec.name)
-            .. " class=" .. tostring(restoredRec and restoredRec.class))
+        .. " class=" .. tostring(restoredRec and restoredRec.class))
 
     -- A numeric specID round-trips; the class-name and spec-name strings and
     -- the realm/faction ride OFF the wire, so only the id travels.
     local withSpec = {
-        guid = "Player-1-007", name = "Jaina", classID = 8, specID = 577,
-        gs = 4900, ilvl = 145, timestamp = testNow - 40,
+        guid = "Player-1-007",
+        name = "Jaina",
+        classID = 8,
+        specID = 577,
+        gs = 4900,
+        ilvl = 145,
+        timestamp = testNow - 40,
     }
     local specBack = RankSync.DeserializeRecord(RankSync.SerializeRecord(withSpec))
     check(type(specBack) == "table" and specBack.specID == 577,
@@ -5545,8 +5690,12 @@ do
     -- Measured before the fix: "R;1;P1;Bob;1;3821;124.5;1759000000;" (empty
     -- spec) returned nil.
     local emptySpec = {
-        guid = "Player-2-002", name = "Spec Less",
-        classID = 1, gs = 3821, ilvl = 124.5, timestamp = testNow - 60,
+        guid = "Player-2-002",
+        name = "Spec Less",
+        classID = 1,
+        gs = 3821,
+        ilvl = 124.5,
+        timestamp = testNow - 60,
     }
     local back = RankSync.DeserializeRecord(RankSync.SerializeRecord(emptySpec))
     check(type(back) == "table",
@@ -5559,13 +5708,17 @@ do
         and back.ilvl == emptySpec.ilvl and back.timestamp == emptySpec.timestamp,
         "a missing specID does not shift every later field",
         type(back) == "table"
-            and ("gs=%s ilvl=%s ts=%s"):format(back.gs, back.ilvl, back.timestamp) or "nil")
+        and ("gs=%s ilvl=%s ts=%s"):format(back.gs, back.ilvl, back.timestamp) or "nil")
 
     -- An unknown classID still ingests: the token degrades to UNKNOWN, the
     -- numbers survive. A stricter parser would drop the player entirely.
     local unknownClass = {
-        guid = "Player-3-003", name = "No Class",
-        classID = 99, gs = 2900, ilvl = 110, timestamp = testNow - 70,
+        guid = "Player-3-003",
+        name = "No Class",
+        classID = 99,
+        gs = 2900,
+        ilvl = 110,
+        timestamp = testNow - 70,
     }
     local backClass = RankSync.DeserializeRecord(RankSync.SerializeRecord(unknownClass))
     check(type(backClass) == "table" and backClass.class == "UNKNOWN",
@@ -5648,116 +5801,464 @@ do
     -- local in this block stays in scope until the block ends, so declaring
     -- them at chunk scope would exceed it; a closure carries its own budget.
     local runQueryProtocol = (function()
-    local RankSync = namespace.RankSync
-    local RankDB = namespace.RankDB
+        local RankSync = namespace.RankSync
+        local RankDB = namespace.RankDB
 
-    -- Capture everything the add-on puts on the wire, make C_Timer.After run
-    -- immediately, and pin the uptime clock. The harness's real delays and
-    -- clock stubs were a no-op and an absent GetTime: with the clock frozen at
-    -- zero the send token bucket never refills, so any test past the third
-    -- send was silently starved rather than exercised -- which is exactly why
-    -- the pre-Stage-1 flood-control check below passed for the wrong reason
-    -- (starvation, not the respond interval). Stage 1 exposes the send result
-    -- (SendAddonMessageResult) through this same capture so probe outcomes
-    -- can be scripted.
-    local sent = {}
-    local sendResultValue = 0
-    local realAfter = REALG.C_Timer and REALG.C_Timer.After
-    local fakeNow = 1000.0
-    local savedCChatInfo = REALG.C_ChatInfo
-    local savedJoinChannelByName = REALG.JoinChannelByName
-    local savedGetChannelName = REALG.GetChannelName
-    local savedGetTime = REALG.GetTime
-    local savedIsInGroup = REALG.IsInGroup
-    local savedIsInGuild = REALG.IsInGuild
-    local savedIsInRaid = REALG.IsInRaid
-    local savedIsInInstance = REALG.IsInInstance
+        -- Capture everything the add-on puts on the wire, make C_Timer.After run
+        -- immediately, and pin the uptime clock. The harness's real delays and
+        -- clock stubs were a no-op and an absent GetTime: with the clock frozen at
+        -- zero the send token bucket never refills, so any test past the third
+        -- send was silently starved rather than exercised -- which is exactly why
+        -- the pre-Stage-1 flood-control check below passed for the wrong reason
+        -- (starvation, not the respond interval). Stage 1 exposes the send result
+        -- (SendAddonMessageResult) through this same capture so probe outcomes
+        -- can be scripted.
+        local sent = {}
+        local sendResultValue = 0
+        local realAfter = REALG.C_Timer and REALG.C_Timer.After
+        local fakeNow = 1000.0
+        local savedCChatInfo = REALG.C_ChatInfo
+        local savedJoinChannelByName = REALG.JoinChannelByName
+        local savedGetChannelName = REALG.GetChannelName
+        local savedGetTime = REALG.GetTime
+        local savedIsInGroup = REALG.IsInGroup
+        local savedIsInGuild = REALG.IsInGuild
+        local savedIsInRaid = REALG.IsInRaid
+        local savedIsInInstance = REALG.IsInInstance
 
-    REALG.C_ChatInfo = REALG.C_ChatInfo or {}
-    REALG.C_ChatInfo.SendAddonMessage = function(prefix, msg, chatType, target)
-        sent[#sent + 1] = {
-            prefix = prefix, msg = msg, chatType = chatType, target = target,
+        REALG.C_ChatInfo = REALG.C_ChatInfo or {}
+        REALG.C_ChatInfo.SendAddonMessage = function(prefix, msg, chatType, target)
+            sent[#sent + 1] = {
+                prefix = prefix, msg = msg, chatType = chatType, target = target,
+            }
+            return sendResultValue
+        end
+        REALG.C_ChatInfo.RegisterAddonMessagePrefix = function() return true end
+        REALG.JoinChannelByName = function() return 1 end
+        REALG.GetChannelName = function() return 7 end
+        REALG.GetTime = function() return fakeNow end
+        REALG.IsInGroup = function() return true end
+        REALG.IsInGuild = function() return true end
+        REALG.IsInRaid = function() return false end
+        REALG.IsInInstance = function() return false end
+        REALG.C_Timer = REALG.C_Timer or {}
+        REALG.C_Timer.After = function(_, fn)
+            if type(fn) == "function" then fn() end
+            return true
+        end
+
+        -- Advance uptime and open a fresh respond window: REFRESH respond interval
+        -- is 20 seconds, and the token bucket refills on any elapsed interval.
+        local function tick()
+            fakeNow = fakeNow + 21
+        end
+        local function setSendResult(value)
+            sendResultValue = value
+        end
+
+        local function msgsOf(sends)
+            local msgs = {}
+            for index = 1, #sends do
+                msgs[index] = sends[index].msg
+            end
+            return msgs
+        end
+
+        local function drain()
+            local msgs = msgsOf(sent)
+            sent = {}
+            return msgs
+        end
+
+        -- Same as drain() but keeps the transport tags, so checks can assert WHERE
+        -- an answer travelled and not just WHAT it said.
+        local function drainSends()
+            local drops = sent
+            sent = {}
+            return drops
+        end
+
+        -- Phase isolation. Each phase opens its own send window and empties the
+        -- queue, so a check never passes or fails on scheduling instead of
+        -- behaviour: the window may be exhausted from the previous phase, and the
+        -- real game drains leftovers through the frame's OnUpdate, which this
+        -- harness does not pump. The ";-flush" item is inert (peers ignore any
+        -- first character that is not R/Q/S/T); its Enqueue is what pokes
+        -- processQueue, the same trigger any piece of real traffic supplies.
+        -- Declared after drain() because its body calls it.
+        local function isolationSweep()
+            tick()
+            RankSync.Enqueue(";-flush", "GUILD")
+            drain()
+            tick()
+        end
+
+        local function countPrefix(msgs, prefix)
+            local n = 0
+            for index = 1, #msgs do
+                if msgs[index]:sub(1, #prefix) == prefix then n = n + 1 end
+            end
+            return n
+        end
+
+        -- Seed our own record so the response path has something to send.
+        --
+        -- Without this the assertion below depends on the adapter having completed a
+        -- scan, and two variants deliberately prevent that (an ancient TacoTip, and
+        -- an inspector missing a capability). The test would then be asserting the
+        -- ADAPTER's capability while claiming to test the protocol -- which is
+        -- exactly how a suite goes green on one variant and red on another for a
+        -- reason nobody can read off the failure.
+        if HARNESS_PLAYER_GUID then
+            RankDB.StoreRecord({
+                guid = HARNESS_PLAYER_GUID,
+                name = "Tester",
+                faction = "Alliance",
+                classID = 1,
+                class = "WARRIOR",
+                specName = "Arms",
+                gs = 6000,
+                ilvl = 150,
+                timestamp = REALG.time and REALG.time() or 1000000,
+            })
+        end
+
+        -- SyncNow joins the channel (GetChannelName -> 7) and then asks.
+        -- Forced: the load path already fired a resync, so the 30-second throttle
+        -- is armed and an unforced call would correctly do nothing.
+        RankSync.SyncNow(true)
+        local first = drain()
+        check(countPrefix(first, "Q;") >= 1,
+            "a resync sends a Q query",
+            table.concat(first, " | "))
+
+        -- The first-login hole (review §3.6 / audit §3.1): the QueueInspectRecord
+        -- broadcast at the end of the previous block ran while the channel could
+        -- not carry (no joined id, no proof), which armed the once-per-session
+        -- memory; this block stored our own record before the first sync. When
+        -- the probe proves the channel carries -- the first "P;" sends -- the
+        -- promise must be honoured on that proven channel, exactly once. On the
+        -- pre-Stage-1 code there is no arm, no proof, and no R on this drain.
+        local selfFlushSeen = 0
+        for index = 1, #first do
+            if first[index]:find("R;2;" .. HARNESS_PLAYER_GUID, 1, true) == 1 then
+                selfFlushSeen = selfFlushSeen + 1
+            end
+        end
+        check(selfFlushSeen == 1,
+            "once the channel is proven live, the local record re-broadcasts onto it",
+            table.concat(first, " | "))
+
+        -- F3 RED-FIRST PIN: a channel probe ("P;...") is transport bookkeeping that
+        -- peers ignore; it is not a query, so it must not inflate the session
+        -- 'sent' counter that drives the terminal "Sync complete: N query sent"
+        -- message. The current code funnels EVERY successful rawSend through
+        -- recordSessionSendOutcome, including the probe, so 'sent' counts one more
+        -- than the real (non-probe) messages captured in this drain. This pin is
+        -- expected to FAIL on unfixed code and pass once probes are excluded.
+        local firstProgress = RankSync.GetSyncProgress()
+        local firstProbes = countPrefix(first, "P;")
+        local firstCountable = #first - firstProbes
+        check(firstProbes >= 1 and type(firstProgress) == "table"
+            and firstProgress.sent == firstCountable,
+            "a channel probe does not count toward the session 'sent' total",
+            ("sent=%s sends=%d probes=%d countable=%d"):format(
+                tostring(firstProgress and firstProgress.sent), #first,
+                firstProbes, firstCountable))
+
+        -- A query from someone else must produce our own record plus a digest.
+        -- Stage 1: the query names a transport and the answer travels the SAME way
+        -- -- the pre-Stage-1 code answered every Q on CHANNEL, which guild- and
+        -- party-askers could not consult.
+        isolationSweep()
+        RankSync.HandlePayload("Q;abc123", "GUILD")
+        local answerSends = drainSends()
+        local answer = msgsOf(answerSends)
+        check(countPrefix(answer, "S;") >= 1,
+            "an inbound Q produces an S carrying our own record",
+            table.concat(answer, " | "))
+        local answerTransport, transportDetail = "GUILD", ""
+        for index = 1, #answerSends do
+            local tag = answerSends[index].msg:sub(1, 2)
+            if tag == "S;" or tag == "T;" then
+                if answerSends[index].chatType ~= "GUILD" then
+                    answerTransport = nil
+                    transportDetail = "tag=" .. tostring(answerSends[index].chatType)
+                        .. " msg=" .. answerSends[index].msg:sub(1, 24)
+                    break
+                end
+            end
+        end
+        check(answerTransport ~= nil,
+            "an inbound Q is answered on the query's own transport (GUILD)",
+            transportDetail)
+
+        -- Every message must fit the 255-byte addon message limit. A payload that
+        -- merely looks right but cannot be sent is the failure this catches.
+        local longest = 0
+        for index = 1, #answer do
+            if #answer[index] > longest then longest = #answer[index] end
+        end
+        check(longest > 0 and longest <= 255,
+            "no response exceeds the 255-byte addon message limit",
+            "longest=" .. longest)
+
+        -- Flood control. A second query inside the window must be ignored, or ten
+        -- clients joining together produce ten rounds of answers.
+        RankSync.HandlePayload("Q;second", "GUILD")
+        local second = drain()
+        check(countPrefix(second, "S;") == 0,
+            "a second query inside the respond interval is not answered",
+            table.concat(second, " | "))
+
+        -- A response carrying one record must be ingested. This is the assertion
+        -- that pins the 9-field versioned stride: reading element 3 of a flat
+        -- split yields the bare letter "R" and stores nothing, silently.
+        local peerRecord = {
+            guid = "Player-9-777",
+            name = "Peer",
+            classID = 1, -- no specID key at all: missing on purpose
+            gs = 4321,
+            ilvl = 130.5,
+            timestamp = REALG.time and REALG.time() or 1000000,
         }
-        return sendResultValue
-    end
-    REALG.C_ChatInfo.RegisterAddonMessagePrefix = function() return true end
-    REALG.JoinChannelByName = function() return 1 end
-    REALG.GetChannelName = function() return 7 end
-    REALG.GetTime = function() return fakeNow end
-    REALG.IsInGroup = function() return true end
-    REALG.IsInGuild = function() return true end
-    REALG.IsInRaid = function() return false end
-    REALG.IsInInstance = function() return false end
-    REALG.C_Timer = REALG.C_Timer or {}
-    REALG.C_Timer.After = function(_, fn)
-        if type(fn) == "function" then fn() end
-        return true
-    end
+        local peerPayload = RankSync.SerializeRecord(peerRecord)
+        RankSync.HandlePayload("S;reqid;" .. peerPayload)
+        local stored = RankDB.GetRecord("Player-9-777")
+        check(type(stored) == "table" and stored.name == "Peer",
+            "an S response is ingested",
+            "stored=" .. tostring(stored and stored.name))
+        check(type(stored) == "table" and stored.gs == 4321,
+            "an S response keeps the record's GearScore",
+            "gs=" .. tostring(stored and stored.gs))
+        check(type(stored) == "table" and stored.class == "WARRIOR",
+            "an S response derives the class token from classID",
+            "class=" .. tostring(stored and stored.class))
+        check(type(stored) == "table" and stored.specID == 0,
+            "an S response with no specID still ingests (spec 0, numbers intact)",
+            "specID=" .. tostring(stored and stored.specID))
 
-    -- Advance uptime and open a fresh respond window: REFRESH respond interval
-    -- is 20 seconds, and the token bucket refills on any elapsed interval.
-    local function tick()
-        fakeNow = fakeNow + 21
-    end
-    local function setSendResult(value)
-        sendResultValue = value
-    end
+        -- Two records in one T message: the stride has to advance by exactly nine
+        -- fields per record or the second one lands on garbage.
+        local recA = {
+            guid = "Player-9-778",
+            name = "Alpha",
+            classID = 1,
+            specID = 71,
+            gs = 5100,
+            ilvl = 140,
+            timestamp = (REALG.time and REALG.time() or 1000000) + 1,
+        }
+        local recB = {
+            guid = "Player-9-779",
+            name = "Beta",
+            classID = 3,
+            gs = 4900,
+            ilvl = 138,
+            timestamp = (REALG.time and REALG.time() or 1000000) + 2,
+        }
+        RankSync.HandlePayload("T;reqid;"
+            .. RankSync.SerializeRecord(recA) .. ";"
+            .. RankSync.SerializeRecord(recB))
+        local storedA = RankDB.GetRecord("Player-9-778")
+        local storedB = RankDB.GetRecord("Player-9-779")
+        check(type(storedA) == "table" and storedA.name == "Alpha"
+            and storedA.gs == 5100 and storedA.specID == 71,
+            "the FIRST record of a T message is ingested with its specID",
+            "A=" .. tostring(storedA and storedA.name) .. "/" .. tostring(storedA and storedA.gs)
+            .. "/" .. tostring(storedA and storedA.specID))
+        check(type(storedB) == "table" and storedB.name == "Beta"
+            and storedB.gs == 4900 and storedB.specID == 0,
+            "the SECOND record of a T message is ingested",
+            "B=" .. tostring(storedB and storedB.name) .. "/" .. tostring(storedB and storedB.gs))
 
-    local function msgsOf(sends)
-        local msgs = {}
-        for index = 1, #sends do
-            msgs[index] = sends[index].msg
+        -- A T containing one record only: the loop must not read past the end.
+        RankSync.HandlePayload("T;reqid;" .. RankSync.SerializeRecord({
+            guid = "Player-9-780",
+            name = "Solo",
+            classID = 1,
+            specID = 71,
+            gs = 3000,
+            ilvl = 100,
+            timestamp = (REALG.time and REALG.time() or 1000000) + 3,
+        }))
+        check(type(RankDB.GetRecord("Player-9-780")) == "table",
+            "a single-record T message is ingested")
+
+        -- Malformed input must be ignored quietly, never raise: this runs on every
+        -- addon message from anyone on the realm.
+        for _, bad in ipairs({ "", "Q", "S;", "S;;;;;", "T;id", "Z;1;2;3",
+            "R;short", "S;id;R;only;two", "Q;id;extra" }) do
+            local ok = pcall(RankSync.HandlePayload, bad)
+            if not ok then
+                check(false, "a malformed payload does not raise", ("payload=%q"):format(bad))
+                break
+            end
         end
-        return msgs
-    end
+        check(true, "no malformed payload raises")
 
-    local function drain()
-        local msgs = msgsOf(sent)
-        sent = {}
-        return msgs
-    end
+        -- ------------------------------------------------------------------
+        -- Stage 1 additions (expansion audit §6.2 Stage 1). Each check below
+        -- fails on the pre-Stage-1 code, which sent CHANNEL-first, ignored the
+        -- send result, let throttled sends vanish from the queue, echoed the
+        -- whole inbound request id, and had no channel proof at all.
+        -- ------------------------------------------------------------------
 
-    -- Same as drain() but keeps the transport tags, so checks can assert WHERE
-    -- an answer travelled and not just WHAT it said.
-    local function drainSends()
-        local drops = sent
-        sent = {}
-        return drops
-    end
-
-    -- Phase isolation. Each phase opens its own send window and empties the
-    -- queue, so a check never passes or fails on scheduling instead of
-    -- behaviour: the window may be exhausted from the previous phase, and the
-    -- real game drains leftovers through the frame's OnUpdate, which this
-    -- harness does not pump. The ";-flush" item is inert (peers ignore any
-    -- first character that is not R/Q/S/T); its Enqueue is what pokes
-    -- processQueue, the same trigger any piece of real traffic supplies.
-    -- Declared after drain() because its body calls it.
-    local function isolationSweep()
-        tick()
-        RankSync.Enqueue(";-flush", "GUILD")
-        drain()
-        tick()
-    end
-
-    local function countPrefix(msgs, prefix)
-        local n = 0
-        for index = 1, #msgs do
-            if msgs[index]:sub(1, #prefix) == prefix then n = n + 1 end
-        end
-        return n
-    end
-
-    -- Seed our own record so the response path has something to send.
-    --
-    -- Without this the assertion below depends on the adapter having completed a
-    -- scan, and two variants deliberately prevent that (an ancient TacoTip, and
-    -- an inspector missing a capability). The test would then be asserting the
-    -- ADAPTER's capability while claiming to test the protocol -- which is
-    -- exactly how a suite goes green on one variant and red on another for a
-    -- reason nobody can read off the failure.
-    if HARNESS_PLAYER_GUID then
+        -- Items 1 + 4 (part): a digest of two records that no longer fits the
+        -- 240-byte door is split into two single-record messages instead of
+        -- being enqueued oversize. The fat records below measure ~150 bytes each
+        -- (long-but-legal names and guids -- specName no longer rides the wire,
+        -- so bulk comes from identity fields), so a pair lands near 320 bytes:
+        -- sendable against the engine's 255 only after the split, and refused by
+        -- our 240 door as a pair.
+        isolationSweep()
         RankDB.StoreRecord({
+            guid = "Player-9-781-" .. string.rep("G", 60),
+            name = "FatOne" .. string.rep("N", 58),
+            classID = 1,
+            specID = 71,
+            gs = 9999,
+            ilvl = 200,
+            timestamp = REALG.time and REALG.time() or 1000000,
+        })
+        RankDB.StoreRecord({
+            guid = "Player-9-782-" .. string.rep("G", 60),
+            name = "FatTwo" .. string.rep("N", 58),
+            classID = 1,
+            specID = 72,
+            gs = 9998,
+            ilvl = 200,
+            timestamp = REALG.time and REALG.time() or 1000000,
+        })
+        tick()
+        RankSync.HandlePayload("Q;fatdigest", "PARTY")
+        local fatSends = drainSends()
+        local fatMsg = msgsOf(fatSends)
+        local fatLongest = 0
+        for index = 1, #fatMsg do
+            if #fatMsg[index] > fatLongest then fatLongest = #fatMsg[index] end
+        end
+        check(fatLongest > 0 and fatLongest <= 240,
+            "no response exceeds the 240-byte enqueue door",
+            "longest=" .. fatLongest)
+        local fatOneHome, fatTwoHome, fatBothInOne = nil, nil, nil
+        for index = 1, #fatMsg do
+            local hasOne = fatMsg[index]:find("FatOne", 1, true) ~= nil
+            local hasTwo = fatMsg[index]:find("FatTwo", 1, true) ~= nil
+            if hasOne and hasTwo then
+                fatBothInOne = fatMsg[index]:sub(1, 24)
+            elseif hasOne then
+                fatOneHome = index
+            elseif hasTwo then
+                fatTwoHome = index
+            end
+        end
+        check(fatOneHome ~= nil and fatTwoHome ~= nil and fatBothInOne == nil,
+            "an over-long two-record digest travels as two single-record T messages",
+            "one=" .. tostring(fatOneHome and true) .. " two=" .. tostring(fatTwoHome and true)
+            .. " both=" .. tostring(fatBothInOne) .. " longest=" .. fatLongest)
+        local fatPartyEcho, fatEchoDetail = "PARTY", ""
+        for index = 1, #fatSends do
+            local tag = fatSends[index].msg:sub(1, 2)
+            if tag == "S;" or tag == "T;" then
+                if fatSends[index].chatType ~= "PARTY" then
+                    fatPartyEcho = nil
+                    fatEchoDetail = "tag=" .. tostring(fatSends[index].chatType)
+                        .. " msg=" .. fatSends[index].msg:sub(1, 24)
+                    break
+                end
+            end
+        end
+        check(fatPartyEcho ~= nil,
+            "an inbound Q is answered on the query's own transport (PARTY)",
+            fatEchoDetail)
+
+        -- Item 4: the request id is capped. An inbound id of 240 characters no
+        -- longer rides the response whole: it is echoed at eight characters,
+        -- so the S stays under the door ("S;" + 8 + ";" = 11 bytes of framing).
+        isolationSweep()
+        RankSync.HandlePayload("Q;" .. string.rep("b", 240), "GUILD")
+        local longMsg = drain()
+        local longIdHard
+        for index = 1, #longMsg do
+            if longMsg[index]:sub(1, 2) == "S;" then
+                longIdHard = longMsg[index]
+            end
+        end
+        local longIdLongest = 0
+        for index = 1, #longMsg do
+            if #longMsg[index] > longIdLongest then longIdLongest = #longMsg[index] end
+        end
+        check(longIdLongest > 0 and longIdLongest <= 240,
+            "a 240-char request id produces no message longer than 240 bytes",
+            "longest=" .. longIdLongest)
+        check(longIdHard ~= nil and longIdHard:sub(11, 11) == ";",
+            "a long inbound request id is echoed at eight characters",
+            "s=" .. tostring(longIdHard and longIdHard:sub(1, 24)))
+
+        -- Item 3 + verification: a client-refused send is COUNTED in the outcome
+        -- buckets and stays queued -- pre-Stage-1 code popped the item, so the
+        -- message was lost forever while looking identical to a delivered one.
+        isolationSweep()
+        setSendResult(3)
+        RankSync.Enqueue("Q;throttle1", "GUILD")
+        drainSends() -- capture the refused attempt, the item itself stays queued
+        local syncInfo = RankSync.GetDebugState()
+        check(type(syncInfo) == "table"
+            and (syncInfo.outcomes.sendThrottle or 0) >= 1
+            and (syncInfo.outcomes.requeued or 0) >= 1,
+            "a throttled send is counted (addon-throttle + requeued buckets)",
+            "throttle=" .. tostring(syncInfo and syncInfo.outcomes
+                and syncInfo.outcomes.sendThrottle))
+        setSendResult(0)
+        tick()
+        RankSync.Enqueue("Q;normal1", "GUILD")
+        local throttleRetry = drain()
+        local throttleRequeued, throttleNewest = nil, nil
+        for index = 1, #throttleRetry do
+            if throttleRetry[index] == "Q;throttle1" then
+                throttleRequeued = index
+            elseif throttleRetry[index] == "Q;normal1" then
+                throttleNewest = index
+            end
+        end
+        check(throttleRequeued ~= nil and throttleNewest ~= nil,
+            "a throttled send is re-queued and delivered on the next tick",
+            table.concat(throttleRetry, " | "))
+
+        -- F1 RED-FIRST PIN: a client-refused (throttled) head item carries a
+        -- retryAfter deadline. Re-triggering processQueue at the SAME uptime must
+        -- NOT re-send it: on a live client the OnUpdate driver fires ~60 Hz, and
+        -- the current code re-attempts the throttled item on every tick. With no
+        -- clock advance below, unfixed code re-sends "Q;backoff1" immediately (and
+        -- also sends the flush item behind it), so this pin is expected to FAIL;
+        -- once the backoff deadline gates the head, nothing goes out.
+        isolationSweep()
+        setSendResult(3)
+        RankSync.Enqueue("Q;backoff1", "GUILD")
+        drainSends()                            -- the one refused attempt; item stays at the head
+        setSendResult(0)
+        RankSync.Enqueue(";-backoffprobe", "GUILD") -- SAME clock: no tick()
+        local backoffImmediate = drain()
+        check(#backoffImmediate == 0,
+            "a throttled send is not retried before its backoff deadline (no 60 Hz busy-retry)",
+            "immediate=" .. table.concat(backoffImmediate, " | "))
+        -- Restore a clean queue for the following pins (deadline is due after a
+        -- tick; drain every leftover at the now-successful send result).
+        for _ = 1, 30 do
+            if (RankSync.GetDebugState().queueDepth or 0) == 0 then break end
+            tick()
+            RankSync.Enqueue(";-flush", "GUILD")
+            drain()
+        end
+        tick()
+
+        -- Item 2: the channel state machine. A channel-flagged send answered by
+        -- the client with InvalidChannel=7 proves the channel does not carry
+        -- addon traffic here, and every send site must stop aiming at it.
+        tick()
+        setSendResult(7)
+        RankSync.BroadcastRecord({
             guid = HARNESS_PLAYER_GUID,
             name = "Tester",
             faction = "Alliance",
@@ -5768,1528 +6269,1282 @@ do
             ilvl = 150,
             timestamp = REALG.time and REALG.time() or 1000000,
         })
-    end
-
-    -- SyncNow joins the channel (GetChannelName -> 7) and then asks.
-    -- Forced: the load path already fired a resync, so the 30-second throttle
-    -- is armed and an unforced call would correctly do nothing.
-    RankSync.SyncNow(true)
-    local first = drain()
-    check(countPrefix(first, "Q;") >= 1,
-        "a resync sends a Q query",
-        table.concat(first, " | "))
-
-    -- The first-login hole (review §3.6 / audit §3.1): the QueueInspectRecord
-    -- broadcast at the end of the previous block ran while the channel could
-    -- not carry (no joined id, no proof), which armed the once-per-session
-    -- memory; this block stored our own record before the first sync. When
-    -- the probe proves the channel carries -- the first "P;" sends -- the
-    -- promise must be honoured on that proven channel, exactly once. On the
-    -- pre-Stage-1 code there is no arm, no proof, and no R on this drain.
-    local selfFlushSeen = 0
-    for index = 1, #first do
-        if first[index]:find("R;2;" .. HARNESS_PLAYER_GUID, 1, true) == 1 then
-            selfFlushSeen = selfFlushSeen + 1
-        end
-    end
-    check(selfFlushSeen == 1,
-        "once the channel is proven live, the local record re-broadcasts onto it",
-        table.concat(first, " | "))
-
-    -- F3 RED-FIRST PIN: a channel probe ("P;...") is transport bookkeeping that
-    -- peers ignore; it is not a query, so it must not inflate the session
-    -- 'sent' counter that drives the terminal "Sync complete: N query sent"
-    -- message. The current code funnels EVERY successful rawSend through
-    -- recordSessionSendOutcome, including the probe, so 'sent' counts one more
-    -- than the real (non-probe) messages captured in this drain. This pin is
-    -- expected to FAIL on unfixed code and pass once probes are excluded.
-    local firstProgress = RankSync.GetSyncProgress()
-    local firstProbes = countPrefix(first, "P;")
-    local firstCountable = #first - firstProbes
-    check(firstProbes >= 1 and type(firstProgress) == "table"
-            and firstProgress.sent == firstCountable,
-        "a channel probe does not count toward the session 'sent' total",
-        ("sent=%s sends=%d probes=%d countable=%d"):format(
-            tostring(firstProgress and firstProgress.sent), #first,
-            firstProbes, firstCountable))
-
-    -- A query from someone else must produce our own record plus a digest.
-    -- Stage 1: the query names a transport and the answer travels the SAME way
-    -- -- the pre-Stage-1 code answered every Q on CHANNEL, which guild- and
-    -- party-askers could not consult.
-    isolationSweep()
-    RankSync.HandlePayload("Q;abc123", "GUILD")
-    local answerSends = drainSends()
-    local answer = msgsOf(answerSends)
-    check(countPrefix(answer, "S;") >= 1,
-        "an inbound Q produces an S carrying our own record",
-        table.concat(answer, " | "))
-    local answerTransport, transportDetail = "GUILD", ""
-    for index = 1, #answerSends do
-        local tag = answerSends[index].msg:sub(1, 2)
-        if tag == "S;" or tag == "T;" then
-            if answerSends[index].chatType ~= "GUILD" then
-                answerTransport = nil
-                transportDetail = "tag=" .. tostring(answerSends[index].chatType)
-                    .. " msg=" .. answerSends[index].msg:sub(1, 24)
-                break
-            end
-        end
-    end
-    check(answerTransport ~= nil,
-        "an inbound Q is answered on the query's own transport (GUILD)",
-        transportDetail)
-
-    -- Every message must fit the 255-byte addon message limit. A payload that
-    -- merely looks right but cannot be sent is the failure this catches.
-    local longest = 0
-    for index = 1, #answer do
-        if #answer[index] > longest then longest = #answer[index] end
-    end
-    check(longest > 0 and longest <= 255,
-        "no response exceeds the 255-byte addon message limit",
-        "longest=" .. longest)
-
-    -- Flood control. A second query inside the window must be ignored, or ten
-    -- clients joining together produce ten rounds of answers.
-    RankSync.HandlePayload("Q;second", "GUILD")
-    local second = drain()
-    check(countPrefix(second, "S;") == 0,
-        "a second query inside the respond interval is not answered",
-        table.concat(second, " | "))
-
-    -- A response carrying one record must be ingested. This is the assertion
-    -- that pins the 9-field versioned stride: reading element 3 of a flat
-    -- split yields the bare letter "R" and stores nothing, silently.
-    local peerRecord = {
-        guid = "Player-9-777", name = "Peer",
-        classID = 1,   -- no specID key at all: missing on purpose
-        gs = 4321, ilvl = 130.5, timestamp = REALG.time and REALG.time() or 1000000,
-    }
-    local peerPayload = RankSync.SerializeRecord(peerRecord)
-    RankSync.HandlePayload("S;reqid;" .. peerPayload)
-    local stored = RankDB.GetRecord("Player-9-777")
-    check(type(stored) == "table" and stored.name == "Peer",
-        "an S response is ingested",
-        "stored=" .. tostring(stored and stored.name))
-    check(type(stored) == "table" and stored.gs == 4321,
-        "an S response keeps the record's GearScore",
-        "gs=" .. tostring(stored and stored.gs))
-    check(type(stored) == "table" and stored.class == "WARRIOR",
-        "an S response derives the class token from classID",
-        "class=" .. tostring(stored and stored.class))
-    check(type(stored) == "table" and stored.specID == 0,
-        "an S response with no specID still ingests (spec 0, numbers intact)",
-        "specID=" .. tostring(stored and stored.specID))
-
-    -- Two records in one T message: the stride has to advance by exactly nine
-    -- fields per record or the second one lands on garbage.
-    local recA = {
-        guid = "Player-9-778", name = "Alpha",
-        classID = 1, specID = 71,
-        gs = 5100, ilvl = 140, timestamp = (REALG.time and REALG.time() or 1000000) + 1,
-    }
-    local recB = {
-        guid = "Player-9-779", name = "Beta",
-        classID = 3,
-        gs = 4900, ilvl = 138, timestamp = (REALG.time and REALG.time() or 1000000) + 2,
-    }
-    RankSync.HandlePayload("T;reqid;"
-        .. RankSync.SerializeRecord(recA) .. ";"
-        .. RankSync.SerializeRecord(recB))
-    local storedA = RankDB.GetRecord("Player-9-778")
-    local storedB = RankDB.GetRecord("Player-9-779")
-    check(type(storedA) == "table" and storedA.name == "Alpha"
-        and storedA.gs == 5100 and storedA.specID == 71,
-        "the FIRST record of a T message is ingested with its specID",
-        "A=" .. tostring(storedA and storedA.name) .. "/" .. tostring(storedA and storedA.gs)
-            .. "/" .. tostring(storedA and storedA.specID))
-    check(type(storedB) == "table" and storedB.name == "Beta"
-        and storedB.gs == 4900 and storedB.specID == 0,
-        "the SECOND record of a T message is ingested",
-        "B=" .. tostring(storedB and storedB.name) .. "/" .. tostring(storedB and storedB.gs))
-
-    -- A T containing one record only: the loop must not read past the end.
-    RankSync.HandlePayload("T;reqid;" .. RankSync.SerializeRecord({
-        guid = "Player-9-780", name = "Solo",
-        classID = 1, specID = 71,
-        gs = 3000, ilvl = 100, timestamp = (REALG.time and REALG.time() or 1000000) + 3,
-    }))
-    check(type(RankDB.GetRecord("Player-9-780")) == "table",
-        "a single-record T message is ingested")
-
-    -- Malformed input must be ignored quietly, never raise: this runs on every
-    -- addon message from anyone on the realm.
-    for _, bad in ipairs({ "", "Q", "S;", "S;;;;;", "T;id", "Z;1;2;3",
-        "R;short", "S;id;R;only;two", "Q;id;extra" }) do
-        local ok = pcall(RankSync.HandlePayload, bad)
-        if not ok then
-            check(false, "a malformed payload does not raise", ("payload=%q"):format(bad))
-            break
-        end
-    end
-    check(true, "no malformed payload raises")
-
-    -- ------------------------------------------------------------------
-    -- Stage 1 additions (expansion audit §6.2 Stage 1). Each check below
-    -- fails on the pre-Stage-1 code, which sent CHANNEL-first, ignored the
-    -- send result, let throttled sends vanish from the queue, echoed the
-    -- whole inbound request id, and had no channel proof at all.
-    -- ------------------------------------------------------------------
-
-    -- Items 1 + 4 (part): a digest of two records that no longer fits the
-    -- 240-byte door is split into two single-record messages instead of
-    -- being enqueued oversize. The fat records below measure ~150 bytes each
-    -- (long-but-legal names and guids -- specName no longer rides the wire,
-    -- so bulk comes from identity fields), so a pair lands near 320 bytes:
-    -- sendable against the engine's 255 only after the split, and refused by
-    -- our 240 door as a pair.
-    isolationSweep()
-    RankDB.StoreRecord({
-        guid = "Player-9-781-" .. string.rep("G", 60), name = "FatOne" .. string.rep("N", 58),
-        classID = 1, specID = 71,
-        gs = 9999, ilvl = 200, timestamp = REALG.time and REALG.time() or 1000000,
-    })
-    RankDB.StoreRecord({
-        guid = "Player-9-782-" .. string.rep("G", 60), name = "FatTwo" .. string.rep("N", 58),
-        classID = 1, specID = 72,
-        gs = 9998, ilvl = 200, timestamp = REALG.time and REALG.time() or 1000000,
-    })
-    tick()
-    RankSync.HandlePayload("Q;fatdigest", "PARTY")
-    local fatSends = drainSends()
-    local fatMsg = msgsOf(fatSends)
-    local fatLongest = 0
-    for index = 1, #fatMsg do
-        if #fatMsg[index] > fatLongest then fatLongest = #fatMsg[index] end
-    end
-    check(fatLongest > 0 and fatLongest <= 240,
-        "no response exceeds the 240-byte enqueue door",
-        "longest=" .. fatLongest)
-    local fatOneHome, fatTwoHome, fatBothInOne = nil, nil, nil
-    for index = 1, #fatMsg do
-        local hasOne = fatMsg[index]:find("FatOne", 1, true) ~= nil
-        local hasTwo = fatMsg[index]:find("FatTwo", 1, true) ~= nil
-        if hasOne and hasTwo then
-            fatBothInOne = fatMsg[index]:sub(1, 24)
-        elseif hasOne then
-            fatOneHome = index
-        elseif hasTwo then
-            fatTwoHome = index
-        end
-    end
-    check(fatOneHome ~= nil and fatTwoHome ~= nil and fatBothInOne == nil,
-        "an over-long two-record digest travels as two single-record T messages",
-        "one=" .. tostring(fatOneHome and true) .. " two=" .. tostring(fatTwoHome and true)
-            .. " both=" .. tostring(fatBothInOne) .. " longest=" .. fatLongest)
-    local fatPartyEcho, fatEchoDetail = "PARTY", ""
-    for index = 1, #fatSends do
-        local tag = fatSends[index].msg:sub(1, 2)
-        if tag == "S;" or tag == "T;" then
-            if fatSends[index].chatType ~= "PARTY" then
-                fatPartyEcho = nil
-                fatEchoDetail = "tag=" .. tostring(fatSends[index].chatType)
-                    .. " msg=" .. fatSends[index].msg:sub(1, 24)
-                break
-            end
-        end
-    end
-    check(fatPartyEcho ~= nil,
-        "an inbound Q is answered on the query's own transport (PARTY)",
-        fatEchoDetail)
-
-    -- Item 4: the request id is capped. An inbound id of 240 characters no
-    -- longer rides the response whole: it is echoed at eight characters,
-    -- so the S stays under the door ("S;" + 8 + ";" = 11 bytes of framing).
-    isolationSweep()
-    RankSync.HandlePayload("Q;" .. string.rep("b", 240), "GUILD")
-    local longMsg = drain()
-    local longIdHard
-    for index = 1, #longMsg do
-        if longMsg[index]:sub(1, 2) == "S;" then
-            longIdHard = longMsg[index]
-        end
-    end
-    local longIdLongest = 0
-    for index = 1, #longMsg do
-        if #longMsg[index] > longIdLongest then longIdLongest = #longMsg[index] end
-    end
-    check(longIdLongest > 0 and longIdLongest <= 240,
-        "a 240-char request id produces no message longer than 240 bytes",
-        "longest=" .. longIdLongest)
-    check(longIdHard ~= nil and longIdHard:sub(11, 11) == ";",
-        "a long inbound request id is echoed at eight characters",
-        "s=" .. tostring(longIdHard and longIdHard:sub(1, 24)))
-
-    -- Item 3 + verification: a client-refused send is COUNTED in the outcome
-    -- buckets and stays queued -- pre-Stage-1 code popped the item, so the
-    -- message was lost forever while looking identical to a delivered one.
-    isolationSweep()
-    setSendResult(3)
-    RankSync.Enqueue("Q;throttle1", "GUILD")
-    drainSends()  -- capture the refused attempt, the item itself stays queued
-    local syncInfo = RankSync.GetDebugState()
-    check(type(syncInfo) == "table"
-            and (syncInfo.outcomes.sendThrottle or 0) >= 1
-            and (syncInfo.outcomes.requeued or 0) >= 1,
-        "a throttled send is counted (addon-throttle + requeued buckets)",
-        "throttle=" .. tostring(syncInfo and syncInfo.outcomes
-            and syncInfo.outcomes.sendThrottle))
-    setSendResult(0)
-    tick()
-    RankSync.Enqueue("Q;normal1", "GUILD")
-    local throttleRetry = drain()
-    local throttleRequeued, throttleNewest = nil, nil
-    for index = 1, #throttleRetry do
-        if throttleRetry[index] == "Q;throttle1" then
-            throttleRequeued = index
-        elseif throttleRetry[index] == "Q;normal1" then
-            throttleNewest = index
-        end
-    end
-    check(throttleRequeued ~= nil and throttleNewest ~= nil,
-        "a throttled send is re-queued and delivered on the next tick",
-        table.concat(throttleRetry, " | "))
-
-    -- F1 RED-FIRST PIN: a client-refused (throttled) head item carries a
-    -- retryAfter deadline. Re-triggering processQueue at the SAME uptime must
-    -- NOT re-send it: on a live client the OnUpdate driver fires ~60 Hz, and
-    -- the current code re-attempts the throttled item on every tick. With no
-    -- clock advance below, unfixed code re-sends "Q;backoff1" immediately (and
-    -- also sends the flush item behind it), so this pin is expected to FAIL;
-    -- once the backoff deadline gates the head, nothing goes out.
-    isolationSweep()
-    setSendResult(3)
-    RankSync.Enqueue("Q;backoff1", "GUILD")
-    drainSends()  -- the one refused attempt; item stays at the head
-    setSendResult(0)
-    RankSync.Enqueue(";-backoffprobe", "GUILD")  -- SAME clock: no tick()
-    local backoffImmediate = drain()
-    check(#backoffImmediate == 0,
-        "a throttled send is not retried before its backoff deadline (no 60 Hz busy-retry)",
-        "immediate=" .. table.concat(backoffImmediate, " | "))
-    -- Restore a clean queue for the following pins (deadline is due after a
-    -- tick; drain every leftover at the now-successful send result).
-    for _ = 1, 30 do
-        if (RankSync.GetDebugState().queueDepth or 0) == 0 then break end
-        tick()
-        RankSync.Enqueue(";-flush", "GUILD")
         drain()
-    end
-    tick()
+        local syncDead = RankSync.GetDebugState()
+        check(type(syncDead) == "table" and syncDead.channelState == "dead",
+            "an InvalidChannel result marks the custom channel dead",
+            "state=" .. tostring(syncDead and syncDead.channelState))
 
-    -- Item 2: the channel state machine. A channel-flagged send answered by
-    -- the client with InvalidChannel=7 proves the channel does not carry
-    -- addon traffic here, and every send site must stop aiming at it.
-    tick()
-    setSendResult(7)
-    RankSync.BroadcastRecord({
-        guid = HARNESS_PLAYER_GUID, name = "Tester", faction = "Alliance",
-        classID = 1, class = "WARRIOR", specName = "Arms", gs = 6000,
-        ilvl = 150, timestamp = REALG.time and REALG.time() or 1000000,
-    })
-    drain()
-    local syncDead = RankSync.GetDebugState()
-    check(type(syncDead) == "table" and syncDead.channelState == "dead",
-        "an InvalidChannel result marks the custom channel dead",
-        "state=" .. tostring(syncDead and syncDead.channelState))
-
-    -- Dead-transport queries are a counted silent skip, pin (i): the query's
-    -- own transport cannot carry (the channel is dead), so NOTHING is sent on
-    -- any transport -- and the skip is counted so the quiet path stays
-    -- observable. There is no whisper path anywhere: pre-diet code answered
-    -- into the dead channel, and the interim code whispered once. Plain
-    -- tick() here, not the isolation sweep: the sweep's double tick would
-    -- advance the fake clock past the 120-second re-probe window the coda
-    -- below measures from.
-    tick()
-    setSendResult(0)
-    local skipBefore = (RankSync.GetDebugState().outcomes or {}).answerNoTransport or 0
-    RankSync.HandlePayload("Q;skip1", "CHANNEL", "Sender-Stormrage")
-    local skipSends = drainSends()
-    local skipTotal, skipWhisper = 0, 0
-    local shapes = ""
-    for index = 1, #skipSends do
-        skipTotal = skipTotal + 1
-        if skipSends[index].chatType == "WHISPER" then
-            skipWhisper = skipWhisper + 1
+        -- Dead-transport queries are a counted silent skip, pin (i): the query's
+        -- own transport cannot carry (the channel is dead), so NOTHING is sent on
+        -- any transport -- and the skip is counted so the quiet path stays
+        -- observable. There is no whisper path anywhere: pre-diet code answered
+        -- into the dead channel, and the interim code whispered once. Plain
+        -- tick() here, not the isolation sweep: the sweep's double tick would
+        -- advance the fake clock past the 120-second re-probe window the coda
+        -- below measures from.
+        tick()
+        setSendResult(0)
+        local skipBefore = (RankSync.GetDebugState().outcomes or {}).answerNoTransport or 0
+        RankSync.HandlePayload("Q;skip1", "CHANNEL", "Sender-Stormrage")
+        local skipSends = drainSends()
+        local skipTotal, skipWhisper = 0, 0
+        local shapes = ""
+        for index = 1, #skipSends do
+            skipTotal = skipTotal + 1
+            if skipSends[index].chatType == "WHISPER" then
+                skipWhisper = skipWhisper + 1
+            end
+            shapes = shapes .. skipSends[index].chatType .. ","
         end
-        shapes = shapes .. skipSends[index].chatType .. ","
-    end
-    local skipAfter = (RankSync.GetDebugState().outcomes or {}).answerNoTransport or 0
-    check(skipTotal == 0 and skipWhisper == 0 and skipAfter == skipBefore + 1,
-        "a query on a dead channel sends nothing on any transport and counts the skip",
-        "sends=" .. skipTotal .. " whispers=" .. skipWhisper
+        local skipAfter = (RankSync.GetDebugState().outcomes or {}).answerNoTransport or 0
+        check(skipTotal == 0 and skipWhisper == 0 and skipAfter == skipBefore + 1,
+            "a query on a dead channel sends nothing on any transport and counts the skip",
+            "sends=" .. skipTotal .. " whispers=" .. skipWhisper
             .. " shapes=" .. shapes
             .. " skip=" .. skipBefore .. "->" .. skipAfter)
 
-    -- Pin (ii): the sender is irrelevant to the skip -- an unresolvable name
-    -- on a dead channel is the same counted silence, with no lookup at all.
-    tick()
-    local skipBefore2 = (RankSync.GetDebugState().outcomes or {}).answerNoTransport or 0
-    RankSync.HandlePayload("Q;skip2", "CHANNEL", "Nobody-Somewhere")
-    local unresolvedSends = drainSends()
-    local unresolvedTotal, unresolvedWhispers = 0, 0
-    for index = 1, #unresolvedSends do
-        unresolvedTotal = unresolvedTotal + 1
-        if unresolvedSends[index].chatType == "WHISPER" then
-            unresolvedWhispers = unresolvedWhispers + 1
+        -- Pin (ii): the sender is irrelevant to the skip -- an unresolvable name
+        -- on a dead channel is the same counted silence, with no lookup at all.
+        tick()
+        local skipBefore2 = (RankSync.GetDebugState().outcomes or {}).answerNoTransport or 0
+        RankSync.HandlePayload("Q;skip2", "CHANNEL", "Nobody-Somewhere")
+        local unresolvedSends = drainSends()
+        local unresolvedTotal, unresolvedWhispers = 0, 0
+        for index = 1, #unresolvedSends do
+            unresolvedTotal = unresolvedTotal + 1
+            if unresolvedSends[index].chatType == "WHISPER" then
+                unresolvedWhispers = unresolvedWhispers + 1
+            end
         end
-    end
-    local skipAfter2 = (RankSync.GetDebugState().outcomes or {}).answerNoTransport or 0
-    check(unresolvedTotal == 0 and unresolvedWhispers == 0
-        and skipAfter2 == skipBefore2 + 1,
-        "an unresolvable sender on a dead channel sends nothing and counts the skip",
-        "sends=" .. tostring(unresolvedTotal) .. " whispers=" .. tostring(unresolvedWhispers))
+        local skipAfter2 = (RankSync.GetDebugState().outcomes or {}).answerNoTransport or 0
+        check(unresolvedTotal == 0 and unresolvedWhispers == 0
+            and skipAfter2 == skipBefore2 + 1,
+            "an unresolvable sender on a dead channel sends nothing and counts the skip",
+            "sends=" .. tostring(unresolvedTotal) .. " whispers=" .. tostring(unresolvedWhispers))
 
-    -- Pin (iii): a WHISPER query is answered the same way -- with silence.
-    -- Same-transport would mean a user-visible whisper event, so even a
-    -- whisper that arrives is never answered on WHISPER.
-    tick()
-    local skipBefore3 = (RankSync.GetDebugState().outcomes or {}).answerNoTransport or 0
-    RankSync.HandlePayload("Q;skip3", "WHISPER", "Someone-Somewhere")
-    local whisperQuerySends = drainSends()
-    local whisperQueryTotal, whisperQueryWhispers = 0, 0
-    for index = 1, #whisperQuerySends do
-        whisperQueryTotal = whisperQueryTotal + 1
-        if whisperQuerySends[index].chatType == "WHISPER" then
-            whisperQueryWhispers = whisperQueryWhispers + 1
+        -- Pin (iii): a WHISPER query is answered the same way -- with silence.
+        -- Same-transport would mean a user-visible whisper event, so even a
+        -- whisper that arrives is never answered on WHISPER.
+        tick()
+        local skipBefore3 = (RankSync.GetDebugState().outcomes or {}).answerNoTransport or 0
+        RankSync.HandlePayload("Q;skip3", "WHISPER", "Someone-Somewhere")
+        local whisperQuerySends = drainSends()
+        local whisperQueryTotal, whisperQueryWhispers = 0, 0
+        for index = 1, #whisperQuerySends do
+            whisperQueryTotal = whisperQueryTotal + 1
+            if whisperQuerySends[index].chatType == "WHISPER" then
+                whisperQueryWhispers = whisperQueryWhispers + 1
+            end
         end
-    end
-    local skipAfter3 = (RankSync.GetDebugState().outcomes or {}).answerNoTransport or 0
-    check(whisperQueryTotal == 0 and whisperQueryWhispers == 0
-        and skipAfter3 == skipBefore3 + 1,
-        "a WHISPER query is never answered on WHISPER and counts the skip",
-        "sends=" .. tostring(whisperQueryTotal) .. " whispers=" .. tostring(whisperQueryWhispers))
+        local skipAfter3 = (RankSync.GetDebugState().outcomes or {}).answerNoTransport or 0
+        check(whisperQueryTotal == 0 and whisperQueryWhispers == 0
+            and skipAfter3 == skipBefore3 + 1,
+            "a WHISPER query is never answered on WHISPER and counts the skip",
+            "sends=" .. tostring(whisperQueryTotal) .. " whispers=" .. tostring(whisperQueryWhispers))
 
-    -- Item 2 coda: a dead channel withholds re-probes until its recheck
-    -- window elapses (PROBE_RECHECK_SECONDS), then re-probes on its own.
-    local deadKnownAt = fakeNow
-    fakeNow = deadKnownAt + 10
-    RankSync.SyncNow(true)
-    local withheldMsg = drain()
-    local withheldProbes = 0
-    for index = 1, #withheldMsg do
-        if withheldMsg[index]:sub(1, 2) == "P;" then
-            withheldProbes = withheldProbes + 1
+        -- Item 2 coda: a dead channel withholds re-probes until its recheck
+        -- window elapses (PROBE_RECHECK_SECONDS), then re-probes on its own.
+        local deadKnownAt = fakeNow
+        fakeNow = deadKnownAt + 10
+        RankSync.SyncNow(true)
+        local withheldMsg = drain()
+        local withheldProbes = 0
+        for index = 1, #withheldMsg do
+            if withheldMsg[index]:sub(1, 2) == "P;" then
+                withheldProbes = withheldProbes + 1
+            end
         end
-    end
-    local syncWithheld = RankSync.GetDebugState()
-    check(withheldProbes == 0 and type(syncWithheld) == "table"
+        local syncWithheld = RankSync.GetDebugState()
+        check(withheldProbes == 0 and type(syncWithheld) == "table"
             and syncWithheld.channelState == "dead",
-        "a dead channel withholds its re-probe until the recheck window passes",
-        "probes=" .. tostring(withheldProbes) .. " state="
+            "a dead channel withholds its re-probe until the recheck window passes",
+            "probes=" .. tostring(withheldProbes) .. " state="
             .. tostring(syncWithheld and syncWithheld.channelState))
 
-    fakeNow = deadKnownAt + 121
-    setSendResult(0)
-    RankSync.SyncNow(true)
-    local reprobeSends = drainSends()
-    local reprobeMsg = msgsOf(reprobeSends)
-    local reprobeSeen, reprobeReruns = 0, 0
-    for index = 1, #reprobeMsg do
-        if reprobeMsg[index]:sub(1, 2) == "P;" then
-            reprobeSeen = reprobeSeen + 1
+        fakeNow = deadKnownAt + 121
+        setSendResult(0)
+        RankSync.SyncNow(true)
+        local reprobeSends = drainSends()
+        local reprobeMsg = msgsOf(reprobeSends)
+        local reprobeSeen, reprobeReruns = 0, 0
+        for index = 1, #reprobeMsg do
+            if reprobeMsg[index]:sub(1, 2) == "P;" then
+                reprobeSeen = reprobeSeen + 1
+            end
+            if reprobeMsg[index]:find("R;2;" .. HARNESS_PLAYER_GUID, 1, true) == 1 then
+                reprobeReruns = reprobeReruns + 1
+            end
         end
-        if reprobeMsg[index]:find("R;2;" .. HARNESS_PLAYER_GUID, 1, true) == 1 then
-            reprobeReruns = reprobeReruns + 1
-        end
-    end
-    local syncReprobe = RankSync.GetDebugState()
-    check(reprobeSeen >= 1 and type(syncReprobe) == "table"
+        local syncReprobe = RankSync.GetDebugState()
+        check(reprobeSeen >= 1 and type(syncReprobe) == "table"
             and syncReprobe.channelState == "active"
             and (syncReprobe.outcomes.probes or 0) >= 2,
-        "a dead channel re-probes after the recheck window and goes active",
-        "seen=" .. tostring(reprobeSeen) .. " state="
+            "a dead channel re-probes after the recheck window and goes active",
+            "seen=" .. tostring(reprobeSeen) .. " state="
             .. tostring(syncReprobe and syncReprobe.channelState))
-    check(reprobeReruns == 0 and type(syncReprobe) == "table"
+        check(reprobeReruns == 0 and type(syncReprobe) == "table"
             and (syncReprobe.outcomes.selfRebroadcast or 0) == 1,
-        "the self re-broadcast is made at most once per session",
-        "reruns=" .. tostring(reprobeReruns) .. " self="
+            "the self re-broadcast is made at most once per session",
+            "reruns=" .. tostring(reprobeReruns) .. " self="
             .. tostring(syncReprobe and syncReprobe.outcomes
                 and syncReprobe.outcomes.selfRebroadcast))
 
-    -- Stage 3: the 240-byte door still holds with the fatter stride.
-    --
-    -- Two fully-expanded TYPICAL records ride one T inside the door; the
-    -- "fully-expanded" half is what fails pre-Stage-3 (the guild never
-    -- travels), while the size half holds on both sides. The pair is seeded
-    -- above every earlier row on purpose: the answer burst is 3 sends (S +
-    -- two digest members), so the pair under test must lead the digest or a
-    -- leftover fat single from an earlier door test eats the window.
-    isolationSweep()
-    RankDB.StoreRecord({
-        guid = "Player-72-A", name = "TypA",
-        class = "WARRIOR", classID = 1, specID = 71,
-        gs = 14000, ilvl = 200, timestamp = (REALG.time and REALG.time() or 1000000) - 5,
-        guild = "GuildAlpha", level = 80, pvpRank = 5, arena = 1500,
-    })
-    RankDB.StoreRecord({
-        guid = "Player-72-B", name = "TypB",
-        class = "MAGE", classID = 8, specID = 62,
-        gs = 13999, ilvl = 199, timestamp = (REALG.time and REALG.time() or 1000000) - 6,
-        guild = "GuildBeta", level = 80, pvpRank = 0, arena = 0,
-    })
-    isolationSweep()
-    RankSync.HandlePayload("Q;stage3a", "GUILD")
-    local typicalSends = drainSends()
-    local typicalMsgs = msgsOf(typicalSends)
-    local typicalWorst, typicalGuildSeen = 0, false
-    for index = 1, #typicalMsgs do
-        if #typicalMsgs[index] > typicalWorst then typicalWorst = #typicalMsgs[index] end
-        if typicalMsgs[index]:find("GuildAlpha", 1, true) then typicalGuildSeen = true end
-    end
-    check(typicalWorst <= 240 and typicalGuildSeen,
-        "T with two fully-expanded typical records stays \226\137\164240",
-        "worst=" .. tostring(typicalWorst) .. " guildSeen=" .. tostring(typicalGuildSeen))
+        -- Stage 3: the 240-byte door still holds with the fatter stride.
+        --
+        -- Two fully-expanded TYPICAL records ride one T inside the door; the
+        -- "fully-expanded" half is what fails pre-Stage-3 (the guild never
+        -- travels), while the size half holds on both sides. The pair is seeded
+        -- above every earlier row on purpose: the answer burst is 3 sends (S +
+        -- two digest members), so the pair under test must lead the digest or a
+        -- leftover fat single from an earlier door test eats the window.
+        isolationSweep()
+        RankDB.StoreRecord({
+            guid = "Player-72-A",
+            name = "TypA",
+            class = "WARRIOR",
+            classID = 1,
+            specID = 71,
+            gs = 14000,
+            ilvl = 200,
+            timestamp = (REALG.time and REALG.time() or 1000000) - 5,
+            guild = "GuildAlpha",
+            level = 80,
+            pvpRank = 5,
+            arena = 1500,
+        })
+        RankDB.StoreRecord({
+            guid = "Player-72-B",
+            name = "TypB",
+            class = "MAGE",
+            classID = 8,
+            specID = 62,
+            gs = 13999,
+            ilvl = 199,
+            timestamp = (REALG.time and REALG.time() or 1000000) - 6,
+            guild = "GuildBeta",
+            level = 80,
+            pvpRank = 0,
+            arena = 0,
+        })
+        isolationSweep()
+        RankSync.HandlePayload("Q;stage3a", "GUILD")
+        local typicalSends = drainSends()
+        local typicalMsgs = msgsOf(typicalSends)
+        local typicalWorst, typicalGuildSeen = 0, false
+        for index = 1, #typicalMsgs do
+            if #typicalMsgs[index] > typicalWorst then typicalWorst = #typicalMsgs[index] end
+            if typicalMsgs[index]:find("GuildAlpha", 1, true) then typicalGuildSeen = true end
+        end
+        check(typicalWorst <= 240 and typicalGuildSeen,
+            "T with two fully-expanded typical records stays \226\137\164240",
+            "worst=" .. tostring(typicalWorst) .. " guildSeen=" .. tostring(typicalGuildSeen))
 
-    -- Two VALIDATOR-MAX rows (64-char name, 24-char guild, 128-char guid)
-    -- cannot travel even singly: the digest split fires, each single still
-    -- trips the 240-byte door, and the door refuses + counts instead of
-    -- queueing the unsendable. Pre-Stage-3 the same rows fit (the guild never
-    -- travels), so nothing is refused.
-    isolationSweep()
-    local maxGuild = string.rep("G", 24)
-    local maxNameA, maxNameB = string.rep("N", 64), string.rep("M", 64)
-    local maxGuidA = "Player-" .. string.rep("A", 121)
-    local maxGuidB = "Player-" .. string.rep("B", 121)
-    RankDB.StoreRecord({
-        guid = maxGuidA, name = maxNameA,
-        class = "WARRIOR", classID = 1, specID = 71,
-        gs = 14900, ilvl = 200, timestamp = (REALG.time and REALG.time() or 1000000) - 7,
-        guild = maxGuild, level = 80, pvpRank = 14, arena = 2400,
-    })
-    RankDB.StoreRecord({
-        guid = maxGuidB, name = maxNameB,
-        class = "MAGE", classID = 8, specID = 62,
-        gs = 14899, ilvl = 199, timestamp = (REALG.time and REALG.time() or 1000000) - 8,
-        guild = maxGuild, level = 80, pvpRank = 0, arena = 0,
-    })
-    local overBefore = (RankSync.GetDebugState().outcomes or {}).enqueueOversize or 0
-    isolationSweep()
-    RankSync.HandlePayload("Q;stage3b", "GUILD")
-    local maxSends = drainSends()
-    local maxMsgs = msgsOf(maxSends)
-    local maxWorst = 0
-    for index = 1, #maxMsgs do
-        if #maxMsgs[index] > maxWorst then maxWorst = #maxMsgs[index] end
-    end
-    local overAfter = (RankSync.GetDebugState().outcomes or {}).enqueueOversize or 0
-    check(maxWorst <= 240 and overAfter > overBefore,
-        "validator-max pair still splits-or-refuses",
-        "worst=" .. tostring(maxWorst)
+        -- Two VALIDATOR-MAX rows (64-char name, 24-char guild, 128-char guid)
+        -- cannot travel even singly: the digest split fires, each single still
+        -- trips the 240-byte door, and the door refuses + counts instead of
+        -- queueing the unsendable. Pre-Stage-3 the same rows fit (the guild never
+        -- travels), so nothing is refused.
+        isolationSweep()
+        local maxGuild = string.rep("G", 24)
+        local maxNameA, maxNameB = string.rep("N", 64), string.rep("M", 64)
+        local maxGuidA = "Player-" .. string.rep("A", 121)
+        local maxGuidB = "Player-" .. string.rep("B", 121)
+        RankDB.StoreRecord({
+            guid = maxGuidA,
+            name = maxNameA,
+            class = "WARRIOR",
+            classID = 1,
+            specID = 71,
+            gs = 14900,
+            ilvl = 200,
+            timestamp = (REALG.time and REALG.time() or 1000000) - 7,
+            guild = maxGuild,
+            level = 80,
+            pvpRank = 14,
+            arena = 2400,
+        })
+        RankDB.StoreRecord({
+            guid = maxGuidB,
+            name = maxNameB,
+            class = "MAGE",
+            classID = 8,
+            specID = 62,
+            gs = 14899,
+            ilvl = 199,
+            timestamp = (REALG.time and REALG.time() or 1000000) - 8,
+            guild = maxGuild,
+            level = 80,
+            pvpRank = 0,
+            arena = 0,
+        })
+        local overBefore = (RankSync.GetDebugState().outcomes or {}).enqueueOversize or 0
+        isolationSweep()
+        RankSync.HandlePayload("Q;stage3b", "GUILD")
+        local maxSends = drainSends()
+        local maxMsgs = msgsOf(maxSends)
+        local maxWorst = 0
+        for index = 1, #maxMsgs do
+            if #maxMsgs[index] > maxWorst then maxWorst = #maxMsgs[index] end
+        end
+        local overAfter = (RankSync.GetDebugState().outcomes or {}).enqueueOversize or 0
+        check(maxWorst <= 240 and overAfter > overBefore,
+            "validator-max pair still splits-or-refuses",
+            "worst=" .. tostring(maxWorst)
             .. " oversize=" .. tostring(overBefore) .. "->" .. tostring(overAfter))
 
-    -- ------------------------------------------------------------------
-    -- Stage 4: gear on demand (G/D request/response, sparse slot=itemID
-    -- encoding, chunked sequencing, two-tier cache, throttle interplay).
-    -- Each check below fails on pre-Stage-4 code: no G/D handling means
-    -- zero D sends, zero gear buckets, and no gear table.
-    -- ------------------------------------------------------------------
+        -- ------------------------------------------------------------------
+        -- Stage 4: gear on demand (G/D request/response, sparse slot=itemID
+        -- encoding, chunked sequencing, two-tier cache, throttle interplay).
+        -- Each check below fails on pre-Stage-4 code: no G/D handling means
+        -- zero D sends, zero gear buckets, and no gear table.
+        -- ------------------------------------------------------------------
 
-    -- The responder reads session truth through the Scanner: the owner from
-    -- the live revision, a peer only from a fresh remote entry. Stub both
-    -- (GetCurrent-shaped for the owner, GetFreshRemote-shaped for peers);
-    -- the stubs are restored before the Restore epilogue below.
-    local gearScanner = namespace.Scanner
-    local gearCurrentStub, gearRemoteStub = nil, {}
-    local savedGetCurrent = gearScanner.GetCurrent
-    local savedGetFreshRemote = gearScanner.GetFreshRemote
-    gearScanner.GetCurrent = function() return gearCurrentStub end
-    gearScanner.GetFreshRemote = function(guid) return gearRemoteStub[guid] end
+        -- The responder reads session truth through the Scanner: the owner from
+        -- the live revision, a peer only from a fresh remote entry. Stub both
+        -- (GetCurrent-shaped for the owner, GetFreshRemote-shaped for peers);
+        -- the stubs are restored before the Restore epilogue below.
+        local gearScanner = namespace.Scanner
+        local gearCurrentStub, gearRemoteStub = nil, {}
+        local savedGetCurrent = gearScanner.GetCurrent
+        local savedGetFreshRemote = gearScanner.GetFreshRemote
+        gearScanner.GetCurrent = function() return gearCurrentStub end
+        gearScanner.GetFreshRemote = function(guid) return gearRemoteStub[guid] end
 
-    local function gearOutcomes()
-        return (RankSync.GetDebugState().outcomes or {})
-    end
-
-    local function dTagged(sends)
-        local found = {}
-        for index = 1, #sends do
-            if sends[index].msg:sub(1, 2) == "D;" then
-                found[#found + 1] = sends[index]
-            end
+        local function gearOutcomes()
+            return (RankSync.GetDebugState().outcomes or {})
         end
-        return found
-    end
 
-    -- 1. A G for the owned guid yields one D on the same transport.
-    isolationSweep()
-    gearCurrentStub = { status = "complete", revision = { slots = {
-        [1] = { itemID = { value = 50003 } },
-        [5] = { itemID = { value = 60001 } },
-    } } }
-    local gearStoredBefore = gearOutcomes().gearStored or 0
-    RankSync.HandlePayload("G;2;abc123;" .. HARNESS_PLAYER_GUID, "GUILD", "Peer-One")
-    local gearSends = drainSends()
-    local oneD = dTagged(gearSends)
-    check(#oneD == 1,
-        "G for owned guid yields one D on same transport",
-        "d=" .. #oneD .. " sends=" .. #gearSends)
-    check(oneD[1] ~= nil and oneD[1].chatType == "GUILD",
-        "the owned-guid D answers on GUILD (same transport)",
-        "chat=" .. tostring(oneD[1] and oneD[1].chatType))
-    check(oneD[1] ~= nil and #oneD[1].msg <= 240,
-        "the owned-guid D fits under the 240-byte door",
-        "len=" .. tostring(oneD[1] and #oneD[1].msg))
-    check(oneD[1] ~= nil
-        and oneD[1].msg:find("1=50003", 1, true) ~= nil
-        and oneD[1].msg:find("5=60001", 1, true) ~= nil
-        and oneD[1].msg:find("1/1;", 1, true) ~= nil,
-        "the owned-guid D carries the sparse slot=itemID run in one chunk",
-        "msg=" .. tostring(oneD[1] and oneD[1].msg))
-    do
-        local sIndex, dIndex
-        for index = 1, #gearSends do
-            local tag = gearSends[index].msg:sub(1, 2)
-            if tag == "S;" and not sIndex then sIndex = index end
-            if tag == "D;" and not dIndex then dIndex = index end
-        end
-        check(sIndex ~= nil and dIndex ~= nil and sIndex < dIndex,
-            "a G-triggered S is enqueued before its D (standings seed first)",
-            "s=" .. tostring(sIndex) .. " d=" .. tostring(dIndex))
-    end
-    -- Loopback: the D just sent stores on ingest, proving the store path.
-    RankSync.HandlePayload(oneD[1].msg, "GUILD", "Peer-One")
-    check((gearOutcomes().gearStored or 0) == gearStoredBefore + 1,
-        "the answered D stores on ingest (gearStored)",
-        "stored=" .. tostring(gearOutcomes().gearStored))
-
-    -- 2. Same on PARTY: answers PARTY, never CHANNEL.
-    isolationSweep()
-    RankSync.HandlePayload("G;2;party1;" .. HARNESS_PLAYER_GUID, "PARTY", "Peer-Two")
-    local partySends = drainSends()
-    local partyD = dTagged(partySends)
-    local partyLeak = nil
-    for index = 1, #partySends do
-        local tag = partySends[index].msg:sub(1, 2)
-        if (tag == "D;" or tag == "S;") and partySends[index].chatType ~= "PARTY" then
-            partyLeak = partySends[index].chatType
-        end
-    end
-    check(#partyD == 1 and partyLeak == nil,
-        "G on PARTY answers PARTY, never CHANNEL",
-        "d=" .. #partyD .. " leak=" .. tostring(partyLeak))
-
-    -- 3. A dead-channel G is a counted skip, never a whisper.
-    tick()
-    setSendResult(7)
-    RankSync.SyncNow(true)
-    drain()
-    setSendResult(0)
-    local deadSkipBefore = gearOutcomes().answerNoTransport or 0
-    RankSync.HandlePayload("G;2;deadch;" .. HARNESS_PLAYER_GUID, "CHANNEL", "Peer-Dead")
-    local deadSends = drainSends()
-    local deadTotal, deadWhisper = 0, 0
-    for index = 1, #deadSends do
-        deadTotal = deadTotal + 1
-        if deadSends[index].chatType == "WHISPER" then
-            deadWhisper = deadWhisper + 1
-        end
-    end
-    check(deadTotal == 0 and deadWhisper == 0
-        and (gearOutcomes().answerNoTransport or 0) == deadSkipBefore + 1,
-        "dead-channel G is a counted skip, no whisper",
-        "sends=" .. deadTotal .. " whispers=" .. deadWhisper)
-    -- Recover the channel for the checks below (the door tests answer GUILD,
-    -- but nothing after this point should inherit a dead channel).
-    fakeNow = fakeNow + 121
-    RankSync.SyncNow(true)
-    drain()
-
-    -- 4. Unknown versions are refused and counted on both types.
-    isolationSweep()
-    local verBefore = gearOutcomes().versionReject or 0
-    RankSync.HandlePayload("G;9;badver;" .. HARNESS_PLAYER_GUID, "GUILD", "Peer-Ver")
-    local verSends = drainSends()
-    check(#verSends == 0 and (gearOutcomes().versionReject or 0) == verBefore + 1,
-        "unknown version G refused and counted",
-        "sends=" .. #verSends)
-    local storedBefore4 = gearOutcomes().gearStored or 0
-    RankSync.HandlePayload("D;9;badver;Player-9-600;100;1/1;1=111", "GUILD", "Peer-Ver")
-    check((gearOutcomes().gearStored or 0) == storedBefore4
-        and (gearOutcomes().versionReject or 0) == verBefore + 2,
-        "unknown version D refused and counted",
-        "stored=" .. tostring(gearOutcomes().gearStored))
-
-    -- 5. Unknown and empty guids send nothing; each names its bucket.
-    isolationSweep()
-    gearRemoteStub = {}
-    local noDataBefore = gearOutcomes().gearNoData or 0
-    RankSync.HandlePayload("G;2;nodata;Player-9-600", "GUILD", "Peer-NoData")
-    local noDataSends = drainSends()
-    check(#noDataSends == 0 and (gearOutcomes().gearNoData or 0) == noDataBefore + 1,
-        "G for unknown guid sends nothing, counts gearNoData",
-        "sends=" .. #noDataSends)
-    local badGuidBefore = gearOutcomes().gearBadGuid or 0
-    RankSync.HandlePayload("G;2;badguid;", "GUILD", "Peer-NoData")
-    local badGuidSends = drainSends()
-    check(#badGuidSends == 0 and (gearOutcomes().gearBadGuid or 0) == badGuidBefore + 1,
-        "G with empty guid sends nothing, counts gearBadGuid",
-        "sends=" .. #badGuidSends)
-
-    -- 6. A validator-long single-D that breaches the door sequences into
-    -- 1/2 + 2/2, every chunk under the door.
-    isolationSweep()
-    local longGuid = "Player-" .. string.rep("L", 57)
-    local chunkIDs = { [1] = 111111, [2] = 222222, [3] = 333333,
-        [5] = 555555, [6] = 666666, [7] = 777777, [8] = 888888,
-        [9] = 999999, [10] = 101010, [11] = 111011, [12] = 121212,
-        [13] = 131313, [14] = 141414, [15] = 151515, [16] = 161616,
-        [17] = 171717, [18] = 181818 }
-    local remoteSlots = {}
-    for slot, id in pairs(chunkIDs) do
-        remoteSlots[slot] = { itemID = { value = id } }
-    end
-    gearRemoteStub[longGuid] = { state = "complete", revision = { slots = remoteSlots } }
-    RankSync.HandlePayload("G;2;chunk1;" .. longGuid, "GUILD", "Peer-Chunk")
-    local chunkSends = dTagged(drainSends())
-    check(#chunkSends == 2,
-        "oversize single-D sequences into 1/2 + 2/2, both under the door",
-        "d=" .. #chunkSends)
-    do
-        local guids, seqs, ofs, blobs, stamps, worst = {}, {}, {}, {}, {}, 0
-        for _, send in ipairs(chunkSends) do
-            if #send.msg > worst then worst = #send.msg end
-            local guid, stampText, seq, of, blob = send.msg:match("^D;2;chunk1;([^;]+);(%d+);(%d+)/(%d+);(.*)$")
-            guids[#guids + 1] = guid
-            seqs[#seqs + 1], ofs[#ofs + 1], blobs[#blobs + 1] = seq, of, blob
-            stamps[#stamps + 1] = tonumber(stampText)
-        end
-        local seenSlots, ordered, disjoint = {}, true, true
-        for _, blob in ipairs(blobs) do
-            local prev = 0
-            for pair in (blob or ""):gmatch("[^,]+") do
-                local slot = tonumber(pair:match("^(%d+)="))
-                if not slot then
-                    ordered = false
-                elseif slot <= prev then
-                    ordered = false
-                elseif seenSlots[slot] then
-                    disjoint = false
-                else
-                    seenSlots[slot] = true
+        local function dTagged(sends)
+            local found = {}
+            for index = 1, #sends do
+                if sends[index].msg:sub(1, 2) == "D;" then
+                    found[#found + 1] = sends[index]
                 end
-                prev = slot or prev
+            end
+            return found
+        end
+
+        -- 1. A G for the owned guid yields one D on the same transport.
+        isolationSweep()
+        gearCurrentStub = {
+            status = "complete",
+            revision = {
+                slots = {
+                    [1] = { itemID = { value = 50003 } },
+                    [5] = { itemID = { value = 60001 } },
+                }
+            }
+        }
+        local gearStoredBefore = gearOutcomes().gearStored or 0
+        RankSync.HandlePayload("G;2;abc123;" .. HARNESS_PLAYER_GUID, "GUILD", "Peer-One")
+        local gearSends = drainSends()
+        local oneD = dTagged(gearSends)
+        check(#oneD == 1,
+            "G for owned guid yields one D on same transport",
+            "d=" .. #oneD .. " sends=" .. #gearSends)
+        check(oneD[1] ~= nil and oneD[1].chatType == "GUILD",
+            "the owned-guid D answers on GUILD (same transport)",
+            "chat=" .. tostring(oneD[1] and oneD[1].chatType))
+        check(oneD[1] ~= nil and #oneD[1].msg <= 240,
+            "the owned-guid D fits under the 240-byte door",
+            "len=" .. tostring(oneD[1] and #oneD[1].msg))
+        check(oneD[1] ~= nil
+            and oneD[1].msg:find("1=50003", 1, true) ~= nil
+            and oneD[1].msg:find("5=60001", 1, true) ~= nil
+            and oneD[1].msg:find("1/1;", 1, true) ~= nil,
+            "the owned-guid D carries the sparse slot=itemID run in one chunk",
+            "msg=" .. tostring(oneD[1] and oneD[1].msg))
+        do
+            local sIndex, dIndex
+            for index = 1, #gearSends do
+                local tag = gearSends[index].msg:sub(1, 2)
+                if tag == "S;" and not sIndex then sIndex = index end
+                if tag == "D;" and not dIndex then dIndex = index end
+            end
+            check(sIndex ~= nil and dIndex ~= nil and sIndex < dIndex,
+                "a G-triggered S is enqueued before its D (standings seed first)",
+                "s=" .. tostring(sIndex) .. " d=" .. tostring(dIndex))
+        end
+        -- Loopback: the D just sent stores on ingest, proving the store path.
+        RankSync.HandlePayload(oneD[1].msg, "GUILD", "Peer-One")
+        check((gearOutcomes().gearStored or 0) == gearStoredBefore + 1,
+            "the answered D stores on ingest (gearStored)",
+            "stored=" .. tostring(gearOutcomes().gearStored))
+
+        -- 2. Same on PARTY: answers PARTY, never CHANNEL.
+        isolationSweep()
+        RankSync.HandlePayload("G;2;party1;" .. HARNESS_PLAYER_GUID, "PARTY", "Peer-Two")
+        local partySends = drainSends()
+        local partyD = dTagged(partySends)
+        local partyLeak = nil
+        for index = 1, #partySends do
+            local tag = partySends[index].msg:sub(1, 2)
+            if (tag == "D;" or tag == "S;") and partySends[index].chatType ~= "PARTY" then
+                partyLeak = partySends[index].chatType
             end
         end
-        local full = true
-        for _, slot in ipairs({ 1, 2, 3, 5, 6, 7, 8, 9, 10,
-            11, 12, 13, 14, 15, 16, 17, 18 }) do
-            if not seenSlots[slot] then full = false end
+        check(#partyD == 1 and partyLeak == nil,
+            "G on PARTY answers PARTY, never CHANNEL",
+            "d=" .. #partyD .. " leak=" .. tostring(partyLeak))
+
+        -- 3. A dead-channel G is a counted skip, never a whisper.
+        tick()
+        setSendResult(7)
+        RankSync.SyncNow(true)
+        drain()
+        setSendResult(0)
+        local deadSkipBefore = gearOutcomes().answerNoTransport or 0
+        RankSync.HandlePayload("G;2;deadch;" .. HARNESS_PLAYER_GUID, "CHANNEL", "Peer-Dead")
+        local deadSends = drainSends()
+        local deadTotal, deadWhisper = 0, 0
+        for index = 1, #deadSends do
+            deadTotal = deadTotal + 1
+            if deadSends[index].chatType == "WHISPER" then
+                deadWhisper = deadWhisper + 1
+            end
         end
-        check(seqs[1] == "1" and seqs[2] == "2" and ofs[1] == "2" and ofs[2] == "2"
-            and guids[1] == longGuid and guids[2] == longGuid
-            and (stamps[1] or 0) > 0 and stamps[1] == stamps[2]
-            and worst > 0 and worst <= 240 and ordered and disjoint and full,
-            "both chunks carry disjoint ordered halves of the full set",
-            "worst=" .. worst .. " seq=" .. tostring(seqs[1]) .. ","
+        check(deadTotal == 0 and deadWhisper == 0
+            and (gearOutcomes().answerNoTransport or 0) == deadSkipBefore + 1,
+            "dead-channel G is a counted skip, no whisper",
+            "sends=" .. deadTotal .. " whispers=" .. deadWhisper)
+        -- Recover the channel for the checks below (the door tests answer GUILD,
+        -- but nothing after this point should inherit a dead channel).
+        fakeNow = fakeNow + 121
+        RankSync.SyncNow(true)
+        drain()
+
+        -- 4. Unknown versions are refused and counted on both types.
+        isolationSweep()
+        local verBefore = gearOutcomes().versionReject or 0
+        RankSync.HandlePayload("G;9;badver;" .. HARNESS_PLAYER_GUID, "GUILD", "Peer-Ver")
+        local verSends = drainSends()
+        check(#verSends == 0 and (gearOutcomes().versionReject or 0) == verBefore + 1,
+            "unknown version G refused and counted",
+            "sends=" .. #verSends)
+        local storedBefore4 = gearOutcomes().gearStored or 0
+        RankSync.HandlePayload("D;9;badver;Player-9-600;100;1/1;1=111", "GUILD", "Peer-Ver")
+        check((gearOutcomes().gearStored or 0) == storedBefore4
+            and (gearOutcomes().versionReject or 0) == verBefore + 2,
+            "unknown version D refused and counted",
+            "stored=" .. tostring(gearOutcomes().gearStored))
+
+        -- 5. Unknown and empty guids send nothing; each names its bucket.
+        isolationSweep()
+        gearRemoteStub = {}
+        local noDataBefore = gearOutcomes().gearNoData or 0
+        RankSync.HandlePayload("G;2;nodata;Player-9-600", "GUILD", "Peer-NoData")
+        local noDataSends = drainSends()
+        check(#noDataSends == 0 and (gearOutcomes().gearNoData or 0) == noDataBefore + 1,
+            "G for unknown guid sends nothing, counts gearNoData",
+            "sends=" .. #noDataSends)
+        local badGuidBefore = gearOutcomes().gearBadGuid or 0
+        RankSync.HandlePayload("G;2;badguid;", "GUILD", "Peer-NoData")
+        local badGuidSends = drainSends()
+        check(#badGuidSends == 0 and (gearOutcomes().gearBadGuid or 0) == badGuidBefore + 1,
+            "G with empty guid sends nothing, counts gearBadGuid",
+            "sends=" .. #badGuidSends)
+
+        -- 6. A validator-long single-D that breaches the door sequences into
+        -- 1/2 + 2/2, every chunk under the door.
+        isolationSweep()
+        local longGuid = "Player-" .. string.rep("L", 57)
+        local chunkIDs = {
+            [1] = 111111,
+            [2] = 222222,
+            [3] = 333333,
+            [5] = 555555,
+            [6] = 666666,
+            [7] = 777777,
+            [8] = 888888,
+            [9] = 999999,
+            [10] = 101010,
+            [11] = 111011,
+            [12] = 121212,
+            [13] = 131313,
+            [14] = 141414,
+            [15] = 151515,
+            [16] = 161616,
+            [17] = 171717,
+            [18] = 181818
+        }
+        local remoteSlots = {}
+        for slot, id in pairs(chunkIDs) do
+            remoteSlots[slot] = { itemID = { value = id } }
+        end
+        gearRemoteStub[longGuid] = { state = "complete", revision = { slots = remoteSlots } }
+        RankSync.HandlePayload("G;2;chunk1;" .. longGuid, "GUILD", "Peer-Chunk")
+        local chunkSends = dTagged(drainSends())
+        check(#chunkSends == 2,
+            "oversize single-D sequences into 1/2 + 2/2, both under the door",
+            "d=" .. #chunkSends)
+        do
+            local guids, seqs, ofs, blobs, stamps, worst = {}, {}, {}, {}, {}, 0
+            for _, send in ipairs(chunkSends) do
+                if #send.msg > worst then worst = #send.msg end
+                local guid, stampText, seq, of, blob = send.msg:match("^D;2;chunk1;([^;]+);(%d+);(%d+)/(%d+);(.*)$")
+                guids[#guids + 1] = guid
+                seqs[#seqs + 1], ofs[#ofs + 1], blobs[#blobs + 1] = seq, of, blob
+                stamps[#stamps + 1] = tonumber(stampText)
+            end
+            local seenSlots, ordered, disjoint = {}, true, true
+            for _, blob in ipairs(blobs) do
+                local prev = 0
+                for pair in (blob or ""):gmatch("[^,]+") do
+                    local slot = tonumber(pair:match("^(%d+)="))
+                    if not slot then
+                        ordered = false
+                    elseif slot <= prev then
+                        ordered = false
+                    elseif seenSlots[slot] then
+                        disjoint = false
+                    else
+                        seenSlots[slot] = true
+                    end
+                    prev = slot or prev
+                end
+            end
+            local full = true
+            for _, slot in ipairs({ 1, 2, 3, 5, 6, 7, 8, 9, 10,
+                11, 12, 13, 14, 15, 16, 17, 18 }) do
+                if not seenSlots[slot] then full = false end
+            end
+            check(seqs[1] == "1" and seqs[2] == "2" and ofs[1] == "2" and ofs[2] == "2"
+                and guids[1] == longGuid and guids[2] == longGuid
+                and (stamps[1] or 0) > 0 and stamps[1] == stamps[2]
+                and worst > 0 and worst <= 240 and ordered and disjoint and full,
+                "both chunks carry disjoint ordered halves of the full set",
+                "worst=" .. worst .. " seq=" .. tostring(seqs[1]) .. ","
                 .. tostring(seqs[2]) .. " ordered=" .. tostring(ordered)
                 .. " disjoint=" .. tostring(disjoint) .. " full=" .. tostring(full))
-    end
-
-    -- 7. Past the chunk cap: refused and counted, nothing stored or sent.
-    local refusedBefore = gearOutcomes().gearRefused or 0
-    local storedBefore7 = gearOutcomes().gearStored or 0
-    RankSync.HandlePayload("D;2;capid;Player-9-700;100;5/9;1=111", "GUILD", "Peer-Cap")
-    local capSends = drainSends()
-    check(#capSends == 0
-        and (gearOutcomes().gearStored or 0) == storedBefore7
-        and (gearOutcomes().gearRefused or 0) == refusedBefore + 1,
-        "four-chunk cap refuses the fifth",
-        "sends=" .. #capSends)
-
-    -- 8. Stale D never overwrites newer gear; newer D merges over it.
-    RankDB.StoreGear("Player-9-800", 200, "1=111,5=555")
-    local staleBefore = gearOutcomes().gearStale or 0
-    local storedBefore8 = gearOutcomes().gearStored or 0
-    RankSync.HandlePayload("D;2;stale1;Player-9-800;100;1/1;1=999", "GUILD", "Peer-Stale")
-    local staleRow = RankDB.GetGear("Player-9-800")
-    check(staleRow ~= nil and staleRow.ids == "1=111,5=555"
-        and (gearOutcomes().gearStale or 0) == staleBefore + 1,
-        "stale D never overwrites newer gear",
-        "ids=" .. tostring(staleRow and staleRow.ids))
-    RankSync.HandlePayload("D;2;stale2;Player-9-800;300;1/1;1=999", "GUILD", "Peer-Stale")
-    local mergedRow = RankDB.GetGear("Player-9-800")
-    check(mergedRow ~= nil and mergedRow.ids == "1=999,5=555"
-        and (gearOutcomes().gearStored or 0) == storedBefore8 + 1,
-        "newer D merges over older gear",
-        "ids=" .. tostring(mergedRow and mergedRow.ids))
-
-    -- 9. Starvation-freedom: a G storm neither suppresses S/T nor evicts
-    -- rank traffic, and per-sender repeats coalesce.
-    isolationSweep()
-    for index = 1, 4 do
-        local guid = "Player-9-90" .. index
-        gearRemoteStub[guid] = { state = "complete", revision = { slots = {
-            [1] = { itemID = { value = 400000 + index } },
-            [5] = { itemID = { value = 500000 + index } },
-        } } }
-    end
-    local overBefore9, coalBefore9
-    RankSync.HandlePayload("Q;starve9", "GUILD")
-    local stormSends = drainSends()
-    for _ = 1, 10 do
-        if (RankSync.GetDebugState().queueDepth or 0) == 0 then break end
-        tick()
-        RankSync.Enqueue(";-flush", "GUILD")
-        local more = drainSends()
-        for _, send in ipairs(more) do stormSends[#stormSends + 1] = send end
-    end
-    -- The G phase starts from a quiet queue: any refusal or coalescing from
-    -- here on is gear's own doing, not the digest's (the top-4 digest above
-    -- still trips the door on the validator-max singles, as Stage-3 pins).
-    overBefore9 = gearOutcomes().enqueueOversize or 0
-    coalBefore9 = gearOutcomes().gearCoalesced or 0
-    for index = 1, 4 do
-        RankSync.HandlePayload("G;2;st" .. index .. ";Player-9-90" .. index,
-            "GUILD", "Sender-" .. index)
-    end
-    for _ = 1, 10 do
-        if (RankSync.GetDebugState().queueDepth or 0) == 0 then break end
-        tick()
-        RankSync.Enqueue(";-flush", "GUILD")
-        local more = drainSends()
-        for _, send in ipairs(more) do stormSends[#stormSends + 1] = send end
-    end
-    do
-        local firstS, dCount, tCount = nil, 0, 0
-        for _, send in ipairs(stormSends) do
-            local tag = send.msg:sub(1, 2)
-            if tag == "S;" and not firstS then firstS = send.msg end
-            if tag == "D;" then dCount = dCount + 1 end
-            if tag == "T;" then tCount = tCount + 1 end
         end
-        check(firstS ~= nil and firstS:find("starve9", 1, true) ~= nil,
-            "starvation-freedom: the Q's S still emits first through a G storm",
-            "firstS=" .. tostring(firstS and firstS:sub(1, 32)))
-        check(dCount == 4 and tCount >= 1,
-            "starvation-freedom: every G's D emits and the digest survives",
-            "d=" .. dCount .. " t=" .. tCount)
-        check((gearOutcomes().enqueueOversize or 0) == overBefore9
-            and (gearOutcomes().gearCoalesced or 0) == coalBefore9,
-            "starvation-freedom: distinct senders are never coalesced and gear evicts nothing",
-            "oversize=" .. tostring(gearOutcomes().enqueueOversize)
-                .. " coalesced=" .. tostring(gearOutcomes().gearCoalesced))
-    end
-    -- Same sender three times in a row: exactly one D, two coalesced.
-    tick()
-    gearRemoteStub["Player-9-951"] = { state = "complete", revision = { slots = {
-        [1] = { itemID = { value = 951001 } },
-    } } }
-    local coalBeforeZ = gearOutcomes().gearCoalesced or 0
-    RankSync.HandlePayload("G;2;zz1;Player-9-951", "GUILD", "Sender-Z")
-    RankSync.HandlePayload("G;2;zz2;Player-9-951", "GUILD", "Sender-Z")
-    RankSync.HandlePayload("G;2;zz3;Player-9-951", "GUILD", "Sender-Z")
-    local zSends = dTagged(drainSends())
-    check(#zSends == 1 and (gearOutcomes().gearCoalesced or 0) == coalBeforeZ + 2,
-        "per-sender coalescing: three rapid Gs from one sender yield one D",
-        "d=" .. #zSends)
 
-    -- 10. A 240-char G id echoes at eight characters, door intact.
-    isolationSweep()
-    gearRemoteStub["Player-9-610"] = { state = "complete", revision = { slots = {
-        [1] = { itemID = { value = 61001 } },
-    } } }
-    RankSync.HandlePayload("G;2;" .. string.rep("i", 240) .. ";Player-9-610",
-        "GUILD", "Peer-Clamp")
-    local clampSends = dTagged(drainSends())
-    local echoId = clampSends[1] and clampSends[1].msg:match("^D;2;([^;]*);")
-    check(clampSends[1] ~= nil and #clampSends[1].msg <= 240
-        and echoId ~= nil and #echoId <= 8,
-        "request-id clamp on G echo",
-        "len=" .. tostring(clampSends[1] and #clampSends[1].msg)
+        -- 7. Past the chunk cap: refused and counted, nothing stored or sent.
+        local refusedBefore = gearOutcomes().gearRefused or 0
+        local storedBefore7 = gearOutcomes().gearStored or 0
+        RankSync.HandlePayload("D;2;capid;Player-9-700;100;5/9;1=111", "GUILD", "Peer-Cap")
+        local capSends = drainSends()
+        check(#capSends == 0
+            and (gearOutcomes().gearStored or 0) == storedBefore7
+            and (gearOutcomes().gearRefused or 0) == refusedBefore + 1,
+            "four-chunk cap refuses the fifth",
+            "sends=" .. #capSends)
+
+        -- 8. Stale D never overwrites newer gear; newer D merges over it.
+        RankDB.StoreGear("Player-9-800", 200, "1=111,5=555")
+        local staleBefore = gearOutcomes().gearStale or 0
+        local storedBefore8 = gearOutcomes().gearStored or 0
+        RankSync.HandlePayload("D;2;stale1;Player-9-800;100;1/1;1=999", "GUILD", "Peer-Stale")
+        local staleRow = RankDB.GetGear("Player-9-800")
+        check(staleRow ~= nil and staleRow.ids == "1=111,5=555"
+            and (gearOutcomes().gearStale or 0) == staleBefore + 1,
+            "stale D never overwrites newer gear",
+            "ids=" .. tostring(staleRow and staleRow.ids))
+        RankSync.HandlePayload("D;2;stale2;Player-9-800;300;1/1;1=999", "GUILD", "Peer-Stale")
+        local mergedRow = RankDB.GetGear("Player-9-800")
+        check(mergedRow ~= nil and mergedRow.ids == "1=999,5=555"
+            and (gearOutcomes().gearStored or 0) == storedBefore8 + 1,
+            "newer D merges over older gear",
+            "ids=" .. tostring(mergedRow and mergedRow.ids))
+
+        -- 9. Starvation-freedom: a G storm neither suppresses S/T nor evicts
+        -- rank traffic, and per-sender repeats coalesce.
+        isolationSweep()
+        for index = 1, 4 do
+            local guid = "Player-9-90" .. index
+            gearRemoteStub[guid] = {
+                state = "complete",
+                revision = {
+                    slots = {
+                        [1] = { itemID = { value = 400000 + index } },
+                        [5] = { itemID = { value = 500000 + index } },
+                    }
+                }
+            }
+        end
+        local overBefore9, coalBefore9
+        RankSync.HandlePayload("Q;starve9", "GUILD")
+        local stormSends = drainSends()
+        for _ = 1, 10 do
+            if (RankSync.GetDebugState().queueDepth or 0) == 0 then break end
+            tick()
+            RankSync.Enqueue(";-flush", "GUILD")
+            local more = drainSends()
+            for _, send in ipairs(more) do stormSends[#stormSends + 1] = send end
+        end
+        -- The G phase starts from a quiet queue: any refusal or coalescing from
+        -- here on is gear's own doing, not the digest's (the top-4 digest above
+        -- still trips the door on the validator-max singles, as Stage-3 pins).
+        overBefore9 = gearOutcomes().enqueueOversize or 0
+        coalBefore9 = gearOutcomes().gearCoalesced or 0
+        for index = 1, 4 do
+            RankSync.HandlePayload("G;2;st" .. index .. ";Player-9-90" .. index,
+                "GUILD", "Sender-" .. index)
+        end
+        for _ = 1, 10 do
+            if (RankSync.GetDebugState().queueDepth or 0) == 0 then break end
+            tick()
+            RankSync.Enqueue(";-flush", "GUILD")
+            local more = drainSends()
+            for _, send in ipairs(more) do stormSends[#stormSends + 1] = send end
+        end
+        do
+            local firstS, dCount, tCount = nil, 0, 0
+            for _, send in ipairs(stormSends) do
+                local tag = send.msg:sub(1, 2)
+                if tag == "S;" and not firstS then firstS = send.msg end
+                if tag == "D;" then dCount = dCount + 1 end
+                if tag == "T;" then tCount = tCount + 1 end
+            end
+            check(firstS ~= nil and firstS:find("starve9", 1, true) ~= nil,
+                "starvation-freedom: the Q's S still emits first through a G storm",
+                "firstS=" .. tostring(firstS and firstS:sub(1, 32)))
+            check(dCount == 4 and tCount >= 1,
+                "starvation-freedom: every G's D emits and the digest survives",
+                "d=" .. dCount .. " t=" .. tCount)
+            check((gearOutcomes().enqueueOversize or 0) == overBefore9
+                and (gearOutcomes().gearCoalesced or 0) == coalBefore9,
+                "starvation-freedom: distinct senders are never coalesced and gear evicts nothing",
+                "oversize=" .. tostring(gearOutcomes().enqueueOversize)
+                .. " coalesced=" .. tostring(gearOutcomes().gearCoalesced))
+        end
+        -- Same sender three times in a row: exactly one D, two coalesced.
+        tick()
+        gearRemoteStub["Player-9-951"] = {
+            state = "complete",
+            revision = {
+                slots = {
+                    [1] = { itemID = { value = 951001 } },
+                }
+            }
+        }
+        local coalBeforeZ = gearOutcomes().gearCoalesced or 0
+        RankSync.HandlePayload("G;2;zz1;Player-9-951", "GUILD", "Sender-Z")
+        RankSync.HandlePayload("G;2;zz2;Player-9-951", "GUILD", "Sender-Z")
+        RankSync.HandlePayload("G;2;zz3;Player-9-951", "GUILD", "Sender-Z")
+        local zSends = dTagged(drainSends())
+        check(#zSends == 1 and (gearOutcomes().gearCoalesced or 0) == coalBeforeZ + 2,
+            "per-sender coalescing: three rapid Gs from one sender yield one D",
+            "d=" .. #zSends)
+
+        -- 10. A 240-char G id echoes at eight characters, door intact.
+        isolationSweep()
+        gearRemoteStub["Player-9-610"] = {
+            state = "complete",
+            revision = {
+                slots = {
+                    [1] = { itemID = { value = 61001 } },
+                }
+            }
+        }
+        RankSync.HandlePayload("G;2;" .. string.rep("i", 240) .. ";Player-9-610",
+            "GUILD", "Peer-Clamp")
+        local clampSends = dTagged(drainSends())
+        local echoId = clampSends[1] and clampSends[1].msg:match("^D;2;([^;]*);")
+        check(clampSends[1] ~= nil and #clampSends[1].msg <= 240
+            and echoId ~= nil and #echoId <= 8,
+            "request-id clamp on G echo",
+            "len=" .. tostring(clampSends[1] and #clampSends[1].msg)
             .. " idlen=" .. tostring(echoId and #echoId))
 
-    -- 11. A full queue drops the G answer's S without evicting queued rank
-    -- traffic (the D leg already dropped; the S leg now mirrors it). Fills
-    -- the 50-message FIFO under throttle and fires one G: both legs must
-    -- drop (oversize +2, depth stays 50). Pre-fix the S evicts instead of
-    -- dropping (oversize +1, depth still 50).
-    isolationSweep()
-    setSendResult(3)
-    for index = 1, 50 do
-        RankSync.Enqueue("Q;fill" .. index, "GUILD")
-    end
-    check((RankSync.GetDebugState().queueDepth or 0) == 50,
-        "full-queue G pin seeds a 50-deep FIFO",
-        "depth=" .. tostring(RankSync.GetDebugState().queueDepth))
-    local fullOverBefore = gearOutcomes().enqueueOversize or 0
-    gearRemoteStub["Player-9-9F1"] = { state = "complete", revision = { slots = {
-        [1] = { itemID = { value = 99101 } },
-    } } }
-    RankSync.HandlePayload("G;2;full1;Player-9-9F1", "GUILD", "Sender-Full")
-    check(((gearOutcomes().enqueueOversize or 0) - fullOverBefore) == 2
-        and (RankSync.GetDebugState().queueDepth or 0) == 50,
-        "full-queue G answer drops S without evicting queued traffic",
-        "over=" .. tostring(fullOverBefore) .. "->"
+        -- 11. A full queue drops the G answer's S without evicting queued rank
+        -- traffic (the D leg already dropped; the S leg now mirrors it). Fills
+        -- the 50-message FIFO under throttle and fires one G: both legs must
+        -- drop (oversize +2, depth stays 50). Pre-fix the S evicts instead of
+        -- dropping (oversize +1, depth still 50).
+        isolationSweep()
+        setSendResult(3)
+        for index = 1, 50 do
+            RankSync.Enqueue("Q;fill" .. index, "GUILD")
+        end
+        check((RankSync.GetDebugState().queueDepth or 0) == 50,
+            "full-queue G pin seeds a 50-deep FIFO",
+            "depth=" .. tostring(RankSync.GetDebugState().queueDepth))
+        local fullOverBefore = gearOutcomes().enqueueOversize or 0
+        gearRemoteStub["Player-9-9F1"] = {
+            state = "complete",
+            revision = {
+                slots = {
+                    [1] = { itemID = { value = 99101 } },
+                }
+            }
+        }
+        RankSync.HandlePayload("G;2;full1;Player-9-9F1", "GUILD", "Sender-Full")
+        check(((gearOutcomes().enqueueOversize or 0) - fullOverBefore) == 2
+            and (RankSync.GetDebugState().queueDepth or 0) == 50,
+            "full-queue G answer drops S without evicting queued traffic",
+            "over=" .. tostring(fullOverBefore) .. "->"
             .. tostring(gearOutcomes().enqueueOversize)
             .. " depth=" .. tostring(RankSync.GetDebugState().queueDepth))
 
-    -- M-6: the 50-message cap evicts the OLDEST queued message. It used to do
-    -- that with nothing said and nothing counted -- a peer that never appears
-    -- was undiagnosable, and the library's own analogous queue counts its
-    -- drops. Counted here, with the kind of the evicted message named.
-    local evictedBefore = gearOutcomes().queueEvicted or 0
-    RankSync.Enqueue("Q;evict1", "GUILD")
-    local evictState = RankSync.GetDebugState()
-    check((evictState.outcomes.queueEvicted or 0) == evictedBefore + 1,
-        "a 51st queued message evicts the oldest, and the eviction is counted",
-        "queueEvicted " .. tostring(evictedBefore) .. " -> "
+        -- M-6: the 50-message cap evicts the OLDEST queued message. It used to do
+        -- that with nothing said and nothing counted -- a peer that never appears
+        -- was undiagnosable, and the library's own analogous queue counts its
+        -- drops. Counted here, with the kind of the evicted message named.
+        local evictedBefore = gearOutcomes().queueEvicted or 0
+        RankSync.Enqueue("Q;evict1", "GUILD")
+        local evictState = RankSync.GetDebugState()
+        check((evictState.outcomes.queueEvicted or 0) == evictedBefore + 1,
+            "a 51st queued message evicts the oldest, and the eviction is counted",
+            "queueEvicted " .. tostring(evictedBefore) .. " -> "
             .. tostring(evictState.outcomes.queueEvicted)
             .. " depth=" .. tostring(evictState.queueDepth))
-    check(type(evictState.lastEvictedKind) == "string"
-        and evictState.lastEvictedKind ~= "",
-        "the eviction names the kind of message that was lost",
-        "lastEvictedKind=" .. tostring(evictState.lastEvictedKind))
-    -- Drain the seeded FIFO so later checks start clean (same tick +
-    -- flush + drain shape as the starvation sequence above; 30 iterations
-    -- cover the 50-deep FIFO since each pass nets at least two sends).
-    setSendResult(0)
-    for _ = 1, 30 do
-        if (RankSync.GetDebugState().queueDepth or 0) == 0 then break end
-        tick()
-        RankSync.Enqueue(";-flush", "GUILD")
-        drain()
-    end
-    gearRemoteStub["Player-9-9F1"] = nil
+        check(type(evictState.lastEvictedKind) == "string"
+            and evictState.lastEvictedKind ~= "",
+            "the eviction names the kind of message that was lost",
+            "lastEvictedKind=" .. tostring(evictState.lastEvictedKind))
+        -- Drain the seeded FIFO so later checks start clean (same tick +
+        -- flush + drain shape as the starvation sequence above; 30 iterations
+        -- cover the 50-deep FIFO since each pass nets at least two sends).
+        setSendResult(0)
+        for _ = 1, 30 do
+            if (RankSync.GetDebugState().queueDepth or 0) == 0 then break end
+            tick()
+            RankSync.Enqueue(";-flush", "GUILD")
+            drain()
+        end
+        gearRemoteStub["Player-9-9F1"] = nil
 
-    -- 16. The snapshot exposes the five gear buckets beside the old ones.
-    do
-        local dbg = RankSync.GetDebugState()
-        local oc = type(dbg) == "table" and dbg.outcomes or {}
-        check(oc.gearNoData ~= nil and oc.gearBadGuid ~= nil
-            and oc.gearStale ~= nil and oc.gearCoalesced ~= nil
-            and oc.gearStored ~= nil,
-            "GetDebugState exposes gear buckets alongside existing ones",
-            "nodata=" .. tostring(oc.gearNoData) .. " bad=" .. tostring(oc.gearBadGuid)
+        -- 16. The snapshot exposes the five gear buckets beside the old ones.
+        do
+            local dbg = RankSync.GetDebugState()
+            local oc = type(dbg) == "table" and dbg.outcomes or {}
+            check(oc.gearNoData ~= nil and oc.gearBadGuid ~= nil
+                and oc.gearStale ~= nil and oc.gearCoalesced ~= nil
+                and oc.gearStored ~= nil,
+                "GetDebugState exposes gear buckets alongside existing ones",
+                "nodata=" .. tostring(oc.gearNoData) .. " bad=" .. tostring(oc.gearBadGuid)
                 .. " stale=" .. tostring(oc.gearStale) .. " coal=" .. tostring(oc.gearCoalesced)
                 .. " stored=" .. tostring(oc.gearStored))
-        check(oc.answerNoTransport ~= nil and oc.versionReject ~= nil
-            and oc.enqueueOversize ~= nil,
-            "the pre-existing buckets still enumerate after the G/D edit",
-            "skip=" .. tostring(oc.answerNoTransport)
+            check(oc.answerNoTransport ~= nil and oc.versionReject ~= nil
+                and oc.enqueueOversize ~= nil,
+                "the pre-existing buckets still enumerate after the G/D edit",
+                "skip=" .. tostring(oc.answerNoTransport)
                 .. " ver=" .. tostring(oc.versionReject)
                 .. " over=" .. tostring(oc.enqueueOversize))
-    end
-
-    -- ------------------------------------------------------------------
-    -- Stage-1 coverage pins (Oracle §2.1-§2.4 carry-forward). Every arm
-    -- below executes in production but never fired in the harness: RAID
-    -- and INSTANCE_CHAT answers, the CHANNEL-active answer, the end-to-end
-    -- CHAT_MSG_ADDON threading, the legacy-global nil result, the
-    -- oversize/other/error/channel-throttle buckets, the /ex debug print
-    -- lines, and the outbound id shape. All reuse this block's send
-    -- capture, phase isolation and re-arm -- no new production seams.
-    -- ------------------------------------------------------------------
-    local runStage1Coverage = (function()
-    -- RAID: a query naming RAID is answered on RAID, nowhere else.
-    local coverageSavedRaid = REALG.IsInRaid
-    REALG.IsInRaid = function() return true end
-    isolationSweep()
-    RankSync.HandlePayload("Q;raidarm", "RAID", "Raid-Sender")
-    local raidSends = drainSends()
-    local raidST, raidLeak = 0, nil
-    for index = 1, #raidSends do
-        local tag = raidSends[index].msg:sub(1, 2)
-        if tag == "S;" or tag == "T;" then
-            raidST = raidST + 1
-            if raidSends[index].chatType ~= "RAID" then
-                raidLeak = raidSends[index].chatType
-            end
-        end
-    end
-    check(raidST >= 1,
-        "a query on RAID is answered (RAID arm fires)",
-        "answers=" .. raidST)
-    check(raidLeak == nil,
-        "a query on RAID is answered on RAID, never another transport",
-        "leak=" .. tostring(raidLeak))
-
-    -- INSTANCE_CHAT: answer arm plus the broadcast transport. Inside a raid
-    -- instance the group channel is INSTANCE_CHAT, not RAID.
-    local coverageSavedInstance = REALG.IsInInstance
-    REALG.IsInInstance = function() return true, "raid" end
-    isolationSweep()
-    RankSync.HandlePayload("Q;instarm", "INSTANCE_CHAT", "Inst-Sender")
-    local instSends = drainSends()
-    local instST, instLeak = 0, nil
-    for index = 1, #instSends do
-        local tag = instSends[index].msg:sub(1, 2)
-        if tag == "S;" or tag == "T;" then
-            instST = instST + 1
-            if instSends[index].chatType ~= "INSTANCE_CHAT" then
-                instLeak = instSends[index].chatType
-            end
-        end
-    end
-    check(instST >= 1,
-        "a query on INSTANCE_CHAT is answered (INSTANCE_CHAT arm fires)",
-        "answers=" .. instST)
-    check(instLeak == nil,
-        "a query on INSTANCE_CHAT is answered on INSTANCE_CHAT, never another transport",
-        "leak=" .. tostring(instLeak))
-    local ownRec = HARNESS_PLAYER_GUID and RankDB.GetRecord(HARNESS_PLAYER_GUID) or nil
-    RankSync.BroadcastRecord(ownRec or {
-        guid = HARNESS_PLAYER_GUID, name = "Tester",
-        classID = 1, gs = 6000, timestamp = REALG.time and REALG.time() or 1000000,
-    })
-    local bcastSends = drainSends()
-    local bcastInst = false
-    for index = 1, #bcastSends do
-        if bcastSends[index].chatType == "INSTANCE_CHAT"
-            and bcastSends[index].msg:sub(1, 2) == "R;" then
-            bcastInst = true
-        end
-    end
-    check(bcastInst,
-        "a broadcast inside a raid instance rides INSTANCE_CHAT",
-        "sends=" .. #bcastSends)
-    REALG.IsInRaid = coverageSavedRaid
-    REALG.IsInInstance = coverageSavedInstance
-
-    -- CHANNEL-active: the arm the dead-channel pins only exercise
-    -- negatively -- a query on a live channel is answered on CHANNEL.
-    isolationSweep()
-    RankSync.HandlePayload("Q;chanarm", "CHANNEL", "Chan-Sender")
-    local chanSends = drainSends()
-    local chanST, chanLeak, chanTarget = 0, nil, nil
-    for index = 1, #chanSends do
-        local tag = chanSends[index].msg:sub(1, 2)
-        if tag == "S;" or tag == "T;" then
-            chanST = chanST + 1
-            if chanSends[index].chatType ~= "CHANNEL" then
-                chanLeak = chanSends[index].chatType
-            else
-                chanTarget = chanSends[index].target
-            end
-        end
-    end
-    check(chanST >= 1,
-        "a query on a live channel is answered (CHANNEL-active arm fires)",
-        "answers=" .. chanST)
-    check(chanLeak == nil and chanTarget == "7",
-        "a query on a live channel is answered on CHANNEL with the joined id",
-        "leak=" .. tostring(chanLeak) .. " target=" .. tostring(chanTarget))
-
-    -- End to end: a real CHAT_MSG_ADDON event threads arg3/arg4 (channel /
-    -- sender) into a same-transport answer. A swapped arg3/arg4 in onEvent
-    -- would answer nothing and count a skip instead -- both halves assert.
-    isolationSweep()
-    local e2eSkipBefore = (RankSync.GetDebugState().outcomes or {}).answerNoTransport or 0
-    fireEvent("CHAT_MSG_ADDON", "TACO_GS_SYNC", "Q;e2e1", "GUILD", "E2E-Sender")
-    local e2eSends = drainSends()
-    local e2eST, e2eLeak = 0, nil
-    for index = 1, #e2eSends do
-        local tag = e2eSends[index].msg:sub(1, 2)
-        if tag == "S;" or tag == "T;" then
-            e2eST = e2eST + 1
-            if e2eSends[index].chatType ~= "GUILD" then
-                e2eLeak = e2eSends[index].chatType
-            end
-        end
-    end
-    local e2eSkipAfter = (RankSync.GetDebugState().outcomes or {}).answerNoTransport or 0
-    check(e2eST >= 1,
-        "a CHAT_MSG_ADDON query threads arg3/arg4 to an answer (end to end)",
-        "answers=" .. e2eST)
-    check(e2eLeak == nil and e2eSkipAfter == e2eSkipBefore,
-        "the event-threaded answer rides the query's own transport (GUILD), no skip",
-        "leak=" .. tostring(e2eLeak)
-            .. " skip=" .. tostring(e2eSkipBefore) .. "->" .. tostring(e2eSkipAfter))
-
-    -- Legacy global: with no C_ChatInfo the classic-family SendAddonMessage
-    -- returns nothing, which arrives as nil -- counted sendNoInfo, not an
-    -- error, and the message still goes on the wire.
-    isolationSweep()
-    local coverageSavedChat = REALG.C_ChatInfo
-    local coverageSavedLegacy = REALG.SendAddonMessage
-    REALG.C_ChatInfo = nil
-    REALG.SendAddonMessage = function(prefix, msg, chatType, target)
-        sent[#sent + 1] = {
-            prefix = prefix, msg = msg, chatType = chatType, target = target,
-        }
-    end
-    local noInfoBefore = (RankSync.GetDebugState().outcomes or {}).sendNoInfo or 0
-    RankSync.Enqueue("Q;legacy1", "GUILD")
-    local legacySends = drainSends()
-    local noInfoAfter = (RankSync.GetDebugState().outcomes or {}).sendNoInfo or 0
-    check(noInfoAfter == noInfoBefore + 1,
-        "the legacy-global nil result is counted (sendNoInfo)",
-        "noinfo=" .. tostring(noInfoBefore) .. "->" .. tostring(noInfoAfter))
-    check(#legacySends == 1 and legacySends[1].msg == "Q;legacy1",
-        "the legacy-global send still puts the message on the wire",
-        "sends=" .. #legacySends)
-    REALG.C_ChatInfo = coverageSavedChat
-    REALG.SendAddonMessage = coverageSavedLegacy
-
-    -- Oversize: a >240 direct Enqueue is refused at the door and counted,
-    -- never queued ahead of real traffic.
-    isolationSweep()
-    local overDirectBefore = (RankSync.GetDebugState().outcomes or {}).enqueueOversize or 0
-    RankSync.Enqueue(string.rep("X", 241), "GUILD")
-    local overDirectSends = drainSends()
-    local overDirectAfter = (RankSync.GetDebugState().outcomes or {}).enqueueOversize or 0
-    check(overDirectAfter == overDirectBefore + 1,
-        "a >240 direct Enqueue is refused and counted (enqueueOversize)",
-        "oversize=" .. tostring(overDirectBefore) .. "->" .. tostring(overDirectAfter))
-    check(#overDirectSends == 0,
-        "a refused oversize message never reaches any transport",
-        "sends=" .. #overDirectSends)
-
-    -- sendOther: an unrecognized result is its own bucket, not success.
-    isolationSweep()
-    setSendResult(99)
-    local otherBefore = (RankSync.GetDebugState().outcomes or {}).sendOther or 0
-    RankSync.Enqueue("Q;other1", "GUILD")
-    drainSends()
-    local otherAfter = (RankSync.GetDebugState().outcomes or {}).sendOther or 0
-    check(otherAfter == otherBefore + 1,
-        "an unrecognized send result is counted (sendOther)",
-        "other=" .. tostring(otherBefore) .. "->" .. tostring(otherAfter))
-    setSendResult(0)
-
-    -- sendError: a raising send is counted and puts nothing on the wire.
-    isolationSweep()
-    local coverageSavedSendFn = REALG.C_ChatInfo.SendAddonMessage
-    REALG.C_ChatInfo.SendAddonMessage = function() error("boom") end
-    local errBefore = (RankSync.GetDebugState().outcomes or {}).sendError or 0
-    RankSync.Enqueue("Q;err1", "GUILD")
-    local errSends = drainSends()
-    local errAfter = (RankSync.GetDebugState().outcomes or {}).sendError or 0
-    check(errAfter == errBefore + 1,
-        "a raising send is counted (sendError)",
-        "error=" .. tostring(errBefore) .. "->" .. tostring(errAfter))
-    check(#errSends == 0,
-        "a raising send puts nothing on the wire",
-        "sends=" .. #errSends)
-    REALG.C_ChatInfo.SendAddonMessage = coverageSavedSendFn
-
-    -- Channel-throttle: same requeue shape as the addon-throttle pin, on its
-    -- own bucket -- the transient refusal keeps the item queued, no token
-    -- spent, delivered ahead of newer traffic on the next tick.
-    isolationSweep()
-    setSendResult(8)
-    local ctBefore = RankSync.GetDebugState().outcomes or {}
-    RankSync.Enqueue("Q;ct1", "GUILD")
-    drainSends()
-    local ctAfter = RankSync.GetDebugState().outcomes or {}
-    check((ctAfter.sendChannelThrottle or 0) == (ctBefore.sendChannelThrottle or 0) + 1
-        and (ctAfter.requeued or 0) == (ctBefore.requeued or 0) + 1,
-        "a channel-throttled send is counted (channel-throttle + requeued buckets)",
-        "ct=" .. tostring(ctBefore.sendChannelThrottle) .. "->" .. tostring(ctAfter.sendChannelThrottle))
-    setSendResult(0)
-    tick()
-    RankSync.Enqueue("Q;ctnormal", "GUILD")
-    local ctRetry = drain()
-    local ctRequeued, ctNewest = nil, nil
-    for index = 1, #ctRetry do
-        if ctRetry[index] == "Q;ct1" then
-            ctRequeued = index
-        elseif ctRetry[index] == "Q;ctnormal" then
-            ctNewest = index
-        end
-    end
-    check(ctRequeued ~= nil and ctNewest ~= nil and ctRequeued < ctNewest,
-        "a channel-throttled send is re-queued and delivered on the next tick",
-        table.concat(ctRetry, " | "))
-
-    -- /ex debug print lines: the buckets are asserted through GetDebugState
-    -- above, but the printed lines are what the operator reads -- a renamed
-    -- bucket key between Core and RankSync would pass every snapshot check
-    -- while printing zeros. Capture what the slash handler actually emits.
-    local chatBefore = #CHAT
-    REALG.TacoTipExtrasPrintDebugSnapshot()
-    local chatJoined = ""
-    for index = chatBefore + 1, #CHAT do
-        chatJoined = chatJoined .. "\n" .. tostring(CHAT[index])
-    end
-    check(chatJoined:find("/ex debug rank sync", 1, true) ~= nil,
-        "/ex debug prints the rank-sync section",
-        "lines=" .. tostring(#CHAT - chatBefore))
-    check(chatJoined:find("sends success=", 1, true) ~= nil
-        and chatJoined:find("skipped no-transport=", 1, true) ~= nil
-        and chatJoined:find("channel=", 1, true) ~= nil,
-        "/ex debug prints the outcome buckets and channel state",
-        chatJoined:sub(1, 120))
-
-    -- The surfaces block (final hunter H-3).
-    --
-    -- EVERY diagnostic counter in this add-on used to be reachable only from
-    -- this harness: the code comments said "surfaced in GetDebugState below",
-    -- and GetDebugState was read by nothing outside the harness. A counter no
-    -- user can see is a counter that cannot be acted on.
-    --
-    -- So the assertion is on the PRINTED TEXT, and against the accessor's own
-    -- value: a counter that is renamed on one side of the boundary, or
-    -- dropped from the printout, prints something else and goes red. Asserting
-    -- on the accessor alone would pass with the surface rotting again.
-    do
-        local surfacesText = chatJoined
-        check(surfacesText:find("/ex debug surfaces", 1, true) ~= nil,
-            "/ex debug prints the surfaces block",
-            "lines=" .. tostring(#CHAT - chatBefore))
-
-        local driverState = namespace.Tooltips.GetDriverState()
-        local tooltipDebugState = namespace.Tooltips.GetDebugState()
-        local browserDebugState = namespace.RankBrowser.GetDebugState()
-        local cacheDebugState = namespace.Cache.GetDebugState()
-        local scannerDebugState = namespace.Scanner.GetDebugState()
-        local syncDebugState = namespace.RankSync.GetDebugState()
-        local syncCounts = syncDebugState.outcomes or {}
-        local framesDebugState = namespace.Frames.GetDebugState()
-        local optionsDebugState = namespace.Options.GetDebugState()
-
-        -- Each entry: the LABEL the printout must carry, and the value it must
-        -- carry, read from the module's own accessor.
-        local printed = {
-            { "driver mode", driverState.mode },
-            { "renders", driverState.renders },
-            { "rows", driverState.rows },
-            { "poll-ticks", driverState.pollTicks },
-            { "render-errors", driverState.renderErrors },
-            { "rank-record-errors", tooltipDebugState.rankRecordErrors },
-            { "row-tooltip-errors", browserDebugState.rowTooltipErrors },
-            { "score-colour-fallbacks", tooltipDebugState.scoreColorFallbacks },
-            { "cache-listener-errors", cacheDebugState.listenerErrors },
-            { "scanner-listener-errors", scannerDebugState.listenerErrors },
-            { "records-rejected", syncCounts.recordRejected or 0 },
-            { "queue-evicted", syncCounts.queueEvicted or 0 },
-            { "initialize-failures", #namespace.Core.GetInitializeFailures() },
-            { "frame-hook-errors", framesDebugState.hookCallbackErrors },
-            { "options-action-failures", optionsDebugState.actionFailures },
-        }
-        local notPrinted = {}
-        for _, entry in ipairs(printed) do
-            local needle = entry[1] .. "=" .. tostring(entry[2])
-            if surfacesText:find(needle, 1, true) == nil then
-                notPrinted[#notPrinted + 1] = needle
-            end
-        end
-        check(#notPrinted == 0,
-            "/ex debug prints every diagnostic counter with its live value",
-            "not printed: " .. table.concat(notPrinted, ", "))
-
-        -- The "last reason" companions: a count without a reason is not
-        -- something a user can act on, so the reason rides along.
-        local reasons = {
-            { "last-render-error", driverState.lastRenderError },
-            { "last-rank-record-error", tooltipDebugState.lastRankRecordError },
-            { "last-row-tooltip-error", browserDebugState.lastRowTooltipError },
-            { "last-score-colour-reason", tooltipDebugState.lastScoreColorReason },
-            { "last-cache-listener-error", cacheDebugState.lastListenerError },
-            { "last-scanner-listener-error", scannerDebugState.lastListenerError },
-            { "last-record-rejected-reason", syncDebugState.lastRecordRejectedReason },
-            { "last-evicted-kind", syncDebugState.lastEvictedKind },
-            { "last-frame-hook-error", framesDebugState.lastHookCallbackError },
-            { "last-options-action-failure", optionsDebugState.lastActionFailure },
-        }
-        local missingReasons = {}
-        for _, entry in ipairs(reasons) do
-            local needle = entry[1] .. "="
-            if surfacesText:find(needle, 1, true) == nil then
-                missingReasons[#missingReasons + 1] = needle
-            end
-        end
-        check(#missingReasons == 0,
-            "/ex debug prints the last reason beside each counter",
-            "not printed: " .. table.concat(missingReasons, ", "))
-    end
-
-    -- ---------------------------------------------------------------------------
-    -- The bounded-callback boundary (final hardening pass).
-    --
-    -- A raise inside a HookScript handler or a hooksecurefunc post-hook does
-    -- NOT stay inside this add-on: it unwinds through the client's own frame
-    -- script, so the rest of Blizzard's handler for that frame never runs.
-    -- The player sees a broken character pane and the add-on has no idea why.
-    --
-    -- So every callback the Extras registers is wrapped, and a raise inside
-    -- one is caught, counted and named instead of escaping.
-    -- ---------------------------------------------------------------------------
-    do
-        local frames = namespace.Frames
-        check(type(frames) == "table" and type(frames.GetDebugState) == "function",
-            "the equipment-frame module publishes its diagnostic snapshot",
-            "frames=" .. tostring(type(frames)))
-
-        local host = REALG["PaperDollFrame"]
-        -- The character PANE's OnShow is the live trigger: the paper doll
-        -- carries no `hidden` attribute, so it is shown from the moment it is
-        -- created, its OnShow fired long before this add-on loaded, and a hook
-        -- on it could never fire again. The pane IS hidden at creation, so
-        -- its OnShow fires once per pane open.
-        --
-        -- The OnSizeChanged hook is the POSITION refresh, and it is hooked
-        -- only when the frame declares that script -- the paper doll declares
-        -- no OnSizeChanged on any client, and an unguarded HookScript raises
-        -- (the failure that aborted the MAIN add-on's Retail load in 0.7.8).
-        local characterFrame = REALG["CharacterFrame"]
-        local summary = REALG["TacoTip_ExtrasCharacterSummary"]
-        local handler = nil
-        if type(characterFrame) == "table" and type(characterFrame.GetScript) == "function" then
-            handler = characterFrame:GetScript("OnHide")
-        end
-        check(type(handler) == "function",
-            "the character PANE's OnHide hook is registered",
-            "frame=" .. tostring(type(characterFrame)) .. " handler=" .. tostring(type(handler)))
-        local showHandler = nil
-        if type(characterFrame) == "table" and type(characterFrame.GetScript) == "function" then
-            showHandler = characterFrame:GetScript("OnShow")
-        end
-        check(type(showHandler) == "function",
-            "the character PANE's OnShow hook is registered (the live trigger)",
-            "frame=" .. tostring(type(characterFrame)) .. " handler=" .. tostring(type(showHandler)))
-        check(type(host) == "table" and type(host.GetScript) == "function"
-            and host:GetScript("OnSizeChanged") == nil,
-            "the paper doll's OnSizeChanged hook is NOT registered -- the frame declares no such script",
-            "host=" .. tostring(type(host))
-                .. " handler=" .. tostring(host and host.GetScript and host:GetScript("OnSizeChanged")))
-
-        local before = namespace.Frames.GetDebugState()
-        -- The INJECTION POINT. The block's rows are cleared with an UNGUARDED
-        -- SetText when the pane hides (hideRows), so a raise there is exactly a
-        -- raise inside a hooked callback. The rows hang off the block, and the
-        -- mock registers a child on its parent the way the client does.
-        local rows = type(summary) == "table" and rawget(summary, "__children") or nil
-        local row = nil
-        for _, child in ipairs(rows or {}) do
-            if type(child) == "table" and rawget(child, "__methods")
-                and rawget(child, "__methods").SetText then
-                row = child
-                break
-            end
-        end
-        local rowMethods = row and rawget(row, "__methods") or nil
-        local originalSetText = rowMethods and rowMethods.SetText or nil
-        local raised = false
-        if rowMethods and originalSetText then
-            rowMethods.SetText = function()
-                raised = true
-                error("harness: injected row SetText raise")
-            end
-        end
-        local escaped = false
-        if type(handler) == "function" then
-            local ok = pcall(handler, characterFrame)
-            escaped = not ok
-        end
-        if rowMethods and originalSetText then
-            rowMethods.SetText = originalSetText
         end
 
-        check(raised,
-            "the injected raise really reached the hooked callback",
-            "raised=" .. tostring(raised))
-        check(not escaped,
-            "a raise inside a hooked callback does not escape into the client",
-            "escaped=" .. tostring(escaped))
-        local after = namespace.Frames.GetDebugState()
-        check(after.hookCallbackErrors == (before.hookCallbackErrors or 0) + 1,
-            "a raise inside a hooked callback is counted",
-            "hookCallbackErrors " .. tostring(before.hookCallbackErrors)
-                .. " -> " .. tostring(after.hookCallbackErrors))
-        check(type(after.lastHookCallbackError) == "string"
-            and after.lastHookCallbackError:find("injected row SetText raise", 1, true) ~= nil,
-            "the hooked callback's failure is named",
-            "lastHookCallbackError=" .. tostring(after.lastHookCallbackError))
-    end
-
-    -- ---------------------------------------------------------------------------
-    -- The counted options-action boundary (final hardening pass).
-    --
-    -- "Comfortable rows" and "Shaman Blue" wrote their setting and then
-    -- DISCARDED the result of RankBrowser.RebuildUI. A raising rebuild left
-    -- the player with a ticked box, an unchanged window, and no message and
-    -- no count. The result is captured now, the failure is counted, and the
-    -- player is told in one plain chat line.
-    -- ---------------------------------------------------------------------------
-    do
-        local options = namespace.Options
-        check(type(options) == "table" and type(options.GetDebugState) == "function",
-            "the options module publishes its diagnostic snapshot",
-            "options=" .. tostring(type(options)))
-
-        local box = REALG["TacoTip_ExtrasOptionComfortableRows"]
-        check(type(box) == "table" and type(box.GetScript) == "function",
-            "the 'Comfortable rows' checkbox exists",
-            "box=" .. tostring(type(box)))
-        local click = nil
-        if type(box) == "table" and type(box.GetScript) == "function" then
-            click = box:GetScript("OnClick")
-        end
-        check(type(click) == "function",
-            "the 'Comfortable rows' checkbox has its click handler",
-            "click=" .. tostring(type(click)))
-
-        local browser = namespace.RankBrowser
-        local originalRebuild = browser.RebuildUI
-        browser.RebuildUI = function()
-            error("harness: injected RebuildUI raise")
-        end
-        local chatLinesBefore = #CHAT
-        local escaped = false
-        if type(click) == "function" then
-            box:SetChecked(true)
-            local ok = pcall(click, box)
-            escaped = not ok
-        end
-        browser.RebuildUI = originalRebuild
-
-        check(not escaped,
-            "a raising leaderboard rebuild does not escape the checkbox",
-            "escaped=" .. tostring(escaped))
-        local state = namespace.Options.GetDebugState()
-        check(state.actionFailures >= 1,
-            "a raising leaderboard rebuild is counted",
-            "actionFailures=" .. tostring(state.actionFailures))
-        check(type(state.lastActionFailure) == "string"
-            and state.lastActionFailure:find("injected RebuildUI raise", 1, true) ~= nil,
-            "the failing options action is named",
-            "lastActionFailure=" .. tostring(state.lastActionFailure))
-        local said = false
-        for index = chatLinesBefore + 1, #CHAT do
-            if tostring(CHAT[index]):find("could not be rebuilt", 1, true) ~= nil then
-                said = true
-                break
-            end
-        end
-        check(said,
-            "the player is told in one chat line that the window was not rebuilt",
-            "chat lines added=" .. tostring(#CHAT - chatLinesBefore))
-    end
-
-    -- ---------------------------------------------------------------------------
-    -- The counters the surfaces block prints must actually MOVE (final hunter
-    -- M-3 / M-5). A printed zero that can never become a one is decoration.
-    -- ---------------------------------------------------------------------------
-    do
-        -- M-3, Cache half: the fan-out is pcall-guarded so one bad listener
-        -- cannot stop the others or abort a publish that has already been
-        -- committed -- but the guard made the failure invisible: the cache
-        -- entry was already mutated when the listener raised, so the update
-        -- was lost with nothing said and nothing counted.
-        local cacheBefore = namespace.Cache.GetDebugState()
-        local raisingCacheListener = function()
-            error("harness: injected Cache listener raise")
-        end
-        namespace.Cache.Subscribe(raisingCacheListener)
-        namespace.Cache.Begin("Harness-M3-Cache-Guid", 900001, "harness-m3")
-        namespace.Cache.Unsubscribe(raisingCacheListener)
-        local cacheAfter = namespace.Cache.GetDebugState()
-        check(cacheAfter.listenerErrors == (cacheBefore.listenerErrors or 0) + 1,
-            "a raising cache listener is counted",
-            "listenerErrors " .. tostring(cacheBefore.listenerErrors)
-                .. " -> " .. tostring(cacheAfter.listenerErrors))
-        check(type(cacheAfter.lastListenerError) == "string"
-            and cacheAfter.lastListenerError:find("injected Cache listener raise", 1, true) ~= nil,
-            "the raising cache listener's message is recorded",
-            "lastListenerError=" .. tostring(cacheAfter.lastListenerError))
-
-        -- M-3, Scanner half: the same guard on the scan's state fan-out. The
-        -- new state was already published when the listener raised, so the
-        -- update was lost with nothing said and nothing counted.
-        local scannerBefore = namespace.Scanner.GetDebugState()
-        local raisingScannerListener = function()
-            error("harness: injected Scanner listener raise")
-        end
-        namespace.Scanner.Subscribe(raisingScannerListener)
-        namespace.Scanner.BeginGeneration("harness-m3-listener")
-        namespace.Scanner.Unsubscribe(raisingScannerListener)
-        local scannerAfter = namespace.Scanner.GetDebugState()
-        check(scannerAfter.listenerErrors == (scannerBefore.listenerErrors or 0) + 1,
-            "a raising scanner listener is counted",
-            "listenerErrors " .. tostring(scannerBefore.listenerErrors)
-                .. " -> " .. tostring(scannerAfter.listenerErrors))
-        check(type(scannerAfter.lastListenerError) == "string"
-            and scannerAfter.lastListenerError:find("injected Scanner listener raise", 1, true) ~= nil,
-            "the raising scanner listener's message is recorded",
-            "lastListenerError=" .. tostring(scannerAfter.lastListenerError))
-
-        -- Restore: re-drive the local scan so the scanner is COMPLETE again,
-        -- exactly where the harness found it. The pin must not leave the
-        -- session in a state the later phases would read as a pending scan.
-        namespace.Core.RequestLocalScan("harness-m3-restore")
-        for _, frame in ipairs(FRAMES_BY_REGISTRATION) do
-            if type(frame) == "table" and type(frame.GetScript) == "function"
-                and type(frame:GetScript("OnUpdate")) == "function" then
-                local script = frame:GetScript("OnUpdate")
-                if type(script) == "function" then
-                    pcall(script, frame)
+        -- ------------------------------------------------------------------
+        -- Stage-1 coverage pins (Oracle §2.1-§2.4 carry-forward). Every arm
+        -- below executes in production but never fired in the harness: RAID
+        -- and INSTANCE_CHAT answers, the CHANNEL-active answer, the end-to-end
+        -- CHAT_MSG_ADDON threading, the legacy-global nil result, the
+        -- oversize/other/error/channel-throttle buckets, the /ex debug print
+        -- lines, and the outbound id shape. All reuse this block's send
+        -- capture, phase isolation and re-arm -- no new production seams.
+        -- ------------------------------------------------------------------
+        local runStage1Coverage = (function()
+            -- RAID: a query naming RAID is answered on RAID, nowhere else.
+            local coverageSavedRaid = REALG.IsInRaid
+            REALG.IsInRaid = function() return true end
+            isolationSweep()
+            RankSync.HandlePayload("Q;raidarm", "RAID", "Raid-Sender")
+            local raidSends = drainSends()
+            local raidST, raidLeak = 0, nil
+            for index = 1, #raidSends do
+                local tag = raidSends[index].msg:sub(1, 2)
+                if tag == "S;" or tag == "T;" then
+                    raidST = raidST + 1
+                    if raidSends[index].chatType ~= "RAID" then
+                        raidLeak = raidSends[index].chatType
+                    end
                 end
             end
-        end
+            check(raidST >= 1,
+                "a query on RAID is answered (RAID arm fires)",
+                "answers=" .. raidST)
+            check(raidLeak == nil,
+                "a query on RAID is answered on RAID, never another transport",
+                "leak=" .. tostring(raidLeak))
 
-        -- M-5: a record that fails RankDB.ValidateRecord used to be dropped
-        -- with nothing said and nothing counted -- while the VERSION mismatch
-        -- on the very same path WAS counted. A peer whose records are all
-        -- refused was undiagnosable.
-        --
-        -- Both arms are driven: the single-record arm (an "R" payload) and the
-        -- digest arm (an "S" payload, whose records ride inside it).
-        local rejectedBefore =
-            (namespace.RankSync.GetDebugState().outcomes or {}).recordRejected or 0
-        -- A well-formed R payload whose gearscore is 0: the wire carries it,
-        -- the validator refuses it (a gearscore below 1 is not a gearscore).
-        namespace.RankSync.HandlePayload(
-            "R;2;Harness-M5-Guid;HarnessM5;1;0;80;1759000000;;Knights;70;;0",
-            "GUILD", "Harness-M5-Sender")
-        local rejectedSingle = namespace.RankSync.GetDebugState()
-        check((rejectedSingle.outcomes.recordRejected or 0) == rejectedBefore + 1,
-            "a record the validator refuses is counted",
-            "recordRejected " .. tostring(rejectedBefore)
-                .. " -> " .. tostring(rejectedSingle.outcomes.recordRejected))
-        check(type(rejectedSingle.lastRecordRejectedReason) == "string"
-            and rejectedSingle.lastRecordRejectedReason ~= "",
-            "the refused record's reason is kept",
-            "lastRecordRejectedReason="
-                .. tostring(rejectedSingle.lastRecordRejectedReason))
-
-        local digestBefore = (rejectedSingle.outcomes.recordRejected or 0)
-        namespace.RankSync.HandlePayload(
-            "S;2;R;2;Harness-M5-Digest;HarnessM5D;1;0;80;1759000000;;Knights;70;;0",
-            "GUILD", "Harness-M5-Sender")
-        local rejectedDigest = namespace.RankSync.GetDebugState()
-        check((rejectedDigest.outcomes.recordRejected or 0) == digestBefore + 1,
-            "a record the validator refuses inside a digest is counted too",
-            "recordRejected " .. tostring(digestBefore)
-                .. " -> " .. tostring(rejectedDigest.outcomes.recordRejected))
-    end
-
-    -- Outbound id shape: request ids are fixed-width six hex, so no id rides
-    -- a response whole.
-    isolationSweep()
-    RankSync.RequestSync()
-    local qSends = drainSends()
-    local qCount, qBad = 0, nil
-    for index = 1, #qSends do
-        local id = qSends[index].msg:match("^Q;([^;]+)$")
-        if id then
-            qCount = qCount + 1
-            if #id ~= 6 or not id:match("^%x+$") then
-                qBad = qSends[index].msg:sub(1, 24)
+            -- INSTANCE_CHAT: answer arm plus the broadcast transport. Inside a raid
+            -- instance the group channel is INSTANCE_CHAT, not RAID.
+            local coverageSavedInstance = REALG.IsInInstance
+            REALG.IsInInstance = function() return true, "raid" end
+            isolationSweep()
+            RankSync.HandlePayload("Q;instarm", "INSTANCE_CHAT", "Inst-Sender")
+            local instSends = drainSends()
+            local instST, instLeak = 0, nil
+            for index = 1, #instSends do
+                local tag = instSends[index].msg:sub(1, 2)
+                if tag == "S;" or tag == "T;" then
+                    instST = instST + 1
+                    if instSends[index].chatType ~= "INSTANCE_CHAT" then
+                        instLeak = instSends[index].chatType
+                    end
+                end
             end
-        end
-    end
-    check(qCount >= 1 and qBad == nil,
-        "outbound request ids are fixed-width 6-hex",
-        "q=" .. qCount .. " bad=" .. tostring(qBad))
-    end)
-    runStage1Coverage()
+            check(instST >= 1,
+                "a query on INSTANCE_CHAT is answered (INSTANCE_CHAT arm fires)",
+                "answers=" .. instST)
+            check(instLeak == nil,
+                "a query on INSTANCE_CHAT is answered on INSTANCE_CHAT, never another transport",
+                "leak=" .. tostring(instLeak))
+            local ownRec = HARNESS_PLAYER_GUID and RankDB.GetRecord(HARNESS_PLAYER_GUID) or nil
+            RankSync.BroadcastRecord(ownRec or {
+                guid = HARNESS_PLAYER_GUID,
+                name = "Tester",
+                classID = 1,
+                gs = 6000,
+                timestamp = REALG.time and REALG.time() or 1000000,
+            })
+            local bcastSends = drainSends()
+            local bcastInst = false
+            for index = 1, #bcastSends do
+                if bcastSends[index].chatType == "INSTANCE_CHAT"
+                    and bcastSends[index].msg:sub(1, 2) == "R;" then
+                    bcastInst = true
+                end
+            end
+            check(bcastInst,
+                "a broadcast inside a raid instance rides INSTANCE_CHAT",
+                "sends=" .. #bcastSends)
+            REALG.IsInRaid = coverageSavedRaid
+            REALG.IsInInstance = coverageSavedInstance
 
-    gearScanner.GetCurrent = savedGetCurrent
-    gearScanner.GetFreshRemote = savedGetFreshRemote
+            -- CHANNEL-active: the arm the dead-channel pins only exercise
+            -- negatively -- a query on a live channel is answered on CHANNEL.
+            isolationSweep()
+            RankSync.HandlePayload("Q;chanarm", "CHANNEL", "Chan-Sender")
+            local chanSends = drainSends()
+            local chanST, chanLeak, chanTarget = 0, nil, nil
+            for index = 1, #chanSends do
+                local tag = chanSends[index].msg:sub(1, 2)
+                if tag == "S;" or tag == "T;" then
+                    chanST = chanST + 1
+                    if chanSends[index].chatType ~= "CHANNEL" then
+                        chanLeak = chanSends[index].chatType
+                    else
+                        chanTarget = chanSends[index].target
+                    end
+                end
+            end
+            check(chanST >= 1,
+                "a query on a live channel is answered (CHANNEL-active arm fires)",
+                "answers=" .. chanST)
+            check(chanLeak == nil and chanTarget == "7",
+                "a query on a live channel is answered on CHANNEL with the joined id",
+                "leak=" .. tostring(chanLeak) .. " target=" .. tostring(chanTarget))
 
-    -- Restore.
-    setSendResult(0)
-    if REALG.C_Timer then REALG.C_Timer.After = realAfter end
-    REALG.C_ChatInfo = savedCChatInfo
-    REALG.JoinChannelByName = savedJoinChannelByName
-    REALG.GetChannelName = savedGetChannelName
-    if savedGetTime == nil then REALG.GetTime = nil else REALG.GetTime = savedGetTime end
-    if savedIsInGroup == nil then REALG.IsInGroup = nil else REALG.IsInGroup = savedIsInGroup end
-    if savedIsInGuild == nil then REALG.IsInGuild = nil else REALG.IsInGuild = savedIsInGuild end
-    if savedIsInRaid == nil then REALG.IsInRaid = nil else REALG.IsInRaid = savedIsInRaid end
-    if savedIsInInstance == nil then REALG.IsInInstance = nil else REALG.IsInInstance = savedIsInInstance end
+            -- End to end: a real CHAT_MSG_ADDON event threads arg3/arg4 (channel /
+            -- sender) into a same-transport answer. A swapped arg3/arg4 in onEvent
+            -- would answer nothing and count a skip instead -- both halves assert.
+            isolationSweep()
+            local e2eSkipBefore = (RankSync.GetDebugState().outcomes or {}).answerNoTransport or 0
+            fireEvent("CHAT_MSG_ADDON", "TACO_GS_SYNC", "Q;e2e1", "GUILD", "E2E-Sender")
+            local e2eSends = drainSends()
+            local e2eST, e2eLeak = 0, nil
+            for index = 1, #e2eSends do
+                local tag = e2eSends[index].msg:sub(1, 2)
+                if tag == "S;" or tag == "T;" then
+                    e2eST = e2eST + 1
+                    if e2eSends[index].chatType ~= "GUILD" then
+                        e2eLeak = e2eSends[index].chatType
+                    end
+                end
+            end
+            local e2eSkipAfter = (RankSync.GetDebugState().outcomes or {}).answerNoTransport or 0
+            check(e2eST >= 1,
+                "a CHAT_MSG_ADDON query threads arg3/arg4 to an answer (end to end)",
+                "answers=" .. e2eST)
+            check(e2eLeak == nil and e2eSkipAfter == e2eSkipBefore,
+                "the event-threaded answer rides the query's own transport (GUILD), no skip",
+                "leak=" .. tostring(e2eLeak)
+                .. " skip=" .. tostring(e2eSkipBefore) .. "->" .. tostring(e2eSkipAfter))
+
+            -- Legacy global: with no C_ChatInfo the classic-family SendAddonMessage
+            -- returns nothing, which arrives as nil -- counted sendNoInfo, not an
+            -- error, and the message still goes on the wire.
+            isolationSweep()
+            local coverageSavedChat = REALG.C_ChatInfo
+            local coverageSavedLegacy = REALG.SendAddonMessage
+            REALG.C_ChatInfo = nil
+            REALG.SendAddonMessage = function(prefix, msg, chatType, target)
+                sent[#sent + 1] = {
+                    prefix = prefix, msg = msg, chatType = chatType, target = target,
+                }
+            end
+            local noInfoBefore = (RankSync.GetDebugState().outcomes or {}).sendNoInfo or 0
+            RankSync.Enqueue("Q;legacy1", "GUILD")
+            local legacySends = drainSends()
+            local noInfoAfter = (RankSync.GetDebugState().outcomes or {}).sendNoInfo or 0
+            check(noInfoAfter == noInfoBefore + 1,
+                "the legacy-global nil result is counted (sendNoInfo)",
+                "noinfo=" .. tostring(noInfoBefore) .. "->" .. tostring(noInfoAfter))
+            check(#legacySends == 1 and legacySends[1].msg == "Q;legacy1",
+                "the legacy-global send still puts the message on the wire",
+                "sends=" .. #legacySends)
+            REALG.C_ChatInfo = coverageSavedChat
+            REALG.SendAddonMessage = coverageSavedLegacy
+
+            -- Oversize: a >240 direct Enqueue is refused at the door and counted,
+            -- never queued ahead of real traffic.
+            isolationSweep()
+            local overDirectBefore = (RankSync.GetDebugState().outcomes or {}).enqueueOversize or 0
+            RankSync.Enqueue(string.rep("X", 241), "GUILD")
+            local overDirectSends = drainSends()
+            local overDirectAfter = (RankSync.GetDebugState().outcomes or {}).enqueueOversize or 0
+            check(overDirectAfter == overDirectBefore + 1,
+                "a >240 direct Enqueue is refused and counted (enqueueOversize)",
+                "oversize=" .. tostring(overDirectBefore) .. "->" .. tostring(overDirectAfter))
+            check(#overDirectSends == 0,
+                "a refused oversize message never reaches any transport",
+                "sends=" .. #overDirectSends)
+
+            -- sendOther: an unrecognized result is its own bucket, not success.
+            isolationSweep()
+            setSendResult(99)
+            local otherBefore = (RankSync.GetDebugState().outcomes or {}).sendOther or 0
+            RankSync.Enqueue("Q;other1", "GUILD")
+            drainSends()
+            local otherAfter = (RankSync.GetDebugState().outcomes or {}).sendOther or 0
+            check(otherAfter == otherBefore + 1,
+                "an unrecognized send result is counted (sendOther)",
+                "other=" .. tostring(otherBefore) .. "->" .. tostring(otherAfter))
+            setSendResult(0)
+
+            -- sendError: a raising send is counted and puts nothing on the wire.
+            isolationSweep()
+            local coverageSavedSendFn = REALG.C_ChatInfo.SendAddonMessage
+            REALG.C_ChatInfo.SendAddonMessage = function() error("boom") end
+            local errBefore = (RankSync.GetDebugState().outcomes or {}).sendError or 0
+            RankSync.Enqueue("Q;err1", "GUILD")
+            local errSends = drainSends()
+            local errAfter = (RankSync.GetDebugState().outcomes or {}).sendError or 0
+            check(errAfter == errBefore + 1,
+                "a raising send is counted (sendError)",
+                "error=" .. tostring(errBefore) .. "->" .. tostring(errAfter))
+            check(#errSends == 0,
+                "a raising send puts nothing on the wire",
+                "sends=" .. #errSends)
+            REALG.C_ChatInfo.SendAddonMessage = coverageSavedSendFn
+
+            -- Channel-throttle: same requeue shape as the addon-throttle pin, on its
+            -- own bucket -- the transient refusal keeps the item queued, no token
+            -- spent, delivered ahead of newer traffic on the next tick.
+            isolationSweep()
+            setSendResult(8)
+            local ctBefore = RankSync.GetDebugState().outcomes or {}
+            RankSync.Enqueue("Q;ct1", "GUILD")
+            drainSends()
+            local ctAfter = RankSync.GetDebugState().outcomes or {}
+            check((ctAfter.sendChannelThrottle or 0) == (ctBefore.sendChannelThrottle or 0) + 1
+                and (ctAfter.requeued or 0) == (ctBefore.requeued or 0) + 1,
+                "a channel-throttled send is counted (channel-throttle + requeued buckets)",
+                "ct=" .. tostring(ctBefore.sendChannelThrottle) .. "->" .. tostring(ctAfter.sendChannelThrottle))
+            setSendResult(0)
+            tick()
+            RankSync.Enqueue("Q;ctnormal", "GUILD")
+            local ctRetry = drain()
+            local ctRequeued, ctNewest = nil, nil
+            for index = 1, #ctRetry do
+                if ctRetry[index] == "Q;ct1" then
+                    ctRequeued = index
+                elseif ctRetry[index] == "Q;ctnormal" then
+                    ctNewest = index
+                end
+            end
+            check(ctRequeued ~= nil and ctNewest ~= nil and ctRequeued < ctNewest,
+                "a channel-throttled send is re-queued and delivered on the next tick",
+                table.concat(ctRetry, " | "))
+
+            -- /ex debug print lines: the buckets are asserted through GetDebugState
+            -- above, but the printed lines are what the operator reads -- a renamed
+            -- bucket key between Core and RankSync would pass every snapshot check
+            -- while printing zeros. Capture what the slash handler actually emits.
+            local chatBefore = #CHAT
+            REALG.TacoTipExtrasPrintDebugSnapshot()
+            local chatJoined = ""
+            for index = chatBefore + 1, #CHAT do
+                chatJoined = chatJoined .. "\n" .. tostring(CHAT[index])
+            end
+            check(chatJoined:find("/ex debug rank sync", 1, true) ~= nil,
+                "/ex debug prints the rank-sync section",
+                "lines=" .. tostring(#CHAT - chatBefore))
+            check(chatJoined:find("sends success=", 1, true) ~= nil
+                and chatJoined:find("skipped no-transport=", 1, true) ~= nil
+                and chatJoined:find("channel=", 1, true) ~= nil,
+                "/ex debug prints the outcome buckets and channel state",
+                chatJoined:sub(1, 120))
+
+            -- The surfaces block (final hunter H-3).
+            --
+            -- EVERY diagnostic counter in this add-on used to be reachable only from
+            -- this harness: the code comments said "surfaced in GetDebugState below",
+            -- and GetDebugState was read by nothing outside the harness. A counter no
+            -- user can see is a counter that cannot be acted on.
+            --
+            -- So the assertion is on the PRINTED TEXT, and against the accessor's own
+            -- value: a counter that is renamed on one side of the boundary, or
+            -- dropped from the printout, prints something else and goes red. Asserting
+            -- on the accessor alone would pass with the surface rotting again.
+            do
+                local surfacesText = chatJoined
+                check(surfacesText:find("/ex debug surfaces", 1, true) ~= nil,
+                    "/ex debug prints the surfaces block",
+                    "lines=" .. tostring(#CHAT - chatBefore))
+
+                local driverState = namespace.Tooltips.GetDriverState()
+                local tooltipDebugState = namespace.Tooltips.GetDebugState()
+                local browserDebugState = namespace.RankBrowser.GetDebugState()
+                local cacheDebugState = namespace.Cache.GetDebugState()
+                local scannerDebugState = namespace.Scanner.GetDebugState()
+                local syncDebugState = namespace.RankSync.GetDebugState()
+                local syncCounts = syncDebugState.outcomes or {}
+                local framesDebugState = namespace.Frames.GetDebugState()
+                local optionsDebugState = namespace.Options.GetDebugState()
+
+                -- Each entry: the LABEL the printout must carry, and the value it must
+                -- carry, read from the module's own accessor.
+                local printed = {
+                    { "driver mode",             driverState.mode },
+                    { "renders",                 driverState.renders },
+                    { "rows",                    driverState.rows },
+                    { "poll-ticks",              driverState.pollTicks },
+                    { "render-errors",           driverState.renderErrors },
+                    { "rank-record-errors",      tooltipDebugState.rankRecordErrors },
+                    { "row-tooltip-errors",      browserDebugState.rowTooltipErrors },
+                    { "score-colour-fallbacks",  tooltipDebugState.scoreColorFallbacks },
+                    { "cache-listener-errors",   cacheDebugState.listenerErrors },
+                    { "scanner-listener-errors", scannerDebugState.listenerErrors },
+                    { "records-rejected",        syncCounts.recordRejected or 0 },
+                    { "queue-evicted",           syncCounts.queueEvicted or 0 },
+                    { "initialize-failures",     #namespace.Core.GetInitializeFailures() },
+                    { "frame-hook-errors",       framesDebugState.hookCallbackErrors },
+                    { "options-action-failures", optionsDebugState.actionFailures },
+                }
+                local notPrinted = {}
+                for _, entry in ipairs(printed) do
+                    local needle = entry[1] .. "=" .. tostring(entry[2])
+                    if surfacesText:find(needle, 1, true) == nil then
+                        notPrinted[#notPrinted + 1] = needle
+                    end
+                end
+                check(#notPrinted == 0,
+                    "/ex debug prints every diagnostic counter with its live value",
+                    "not printed: " .. table.concat(notPrinted, ", "))
+
+                -- The "last reason" companions: a count without a reason is not
+                -- something a user can act on, so the reason rides along.
+                local reasons = {
+                    { "last-render-error",           driverState.lastRenderError },
+                    { "last-rank-record-error",      tooltipDebugState.lastRankRecordError },
+                    { "last-row-tooltip-error",      browserDebugState.lastRowTooltipError },
+                    { "last-score-colour-reason",    tooltipDebugState.lastScoreColorReason },
+                    { "last-cache-listener-error",   cacheDebugState.lastListenerError },
+                    { "last-scanner-listener-error", scannerDebugState.lastListenerError },
+                    { "last-record-rejected-reason", syncDebugState.lastRecordRejectedReason },
+                    { "last-evicted-kind",           syncDebugState.lastEvictedKind },
+                    { "last-frame-hook-error",       framesDebugState.lastHookCallbackError },
+                    { "last-options-action-failure", optionsDebugState.lastActionFailure },
+                }
+                local missingReasons = {}
+                for _, entry in ipairs(reasons) do
+                    local needle = entry[1] .. "="
+                    if surfacesText:find(needle, 1, true) == nil then
+                        missingReasons[#missingReasons + 1] = needle
+                    end
+                end
+                check(#missingReasons == 0,
+                    "/ex debug prints the last reason beside each counter",
+                    "not printed: " .. table.concat(missingReasons, ", "))
+            end
+
+            -- ---------------------------------------------------------------------------
+            -- The bounded-callback boundary (final hardening pass).
+            --
+            -- A raise inside a HookScript handler or a hooksecurefunc post-hook does
+            -- NOT stay inside this add-on: it unwinds through the client's own frame
+            -- script, so the rest of Blizzard's handler for that frame never runs.
+            -- The player sees a broken character pane and the add-on has no idea why.
+            --
+            -- So every callback the Extras registers is wrapped, and a raise inside
+            -- one is caught, counted and named instead of escaping.
+            -- ---------------------------------------------------------------------------
+            do
+                local frames = namespace.Frames
+                check(type(frames) == "table" and type(frames.GetDebugState) == "function",
+                    "the equipment-frame module publishes its diagnostic snapshot",
+                    "frames=" .. tostring(type(frames)))
+
+                local host = REALG["PaperDollFrame"]
+                -- The character PANE's OnShow is the live trigger: the paper doll
+                -- carries no `hidden` attribute, so it is shown from the moment it is
+                -- created, its OnShow fired long before this add-on loaded, and a hook
+                -- on it could never fire again. The pane IS hidden at creation, so
+                -- its OnShow fires once per pane open.
+                --
+                -- The OnSizeChanged hook is the POSITION refresh, and it is hooked
+                -- only when the frame declares that script -- the paper doll declares
+                -- no OnSizeChanged on any client, and an unguarded HookScript raises
+                -- (the failure that aborted the MAIN add-on's Retail load in 0.7.8).
+                local characterFrame = REALG["CharacterFrame"]
+                local summary = REALG["TacoTip_ExtrasCharacterSummary"]
+                local handler = nil
+                if type(characterFrame) == "table" and type(characterFrame.GetScript) == "function" then
+                    handler = characterFrame:GetScript("OnHide")
+                end
+                check(type(handler) == "function",
+                    "the character PANE's OnHide hook is registered",
+                    "frame=" .. tostring(type(characterFrame)) .. " handler=" .. tostring(type(handler)))
+                local showHandler = nil
+                if type(characterFrame) == "table" and type(characterFrame.GetScript) == "function" then
+                    showHandler = characterFrame:GetScript("OnShow")
+                end
+                check(type(showHandler) == "function",
+                    "the character PANE's OnShow hook is registered (the live trigger)",
+                    "frame=" .. tostring(type(characterFrame)) .. " handler=" .. tostring(type(showHandler)))
+                check(type(host) == "table" and type(host.GetScript) == "function"
+                    and host:GetScript("OnSizeChanged") == nil,
+                    "the paper doll's OnSizeChanged hook is NOT registered -- the frame declares no such script",
+                    "host=" .. tostring(type(host))
+                    .. " handler=" .. tostring(host and host.GetScript and host:GetScript("OnSizeChanged")))
+
+                local before = namespace.Frames.GetDebugState()
+                -- The INJECTION POINT. The block's rows are cleared with an UNGUARDED
+                -- SetText when the pane hides (hideRows), so a raise there is exactly a
+                -- raise inside a hooked callback. The rows hang off the block, and the
+                -- mock registers a child on its parent the way the client does.
+                local rows = type(summary) == "table" and rawget(summary, "__children") or nil
+                local row = nil
+                for _, child in ipairs(rows or {}) do
+                    if type(child) == "table" and rawget(child, "__methods")
+                        and rawget(child, "__methods").SetText then
+                        row = child
+                        break
+                    end
+                end
+                local rowMethods = row and rawget(row, "__methods") or nil
+                local originalSetText = rowMethods and rowMethods.SetText or nil
+                local raised = false
+                if rowMethods and originalSetText then
+                    rowMethods.SetText = function()
+                        raised = true
+                        error("harness: injected row SetText raise")
+                    end
+                end
+                local escaped = false
+                if type(handler) == "function" then
+                    local ok = pcall(handler, characterFrame)
+                    escaped = not ok
+                end
+                if rowMethods and originalSetText then
+                    rowMethods.SetText = originalSetText
+                end
+
+                check(raised,
+                    "the injected raise really reached the hooked callback",
+                    "raised=" .. tostring(raised))
+                check(not escaped,
+                    "a raise inside a hooked callback does not escape into the client",
+                    "escaped=" .. tostring(escaped))
+                local after = namespace.Frames.GetDebugState()
+                check(after.hookCallbackErrors == (before.hookCallbackErrors or 0) + 1,
+                    "a raise inside a hooked callback is counted",
+                    "hookCallbackErrors " .. tostring(before.hookCallbackErrors)
+                    .. " -> " .. tostring(after.hookCallbackErrors))
+                check(type(after.lastHookCallbackError) == "string"
+                    and after.lastHookCallbackError:find("injected row SetText raise", 1, true) ~= nil,
+                    "the hooked callback's failure is named",
+                    "lastHookCallbackError=" .. tostring(after.lastHookCallbackError))
+            end
+
+            -- ---------------------------------------------------------------------------
+            -- The counted options-action boundary (final hardening pass).
+            --
+            -- "Comfortable rows" and "Shaman Blue" wrote their setting and then
+            -- DISCARDED the result of RankBrowser.RebuildUI. A raising rebuild left
+            -- the player with a ticked box, an unchanged window, and no message and
+            -- no count. The result is captured now, the failure is counted, and the
+            -- player is told in one plain chat line.
+            -- ---------------------------------------------------------------------------
+            do
+                local options = namespace.Options
+                check(type(options) == "table" and type(options.GetDebugState) == "function",
+                    "the options module publishes its diagnostic snapshot",
+                    "options=" .. tostring(type(options)))
+
+                local box = REALG["TacoTip_ExtrasOptionComfortableRows"]
+                check(type(box) == "table" and type(box.GetScript) == "function",
+                    "the 'Comfortable rows' checkbox exists",
+                    "box=" .. tostring(type(box)))
+                local click = nil
+                if type(box) == "table" and type(box.GetScript) == "function" then
+                    click = box:GetScript("OnClick")
+                end
+                check(type(click) == "function",
+                    "the 'Comfortable rows' checkbox has its click handler",
+                    "click=" .. tostring(type(click)))
+
+                local browser = namespace.RankBrowser
+                local originalRebuild = browser.RebuildUI
+                browser.RebuildUI = function()
+                    error("harness: injected RebuildUI raise")
+                end
+                local chatLinesBefore = #CHAT
+                local escaped = false
+                if type(click) == "function" then
+                    box:SetChecked(true)
+                    local ok = pcall(click, box)
+                    escaped = not ok
+                end
+                browser.RebuildUI = originalRebuild
+
+                check(not escaped,
+                    "a raising leaderboard rebuild does not escape the checkbox",
+                    "escaped=" .. tostring(escaped))
+                local state = namespace.Options.GetDebugState()
+                check(state.actionFailures >= 1,
+                    "a raising leaderboard rebuild is counted",
+                    "actionFailures=" .. tostring(state.actionFailures))
+                check(type(state.lastActionFailure) == "string"
+                    and state.lastActionFailure:find("injected RebuildUI raise", 1, true) ~= nil,
+                    "the failing options action is named",
+                    "lastActionFailure=" .. tostring(state.lastActionFailure))
+                local said = false
+                for index = chatLinesBefore + 1, #CHAT do
+                    if tostring(CHAT[index]):find("could not be rebuilt", 1, true) ~= nil then
+                        said = true
+                        break
+                    end
+                end
+                check(said,
+                    "the player is told in one chat line that the window was not rebuilt",
+                    "chat lines added=" .. tostring(#CHAT - chatLinesBefore))
+            end
+
+            -- ---------------------------------------------------------------------------
+            -- The counters the surfaces block prints must actually MOVE (final hunter
+            -- M-3 / M-5). A printed zero that can never become a one is decoration.
+            -- ---------------------------------------------------------------------------
+            do
+                -- M-3, Cache half: the fan-out is pcall-guarded so one bad listener
+                -- cannot stop the others or abort a publish that has already been
+                -- committed -- but the guard made the failure invisible: the cache
+                -- entry was already mutated when the listener raised, so the update
+                -- was lost with nothing said and nothing counted.
+                local cacheBefore = namespace.Cache.GetDebugState()
+                local raisingCacheListener = function()
+                    error("harness: injected Cache listener raise")
+                end
+                namespace.Cache.Subscribe(raisingCacheListener)
+                namespace.Cache.Begin("Harness-M3-Cache-Guid", 900001, "harness-m3")
+                namespace.Cache.Unsubscribe(raisingCacheListener)
+                local cacheAfter = namespace.Cache.GetDebugState()
+                check(cacheAfter.listenerErrors == (cacheBefore.listenerErrors or 0) + 1,
+                    "a raising cache listener is counted",
+                    "listenerErrors " .. tostring(cacheBefore.listenerErrors)
+                    .. " -> " .. tostring(cacheAfter.listenerErrors))
+                check(type(cacheAfter.lastListenerError) == "string"
+                    and cacheAfter.lastListenerError:find("injected Cache listener raise", 1, true) ~= nil,
+                    "the raising cache listener's message is recorded",
+                    "lastListenerError=" .. tostring(cacheAfter.lastListenerError))
+
+                -- M-3, Scanner half: the same guard on the scan's state fan-out. The
+                -- new state was already published when the listener raised, so the
+                -- update was lost with nothing said and nothing counted.
+                local scannerBefore = namespace.Scanner.GetDebugState()
+                local raisingScannerListener = function()
+                    error("harness: injected Scanner listener raise")
+                end
+                namespace.Scanner.Subscribe(raisingScannerListener)
+                namespace.Scanner.BeginGeneration("harness-m3-listener")
+                namespace.Scanner.Unsubscribe(raisingScannerListener)
+                local scannerAfter = namespace.Scanner.GetDebugState()
+                check(scannerAfter.listenerErrors == (scannerBefore.listenerErrors or 0) + 1,
+                    "a raising scanner listener is counted",
+                    "listenerErrors " .. tostring(scannerBefore.listenerErrors)
+                    .. " -> " .. tostring(scannerAfter.listenerErrors))
+                check(type(scannerAfter.lastListenerError) == "string"
+                    and scannerAfter.lastListenerError:find("injected Scanner listener raise", 1, true) ~= nil,
+                    "the raising scanner listener's message is recorded",
+                    "lastListenerError=" .. tostring(scannerAfter.lastListenerError))
+
+                -- Restore: re-drive the local scan so the scanner is COMPLETE again,
+                -- exactly where the harness found it. The pin must not leave the
+                -- session in a state the later phases would read as a pending scan.
+                namespace.Core.RequestLocalScan("harness-m3-restore")
+                for _, frame in ipairs(FRAMES_BY_REGISTRATION) do
+                    if type(frame) == "table" and type(frame.GetScript) == "function"
+                        and type(frame:GetScript("OnUpdate")) == "function" then
+                        local script = frame:GetScript("OnUpdate")
+                        if type(script) == "function" then
+                            pcall(script, frame)
+                        end
+                    end
+                end
+
+                -- M-5: a record that fails RankDB.ValidateRecord used to be dropped
+                -- with nothing said and nothing counted -- while the VERSION mismatch
+                -- on the very same path WAS counted. A peer whose records are all
+                -- refused was undiagnosable.
+                --
+                -- Both arms are driven: the single-record arm (an "R" payload) and the
+                -- digest arm (an "S" payload, whose records ride inside it).
+                local rejectedBefore =
+                    (namespace.RankSync.GetDebugState().outcomes or {}).recordRejected or 0
+                -- A well-formed R payload whose gearscore is 0: the wire carries it,
+                -- the validator refuses it (a gearscore below 1 is not a gearscore).
+                namespace.RankSync.HandlePayload(
+                    "R;2;Harness-M5-Guid;HarnessM5;1;0;80;1759000000;;Knights;70;;0",
+                    "GUILD", "Harness-M5-Sender")
+                local rejectedSingle = namespace.RankSync.GetDebugState()
+                check((rejectedSingle.outcomes.recordRejected or 0) == rejectedBefore + 1,
+                    "a record the validator refuses is counted",
+                    "recordRejected " .. tostring(rejectedBefore)
+                    .. " -> " .. tostring(rejectedSingle.outcomes.recordRejected))
+                check(type(rejectedSingle.lastRecordRejectedReason) == "string"
+                    and rejectedSingle.lastRecordRejectedReason ~= "",
+                    "the refused record's reason is kept",
+                    "lastRecordRejectedReason="
+                    .. tostring(rejectedSingle.lastRecordRejectedReason))
+
+                local digestBefore = (rejectedSingle.outcomes.recordRejected or 0)
+                namespace.RankSync.HandlePayload(
+                    "S;2;R;2;Harness-M5-Digest;HarnessM5D;1;0;80;1759000000;;Knights;70;;0",
+                    "GUILD", "Harness-M5-Sender")
+                local rejectedDigest = namespace.RankSync.GetDebugState()
+                check((rejectedDigest.outcomes.recordRejected or 0) == digestBefore + 1,
+                    "a record the validator refuses inside a digest is counted too",
+                    "recordRejected " .. tostring(digestBefore)
+                    .. " -> " .. tostring(rejectedDigest.outcomes.recordRejected))
+            end
+
+            -- Outbound id shape: request ids are fixed-width six hex, so no id rides
+            -- a response whole.
+            isolationSweep()
+            RankSync.RequestSync()
+            local qSends = drainSends()
+            local qCount, qBad = 0, nil
+            for index = 1, #qSends do
+                local id = qSends[index].msg:match("^Q;([^;]+)$")
+                if id then
+                    qCount = qCount + 1
+                    if #id ~= 6 or not id:match("^%x+$") then
+                        qBad = qSends[index].msg:sub(1, 24)
+                    end
+                end
+            end
+            check(qCount >= 1 and qBad == nil,
+                "outbound request ids are fixed-width 6-hex",
+                "q=" .. qCount .. " bad=" .. tostring(qBad))
+        end)
+        runStage1Coverage()
+
+        gearScanner.GetCurrent = savedGetCurrent
+        gearScanner.GetFreshRemote = savedGetFreshRemote
+
+        -- Restore.
+        setSendResult(0)
+        if REALG.C_Timer then REALG.C_Timer.After = realAfter end
+        REALG.C_ChatInfo = savedCChatInfo
+        REALG.JoinChannelByName = savedJoinChannelByName
+        REALG.GetChannelName = savedGetChannelName
+        if savedGetTime == nil then REALG.GetTime = nil else REALG.GetTime = savedGetTime end
+        if savedIsInGroup == nil then REALG.IsInGroup = nil else REALG.IsInGroup = savedIsInGroup end
+        if savedIsInGuild == nil then REALG.IsInGuild = nil else REALG.IsInGuild = savedIsInGuild end
+        if savedIsInRaid == nil then REALG.IsInRaid = nil else REALG.IsInRaid = savedIsInRaid end
+        if savedIsInInstance == nil then REALG.IsInInstance = nil else REALG.IsInInstance = savedIsInInstance end
     end)
     runQueryProtocol()
 end
@@ -7311,717 +7566,820 @@ end
 -- pattern the query-protocol block above uses.
 -- ---------------------------------------------------------------------------
 do
-local runStage2 = (function()
-local RankDB = namespace.RankDB
-local RankSync = namespace.RankSync
-local testNow = REALG.time and REALG.time() or 1000000
-local DAY = 24 * 3600
-local MAX_CAPACITY = RankDB.MAX_CAPACITY or 20000
+    local runStage2 = (function()
+        local RankDB = namespace.RankDB
+        local RankSync = namespace.RankSync
+        local testNow = REALG.time and REALG.time() or 1000000
+        local DAY = 24 * 3600
+        local MAX_CAPACITY = RankDB.MAX_CAPACITY or 20000
 
-if type(REALG.TacoTipExtrasDB) ~= "table" then
-    REALG.TacoTipExtrasDB = {}
-end
-if type(REALG.TacoTipExtrasDB.ranks) ~= "table" then
-    REALG.TacoTipExtrasDB.ranks = {}
-end
-local ranksRoot = REALG.TacoTipExtrasDB.ranks
+        if type(REALG.TacoTipExtrasDB) ~= "table" then
+            REALG.TacoTipExtrasDB = {}
+        end
+        if type(REALG.TacoTipExtrasDB.ranks) ~= "table" then
+            REALG.TacoTipExtrasDB.ranks = {}
+        end
+        local ranksRoot = REALG.TacoTipExtrasDB.ranks
 
-local function countRows(realmKey)
-    local db = ranksRoot[realmKey]
-    if type(db) ~= "table" then return 0 end
-    local n = 0
-    for _ in pairs(db) do n = n + 1 end
-    return n
-end
+        local function countRows(realmKey)
+            local db = ranksRoot[realmKey]
+            if type(db) ~= "table" then return 0 end
+            local n = 0
+            for _ in pairs(db) do n = n + 1 end
+            return n
+        end
 
-local function visibleCount(realmKey)
-    local _, shown = RankDB.GetLeaderboard(realmKey, "all")
-    return shown or 0
-end
+        local function visibleCount(realmKey)
+            local _, shown = RankDB.GetLeaderboard(realmKey, "all")
+            return shown or 0
+        end
 
-out(("\n-- Stage 2: storage hygiene (expansion audit §6.2 Stage 2) --\n"))
+        out(("\n-- Stage 2: storage hygiene (expansion audit §6.2 Stage 2) --\n"))
 
--- Item 1: the once-per-session login prune. The base harness's C_Timer.After
--- is a deliberate no-op (:783), so the :2186 PLAYER_ENTERING_WORLD fire
--- scheduled a callback that never ran and left the once-arm unset -- which is
--- exactly why this block can install a SYNCHRONOUS runner (the same pattern
--- the query-protocol block uses) and watch the deferred callback execute.
-local savedAfter = REALG.C_Timer and REALG.C_Timer.After
-REALG.C_Timer = REALG.C_Timer or {}
-REALG.C_Timer.After = function(_, fn)
-    if type(fn) == "function" then fn() end
-    return true
-end
+        -- Item 1: the once-per-session login prune. The base harness's C_Timer.After
+        -- is a deliberate no-op (:783), so the :2186 PLAYER_ENTERING_WORLD fire
+        -- scheduled a callback that never ran and left the once-arm unset -- which is
+        -- exactly why this block can install a SYNCHRONOUS runner (the same pattern
+        -- the query-protocol block uses) and watch the deferred callback execute.
+        local savedAfter = REALG.C_Timer and REALG.C_Timer.After
+        REALG.C_Timer = REALG.C_Timer or {}
+        REALG.C_Timer.After = function(_, fn)
+            if type(fn) == "function" then fn() end
+            return true
+        end
 
-RankDB.StoreRecord({ guid = "Player-21-A1", name = "StaleA", faction = "Horde", class = "WARRIOR", gs = 1000, timestamp = testNow - 70 * DAY }, "PruneA")
-RankDB.StoreRecord({ guid = "Player-21-A2", name = "FreshA", faction = "Horde", class = "WARRIOR", gs = 1500, timestamp = testNow - 10 * DAY }, "PruneA")
-RankDB.StoreRecord({ guid = "Player-21-B1", name = "Doomed", faction = "Horde", class = "WARRIOR", gs = 1000, timestamp = testNow - 70 * DAY }, "PruneB")
+        RankDB.StoreRecord(
+        { guid = "Player-21-A1", name = "StaleA", faction = "Horde", class = "WARRIOR", gs = 1000, timestamp = testNow -
+        70 * DAY }, "PruneA")
+        RankDB.StoreRecord(
+        { guid = "Player-21-A2", name = "FreshA", faction = "Horde", class = "WARRIOR", gs = 1500, timestamp = testNow -
+        10 * DAY }, "PruneA")
+        RankDB.StoreRecord(
+        { guid = "Player-21-B1", name = "Doomed", faction = "Horde", class = "WARRIOR", gs = 1000, timestamp = testNow -
+        70 * DAY }, "PruneB")
 
-fireEvent("PLAYER_ENTERING_WORLD")
+        fireEvent("PLAYER_ENTERING_WORLD")
 
-check(RankDB.GetRecord("Player-21-A1", "PruneA") == nil,
-    "Stage2: the login prune removes rows older than the 60-day window",
-    "stale=" .. tostring(RankDB.GetRecord("Player-21-A1", "PruneA")))
-check(type(RankDB.GetRecord("Player-21-A2", "PruneA")) == "table",
-    "Stage2: the login prune keeps fresh rows")
-check(countRows("PruneA") >= 1,
-    "Stage2: the login prune keeps a realm that still holds rows",
-    "rows=" .. countRows("PruneA"))
-check(ranksRoot["PruneB"] == nil,
-    "Stage2: the login prune deletes a realm key the prune emptied",
-    "PruneB=" .. tostring(type(ranksRoot["PruneB"])))
+        check(RankDB.GetRecord("Player-21-A1", "PruneA") == nil,
+            "Stage2: the login prune removes rows older than the 60-day window",
+            "stale=" .. tostring(RankDB.GetRecord("Player-21-A1", "PruneA")))
+        check(type(RankDB.GetRecord("Player-21-A2", "PruneA")) == "table",
+            "Stage2: the login prune keeps fresh rows")
+        check(countRows("PruneA") >= 1,
+            "Stage2: the login prune keeps a realm that still holds rows",
+            "rows=" .. countRows("PruneA"))
+        check(ranksRoot["PruneB"] == nil,
+            "Stage2: the login prune deletes a realm key the prune emptied",
+            "PruneB=" .. tostring(type(ranksRoot["PruneB"])))
 
--- Once per session: a second PLAYER_ENTERING_WORLD must not re-walk the
--- database -- the arm is set by the first callback that actually runs.
-RankDB.StoreRecord({ guid = "Player-21-C1", name = "Late", faction = "Horde", class = "WARRIOR", gs = 1000, timestamp = testNow - 70 * DAY }, "PruneC")
-fireEvent("PLAYER_ENTERING_WORLD")
-check(type(RankDB.GetRecord("Player-21-C1", "PruneC")) == "table",
-    "Stage2: the login prune runs once per session (second event does not re-prune)",
-    "late=" .. tostring(RankDB.GetRecord("Player-21-C1", "PruneC")))
+        -- Once per session: a second PLAYER_ENTERING_WORLD must not re-walk the
+        -- database -- the arm is set by the first callback that actually runs.
+        RankDB.StoreRecord(
+        { guid = "Player-21-C1", name = "Late", faction = "Horde", class = "WARRIOR", gs = 1000, timestamp = testNow -
+        70 * DAY }, "PruneC")
+        fireEvent("PLAYER_ENTERING_WORLD")
+        check(type(RankDB.GetRecord("Player-21-C1", "PruneC")) == "table",
+            "Stage2: the login prune runs once per session (second event does not re-prune)",
+            "late=" .. tostring(RankDB.GetRecord("Player-21-C1", "PruneC")))
 
--- That second PLAYER_ENTERING_WORLD re-arms the enter-world trigger of the
--- scan exactly like the base harness's own fire does: whatever generation
--- got scheduled must be pumped through eventFrame OnUpdate, or every later
--- Tooltips render sees a pending scan instead of a complete one and drops
--- its rank line. Same drive shape as the base pump, bounded so a wedged
--- scan cannot hang the run.
-do
-    local pumpBound = 5
-    while pumpBound > 0 do
-        local current = namespace.Scanner and namespace.Scanner.GetCurrent() or nil
-        if type(current) ~= "table" or current.status == "complete" then break end
-        for _, frame in ipairs(FRAMES_BY_REGISTRATION) do
-            if type(frame) == "table" and type(frame.GetScript) == "function"
-                and type(frame:GetScript("OnUpdate")) == "function" then
-                fireScript(frame, "OnUpdate")
+        -- That second PLAYER_ENTERING_WORLD re-arms the enter-world trigger of the
+        -- scan exactly like the base harness's own fire does: whatever generation
+        -- got scheduled must be pumped through eventFrame OnUpdate, or every later
+        -- Tooltips render sees a pending scan instead of a complete one and drops
+        -- its rank line. Same drive shape as the base pump, bounded so a wedged
+        -- scan cannot hang the run.
+        do
+            local pumpBound = 5
+            while pumpBound > 0 do
+                local current = namespace.Scanner and namespace.Scanner.GetCurrent() or nil
+                if type(current) ~= "table" or current.status == "complete" then break end
+                for _, frame in ipairs(FRAMES_BY_REGISTRATION) do
+                    if type(frame) == "table" and type(frame.GetScript) == "function"
+                        and type(frame:GetScript("OnUpdate")) == "function" then
+                        fireScript(frame, "OnUpdate")
+                    end
+                end
+                pumpBound = pumpBound - 1
             end
         end
-        pumpBound = pumpBound - 1
-    end
-end
 
-REALG.C_Timer.After = savedAfter
+        REALG.C_Timer.After = savedAfter
 
--- Item 2: the amortized cap. The realm table is seeded directly so the whole
--- 20000-row cost is one write pass, then the cap is crossed ten times and
--- every crossing must evict exactly the one oldest row.
-local capRealm = "CapRealm"
-ranksRoot[capRealm] = {}
-for i = 0, MAX_CAPACITY - 1 do
-    ranksRoot[capRealm]["Player-31-" .. i] = {
-        guid = "Player-31-" .. i,
-        name = "P" .. i,
-        faction = "Horde",
-        class = "WARRIOR",
-        gs = 2000,
-        -- Ascending timestamps: row 0 is the oldest. All ~7 days old, i.e.
-        -- inside every age window used below.
-        timestamp = testNow - 7 * DAY + i,
-    }
-end
+        -- Item 2: the amortized cap. The realm table is seeded directly so the whole
+        -- 20000-row cost is one write pass, then the cap is crossed ten times and
+        -- every crossing must evict exactly the one oldest row.
+        local capRealm = "CapRealm"
+        ranksRoot[capRealm] = {}
+        for i = 0, MAX_CAPACITY - 1 do
+            ranksRoot[capRealm]["Player-31-" .. i] = {
+                guid = "Player-31-" .. i,
+                name = "P" .. i,
+                faction = "Horde",
+                class = "WARRIOR",
+                gs = 2000,
+                -- Ascending timestamps: row 0 is the oldest. All ~7 days old, i.e.
+                -- inside every age window used below.
+                timestamp = testNow - 7 * DAY + i,
+            }
+        end
 
-RankDB.StoreRecord({ guid = "Player-31-J1", name = "NewOne", faction = "Alliance", class = "MAGE", gs = 9000, timestamp = testNow - 6 * DAY }, capRealm)
-check(RankDB.GetRecord("Player-31-0", capRealm) == nil,
-    "Stage2: crossing the cap evicts exactly the oldest timestamped row",
-    "row0=" .. tostring(RankDB.GetRecord("Player-31-0", capRealm)))
-check(type(RankDB.GetRecord("Player-31-1", capRealm)) == "table"
-    and type(RankDB.GetRecord("Player-31-J1", capRealm)) == "table",
-    "Stage2: the newest row and the rest of the realm survive the first crossing",
-    ("row1=%s new=%s"):format(
-        tostring(type(RankDB.GetRecord("Player-31-1", capRealm)) == "table"),
-        tostring(type(RankDB.GetRecord("Player-31-J1", capRealm)) == "table")))
-check(visibleCount(capRealm) == MAX_CAPACITY and countRows(capRealm) == MAX_CAPACITY,
-    "Stage2: at the cap the reported count IS the visible set (exactly MAX_CAPACITY rows)",
-    ("visible=%d rows=%d"):format(visibleCount(capRealm), countRows(capRealm)))
+        RankDB.StoreRecord(
+        { guid = "Player-31-J1", name = "NewOne", faction = "Alliance", class = "MAGE", gs = 9000, timestamp = testNow -
+        6 * DAY }, capRealm)
+        check(RankDB.GetRecord("Player-31-0", capRealm) == nil,
+            "Stage2: crossing the cap evicts exactly the oldest timestamped row",
+            "row0=" .. tostring(RankDB.GetRecord("Player-31-0", capRealm)))
+        check(type(RankDB.GetRecord("Player-31-1", capRealm)) == "table"
+            and type(RankDB.GetRecord("Player-31-J1", capRealm)) == "table",
+            "Stage2: the newest row and the rest of the realm survive the first crossing",
+            ("row1=%s new=%s"):format(
+                tostring(type(RankDB.GetRecord("Player-31-1", capRealm)) == "table"),
+                tostring(type(RankDB.GetRecord("Player-31-J1", capRealm)) == "table")))
+        check(visibleCount(capRealm) == MAX_CAPACITY and countRows(capRealm) == MAX_CAPACITY,
+            "Stage2: at the cap the reported count IS the visible set (exactly MAX_CAPACITY rows)",
+            ("visible=%d rows=%d"):format(visibleCount(capRealm), countRows(capRealm)))
 
-for j = 2, 10 do
-    RankDB.StoreRecord({
-        guid = "Player-31-J" .. j, name = "New" .. j, faction = "Alliance",
-        class = "MAGE", gs = 8000 + j,
-        timestamp = testNow - 6 * DAY + j,
-    }, capRealm)
-end
-local evictShaped = {}
-local goneRows = {}
-for i = 0, 10 do
-    evictShaped[i] = RankDB.GetRecord("Player-31-" .. i, capRealm) == nil
-    if evictShaped[i] then goneRows[#goneRows + 1] = i end
-end
-check(#goneRows == 10 and not evictShaped[10]
-    and type(RankDB.GetRecord("Player-31-J10", capRealm)) == "table",
-    "Stage2: the ten oldest timestamps are exactly the rows evicted",
-    ("gone=%s row10=%s new=%s"):format(
-        table.concat(goneRows, ","),
-        tostring(RankDB.GetRecord("Player-31-10", capRealm) ~= nil),
-        tostring(RankDB.GetRecord("Player-31-J10", capRealm) ~= nil)))
+        for j = 2, 10 do
+            RankDB.StoreRecord({
+                guid = "Player-31-J" .. j,
+                name = "New" .. j,
+                faction = "Alliance",
+                class = "MAGE",
+                gs = 8000 + j,
+                timestamp = testNow - 6 * DAY + j,
+            }, capRealm)
+        end
+        local evictShaped = {}
+        local goneRows = {}
+        for i = 0, 10 do
+            evictShaped[i] = RankDB.GetRecord("Player-31-" .. i, capRealm) == nil
+            if evictShaped[i] then goneRows[#goneRows + 1] = i end
+        end
+        check(#goneRows == 10 and not evictShaped[10]
+            and type(RankDB.GetRecord("Player-31-J10", capRealm)) == "table",
+            "Stage2: the ten oldest timestamps are exactly the rows evicted",
+            ("gone=%s row10=%s new=%s"):format(
+                table.concat(goneRows, ","),
+                tostring(RankDB.GetRecord("Player-31-10", capRealm) ~= nil),
+                tostring(RankDB.GetRecord("Player-31-J10", capRealm) ~= nil)))
 
--- A forward-replace must never evict the newer data: the heap still holds
--- the row's OLD timestamp, so the next crossing pops that stale candidate
--- FIRST -- it re-files with the live timestamp (a store never moves a
--- timestamp backwards, and the heap stays smallest-first, so this converges)
--- instead of evicting newer data, and the genuine next-oldest row evicts on
--- its own store. Running this BEFORE any wholesale prune is what makes the
--- re-file branch real: a prune pass tears the heap down with the table.
-RankDB.StoreRecord({
-    guid = "Player-31-10", name = "RebornZero", faction = "Alliance",
-    class = "WARRIOR", gs = 9999,
-    timestamp = testNow - 3 * DAY,      -- very non-decreasing bump of row 10
-}, capRealm)
-RankDB.StoreRecord({ guid = "Player-31-J11", name = "NewEleven", faction = "Alliance", class = "MAGE", gs = 8100, timestamp = testNow - 5 * DAY + 11 }, capRealm)
-check(RankDB.GetRecord("Player-31-11", capRealm) == nil,
-    "Stage2: the crossing after a forward-replace re-files the stale candidate and evicts the next-oldest row",
-    "row11=" .. tostring(RankDB.GetRecord("Player-31-11", capRealm)))
-check(type(RankDB.GetRecord("Player-31-10", capRealm)) == "table",
-    "Stage2: the forward-replaced row survives the eviction of its old self",
-    "row10=" .. tostring(type(RankDB.GetRecord("Player-31-10", capRealm))))
+        -- A forward-replace must never evict the newer data: the heap still holds
+        -- the row's OLD timestamp, so the next crossing pops that stale candidate
+        -- FIRST -- it re-files with the live timestamp (a store never moves a
+        -- timestamp backwards, and the heap stays smallest-first, so this converges)
+        -- instead of evicting newer data, and the genuine next-oldest row evicts on
+        -- its own store. Running this BEFORE any wholesale prune is what makes the
+        -- re-file branch real: a prune pass tears the heap down with the table.
+        RankDB.StoreRecord({
+            guid = "Player-31-10",
+            name = "RebornZero",
+            faction = "Alliance",
+            class = "WARRIOR",
+            gs = 9999,
+            timestamp = testNow - 3 * DAY, -- very non-decreasing bump of row 10
+        }, capRealm)
+        RankDB.StoreRecord(
+        { guid = "Player-31-J11", name = "NewEleven", faction = "Alliance", class = "MAGE", gs = 8100, timestamp =
+        testNow - 5 * DAY + 11 }, capRealm)
+        check(RankDB.GetRecord("Player-31-11", capRealm) == nil,
+            "Stage2: the crossing after a forward-replace re-files the stale candidate and evicts the next-oldest row",
+            "row11=" .. tostring(RankDB.GetRecord("Player-31-11", capRealm)))
+        check(type(RankDB.GetRecord("Player-31-10", capRealm)) == "table",
+            "Stage2: the forward-replaced row survives the eviction of its old self",
+            "row10=" .. tostring(type(RankDB.GetRecord("Player-31-10", capRealm))))
 
-RankDB.StoreRecord({ guid = "Player-31-J12", name = "NewTwelve", faction = "Alliance", class = "MAGE", gs = 8100, timestamp = testNow - 5 * DAY + 12 }, capRealm)
-check(RankDB.GetRecord("Player-31-12", capRealm) == nil,
-    "Stage2: the next crossing keeps evicting the next-oldest live row in timestamp order",
-    "row12=" .. tostring(RankDB.GetRecord("Player-31-12", capRealm)))
-check(type(RankDB.GetRecord("Player-31-J11", capRealm)) == "table"
-    and type(RankDB.GetRecord("Player-31-J12", capRealm)) == "table",
-    "Stage2: the new rows of the post-replace crossings survive",
-    ("J11=%s J12=%s"):format(
-        tostring(type(RankDB.GetRecord("Player-31-J11", capRealm))),
-        tostring(type(RankDB.GetRecord("Player-31-J12", capRealm)))))
-check(visibleCount(capRealm) == MAX_CAPACITY and countRows(capRealm) == MAX_CAPACITY,
-    "Stage2: the count identity holds through record replacements and re-crossings",
-    ("visible=%d rows=%d"):format(visibleCount(capRealm), countRows(capRealm)))
+        RankDB.StoreRecord(
+        { guid = "Player-31-J12", name = "NewTwelve", faction = "Alliance", class = "MAGE", gs = 8100, timestamp =
+        testNow - 5 * DAY + 12 }, capRealm)
+        check(RankDB.GetRecord("Player-31-12", capRealm) == nil,
+            "Stage2: the next crossing keeps evicting the next-oldest live row in timestamp order",
+            "row12=" .. tostring(RankDB.GetRecord("Player-31-12", capRealm)))
+        check(type(RankDB.GetRecord("Player-31-J11", capRealm)) == "table"
+            and type(RankDB.GetRecord("Player-31-J12", capRealm)) == "table",
+            "Stage2: the new rows of the post-replace crossings survive",
+            ("J11=%s J12=%s"):format(
+                tostring(type(RankDB.GetRecord("Player-31-J11", capRealm))),
+                tostring(type(RankDB.GetRecord("Player-31-J12", capRealm)))))
+        check(visibleCount(capRealm) == MAX_CAPACITY and countRows(capRealm) == MAX_CAPACITY,
+            "Stage2: the count identity holds through record replacements and re-crossings",
+            ("visible=%d rows=%d"):format(visibleCount(capRealm), countRows(capRealm)))
 
--- Timestamp ties never seeded above, so the heap's guid-tiebreak arm
--- (heapLess) executes in production but never in the harness. One realm of
--- equal-timestamp rows pins it: the lexicographically smallest guid must
--- evict first.
-local tieRealm = "TieRealm"
-ranksRoot[tieRealm] = {}
-for i = 0, MAX_CAPACITY - 1 do
-    ranksRoot[tieRealm][("Player-32-%05d"):format(i)] = {
-        guid = ("Player-32-%05d"):format(i),
-        name = "T" .. i,
-        faction = "Horde",
-        class = "WARRIOR",
-        gs = 2000,
-        timestamp = testNow - 7 * DAY,
-    }
-end
-RankDB.StoreRecord({ guid = "Player-32-New", name = "TieNew", faction = "Alliance",
-    class = "MAGE", gs = 9000, timestamp = testNow - 6 * DAY }, tieRealm)
-check(RankDB.GetRecord("Player-32-00000", tieRealm) == nil
-    and countRows(tieRealm) == MAX_CAPACITY,
-    "Stage2: a timestamp tie evicts the lexicographically smallest guid first",
-    "row0=" .. tostring(RankDB.GetRecord("Player-32-00000", tieRealm)))
-check(type(RankDB.GetRecord("Player-32-19999", tieRealm)) == "table",
-    "Stage2: the largest guid survives a tie eviction",
-    "row19999=" .. tostring(type(RankDB.GetRecord("Player-32-19999", tieRealm))))
+        -- Timestamp ties never seeded above, so the heap's guid-tiebreak arm
+        -- (heapLess) executes in production but never in the harness. One realm of
+        -- equal-timestamp rows pins it: the lexicographically smallest guid must
+        -- evict first.
+        local tieRealm = "TieRealm"
+        ranksRoot[tieRealm] = {}
+        for i = 0, MAX_CAPACITY - 1 do
+            ranksRoot[tieRealm][("Player-32-%05d"):format(i)] = {
+                guid = ("Player-32-%05d"):format(i),
+                name = "T" .. i,
+                faction = "Horde",
+                class = "WARRIOR",
+                gs = 2000,
+                timestamp = testNow - 7 * DAY,
+            }
+        end
+        RankDB.StoreRecord({
+            guid = "Player-32-New",
+            name = "TieNew",
+            faction = "Alliance",
+            class = "MAGE",
+            gs = 9000,
+            timestamp = testNow - 6 * DAY
+        }, tieRealm)
+        check(RankDB.GetRecord("Player-32-00000", tieRealm) == nil
+            and countRows(tieRealm) == MAX_CAPACITY,
+            "Stage2: a timestamp tie evicts the lexicographically smallest guid first",
+            "row0=" .. tostring(RankDB.GetRecord("Player-32-00000", tieRealm)))
+        check(type(RankDB.GetRecord("Player-32-19999", tieRealm)) == "table",
+            "Stage2: the largest guid survives a tie eviction",
+            "row19999=" .. tostring(type(RankDB.GetRecord("Player-32-19999", tieRealm))))
 
--- Bookkeeping stays exact across the preserved prune path: PruneStaleRecords
--- of 20000 fresh rows down to 19998 evicts the two oldest and the count
--- equality must survive it.
-RankDB.PruneStaleRecords(capRealm, 60, 19998)
-check(visibleCount(capRealm) == 19998 and countRows(capRealm) == 19998,
-    "Stage2: the count identity survives a wholesale prune pass",
-    ("visible=%d rows=%d"):format(visibleCount(capRealm), countRows(capRealm)))
+        -- Bookkeeping stays exact across the preserved prune path: PruneStaleRecords
+        -- of 20000 fresh rows down to 19998 evicts the two oldest and the count
+        -- equality must survive it.
+        RankDB.PruneStaleRecords(capRealm, 60, 19998)
+        check(visibleCount(capRealm) == 19998 and countRows(capRealm) == 19998,
+            "Stage2: the count identity survives a wholesale prune pass",
+            ("visible=%d rows=%d"):format(visibleCount(capRealm), countRows(capRealm)))
 
-out(("\n-- Wire diet: versioned stride, realm/faction/class-string/spec-name OFF the wire --\n"))
+        out(("\n-- Wire diet: versioned stride, realm/faction/class-string/spec-name OFF the wire --\n"))
 
--- Only Classic/Forever single-realm traffic needs the wire, and Retail alone
--- is multi-realm -- so the realm field is waste: inbound records always file
--- under the LOCAL realm. Faction is storage-only (local scans); the class
--- name and spec name are render derivations, not wire data; spec rides as a
--- numeric id, then the Stage-3 cheap fields. The versioned stride is
--- R;2;guid;name;classID;gs;ilvl;ts;specID;guild;level;pvpRank;arena.
-local dietWire = RankSync.SerializeRecord({
-    guid = "Player-41-R1", name = "FromElsewhere",
-    classID = 7, specID = 0, gs = 4100, ilvl = 150, timestamp = testNow - 30,
-})
-local separators = 0
-for _ in dietWire:gmatch(";") do separators = separators + 1 end
-check(separators == 12,
-    "Wirediet: an R record serializes as thirteen fields (twelve separators)",
-    "separators=" .. tostring(separators) .. " payload=" .. tostring(dietWire))
-check(dietWire == "R;2;Player-41-R1;FromElsewhere;7;4100;150;"
-    .. tostring(testNow - 30) .. ";;;0;0;0",
-    "Wirediet: the stride is exactly R;2;guid;name;classID;gs;ilvl;ts;specID;guild;level;pvpRank;arena",
-    "payload=" .. tostring(dietWire))
-local dietBack = RankSync.DeserializeRecord(dietWire)
-check(type(dietBack) == "table" and dietBack.classID == 7
-    and dietBack.class == "SHAMAN" and dietBack.specID == 0,
-    "Wirediet: classID and (empty) specID round-trip, class token derived",
-    "class=" .. tostring(dietBack and dietBack.class)
-        .. " specID=" .. tostring(dietBack and dietBack.specID))
+        -- Only Classic/Forever single-realm traffic needs the wire, and Retail alone
+        -- is multi-realm -- so the realm field is waste: inbound records always file
+        -- under the LOCAL realm. Faction is storage-only (local scans); the class
+        -- name and spec name are render derivations, not wire data; spec rides as a
+        -- numeric id, then the Stage-3 cheap fields. The versioned stride is
+        -- R;2;guid;name;classID;gs;ilvl;ts;specID;guild;level;pvpRank;arena.
+        local dietWire = RankSync.SerializeRecord({
+            guid = "Player-41-R1",
+            name = "FromElsewhere",
+            classID = 7,
+            specID = 0,
+            gs = 4100,
+            ilvl = 150,
+            timestamp = testNow - 30,
+        })
+        local separators = 0
+        for _ in dietWire:gmatch(";") do separators = separators + 1 end
+        check(separators == 12,
+            "Wirediet: an R record serializes as thirteen fields (twelve separators)",
+            "separators=" .. tostring(separators) .. " payload=" .. tostring(dietWire))
+        check(dietWire == "R;2;Player-41-R1;FromElsewhere;7;4100;150;"
+            .. tostring(testNow - 30) .. ";;;0;0;0",
+            "Wirediet: the stride is exactly R;2;guid;name;classID;gs;ilvl;ts;specID;guild;level;pvpRank;arena",
+            "payload=" .. tostring(dietWire))
+        local dietBack = RankSync.DeserializeRecord(dietWire)
+        check(type(dietBack) == "table" and dietBack.classID == 7
+            and dietBack.class == "SHAMAN" and dietBack.specID == 0,
+            "Wirediet: classID and (empty) specID round-trip, class token derived",
+            "class=" .. tostring(dietBack and dietBack.class)
+            .. " specID=" .. tostring(dietBack and dietBack.specID))
 
-RankSync.HandlePayload(dietWire, "CHANNEL", "Sender-Other")
-check(type(RankDB.GetRecord("Player-41-R1")) == "table",
-    "Wirediet: an R record files under the LOCAL realm",
-    "local=" .. tostring(type(RankDB.GetRecord("Player-41-R1"))))
+        RankSync.HandlePayload(dietWire, "CHANNEL", "Sender-Other")
+        check(type(RankDB.GetRecord("Player-41-R1")) == "table",
+            "Wirediet: an R record files under the LOCAL realm",
+            "local=" .. tostring(type(RankDB.GetRecord("Player-41-R1"))))
 
-local homeWire = RankSync.SerializeRecord({
-    guid = "Player-41-P1", name = "HomeBody",
-    classID = 2, gs = 3500, timestamp = testNow - 25,
-})
-RankSync.HandlePayload(homeWire, "GUILD", "Sender-Home")
-check(type(RankDB.GetRecord("Player-41-P1")) == "table",
-    "Wirediet: an R record with no realm files locally",
-    "homeBody=" .. tostring(type(RankDB.GetRecord("Player-41-P1"))))
+        local homeWire = RankSync.SerializeRecord({
+            guid = "Player-41-P1",
+            name = "HomeBody",
+            classID = 2,
+            gs = 3500,
+            timestamp = testNow - 25,
+        })
+        RankSync.HandlePayload(homeWire, "GUILD", "Sender-Home")
+        check(type(RankDB.GetRecord("Player-41-P1")) == "table",
+            "Wirediet: an R record with no realm files locally",
+            "homeBody=" .. tostring(type(RankDB.GetRecord("Player-41-P1"))))
 
-RankSync.HandlePayload("S;dig;" .. RankSync.SerializeRecord({
-    guid = "Player-41-D1", name = "Digest",
-    classID = 4, specID = 0,
-    gs = 3001, timestamp = testNow - 40,
-}), "GUILD", "Sender-Digest")
-check(type(RankDB.GetRecord("Player-41-D1")) == "table",
-    "Wirediet: an S response files its record locally",
-    "digest=" .. tostring(type(RankDB.GetRecord("Player-41-D1"))))
-check(RankDB.GetRecord("Player-41-D1")
-    and RankDB.GetRecord("Player-41-D1").faction == nil,
-    "Wirediet: a wire-filed row carries no faction (storage-only, local scans)",
-    "faction=" .. tostring(RankDB.GetRecord("Player-41-D1")
-        and RankDB.GetRecord("Player-41-D1").faction))
+        RankSync.HandlePayload("S;dig;" .. RankSync.SerializeRecord({
+            guid = "Player-41-D1",
+            name = "Digest",
+            classID = 4,
+            specID = 0,
+            gs = 3001,
+            timestamp = testNow - 40,
+        }), "GUILD", "Sender-Digest")
+        check(type(RankDB.GetRecord("Player-41-D1")) == "table",
+            "Wirediet: an S response files its record locally",
+            "digest=" .. tostring(type(RankDB.GetRecord("Player-41-D1"))))
+        check(RankDB.GetRecord("Player-41-D1")
+            and RankDB.GetRecord("Player-41-D1").faction == nil,
+            "Wirediet: a wire-filed row carries no faction (storage-only, local scans)",
+            "faction=" .. tostring(RankDB.GetRecord("Player-41-D1")
+                and RankDB.GetRecord("Player-41-D1").faction))
 
--- The scan-time gate: a record the client positively identifies as foreign
--- skips the store, counted for /ex debug. Unresolvable units keep filing
--- (the harness defaults -- UnitTokenFromGUID nil -- must behave EXACTLY
--- like the unresolved case, or the immediate-register pin above would break).
-local savedResolve = REALG.UnitTokenFromGUID
-local savedSameServer = REALG.UnitIsSameServer
-REALG.UnitTokenFromGUID = function() return "nameplate1" end
-REALG.UnitIsSameServer = function() return false end
-local gateBefore = RankSync.GetDebugState().outcomes or {}
-RankSync.QueueInspectRecord({
-    guid = "Player-41-F1", name = "Foreign", faction = "Horde",
-    class = "WARRIOR", gs = 9999, timestamp = testNow - 5,
-})
-local gateAfter = RankSync.GetDebugState().outcomes or {}
-if CLIENT == "forever" then
-    check(RankDB.GetRecord("Player-41-F1") ~= nil,
-        "Stage2: WoW Forever (Camelot) single-realm cluster accepts visible players even when UnitIsSameServer returns false",
-        "filed=" .. tostring(type(RankDB.GetRecord("Player-41-F1")) == "table"))
-    check((gateAfter.scanForeignRealm or 0) == (gateBefore.scanForeignRealm or 0),
-        "Stage2: WoW Forever (Camelot) records no spurious foreign-realm skips",
-        ("before=%s after=%s"):format(
-            tostring(gateBefore.scanForeignRealm),
-            tostring(gateAfter.scanForeignRealm)))
-else
-    check(RankDB.GetRecord("Player-41-F1") == nil,
-        "Stage2: a positively-foreign scan record does not file",
-        "filed=" .. tostring(type(RankDB.GetRecord("Player-41-F1")) == "table"))
-    check((gateAfter.scanForeignRealm or 0) > (gateBefore.scanForeignRealm or 0),
-        "Stage2: the foreign-realm skip is counted for /ex debug",
-        ("before=%s after=%s"):format(
-            tostring(gateBefore.scanForeignRealm),
-            tostring(gateAfter.scanForeignRealm)))
-end
-REALG.UnitTokenFromGUID = savedResolve
-REALG.UnitIsSameServer = savedSameServer
+        -- The scan-time gate: a record the client positively identifies as foreign
+        -- skips the store, counted for /ex debug. Unresolvable units keep filing
+        -- (the harness defaults -- UnitTokenFromGUID nil -- must behave EXACTLY
+        -- like the unresolved case, or the immediate-register pin above would break).
+        local savedResolve = REALG.UnitTokenFromGUID
+        local savedSameServer = REALG.UnitIsSameServer
+        REALG.UnitTokenFromGUID = function() return "nameplate1" end
+        REALG.UnitIsSameServer = function() return false end
+        local gateBefore = RankSync.GetDebugState().outcomes or {}
+        RankSync.QueueInspectRecord({
+            guid = "Player-41-F1",
+            name = "Foreign",
+            faction = "Horde",
+            class = "WARRIOR",
+            gs = 9999,
+            timestamp = testNow - 5,
+        })
+        local gateAfter = RankSync.GetDebugState().outcomes or {}
+        if CLIENT == "forever" then
+            check(RankDB.GetRecord("Player-41-F1") ~= nil,
+                "Stage2: WoW Forever (Camelot) single-realm cluster accepts visible players even when UnitIsSameServer returns false",
+                "filed=" .. tostring(type(RankDB.GetRecord("Player-41-F1")) == "table"))
+            check((gateAfter.scanForeignRealm or 0) == (gateBefore.scanForeignRealm or 0),
+                "Stage2: WoW Forever (Camelot) records no spurious foreign-realm skips",
+                ("before=%s after=%s"):format(
+                    tostring(gateBefore.scanForeignRealm),
+                    tostring(gateAfter.scanForeignRealm)))
+        else
+            check(RankDB.GetRecord("Player-41-F1") == nil,
+                "Stage2: a positively-foreign scan record does not file",
+                "filed=" .. tostring(type(RankDB.GetRecord("Player-41-F1")) == "table"))
+            check((gateAfter.scanForeignRealm or 0) > (gateBefore.scanForeignRealm or 0),
+                "Stage2: the foreign-realm skip is counted for /ex debug",
+                ("before=%s after=%s"):format(
+                    tostring(gateBefore.scanForeignRealm),
+                    tostring(gateAfter.scanForeignRealm)))
+        end
+        REALG.UnitTokenFromGUID = savedResolve
+        REALG.UnitIsSameServer = savedSameServer
 
-out(("\n-- Wire diet: classID/specID written, source/specIcon still dead (item 3) --\n"))
+        out(("\n-- Wire diet: classID/specID written, source/specIcon still dead (item 3) --\n"))
 
-local storedDeadOK, storedDeadStatus = RankDB.StoreRecord({
-    guid = "Player-51-L", name = "OldStyle", faction = "Horde",
-    class = "WARRIOR", classID = 1, specName = "Fury", specID = 0,
-    specIcon = "Interface\\Icons\\x", source = "syncW",
-    gs = 2500, timestamp = testNow - 15,
-})
-check(storedDeadOK == true and storedDeadStatus == "stored",
-    "Wirediet: an inbound record carrying the dead fields is still accepted",
-    "status=" .. tostring(storedDeadStatus))
-local storedDead = RankDB.GetRecord("Player-51-L")
-check(storedDead ~= nil and storedDead.classID == 1 and storedDead.specID == 0
-    and storedDead.source == nil and storedDead.specIcon == nil,
-    "Wirediet: new rows write classID/specID and still drop source/specIcon",
-    ("classID=%s specID=%s source=%s specIcon=%s"):format(
-        tostring(storedDead and storedDead.classID),
-        tostring(storedDead and storedDead.specID),
-        tostring(storedDead and storedDead.source),
-        tostring(storedDead and storedDead.specIcon)))
+        local storedDeadOK, storedDeadStatus = RankDB.StoreRecord({
+            guid = "Player-51-L",
+            name = "OldStyle",
+            faction = "Horde",
+            class = "WARRIOR",
+            classID = 1,
+            specName = "Fury",
+            specID = 0,
+            specIcon = "Interface\\Icons\\x",
+            source = "syncW",
+            gs = 2500,
+            timestamp = testNow - 15,
+        })
+        check(storedDeadOK == true and storedDeadStatus == "stored",
+            "Wirediet: an inbound record carrying the dead fields is still accepted",
+            "status=" .. tostring(storedDeadStatus))
+        local storedDead = RankDB.GetRecord("Player-51-L")
+        check(storedDead ~= nil and storedDead.classID == 1 and storedDead.specID == 0
+            and storedDead.source == nil and storedDead.specIcon == nil,
+            "Wirediet: new rows write classID/specID and still drop source/specIcon",
+            ("classID=%s specID=%s source=%s specIcon=%s"):format(
+                tostring(storedDead and storedDead.classID),
+                tostring(storedDead and storedDead.specID),
+                tostring(storedDead and storedDead.source),
+                tostring(storedDead and storedDead.specIcon)))
 
--- specID rides the wire as variable-width text, so only a cap makes the
--- validator-max row a true maximum: a giant value clamps at render width
--- instead of serializing byte-for-byte, with the 240-byte door as backstop.
-local boundRec = RankDB.ValidateRecord({
-    guid = "Player-51-B", name = "Bounded", class = "WARRIOR",
-    gs = 2500, timestamp = testNow - 15, specID = 123456789,
-})
-check(boundRec ~= nil and boundRec.specID == 9999,
-    "Wirediet: an unbounded specID is capped at render width (9999), never stored whole",
-    "specID=" .. tostring(boundRec and boundRec.specID))
+        -- specID rides the wire as variable-width text, so only a cap makes the
+        -- validator-max row a true maximum: a giant value clamps at render width
+        -- instead of serializing byte-for-byte, with the 240-byte door as backstop.
+        local boundRec = RankDB.ValidateRecord({
+            guid = "Player-51-B",
+            name = "Bounded",
+            class = "WARRIOR",
+            gs = 2500,
+            timestamp = testNow - 15,
+            specID = 123456789,
+        })
+        check(boundRec ~= nil and boundRec.specID == 9999,
+            "Wirediet: an unbounded specID is capped at render width (9999), never stored whole",
+            "specID=" .. tostring(boundRec and boundRec.specID))
 
--- Pre-hygiene rows: written directly, they must keep ranking and keep their
--- dead fields -- no rewrite pass may touch them.
-ranksRoot["LegacyRealm"] = {
-    ["Player-51-X"] = {
-        guid = "Player-51-X", name = "Veteran", faction = "Alliance",
-        class = "MAGE", classID = 8, specName = "Frost",
-        specIcon = "Interface\\Icons\\frost", gs = 5001, ilvl = 200,
-        timestamp = testNow - DAY, source = "manual",
-    },
-}
-local overallV, _, _, totalV = RankDB.GetPlayerRank("Player-51-X", "LegacyRealm")
-check(overallV == 1 and totalV == 1,
-    "Stage2: pre-hygiene rows keep ranking through the new bookkeeping",
-    ("overall=%s total=%s"):format(tostring(overallV), tostring(totalV)))
-local veteran = RankDB.GetRecord("Player-51-X", "LegacyRealm")
-check(veteran ~= nil and veteran.classID == 8 and veteran.source == "manual",
-    "Stage2: pre-hygiene rows keep their dead fields, no rewrite pass touched them",
-    ("classID=%s source=%s"):format(
-        tostring(veteran and veteran.classID),
-        tostring(veteran and veteran.source)))
-local vetBack = RankSync.DeserializeRecord(RankSync.SerializeRecord(veteran))
-check(vetBack ~= nil and vetBack.classID == 8 and vetBack.class == "MAGE",
-    "Wirediet: a legacy row's classID rides the wire and derives its token",
-    "classID=" .. tostring(vetBack and vetBack.classID)
-        .. " class=" .. tostring(vetBack and vetBack.class))
+        -- Pre-hygiene rows: written directly, they must keep ranking and keep their
+        -- dead fields -- no rewrite pass may touch them.
+        ranksRoot["LegacyRealm"] = {
+            ["Player-51-X"] = {
+                guid = "Player-51-X",
+                name = "Veteran",
+                faction = "Alliance",
+                class = "MAGE",
+                classID = 8,
+                specName = "Frost",
+                specIcon = "Interface\\Icons\\frost",
+                gs = 5001,
+                ilvl = 200,
+                timestamp = testNow - DAY,
+                source = "manual",
+            },
+        }
+        local overallV, _, _, totalV = RankDB.GetPlayerRank("Player-51-X", "LegacyRealm")
+        check(overallV == 1 and totalV == 1,
+            "Stage2: pre-hygiene rows keep ranking through the new bookkeeping",
+            ("overall=%s total=%s"):format(tostring(overallV), tostring(totalV)))
+        local veteran = RankDB.GetRecord("Player-51-X", "LegacyRealm")
+        check(veteran ~= nil and veteran.classID == 8 and veteran.source == "manual",
+            "Stage2: pre-hygiene rows keep their dead fields, no rewrite pass touched them",
+            ("classID=%s source=%s"):format(
+                tostring(veteran and veteran.classID),
+                tostring(veteran and veteran.source)))
+        local vetBack = RankSync.DeserializeRecord(RankSync.SerializeRecord(veteran))
+        check(vetBack ~= nil and vetBack.classID == 8 and vetBack.class == "MAGE",
+            "Wirediet: a legacy row's classID rides the wire and derives its token",
+            "classID=" .. tostring(vetBack and vetBack.classID)
+            .. " class=" .. tostring(vetBack and vetBack.class))
 
-out(("\n-- Stage 2: the SAVED_VARIABLES_TOO_LARGE response (item 5) --\n"))
+        out(("\n-- Stage 2: the SAVED_VARIABLES_TOO_LARGE response (item 5) --\n"))
 
--- 10 days old: inside the 60-day window but past the aggressive 7-day one,
--- so ONLY the TOO_LARGE pass could take it.
-RankDB.StoreRecord({ guid = "Player-61-A", name = "Aggro", faction = "Horde", class = "WARRIOR", gs = 2000, timestamp = testNow - 10 * DAY }, "AggroRealm")
-fireEvent("SAVED_VARIABLES_TOO_LARGE", ADDON_NAME)
--- The key check must precede any GetRecord against the realm: getDB
--- re-creates an emptied realm key on read, so reading the row first would
--- resurrect "AggroRealm" and mask the deletion this check watches for.
-check(ranksRoot["AggroRealm"] == nil,
-    "Stage2: the TOO_LARGE prune deletes realms it empties",
-    "key=" .. tostring(type(ranksRoot["AggroRealm"])))
-check(RankDB.GetRecord("Player-61-A", "AggroRealm") == nil,
-    "Stage2: SAVED_VARIABLES_TOO_LARGE prunes aggressively past its 7-day window",
-    "survived=" .. tostring(RankDB.GetRecord("Player-61-A", "AggroRealm")))
+        -- 10 days old: inside the 60-day window but past the aggressive 7-day one,
+        -- so ONLY the TOO_LARGE pass could take it.
+        RankDB.StoreRecord(
+        { guid = "Player-61-A", name = "Aggro", faction = "Horde", class = "WARRIOR", gs = 2000, timestamp = testNow -
+        10 * DAY }, "AggroRealm")
+        fireEvent("SAVED_VARIABLES_TOO_LARGE", ADDON_NAME)
+        -- The key check must precede any GetRecord against the realm: getDB
+        -- re-creates an emptied realm key on read, so reading the row first would
+        -- resurrect "AggroRealm" and mask the deletion this check watches for.
+        check(ranksRoot["AggroRealm"] == nil,
+            "Stage2: the TOO_LARGE prune deletes realms it empties",
+            "key=" .. tostring(type(ranksRoot["AggroRealm"])))
+        check(RankDB.GetRecord("Player-61-A", "AggroRealm") == nil,
+            "Stage2: SAVED_VARIABLES_TOO_LARGE prunes aggressively past its 7-day window",
+            "survived=" .. tostring(RankDB.GetRecord("Player-61-A", "AggroRealm")))
 
-RankDB.StoreRecord({ guid = "Player-61-F", name = "Kept", faction = "Horde", class = "WARRIOR", gs = 2000, timestamp = testNow - 2 * DAY }, "Aggro2Realm")
-fireEvent("SAVED_VARIABLES_TOO_LARGE", ADDON_NAME)
-check(type(RankDB.GetRecord("Player-61-F", "Aggro2Realm")) == "table",
-    "Stage2: the TOO_LARGE prune keeps rows inside its 7-day window")
+        RankDB.StoreRecord(
+        { guid = "Player-61-F", name = "Kept", faction = "Horde", class = "WARRIOR", gs = 2000, timestamp = testNow -
+        2 * DAY }, "Aggro2Realm")
+        fireEvent("SAVED_VARIABLES_TOO_LARGE", ADDON_NAME)
+        check(type(RankDB.GetRecord("Player-61-F", "Aggro2Realm")) == "table",
+            "Stage2: the TOO_LARGE prune keeps rows inside its 7-day window")
 
-RankDB.StoreRecord({ guid = "Player-61-B", name = "NotOurProblem", faction = "Horde", class = "WARRIOR", gs = 2000, timestamp = testNow - 10 * DAY }, "Aggro3Realm")
-fireEvent("SAVED_VARIABLES_TOO_LARGE", "SomeOtherAddOn")
-check(type(RankDB.GetRecord("Player-61-B", "Aggro3Realm")) == "table",
-    "Stage2: a TOO_LARGE event for another add-on does not prune")
+        RankDB.StoreRecord(
+        { guid = "Player-61-B", name = "NotOurProblem", faction = "Horde", class = "WARRIOR", gs = 2000, timestamp =
+        testNow - 10 * DAY }, "Aggro3Realm")
+        fireEvent("SAVED_VARIABLES_TOO_LARGE", "SomeOtherAddOn")
+        check(type(RankDB.GetRecord("Player-61-B", "Aggro3Realm")) == "table",
+            "Stage2: a TOO_LARGE event for another add-on does not prune")
 
-RankDB.StoreRecord({ guid = "Player-61-C", name = "Again", faction = "Horde", class = "WARRIOR", gs = 2000, timestamp = testNow - 10 * DAY }, "Aggro4Realm")
-RankDB.StoreRecord({ guid = "Player-61-C2", name = "AgainTwo", faction = "Horde", class = "WARRIOR", gs = 2000, timestamp = testNow - 10 * DAY }, "Aggro4Realm")
-fireEvent("SAVED_VARIABLES_TOO_LARGE", ADDON_NAME)
+        RankDB.StoreRecord(
+        { guid = "Player-61-C", name = "Again", faction = "Horde", class = "WARRIOR", gs = 2000, timestamp = testNow -
+        10 * DAY }, "Aggro4Realm")
+        RankDB.StoreRecord(
+        { guid = "Player-61-C2", name = "AgainTwo", faction = "Horde", class = "WARRIOR", gs = 2000, timestamp = testNow -
+        10 * DAY }, "Aggro4Realm")
+        fireEvent("SAVED_VARIABLES_TOO_LARGE", ADDON_NAME)
 
--- The junk-realm-key arm: a non-table value under ranks is deleted outright
--- (getDB would otherwise paper it over with a fresh table until the end of
--- time). Placed before the row-absence check below on purpose: GetRecord
--- re-creates a realm key on read, so the check itself resurrects the emptied
--- Aggro4Realm key (the same trap the AggroRealm comment above names) -- and
--- a pass run after it would count that resurrection too. Here the aggressive
--- fire just deleted every realm it emptied, so the pass deletes exactly the
--- junk key.
-ranksRoot["JunkRealm"] = "not-a-table"
-local _, junkRealmsDeleted = RankDB.PruneAllRealms()
-check(ranksRoot["JunkRealm"] == nil,
-    "Stage2: PruneAllRealms deletes a non-table junk realm key",
-    "key=" .. tostring(type(ranksRoot["JunkRealm"])))
-check(junkRealmsDeleted == 1,
-    "Stage2: the junk-key pass deletes exactly the junk key",
-    "deleted=" .. tostring(junkRealmsDeleted))
-check(RankDB.GetRecord("Player-61-C", "Aggro4Realm") == nil
-    and RankDB.GetRecord("Player-61-C2", "Aggro4Realm") == nil,
-    "Stage2: the TOO_LARGE prune is not once-per-session")
+        -- The junk-realm-key arm: a non-table value under ranks is deleted outright
+        -- (getDB would otherwise paper it over with a fresh table until the end of
+        -- time). Placed before the row-absence check below on purpose: GetRecord
+        -- re-creates a realm key on read, so the check itself resurrects the emptied
+        -- Aggro4Realm key (the same trap the AggroRealm comment above names) -- and
+        -- a pass run after it would count that resurrection too. Here the aggressive
+        -- fire just deleted every realm it emptied, so the pass deletes exactly the
+        -- junk key.
+        ranksRoot["JunkRealm"] = "not-a-table"
+        local _, junkRealmsDeleted = RankDB.PruneAllRealms()
+        check(ranksRoot["JunkRealm"] == nil,
+            "Stage2: PruneAllRealms deletes a non-table junk realm key",
+            "key=" .. tostring(type(ranksRoot["JunkRealm"])))
+        check(junkRealmsDeleted == 1,
+            "Stage2: the junk-key pass deletes exactly the junk key",
+            "deleted=" .. tostring(junkRealmsDeleted))
+        check(RankDB.GetRecord("Player-61-C", "Aggro4Realm") == nil
+            and RankDB.GetRecord("Player-61-C2", "Aggro4Realm") == nil,
+            "Stage2: the TOO_LARGE prune is not once-per-session")
 
-out(("\n-- Stage 3: cheap expanded fields (13-field R;2 stride) --\n"))
+        out(("\n-- Stage 3: cheap expanded fields (13-field R;2 stride) --\n"))
 
--- 1. The full stride round-trips every field, positional, empty-safe.
-local stage3Full = {
-    guid = "Player-71-F", name = "Full",
-    classID = 8, specID = 577, gs = 4900, ilvl = 145,
-    timestamp = testNow - 40,
-    guild = "KnightsOfTheRound", level = 80, pvpRank = 11, arena = 2100,
-}
-local stage3Wire = RankSync.SerializeRecord(stage3Full)
-local stage3Seps = 0
-for _ in stage3Wire:gmatch(";") do stage3Seps = stage3Seps + 1 end
-local stage3Back = RankSync.DeserializeRecord(stage3Wire)
-check(stage3Seps == 12
-    and type(stage3Back) == "table"
-    and stage3Back.guid == "Player-71-F"
-    and stage3Back.specID == 577
-    and stage3Back.guild == "KnightsOfTheRound"
-    and stage3Back.level == 80
-    and stage3Back.pvpRank == 11
-    and stage3Back.arena == 2100,
-    "R2 round-trips all thirteen fields",
-    "payload=" .. tostring(stage3Wire)
-        .. " guild=" .. tostring(stage3Back and stage3Back.guild))
-RankSync.HandlePayload(stage3Wire, "CHANNEL", "Sender-Stage3")
+        -- 1. The full stride round-trips every field, positional, empty-safe.
+        local stage3Full = {
+            guid = "Player-71-F",
+            name = "Full",
+            classID = 8,
+            specID = 577,
+            gs = 4900,
+            ilvl = 145,
+            timestamp = testNow - 40,
+            guild = "KnightsOfTheRound",
+            level = 80,
+            pvpRank = 11,
+            arena = 2100,
+        }
+        local stage3Wire = RankSync.SerializeRecord(stage3Full)
+        local stage3Seps = 0
+        for _ in stage3Wire:gmatch(";") do stage3Seps = stage3Seps + 1 end
+        local stage3Back = RankSync.DeserializeRecord(stage3Wire)
+        check(stage3Seps == 12
+            and type(stage3Back) == "table"
+            and stage3Back.guid == "Player-71-F"
+            and stage3Back.specID == 577
+            and stage3Back.guild == "KnightsOfTheRound"
+            and stage3Back.level == 80
+            and stage3Back.pvpRank == 11
+            and stage3Back.arena == 2100,
+            "R2 round-trips all thirteen fields",
+            "payload=" .. tostring(stage3Wire)
+            .. " guild=" .. tostring(stage3Back and stage3Back.guild))
+        RankSync.HandlePayload(stage3Wire, "CHANNEL", "Sender-Stage3")
 
--- 2. Pre-release single stride: the diet "1" is refused and counted, "2" files.
-local verBefore = (RankSync.GetDebugState().outcomes or {}).versionReject or 0
-local dietRefused = RankSync.DeserializeRecord(
-    "R;1;Player-71-O;Oldie;1;3821;124;1759000000;;;;0;0;0") == nil
-local verAfter = (RankSync.GetDebugState().outcomes or {}).versionReject or 0
-check(dietRefused and verAfter == verBefore + 1
-    and type(RankDB.GetRecord("Player-71-F")) == "table",
-    "old version is refused and counted, R2 accepted",
-    "refused=" .. tostring(dietRefused)
-        .. " rejects=" .. tostring(verBefore) .. "->" .. tostring(verAfter))
+        -- 2. Pre-release single stride: the diet "1" is refused and counted, "2" files.
+        local verBefore = (RankSync.GetDebugState().outcomes or {}).versionReject or 0
+        local dietRefused = RankSync.DeserializeRecord(
+            "R;1;Player-71-O;Oldie;1;3821;124;1759000000;;;;0;0;0") == nil
+        local verAfter = (RankSync.GetDebugState().outcomes or {}).versionReject or 0
+        check(dietRefused and verAfter == verBefore + 1
+            and type(RankDB.GetRecord("Player-71-F")) == "table",
+            "old version is refused and counted, R2 accepted",
+            "refused=" .. tostring(dietRefused)
+            .. " rejects=" .. tostring(verBefore) .. "->" .. tostring(verAfter))
 
--- 5. Guild is the expensive field: sanitized, hard-capped at 24, and ""
--- stays "" (unguilded-or-unknown, never "Unknown"-filled).
-local longGuild = "A Very Long Guild Name Indeed!!"
-RankDB.StoreRecord({ guid = "Player-71-G", name = "Capped",
-    class = "WARRIOR", classID = 1, gs = 2000, timestamp = testNow - 5,
-    guild = longGuild })
-RankDB.StoreRecord({ guid = "Player-71-E", name = "Empty",
-    class = "WARRIOR", classID = 1, gs = 1999, timestamp = testNow - 5,
-    guild = "" })
-local cappedRow = RankDB.GetRecord("Player-71-G")
-local emptyRow = RankDB.GetRecord("Player-71-E")
-check(cappedRow ~= nil and cappedRow.guild == longGuild:sub(1, 24)
-    and emptyRow ~= nil and emptyRow.guild == "",
-    "guild truncates to 24, empty stays empty",
-    "capped=" .. tostring(cappedRow and cappedRow.guild)
-        .. " empty=" .. tostring(emptyRow and emptyRow.guild))
+        -- 5. Guild is the expensive field: sanitized, hard-capped at 24, and ""
+        -- stays "" (unguilded-or-unknown, never "Unknown"-filled).
+        local longGuild = "A Very Long Guild Name Indeed!!"
+        RankDB.StoreRecord({
+            guid = "Player-71-G",
+            name = "Capped",
+            class = "WARRIOR",
+            classID = 1,
+            gs = 2000,
+            timestamp = testNow - 5,
+            guild = longGuild
+        })
+        RankDB.StoreRecord({
+            guid = "Player-71-E",
+            name = "Empty",
+            class = "WARRIOR",
+            classID = 1,
+            gs = 1999,
+            timestamp = testNow - 5,
+            guild = ""
+        })
+        local cappedRow = RankDB.GetRecord("Player-71-G")
+        local emptyRow = RankDB.GetRecord("Player-71-E")
+        check(cappedRow ~= nil and cappedRow.guild == longGuild:sub(1, 24)
+            and emptyRow ~= nil and emptyRow.guild == "",
+            "guild truncates to 24, empty stays empty",
+            "capped=" .. tostring(cappedRow and cappedRow.guild)
+            .. " empty=" .. tostring(emptyRow and emptyRow.guild))
 
--- 7. The new fields persist through the store and prune like the rest.
-RankDB.StoreRecord({ guid = "Player-71-A", name = "Aged",
-    class = "MAGE", classID = 8, gs = 1500, timestamp = testNow - 61 * DAY,
-    guild = "OldGuild", level = 70, pvpRank = 3, arena = 1200 })
-local freshRow = RankDB.GetRecord("Player-71-F")
-check(freshRow ~= nil and freshRow.guild == "KnightsOfTheRound"
-    and freshRow.level == 80 and freshRow.pvpRank == 11 and freshRow.arena == 2100,
-    "Stage-3 fields persist and prune like the rest",
-    "guild=" .. tostring(freshRow and freshRow.guild))
-RankDB.PruneStaleRecords(nil, 60, RankDB.MAX_CAPACITY or 20000)
-check(RankDB.GetRecord("Player-71-A") == nil
-    and type(RankDB.GetRecord("Player-71-F")) == "table",
-    "Stage-3 fields persist and prune like the rest (aged row pruned, fresh survives)",
-    "aged=" .. tostring(type(RankDB.GetRecord("Player-71-A"))))
+        -- 7. The new fields persist through the store and prune like the rest.
+        RankDB.StoreRecord({
+            guid = "Player-71-A",
+            name = "Aged",
+            class = "MAGE",
+            classID = 8,
+            gs = 1500,
+            timestamp = testNow - 61 * DAY,
+            guild = "OldGuild",
+            level = 70,
+            pvpRank = 3,
+            arena = 1200
+        })
+        local freshRow = RankDB.GetRecord("Player-71-F")
+        check(freshRow ~= nil and freshRow.guild == "KnightsOfTheRound"
+            and freshRow.level == 80 and freshRow.pvpRank == 11 and freshRow.arena == 2100,
+            "Stage-3 fields persist and prune like the rest",
+            "guild=" .. tostring(freshRow and freshRow.guild))
+        RankDB.PruneStaleRecords(nil, 60, RankDB.MAX_CAPACITY or 20000)
+        check(RankDB.GetRecord("Player-71-A") == nil
+            and type(RankDB.GetRecord("Player-71-F")) == "table",
+            "Stage-3 fields persist and prune like the rest (aged row pruned, fresh survives)",
+            "aged=" .. tostring(type(RankDB.GetRecord("Player-71-A"))))
 
--- 8. Old rows without the new fields read blanks, never noise.
-local legacyClean = RankDB.ValidateRecord({
-    guid = "Player-71-L", name = "Vet3", class = "MAGE",
-    gs = 5001, timestamp = testNow - DAY,
-})
-check(legacyClean ~= nil and legacyClean.guild == ""
-    and legacyClean.level == 0 and legacyClean.pvpRank == 0
-    and legacyClean.arena == 0,
-    "old rows without new fields read blanks",
-    "guild=" .. tostring(legacyClean and legacyClean.guild))
+        -- 8. Old rows without the new fields read blanks, never noise.
+        local legacyClean = RankDB.ValidateRecord({
+            guid = "Player-71-L",
+            name = "Vet3",
+            class = "MAGE",
+            gs = 5001,
+            timestamp = testNow - DAY,
+        })
+        check(legacyClean ~= nil and legacyClean.guild == ""
+            and legacyClean.level == 0 and legacyClean.pvpRank == 0
+            and legacyClean.arena == 0,
+            "old rows without new fields read blanks",
+            "guild=" .. tostring(legacyClean and legacyClean.guild))
 
--- 12. The stride change must not silently drop telemetry: the counted
--- buckets still enumerate after R2 traffic, and the R2-fed row is present
--- with its fields.
-local dbg3 = RankSync.GetDebugState()
-local dbgRow = RankDB.GetRecord("Player-71-F")
-check(type(dbg3) == "table" and type(dbg3.outcomes) == "table"
-    and (dbg3.outcomes.versionReject or 0) >= 1
-    and dbg3.queueDepth ~= nil and dbg3.channelState ~= nil
-    and dbgRow ~= nil and dbgRow.guild == "KnightsOfTheRound",
-    "/ex debug surfaces Stage-3-visible state",
-    "versionReject=" .. tostring(dbg3.outcomes and dbg3.outcomes.versionReject))
-
-end)
-runStage2()
+        -- 12. The stride change must not silently drop telemetry: the counted
+        -- buckets still enumerate after R2 traffic, and the R2-fed row is present
+        -- with its fields.
+        local dbg3 = RankSync.GetDebugState()
+        local dbgRow = RankDB.GetRecord("Player-71-F")
+        check(type(dbg3) == "table" and type(dbg3.outcomes) == "table"
+            and (dbg3.outcomes.versionReject or 0) >= 1
+            and dbg3.queueDepth ~= nil and dbg3.channelState ~= nil
+            and dbgRow ~= nil and dbgRow.guild == "KnightsOfTheRound",
+            "/ex debug surfaces Stage-3-visible state",
+            "versionReject=" .. tostring(dbg3.outcomes and dbg3.outcomes.versionReject))
+    end)
+    runStage2()
 end
 
 do
-local runGearStorage = (function()
-local RankDB = namespace.RankDB
-local RankSync = namespace.RankSync
-local gearScanner = namespace.Scanner
-local testNow = REALG.time and REALG.time() or 1000000
-local DAY = 24 * 3600
+    local runGearStorage = (function()
+        local RankDB = namespace.RankDB
+        local RankSync = namespace.RankSync
+        local gearScanner = namespace.Scanner
+        local testNow = REALG.time and REALG.time() or 1000000
+        local DAY = 24 * 3600
 
-out(("\n-- Stage 4: bounded persisted gear (storage) --\n"))
+        out(("\n-- Stage 4: bounded persisted gear (storage) --\n"))
 
--- The wire builds pairs in Scanner.REQUIRED_SLOTS order and RankDB
--- validates against its own GEAR_SLOTS copy (the browser harness loads no
--- Scanner, so the store cannot depend on the export). One canonical list:
-local scannerOrder = type(gearScanner) == "table" and gearScanner.REQUIRED_SLOTS
-local storeOrder = RankDB.GEAR_SLOTS
-local parity = type(scannerOrder) == "table" and #scannerOrder == #storeOrder
-if parity then
-    for index = 1, #storeOrder do
-        if scannerOrder[index] ~= storeOrder[index] then
-            parity = false
-            break
+        -- The wire builds pairs in Scanner.REQUIRED_SLOTS order and RankDB
+        -- validates against its own GEAR_SLOTS copy (the browser harness loads no
+        -- Scanner, so the store cannot depend on the export). One canonical list:
+        local scannerOrder = type(gearScanner) == "table" and gearScanner.REQUIRED_SLOTS
+        local storeOrder = RankDB.GEAR_SLOTS
+        local parity = type(scannerOrder) == "table" and #scannerOrder == #storeOrder
+        if parity then
+            for index = 1, #storeOrder do
+                if scannerOrder[index] ~= storeOrder[index] then
+                    parity = false
+                    break
+                end
+            end
         end
-    end
-end
-check(parity == true,
-    "Scanner.REQUIRED_SLOTS and RankDB.GEAR_SLOTS carry one canonical order",
-    "scanner=" .. tostring(scannerOrder and #scannerOrder)
-        .. " store=" .. tostring(storeOrder and #storeOrder))
+        check(parity == true,
+            "Scanner.REQUIRED_SLOTS and RankDB.GEAR_SLOTS carry one canonical order",
+            "scanner=" .. tostring(scannerOrder and #scannerOrder)
+            .. " store=" .. tostring(storeOrder and #storeOrder))
 
-local function gearCount(realmKey)
-    local root = REALG.TacoTipExtrasDB
-    local gear = type(root) == "table" and root.gear or nil
-    local db = type(gear) == "table" and gear[realmKey] or nil
-    if type(db) ~= "table" then return 0 end
-    local n = 0
-    for _ in pairs(db) do n = n + 1 end
-    return n
-end
+        local function gearCount(realmKey)
+            local root = REALG.TacoTipExtrasDB
+            local gear = type(root) == "table" and root.gear or nil
+            local db = type(gear) == "table" and gear[realmKey] or nil
+            if type(db) ~= "table" then return 0 end
+            local n = 0
+            for _ in pairs(db) do n = n + 1 end
+            return n
+        end
 
-local function rankCount(realmKey)
-    local root = REALG.TacoTipExtrasDB
-    local ranks = type(root) == "table" and root.ranks or nil
-    local db = type(ranks) == "table" and ranks[realmKey] or nil
-    if type(db) ~= "table" then return 0 end
-    local n = 0
-    for _ in pairs(db) do n = n + 1 end
-    return n
-end
+        local function rankCount(realmKey)
+            local root = REALG.TacoTipExtrasDB
+            local ranks = type(root) == "table" and root.ranks or nil
+            local db = type(ranks) == "table" and ranks[realmKey] or nil
+            if type(db) ~= "table" then return 0 end
+            local n = 0
+            for _ in pairs(db) do n = n + 1 end
+            return n
+        end
 
--- 11. Cap, local exemption, realm scoping.
-local capRealm = "GearCapA"
-for index = 1, 2005 do
-    RankDB.StoreGear("Player-72-G" .. index, testNow - index,
-        "1=" .. (100000 + index) .. ",5=" .. (200000 + index), capRealm)
-end
-RankDB.StoreGear(HARNESS_PLAYER_GUID, testNow - 3000, "1=777001", capRealm)
-RankDB.StoreGear("Player-72-O1", testNow - 5, "1=1", "GearCapB")
-RankDB.StoreGear("Player-72-O2", testNow - 6, "1=2", "GearCapB")
-RankDB.StoreGear("Player-72-O3", testNow - 7, "1=3", "GearCapB")
-RankDB.StoreGear("Player-72-O4", testNow - 8, "1=4", "GearCapB")
-RankDB.StoreGear("Player-72-O5", testNow - 9, "1=5", "GearCapB")
-RankDB.PruneAllRealms()
-check(gearCount(capRealm) == 2000
-    and type(RankDB.GetGear(HARNESS_PLAYER_GUID, capRealm)) == "table",
-    "gear table caps at 2000, local exempt, realm-scoped",
-    "count=" .. gearCount(capRealm))
-check(RankDB.GetGear("Player-72-G2005", capRealm) == nil
-    and RankDB.GetGear("Player-72-G2000", capRealm) == nil
-    and type(RankDB.GetGear("Player-72-G1999", capRealm)) == "table",
-    "gear eviction takes the oldest-t first",
-    "g2005=" .. tostring(RankDB.GetGear("Player-72-G2005", capRealm))
-        .. " g1999=" .. tostring(type(RankDB.GetGear("Player-72-G1999", capRealm))))
-check(gearCount("GearCapB") == 5,
-    "a second realm's gear is untouched by the first realm's cap",
-    "other=" .. gearCount("GearCapB"))
+        -- 11. Cap, local exemption, realm scoping.
+        local capRealm = "GearCapA"
+        for index = 1, 2005 do
+            RankDB.StoreGear("Player-72-G" .. index, testNow - index,
+                "1=" .. (100000 + index) .. ",5=" .. (200000 + index), capRealm)
+        end
+        RankDB.StoreGear(HARNESS_PLAYER_GUID, testNow - 3000, "1=777001", capRealm)
+        RankDB.StoreGear("Player-72-O1", testNow - 5, "1=1", "GearCapB")
+        RankDB.StoreGear("Player-72-O2", testNow - 6, "1=2", "GearCapB")
+        RankDB.StoreGear("Player-72-O3", testNow - 7, "1=3", "GearCapB")
+        RankDB.StoreGear("Player-72-O4", testNow - 8, "1=4", "GearCapB")
+        RankDB.StoreGear("Player-72-O5", testNow - 9, "1=5", "GearCapB")
+        RankDB.PruneAllRealms()
+        check(gearCount(capRealm) == 2000
+            and type(RankDB.GetGear(HARNESS_PLAYER_GUID, capRealm)) == "table",
+            "gear table caps at 2000, local exempt, realm-scoped",
+            "count=" .. gearCount(capRealm))
+        check(RankDB.GetGear("Player-72-G2005", capRealm) == nil
+            and RankDB.GetGear("Player-72-G2000", capRealm) == nil
+            and type(RankDB.GetGear("Player-72-G1999", capRealm)) == "table",
+            "gear eviction takes the oldest-t first",
+            "g2005=" .. tostring(RankDB.GetGear("Player-72-G2005", capRealm))
+            .. " g1999=" .. tostring(type(RankDB.GetGear("Player-72-G1999", capRealm))))
+        check(gearCount("GearCapB") == 5,
+            "a second realm's gear is untouched by the first realm's cap",
+            "other=" .. gearCount("GearCapB"))
 
--- 11b. The cap is enforced AT INSERT, not only at the next prune.
---
--- The gear table had a documented capacity (2,000 rows per realm) that only
--- the PRUNE pass enforced -- login, or the SAVED_VARIABLES_TOO_LARGE
--- response. Between two prunes the table grew without bound: every inbound
--- D answer added a row, so a session that received many answers could push
--- the persisted gear far past the budget the table is supposed to hold --
--- and that table is the file the client writes synchronously at logout.
---
--- The count below is read WITHOUT any prune in between, so it measures the
--- insert-time enforcement and nothing else.
-local insertRealm = "GearInsertCap"
-for index = 1, 2005 do
-    RankDB.StoreGear("Player-73-I" .. index, testNow - index,
-        "1=" .. (400000 + index), insertRealm)
-end
-check(gearCount(insertRealm) == RankDB.GEAR_MAX_ENTRIES,
-    "the gear cap is enforced at INSERT, not only at the next prune",
-    "count=" .. gearCount(insertRealm)
-        .. " cap=" .. tostring(RankDB.GEAR_MAX_ENTRIES))
-check(RankDB.GetGear("Player-73-I2005", insertRealm) == nil
-    and type(RankDB.GetGear("Player-73-I1", insertRealm)) == "table",
-    "the insert-time gear eviction takes the oldest-t first",
-    "i2005=" .. tostring(RankDB.GetGear("Player-73-I2005", insertRealm))
-        .. " i1=" .. tostring(type(RankDB.GetGear("Player-73-I1", insertRealm))))
--- The owner's own row is exempt from the count eviction, exactly as the
--- prune pass applies it (it is re-persisted on every own scan).
-RankDB.StoreGear(HARNESS_PLAYER_GUID, testNow - 5, "1=888001", insertRealm)
-check(gearCount(insertRealm) == RankDB.GEAR_MAX_ENTRIES
-    and type(RankDB.GetGear(HARNESS_PLAYER_GUID, insertRealm)) == "table",
-    "the insert-time gear eviction keeps the owner's own row",
-    "count=" .. gearCount(insertRealm)
-        .. " local=" .. tostring(type(RankDB.GetGear(HARNESS_PLAYER_GUID, insertRealm))))
+        -- 11b. The cap is enforced AT INSERT, not only at the next prune.
+        --
+        -- The gear table had a documented capacity (2,000 rows per realm) that only
+        -- the PRUNE pass enforced -- login, or the SAVED_VARIABLES_TOO_LARGE
+        -- response. Between two prunes the table grew without bound: every inbound
+        -- D answer added a row, so a session that received many answers could push
+        -- the persisted gear far past the budget the table is supposed to hold --
+        -- and that table is the file the client writes synchronously at logout.
+        --
+        -- The count below is read WITHOUT any prune in between, so it measures the
+        -- insert-time enforcement and nothing else.
+        local insertRealm = "GearInsertCap"
+        for index = 1, 2005 do
+            RankDB.StoreGear("Player-73-I" .. index, testNow - index,
+                "1=" .. (400000 + index), insertRealm)
+        end
+        check(gearCount(insertRealm) == RankDB.GEAR_MAX_ENTRIES,
+            "the gear cap is enforced at INSERT, not only at the next prune",
+            "count=" .. gearCount(insertRealm)
+            .. " cap=" .. tostring(RankDB.GEAR_MAX_ENTRIES))
+        check(RankDB.GetGear("Player-73-I2005", insertRealm) == nil
+            and type(RankDB.GetGear("Player-73-I1", insertRealm)) == "table",
+            "the insert-time gear eviction takes the oldest-t first",
+            "i2005=" .. tostring(RankDB.GetGear("Player-73-I2005", insertRealm))
+            .. " i1=" .. tostring(type(RankDB.GetGear("Player-73-I1", insertRealm))))
+        -- The owner's own row is exempt from the count eviction, exactly as the
+        -- prune pass applies it (it is re-persisted on every own scan).
+        RankDB.StoreGear(HARNESS_PLAYER_GUID, testNow - 5, "1=888001", insertRealm)
+        check(gearCount(insertRealm) == RankDB.GEAR_MAX_ENTRIES
+            and type(RankDB.GetGear(HARNESS_PLAYER_GUID, insertRealm)) == "table",
+            "the insert-time gear eviction keeps the owner's own row",
+            "count=" .. gearCount(insertRealm)
+            .. " local=" .. tostring(type(RankDB.GetGear(HARNESS_PLAYER_GUID, insertRealm))))
 
--- 12. Age prune matches the rank age semantics; emptied keys are deleted.
-RankDB.StoreGear("Player-72-A1", testNow - 61 * DAY, "1=11", "GearAgeA")
-RankDB.StoreGear("Player-72-A2", testNow - 1 * DAY, "1=12", "GearAgeA")
-RankDB.StoreGear("Player-72-B1", testNow - 61 * DAY, "1=13", "GearAgeB")
-RankDB.PruneAllRealms()
-check(RankDB.GetGear("Player-72-A1", "GearAgeA") == nil
-    and type(RankDB.GetGear("Player-72-A2", "GearAgeA")) == "table",
-    "gear age-prune matches rank age semantics",
-    "stale=" .. tostring(RankDB.GetGear("Player-72-A1", "GearAgeA")))
-check(type(REALG.TacoTipExtrasDB) == "table"
-    and type(REALG.TacoTipExtrasDB.gear) == "table"
-    and REALG.TacoTipExtrasDB.gear["GearAgeB"] == nil,
-    "the age prune deletes a gear realm key the prune emptied (no orphans)",
-    "key=" .. tostring(REALG.TacoTipExtrasDB
-        and REALG.TacoTipExtrasDB.gear and REALG.TacoTipExtrasDB.gear["GearAgeB"]))
+        -- 12. Age prune matches the rank age semantics; emptied keys are deleted.
+        RankDB.StoreGear("Player-72-A1", testNow - 61 * DAY, "1=11", "GearAgeA")
+        RankDB.StoreGear("Player-72-A2", testNow - 1 * DAY, "1=12", "GearAgeA")
+        RankDB.StoreGear("Player-72-B1", testNow - 61 * DAY, "1=13", "GearAgeB")
+        RankDB.PruneAllRealms()
+        check(RankDB.GetGear("Player-72-A1", "GearAgeA") == nil
+            and type(RankDB.GetGear("Player-72-A2", "GearAgeA")) == "table",
+            "gear age-prune matches rank age semantics",
+            "stale=" .. tostring(RankDB.GetGear("Player-72-A1", "GearAgeA")))
+        check(type(REALG.TacoTipExtrasDB) == "table"
+            and type(REALG.TacoTipExtrasDB.gear) == "table"
+            and REALG.TacoTipExtrasDB.gear["GearAgeB"] == nil,
+            "the age prune deletes a gear realm key the prune emptied (no orphans)",
+            "key=" .. tostring(REALG.TacoTipExtrasDB
+                and REALG.TacoTipExtrasDB.gear and REALG.TacoTipExtrasDB.gear["GearAgeB"]))
 
--- 13. The TOO_LARGE path halves gear (cap) while fresh ranks survive.
-local aggroRealm = "AggroGear"
-for index = 1, 1500 do
-    RankDB.StoreGear("Player-72-H" .. index, testNow - 3 * DAY,
-        "1=" .. (300000 + index), aggroRealm)
-end
-for index = 1, 100 do
-    RankDB.StoreRecord({ guid = "Player-72-R" .. index, name = "HR" .. index,
-        class = "WARRIOR", gs = 1000 + index, timestamp = testNow - 3 * DAY }, aggroRealm)
-end
-fireEvent("SAVED_VARIABLES_TOO_LARGE", ADDON_NAME)
-check(gearCount(aggroRealm) == 1000,
-    "gear aggressive-prune halves before ranks",
-    "gear=" .. gearCount(aggroRealm))
-check(rankCount(aggroRealm) == 100,
-    "ranks inside the aggressive window survive the TOO_LARGE pass",
-    "ranks=" .. rankCount(aggroRealm))
+        -- 13. The TOO_LARGE path halves gear (cap) while fresh ranks survive.
+        local aggroRealm = "AggroGear"
+        for index = 1, 1500 do
+            RankDB.StoreGear("Player-72-H" .. index, testNow - 3 * DAY,
+                "1=" .. (300000 + index), aggroRealm)
+        end
+        for index = 1, 100 do
+            RankDB.StoreRecord({
+                guid = "Player-72-R" .. index,
+                name = "HR" .. index,
+                class = "WARRIOR",
+                gs = 1000 + index,
+                timestamp = testNow - 3 * DAY
+            }, aggroRealm)
+        end
+        fireEvent("SAVED_VARIABLES_TOO_LARGE", ADDON_NAME)
+        check(gearCount(aggroRealm) == 1000,
+            "gear aggressive-prune halves before ranks",
+            "gear=" .. gearCount(aggroRealm))
+        check(rankCount(aggroRealm) == 100,
+            "ranks inside the aggressive window survive the TOO_LARGE pass",
+            "ranks=" .. rankCount(aggroRealm))
 
--- Same-t chunks of one answer carry disjoint slot sets: equal-t fills the
--- gaps instead of refusing, so reassembly is the union, never a flap.
-local mergeStoredBefore = (RankSync.GetDebugState().outcomes or {}).gearStored or 0
-RankSync.HandlePayload("D;2;m17;Player-72-M;500;1/2;1=111,5=555", "GUILD", "Peer-Merge")
-RankSync.HandlePayload("D;2;m17;Player-72-M;500;2/2;10=1010,16=1616", "GUILD", "Peer-Merge")
-local mergedGear = RankDB.GetGear("Player-72-M")
-check(mergedGear ~= nil and mergedGear.ids == "1=111,5=555,10=1010,16=1616"
-    and ((RankSync.GetDebugState().outcomes or {}).gearStored or 0) == mergeStoredBefore + 2,
-    "same-t D chunks merge disjoint slot sets (reassembly)",
-    "ids=" .. tostring(mergedGear and mergedGear.ids))
+        -- Same-t chunks of one answer carry disjoint slot sets: equal-t fills the
+        -- gaps instead of refusing, so reassembly is the union, never a flap.
+        local mergeStoredBefore = (RankSync.GetDebugState().outcomes or {}).gearStored or 0
+        RankSync.HandlePayload("D;2;m17;Player-72-M;500;1/2;1=111,5=555", "GUILD", "Peer-Merge")
+        RankSync.HandlePayload("D;2;m17;Player-72-M;500;2/2;10=1010,16=1616", "GUILD", "Peer-Merge")
+        local mergedGear = RankDB.GetGear("Player-72-M")
+        check(mergedGear ~= nil and mergedGear.ids == "1=111,5=555,10=1010,16=1616"
+            and ((RankSync.GetDebugState().outcomes or {}).gearStored or 0) == mergeStoredBefore + 2,
+            "same-t D chunks merge disjoint slot sets (reassembly)",
+            "ids=" .. tostring(mergedGear and mergedGear.ids))
 
--- F1: a far-future t clamps to the rank-side now+300 bound (ValidateRecord)
--- instead of pinning the row immortal; a later honest D then overwrites it.
--- Pre-fix the far row files at testNow+100000 and the honest D reads stale.
-RankDB.StoreGear("Player-72-F1", testNow + 100000, "1=111")
-local farRow = RankDB.GetGear("Player-72-F1")
-check(farRow ~= nil and farRow.t <= testNow + 300
-    and farRow.t < testNow + 100000,
-    "far-future gear t clamps to the now+300 bound",
-    "t=" .. tostring(farRow and farRow.t))
-local okFar = RankDB.StoreGear("Player-72-F1", testNow + 10, "1=222,5=555")
-local farOver = RankDB.GetGear("Player-72-F1")
-check(okFar == true and farOver ~= nil
-    and farOver.ids:find("1=222", 1, true) ~= nil
-    and farOver.ids:find("5=555", 1, true) ~= nil,
-    "clamped far-future gear is overwritable by a later honest D",
-    "ids=" .. tostring(farOver and farOver.ids))
+        -- F1: a far-future t clamps to the rank-side now+300 bound (ValidateRecord)
+        -- instead of pinning the row immortal; a later honest D then overwrites it.
+        -- Pre-fix the far row files at testNow+100000 and the honest D reads stale.
+        RankDB.StoreGear("Player-72-F1", testNow + 100000, "1=111")
+        local farRow = RankDB.GetGear("Player-72-F1")
+        check(farRow ~= nil and farRow.t <= testNow + 300
+            and farRow.t < testNow + 100000,
+            "far-future gear t clamps to the now+300 bound",
+            "t=" .. tostring(farRow and farRow.t))
+        local okFar = RankDB.StoreGear("Player-72-F1", testNow + 10, "1=222,5=555")
+        local farOver = RankDB.GetGear("Player-72-F1")
+        check(okFar == true and farOver ~= nil
+            and farOver.ids:find("1=222", 1, true) ~= nil
+            and farOver.ids:find("5=555", 1, true) ~= nil,
+            "clamped far-future gear is overwritable by a later honest D",
+            "ids=" .. tostring(farOver and farOver.ids))
 
--- F6: duplicate slots keep the FIRST, mirroring ParseGearIDs -- inputs are
--- canonical on both paths (no dupes possible), so this only pins the
--- invariant the mapGearRun alignment now shares.
-local dupOrdered, dupCanon = RankDB.ParseGearIDs("1=111,1=999,5=555")
-check(dupOrdered ~= nil and dupCanon == "1=111,5=555",
-    "duplicate slots keep the first (ParseGearIDs first-wins)",
-    "canon=" .. tostring(dupCanon))
+        -- F6: duplicate slots keep the FIRST, mirroring ParseGearIDs -- inputs are
+        -- canonical on both paths (no dupes possible), so this only pins the
+        -- invariant the mapGearRun alignment now shares.
+        local dupOrdered, dupCanon = RankDB.ParseGearIDs("1=111,1=999,5=555")
+        check(dupOrdered ~= nil and dupCanon == "1=111,5=555",
+            "duplicate slots keep the first (ParseGearIDs first-wins)",
+            "canon=" .. tostring(dupCanon))
 
--- F4: mixed-t interleave leaves a slot gap (no wrong data) and the next
--- answer heals it. A1 t=100 stores, B1 t=101 merges, A2 t=100 drops as
--- stale (slot 10 missing), then an equal-t 101 answer carrying the missing
--- slot fills it.
-RankDB.StoreGear("Player-72-X1", 100, "1=111")
-RankDB.StoreGear("Player-72-X1", 101, "5=555")
-local okStaleX, statusStaleX = RankDB.StoreGear("Player-72-X1", 100, "10=1010")
-local gapRow = RankDB.GetGear("Player-72-X1")
-check(okStaleX == false and statusStaleX == "stale"
-    and gapRow ~= nil and gapRow.ids:find("10=1010", 1, true) == nil,
-    "mixed-t interleave drops the stale chunk (slot gap, never wrong data)",
-    "ids=" .. tostring(gapRow and gapRow.ids))
-local okHealX = RankDB.StoreGear("Player-72-X1", 101, "10=1010,1=111,5=555")
-local healedRow = RankDB.GetGear("Player-72-X1")
-check(okHealX == true and healedRow ~= nil
-    and healedRow.ids:find("1=111", 1, true) ~= nil
-    and healedRow.ids:find("5=555", 1, true) ~= nil
-    and healedRow.ids:find("10=1010", 1, true) ~= nil,
-    "mixed-t gap self-heals on the next answer",
-    "ids=" .. tostring(healedRow and healedRow.ids))
-
-end)
-runGearStorage()
+        -- F4: mixed-t interleave leaves a slot gap (no wrong data) and the next
+        -- answer heals it. A1 t=100 stores, B1 t=101 merges, A2 t=100 drops as
+        -- stale (slot 10 missing), then an equal-t 101 answer carrying the missing
+        -- slot fills it.
+        RankDB.StoreGear("Player-72-X1", 100, "1=111")
+        RankDB.StoreGear("Player-72-X1", 101, "5=555")
+        local okStaleX, statusStaleX = RankDB.StoreGear("Player-72-X1", 100, "10=1010")
+        local gapRow = RankDB.GetGear("Player-72-X1")
+        check(okStaleX == false and statusStaleX == "stale"
+            and gapRow ~= nil and gapRow.ids:find("10=1010", 1, true) == nil,
+            "mixed-t interleave drops the stale chunk (slot gap, never wrong data)",
+            "ids=" .. tostring(gapRow and gapRow.ids))
+        local okHealX = RankDB.StoreGear("Player-72-X1", 101, "10=1010,1=111,5=555")
+        local healedRow = RankDB.GetGear("Player-72-X1")
+        check(okHealX == true and healedRow ~= nil
+            and healedRow.ids:find("1=111", 1, true) ~= nil
+            and healedRow.ids:find("5=555", 1, true) ~= nil
+            and healedRow.ids:find("10=1010", 1, true) ~= nil,
+            "mixed-t gap self-heals on the next answer",
+            "ids=" .. tostring(healedRow and healedRow.ids))
+    end)
+    runGearStorage()
 end
 
 do
@@ -8098,7 +8456,7 @@ do
         -- colour -- purple, because the number itself was the top of the raw
         -- percentile bands rather than the top of a standing.
         check(rankText:find("|cffffffff[|r", 1, true) ~= nil
-                and rankText:find("|cffffffff]|r", 1, true) ~= nil,
+            and rankText:find("|cffffffff]|r", 1, true) ~= nil,
             "Tooltips:ServerRankLine draws both brackets in white",
             "line=" .. tostring(rankText))
         check(rankText:find("|cffffffff[|r#", 1, true) == nil,
@@ -8165,7 +8523,7 @@ do
             "Tooltips:ServerRankLine uses the short GS Rank label in Detailed",
             "line=" .. tostring(detailedRank))
         check(detailedRank ~= nil and warriorSwatch ~= nil
-                and detailedRank:find(warriorSwatch, 1, true) ~= nil,
+            and detailedRank:find(warriorSwatch, 1, true) ~= nil,
             "Tooltips:ServerRankLine keeps the class name in its class colour in Detailed",
             "wanted=" .. tostring(warriorSwatch) .. " line=" .. tostring(detailedRank))
         check(detailedRank ~= nil and detailedRank:find("|A:", 1, true) == nil,
@@ -8335,7 +8693,8 @@ do
                 foundRankDisabled = true
             end
         end
-        check(foundRankDisabled == false, "Tooltips:ServerRankToggle suppresses rank line when disabled", "found=" .. tostring(foundRankDisabled))
+        check(foundRankDisabled == false, "Tooltips:ServerRankToggle suppresses rank line when disabled",
+            "found=" .. tostring(foundRankDisabled))
 
         -- Restore settings to true
         if REALG.TacoTipExtrasDB and REALG.TacoTipExtrasDB.settings and REALG.TacoTipExtrasDB.settings.tooltip then
@@ -8371,7 +8730,7 @@ do
     do
         local templateTitle = rawget(REALG, "TacoTipRankFrameTitleText")
         check(type(templateTitle) == "table"
-                and type(templateTitle.SetText) == "function",
+            and type(templateTitle.SetText) == "function",
             "the client publishes the browser frame's template title",
             "got " .. type(templateTitle))
         local bandHeight = type(namespace.RankBrowser) == "table"
@@ -8385,13 +8744,13 @@ do
         local expectedTitle = type(_G.TACOEXTRAS_LOCALE) == "table"
             and _G.TACOEXTRAS_LOCALE["LB_TITLE"] or nil
         check(type(templateTitle) == "table"
-                and type(templateTitle.GetText) == "function"
-                and expectedTitle ~= nil
-                and templateTitle:GetText() == expectedTitle,
+            and type(templateTitle.GetText) == "function"
+            and expectedTitle ~= nil
+            and templateTitle:GetText() == expectedTitle,
             "the template title carries the window title",
             "wanted=" .. tostring(expectedTitle) .. " got="
-                .. tostring(type(templateTitle) == "table"
-                    and templateTitle.GetText and templateTitle:GetText()))
+            .. tostring(type(templateTitle) == "table"
+                and templateTitle.GetText and templateTitle:GetText()))
     end
     -- ONE command family, ONE registration: /ex, /extras, /tte. The /tt
     -- family belongs to TacoTip itself, and the Extras used to add /ttgs,
@@ -8400,7 +8759,7 @@ do
     -- dispatched at all; TacoTip has no `ranks` branch). The old family must
     -- be GONE, not merely shadowed.
     check(type(REALG.SlashCmdList) == "table"
-            and type(REALG.SlashCmdList.TACOTIPEXTRAS) == "function",
+        and type(REALG.SlashCmdList.TACOTIPEXTRAS) == "function",
         "Slash handler TACOTIPEXTRAS is registered in SlashCmdList")
     check(REALG.SLASH_TACOTIPEXTRAS1 == "/ex",
         "Slash command /ex registered", "got " .. tostring(REALG.SLASH_TACOTIPEXTRAS1))
@@ -8427,19 +8786,19 @@ do
     -- The retired /tt family. A leftover alias would still be dispatched by
     -- the client and would make the add-on answer to two prefixes again.
     check(REALG.SlashCmdList.TACOTIPRANKS == nil
-            and REALG.SlashCmdList.TTEXTRAS == nil
-            and REALG.SlashCmdList.TTEXTRASDEBUG == nil,
+        and REALG.SlashCmdList.TTEXTRAS == nil
+        and REALG.SlashCmdList.TTEXTRASDEBUG == nil,
         "the Extras registers no /tt-prefixed slash handlers",
         "TACOTIPRANKS=" .. tostring(REALG.SlashCmdList.TACOTIPRANKS)
-            .. " TTEXTRAS=" .. tostring(REALG.SlashCmdList.TTEXTRAS)
-            .. " TTEXTRASDEBUG=" .. tostring(REALG.SlashCmdList.TTEXTRASDEBUG))
+        .. " TTEXTRAS=" .. tostring(REALG.SlashCmdList.TTEXTRAS)
+        .. " TTEXTRASDEBUG=" .. tostring(REALG.SlashCmdList.TTEXTRASDEBUG))
     check(REALG.SLASH_TACOTIPRANKS1 == nil
-            and REALG.SLASH_TTEXTRAS1 == nil
-            and REALG.SLASH_TTEXTRASDEBUG1 == nil,
+        and REALG.SLASH_TTEXTRAS1 == nil
+        and REALG.SLASH_TTEXTRASDEBUG1 == nil,
         "the Extras declares no /tt-prefixed slash aliases",
         "ranks1=" .. tostring(REALG.SLASH_TACOTIPRANKS1)
-            .. " ttgs1=" .. tostring(REALG.SLASH_TTEXTRAS1)
-            .. " debug1=" .. tostring(REALG.SLASH_TTEXTRASDEBUG1))
+        .. " ttgs1=" .. tostring(REALG.SLASH_TTEXTRAS1)
+        .. " debug1=" .. tostring(REALG.SLASH_TTEXTRASDEBUG1))
 
     -- The Options button must actually invoke the browser. Invoking its stored
     -- OnClick is the only way to catch a callback wired to a stale or nil
@@ -8659,14 +9018,22 @@ do
         and type(RankDB5) == "table" then
         local now5 = REALG.time and REALG.time() or 1000000
         RankDB5.StoreRecord({
-            guid = "Player-9-T51", name = "OldRankT",
-            class = "WARRIOR", classID = 1, gs = 5000, ilvl = 150,
+            guid = "Player-9-T51",
+            name = "OldRankT",
+            class = "WARRIOR",
+            classID = 1,
+            gs = 5000,
+            ilvl = 150,
             timestamp = now5 - 3600,
         })
         RankDB5.StoreGear("Player-9-T51", now5 - 1800, "1=111,5=555")
         RankDB5.StoreRecord({
-            guid = "Player-9-T52", name = "FreshRankT",
-            class = "MAGE", classID = 8, gs = 4900, ilvl = 149,
+            guid = "Player-9-T52",
+            name = "FreshRankT",
+            class = "MAGE",
+            classID = 8,
+            gs = 4900,
+            ilvl = 149,
             timestamp = now5 + 60,
         })
 
@@ -8762,312 +9129,312 @@ end
 --     keeps answering the old setting.
 -- ---------------------------------------------------------------------------
 do
-out(("\n-- level-70 policy: the setting drives the scorer --\n"))
-local ScoringP = namespace.Scoring
-local ScannerP = namespace.Scanner
-local CoreP = namespace.Core
+    out(("\n-- level-70 policy: the setting drives the scorer --\n"))
+    local ScoringP = namespace.Scoring
+    local ScannerP = namespace.Scanner
+    local CoreP = namespace.Core
 
-local function pcell(value) return { status = "complete", value = value } end
+    local function pcell(value) return { status = "complete", value = value } end
 
--- A head with three EMPTY sockets and no enchant: the fixture that makes
--- every one of the three enhancement metrics meaningful (a missing-enchant
--- delta plus two empty socket bonuses, and a completion of 0/4).
---
--- The socket cell is COMPLETE on every client, unlike the scanning fixture
--- above: the question here is the LEVEL POLICY, not the socket capability,
--- and the socket capability would otherwise mask it on the three Classic
--- clients (where GetItemStats does not exist).
-local function pLink(itemID)
-    local fields = { "item", itemID, 0, 0, 0, 0 }
-    for _ = 7, 20 do fields[#fields + 1] = 0 end
-    return "|cffffffff|H" .. table.concat(fields, ":") .. "|h[Policy Helm]|h|r"
-end
-local POLICY_LINK = pLink(50004)
-registerItem({ link = POLICY_LINK, quality = 4, level = 200, equipLoc = "INVTYPE_HEAD" })
-local function pInfo(link)
-    return { "Item", link, 4, 200, 1, "Armor", "Cloth", 1, "INVTYPE_HEAD" }
-end
-
-local function policyRevision(level)
-    local revision = {
-        classToken = pcell("WARRIOR"),
-        level = pcell(level),
-        socketCapability = pcell(true),
-        slots = {},
-    }
-    -- The same fixed slot model the scorer scores against (17 slots, shirt
-    -- and tabard excluded). Written out here because the copy in the
-    -- scoring block above is local to that block.
-    for _, slotID in ipairs({ 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 }) do
-        revision.slots[slotID] = { state = "confirmed-empty" }
+    -- A head with three EMPTY sockets and no enchant: the fixture that makes
+    -- every one of the three enhancement metrics meaningful (a missing-enchant
+    -- delta plus two empty socket bonuses, and a completion of 0/4).
+    --
+    -- The socket cell is COMPLETE on every client, unlike the scanning fixture
+    -- above: the question here is the LEVEL POLICY, not the socket capability,
+    -- and the socket capability would otherwise mask it on the three Classic
+    -- clients (where GetItemStats does not exist).
+    local function pLink(itemID)
+        local fields = { "item", itemID, 0, 0, 0, 0 }
+        for _ = 7, 20 do fields[#fields + 1] = 0 end
+        return "|cffffffff|H" .. table.concat(fields, ":") .. "|h[Policy Helm]|h|r"
     end
-    revision.slots[1] = {
-        state = "occupied",
-        itemID = pcell(50004),
-        nativeLink = pcell(POLICY_LINK),
-        quality = pcell(4),
-        scoringItemLevel = pcell(200),
-        effectiveItemLevel = pcell(200),
-        equipLoc = pcell("INVTYPE_HEAD"),
-        itemClassID = pcell(4),
-        itemSubclassID = pcell(1),
-        permanentEnchantID = pcell(0),
-        scoreGemIDs = pcell({ 0, 0, 0 }),
-        sockets = pcell({ capacity = 3, gemIDs = { 0, 0, 0 } }),
-        scopeCapablePhysicalRanged = pcell(false),
-        itemInfoValue = pInfo(POLICY_LINK),
-    }
-    return revision
-end
+    local POLICY_LINK = pLink(50004)
+    registerItem({ link = POLICY_LINK, quality = 4, level = 200, equipLoc = "INVTYPE_HEAD" })
+    local function pInfo(link)
+        return { "Item", link, 4, 200, 1, "Armor", "Cloth", 1, "INVTYPE_HEAD" }
+    end
 
--- (a) The restriction OFF: a level-60 character gets NUMERIC metrics.
-local openResult = ScoringP.Evaluate(policyRevision(60),
-    { restrictEnhancementMetricsToLevel70 = false })
-local function metricOf(result, name)
-    local metrics = type(result) == "table" and result.metrics or nil
-    return type(metrics) == "table" and metrics[name] or nil
-end
-local openPotential = metricOf(openResult, "potentialGS")
-local openDelta = metricOf(openResult, "delta")
-local openCompletion = metricOf(openResult, "completion")
-check(openPotential ~= nil and openPotential.status == "complete"
-    and type(openPotential.value) == "number",
-    "level-70 policy: with the restriction OFF a level-60 character gets a NUMERIC Potential GS",
-    "status=" .. tostring(openPotential and openPotential.status)
+    local function policyRevision(level)
+        local revision = {
+            classToken = pcell("WARRIOR"),
+            level = pcell(level),
+            socketCapability = pcell(true),
+            slots = {},
+        }
+        -- The same fixed slot model the scorer scores against (17 slots, shirt
+        -- and tabard excluded). Written out here because the copy in the
+        -- scoring block above is local to that block.
+        for _, slotID in ipairs({ 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 }) do
+            revision.slots[slotID] = { state = "confirmed-empty" }
+        end
+        revision.slots[1] = {
+            state = "occupied",
+            itemID = pcell(50004),
+            nativeLink = pcell(POLICY_LINK),
+            quality = pcell(4),
+            scoringItemLevel = pcell(200),
+            effectiveItemLevel = pcell(200),
+            equipLoc = pcell("INVTYPE_HEAD"),
+            itemClassID = pcell(4),
+            itemSubclassID = pcell(1),
+            permanentEnchantID = pcell(0),
+            scoreGemIDs = pcell({ 0, 0, 0 }),
+            sockets = pcell({ capacity = 3, gemIDs = { 0, 0, 0 } }),
+            scopeCapablePhysicalRanged = pcell(false),
+            itemInfoValue = pInfo(POLICY_LINK),
+        }
+        return revision
+    end
+
+    -- (a) The restriction OFF: a level-60 character gets NUMERIC metrics.
+    local openResult = ScoringP.Evaluate(policyRevision(60),
+        { restrictEnhancementMetricsToLevel70 = false })
+    local function metricOf(result, name)
+        local metrics = type(result) == "table" and result.metrics or nil
+        return type(metrics) == "table" and metrics[name] or nil
+    end
+    local openPotential = metricOf(openResult, "potentialGS")
+    local openDelta = metricOf(openResult, "delta")
+    local openCompletion = metricOf(openResult, "completion")
+    check(openPotential ~= nil and openPotential.status == "complete"
+        and type(openPotential.value) == "number",
+        "level-70 policy: with the restriction OFF a level-60 character gets a NUMERIC Potential GS",
+        "status=" .. tostring(openPotential and openPotential.status)
         .. " value=" .. tostring(openPotential and openPotential.value))
-check(openDelta ~= nil and openDelta.status == "complete"
-    and type(openDelta.value) == "number" and openDelta.value > 0,
-    "level-70 policy: with the restriction OFF a level-60 character gets a NUMERIC Delta",
-    "status=" .. tostring(openDelta and openDelta.status)
+    check(openDelta ~= nil and openDelta.status == "complete"
+        and type(openDelta.value) == "number" and openDelta.value > 0,
+        "level-70 policy: with the restriction OFF a level-60 character gets a NUMERIC Delta",
+        "status=" .. tostring(openDelta and openDelta.status)
         .. " value=" .. tostring(openDelta and openDelta.value))
-check(openCompletion ~= nil and openCompletion.status == "complete"
-    and type(openCompletion.value) == "table"
-    and type(openCompletion.value.opportunities) == "number"
-    and openCompletion.value.opportunities > 0,
-    "level-70 policy: with the restriction OFF a level-60 character gets a NUMERIC Completion",
-    "status=" .. tostring(openCompletion and openCompletion.status)
+    check(openCompletion ~= nil and openCompletion.status == "complete"
+        and type(openCompletion.value) == "table"
+        and type(openCompletion.value.opportunities) == "number"
+        and openCompletion.value.opportunities > 0,
+        "level-70 policy: with the restriction OFF a level-60 character gets a NUMERIC Completion",
+        "status=" .. tostring(openCompletion and openCompletion.status)
         .. " opportunities="
         .. tostring(openCompletion and openCompletion.value
             and openCompletion.value.opportunities))
 
--- (a) The restriction ON: the SAME character is still restricted (except WoW Forever where metrics show for all levels).
-local shutResult = ScoringP.Evaluate(policyRevision(60),
-    { restrictEnhancementMetricsToLevel70 = true })
-for _, name in ipairs({ "potentialGS", "delta", "completion" }) do
-    local metric = metricOf(shutResult, name)
-    if CLIENT == "forever" then
-        check(metric ~= nil and metric.status ~= "suppressed",
-            "level-70 policy: on WoW Forever enhancement metrics show for all levels ("
+    -- (a) The restriction ON: the SAME character is still restricted (except WoW Forever where metrics show for all levels).
+    local shutResult = ScoringP.Evaluate(policyRevision(60),
+        { restrictEnhancementMetricsToLevel70 = true })
+    for _, name in ipairs({ "potentialGS", "delta", "completion" }) do
+        local metric = metricOf(shutResult, name)
+        if CLIENT == "forever" then
+            check(metric ~= nil and metric.status ~= "suppressed",
+                "level-70 policy: on WoW Forever enhancement metrics show for all levels ("
                 .. name .. ")",
-            "status=" .. tostring(metric and metric.status))
-    else
-        check(metric ~= nil and metric.status == "suppressed"
-            and metric.reason == "level-policy",
-            "level-70 policy: with the restriction ON a level-60 character is still restricted ("
+                "status=" .. tostring(metric and metric.status))
+        else
+            check(metric ~= nil and metric.status == "suppressed"
+                and metric.reason == "level-policy",
+                "level-70 policy: with the restriction ON a level-60 character is still restricted ("
                 .. name .. ")",
-            "status=" .. tostring(metric and metric.status)
+                "status=" .. tostring(metric and metric.status)
                 .. " reason=" .. tostring(metric and metric.reason))
+        end
     end
-end
 
--- (b) A NIL policy is explicit: it blocks with a named reason instead of
---     silently restricting, and it is NOT the level gate's own verdict.
-local nilResult = ScoringP.Evaluate(policyRevision(60), nil)
-for _, name in ipairs({ "potentialGS", "delta", "completion" }) do
-    local metric = metricOf(nilResult, name)
-    check(metric ~= nil and metric.status ~= "suppressed"
-        and metric.reason == "enhancement-policy-missing",
-        "level-70 policy: a nil policy is an explicit failure, not a silent restriction ("
+    -- (b) A NIL policy is explicit: it blocks with a named reason instead of
+    --     silently restricting, and it is NOT the level gate's own verdict.
+    local nilResult = ScoringP.Evaluate(policyRevision(60), nil)
+    for _, name in ipairs({ "potentialGS", "delta", "completion" }) do
+        local metric = metricOf(nilResult, name)
+        check(metric ~= nil and metric.status ~= "suppressed"
+            and metric.reason == "enhancement-policy-missing",
+            "level-70 policy: a nil policy is an explicit failure, not a silent restriction ("
             .. name .. ")",
-        "status=" .. tostring(metric and metric.status)
+            "status=" .. tostring(metric and metric.status)
             .. " reason=" .. tostring(metric and metric.reason))
-end
-
--- (c) The scanner passes the user's setting through, and a settings change
---     re-evaluates the cached revision.
-if type(ScannerP) == "table" and type(CoreP) == "table"
-    and type(CoreP.GetSettings) == "function" then
-    local runtimeSettings = CoreP.GetSettings()
-    local tooltipSettings = type(runtimeSettings) == "table"
-        and runtimeSettings.tooltip or nil
-    local savedRestriction = tooltipSettings
-        and tooltipSettings.restrictEnhancementMetricsToLevel70
-    local savedUnitLevel = REALG.UnitLevel
-    local function scanNow(scanReason)
-        local generation = ScannerP.BeginGeneration(scanReason)
-        return ScannerP.RunGeneration(generation)
     end
-    local function currentMetrics()
-        local state = ScannerP.GetCurrent()
-        if type(state) ~= "table" or type(state.result) ~= "table" then
-            return nil, nil
+
+    -- (c) The scanner passes the user's setting through, and a settings change
+    --     re-evaluates the cached revision.
+    if type(ScannerP) == "table" and type(CoreP) == "table"
+        and type(CoreP.GetSettings) == "function" then
+        local runtimeSettings = CoreP.GetSettings()
+        local tooltipSettings = type(runtimeSettings) == "table"
+            and runtimeSettings.tooltip or nil
+        local savedRestriction = tooltipSettings
+            and tooltipSettings.restrictEnhancementMetricsToLevel70
+        local savedUnitLevel = REALG.UnitLevel
+        local function scanNow(scanReason)
+            local generation = ScannerP.BeginGeneration(scanReason)
+            return ScannerP.RunGeneration(generation)
         end
-        return state.result.metrics, state.result
-    end
-
-    -- A level-60 player: the character the level-70 rule exists for.
-    REALG.UnitLevel = function(unit)
-        return (unit == "player") and 60 or 0
-    end
-
-    -- The shipped default is ON: the level-70 rule applies.
-    if tooltipSettings then
-        tooltipSettings.restrictEnhancementMetricsToLevel70 = true
-    end
-    scanNow("policy-pin-restricted")
-    local restrictedMetrics, restrictedResult = currentMetrics()
-    if CLIENT == "forever" then
-        check(restrictedMetrics ~= nil
-            and restrictedMetrics.potentialGS ~= nil
-            and restrictedMetrics.potentialGS.status ~= "suppressed",
-            "level-70 policy: on WoW Forever the scanner shows enhancement metrics for a level-60 player",
-            "status=" .. tostring(restrictedMetrics and restrictedMetrics.potentialGS
-                and restrictedMetrics.potentialGS.status))
-    else
-        check(restrictedMetrics ~= nil
-            and restrictedMetrics.potentialGS ~= nil
-            and restrictedMetrics.potentialGS.status == "suppressed",
-            "level-70 policy: the scanner honours the shipped default (restricted) for a level-60 player",
-            "status=" .. tostring(restrictedMetrics and restrictedMetrics.potentialGS
-                and restrictedMetrics.potentialGS.status))
-    end
-    check(restrictedResult ~= nil and type(restrictedResult.policy) == "table"
-        and restrictedResult.policy.restrictEnhancementMetricsToLevel70 == true,
-        "level-70 policy: the scan records the policy it was computed under",
-        "policy=" .. tostring(restrictedResult and restrictedResult.policy
-            and restrictedResult.policy.restrictEnhancementMetricsToLevel70))
-
-    -- The user turns the restriction OFF. The CACHED result still answers the
-    -- old setting, so the change is re-evaluated from the cached revision --
-    -- no rescan, no re-inspection.
-    if tooltipSettings then
-        tooltipSettings.restrictEnhancementMetricsToLevel70 = false
-    end
-    local reevaluated = type(ScannerP.Reevaluate) == "function"
-        and ScannerP.Reevaluate() or 0
-    local openMetrics, openResultState = currentMetrics()
-    check(reevaluated ~= nil and reevaluated > 0,
-        "level-70 policy: a settings change re-evaluates the cached revision",
-        "re-evaluated=" .. tostring(reevaluated))
-    check(openMetrics ~= nil
-        and openMetrics.potentialGS ~= nil
-        and openMetrics.potentialGS.status ~= "suppressed",
-        "level-70 policy: with the restriction OFF the cached result stops being suppressed",
-        "status=" .. tostring(openMetrics and openMetrics.potentialGS
-            and openMetrics.potentialGS.status))
-    check(openResultState ~= nil and type(openResultState.policy) == "table"
-        and openResultState.policy.restrictEnhancementMetricsToLevel70 == false,
-        "level-70 policy: the re-evaluated result records the NEW policy",
-        "policy=" .. tostring(openResultState and openResultState.policy
-            and openResultState.policy.restrictEnhancementMetricsToLevel70))
-    -- What the level rule must NOT do is block the metric. On the three
-    -- Classic clients the socket capability is absent, and on the two
-    -- Mainline clients the scan's socket capacity is 0 (the API publishes
-    -- "EMPTY_SOCKET1".."EMPTY_SOCKET3" while Scanner.SOCKET_PREFIX is
-    -- "EMPTY_SOCKET_", so no key ever matches -- a SEPARATE socket-evidence
-    -- defect, out of this harness's scope), so the metric is blocked by the
-    -- SOCKET evidence on every client. The point of the pin is that the
-    -- reason is no longer the LEVEL rule.
-    check(openMetrics ~= nil
-        and openMetrics.potentialGS ~= nil
-        and openMetrics.potentialGS.status ~= "suppressed"
-        and openMetrics.potentialGS.reason ~= "level-policy",
-        "level-70 policy: with the restriction OFF the level rule is not what blocks the metric",
-        "status=" .. tostring(openMetrics and openMetrics.potentialGS
-            and openMetrics.potentialGS.status)
-            .. " reason=" .. tostring(openMetrics and openMetrics.potentialGS
-                and openMetrics.potentialGS.reason))
-    check(openMetrics ~= nil
-        and openMetrics.delta ~= nil
-        and openMetrics.delta.status ~= "suppressed"
-        and openMetrics.delta.reason ~= "level-policy"
-        and openMetrics.completion ~= nil
-        and openMetrics.completion.status ~= "suppressed"
-        and openMetrics.completion.reason ~= "level-policy",
-        "level-70 policy: with the restriction OFF the level rule is not what blocks Delta or Completion either",
-        "delta=" .. tostring(openMetrics and openMetrics.delta
-            and openMetrics.delta.status)
-            .. " completion=" .. tostring(openMetrics and openMetrics.completion
-                and openMetrics.completion.status))
-
-    -- The accessor the RENDER gate reads is the same one the scorer is
-    -- handed: one source of truth, so the two cannot disagree.
-    local policyNow = type(CoreP.GetEnhancementPolicy) == "function"
-        and CoreP.GetEnhancementPolicy() or nil
-    check(policyNow ~= nil
-        and policyNow.restrictEnhancementMetricsToLevel70 == false,
-        "level-70 policy: the accessor the render gate reads follows the setting",
-        "policy=" .. tostring(policyNow
-            and policyNow.restrictEnhancementMetricsToLevel70))
-
-    -- The RENDER half: with the restriction OFF the tooltip no longer
-    -- suppresses the enhancement rows for the level-60 player, and with it
-    -- ON it does. The enhancement status is the tooltip's own statement of
-    -- which rule applied.
-    if SURFACE_ACTIVE and type(namespace.Tooltips) == "table"
-        and type(namespace.Tooltips.GetEnhancementStatus) == "function" then
-        -- The driver script for THIS client, named here because the copy in
-        -- the tooltip section above is scoped to that block.
-        local driveScript = (EXPECTED_DRIVER == "unit-hook")
-            and "OnTooltipSetUnit" or "OnUpdate"
-        local function renderAndStatus()
-            GameTooltipFrame:SetUnit("player")
-            GameTooltipFrame:AddLine("Name")
-            GameTooltipFrame:Show()
-            fireScript(GameTooltipFrame, "OnShow")
-            fireScript(GameTooltipFrame, driveScript)
-            local status, statusReason = namespace.Tooltips.GetEnhancementStatus()
-            return status, statusReason
+        local function currentMetrics()
+            local state = ScannerP.GetCurrent()
+            if type(state) ~= "table" or type(state.result) ~= "table" then
+                return nil, nil
+            end
+            return state.result.metrics, state.result
         end
-        local openStatus, openReason = renderAndStatus()
-        check(openStatus ~= nil and openStatus ~= "suppressed",
-            "level-70 policy: with the restriction OFF the tooltip does not suppress the level-60 player",
-            "status=" .. tostring(openStatus) .. " reason=" .. tostring(openReason))
+
+        -- A level-60 player: the character the level-70 rule exists for.
+        REALG.UnitLevel = function(unit)
+            return (unit == "player") and 60 or 0
+        end
+
+        -- The shipped default is ON: the level-70 rule applies.
         if tooltipSettings then
             tooltipSettings.restrictEnhancementMetricsToLevel70 = true
         end
-        ScannerP.Reevaluate()
-        local shutStatus, shutReason = renderAndStatus()
+        scanNow("policy-pin-restricted")
+        local restrictedMetrics, restrictedResult = currentMetrics()
         if CLIENT == "forever" then
-            check(shutStatus ~= "suppressed",
-                "level-70 policy: on WoW Forever the tooltip does not suppress the level-60 player",
-                "status=" .. tostring(shutStatus) .. " reason=" .. tostring(shutReason))
+            check(restrictedMetrics ~= nil
+                and restrictedMetrics.potentialGS ~= nil
+                and restrictedMetrics.potentialGS.status ~= "suppressed",
+                "level-70 policy: on WoW Forever the scanner shows enhancement metrics for a level-60 player",
+                "status=" .. tostring(restrictedMetrics and restrictedMetrics.potentialGS
+                    and restrictedMetrics.potentialGS.status))
         else
-            check(shutStatus == "suppressed" and shutReason == "level-policy",
-                "level-70 policy: with the restriction ON the tooltip suppresses the level-60 player",
-                "status=" .. tostring(shutStatus) .. " reason=" .. tostring(shutReason))
+            check(restrictedMetrics ~= nil
+                and restrictedMetrics.potentialGS ~= nil
+                and restrictedMetrics.potentialGS.status == "suppressed",
+                "level-70 policy: the scanner honours the shipped default (restricted) for a level-60 player",
+                "status=" .. tostring(restrictedMetrics and restrictedMetrics.potentialGS
+                    and restrictedMetrics.potentialGS.status))
         end
-    else
-        out("   (the adapter refused this run, so the tooltip render half does not apply)\n")
-    end
+        check(restrictedResult ~= nil and type(restrictedResult.policy) == "table"
+            and restrictedResult.policy.restrictEnhancementMetricsToLevel70 == true,
+            "level-70 policy: the scan records the policy it was computed under",
+            "policy=" .. tostring(restrictedResult and restrictedResult.policy
+                and restrictedResult.policy.restrictEnhancementMetricsToLevel70))
 
-    -- Restore: the shipped default, the mock level, and a scan under them, so
-    -- nothing downstream sees a level-60 player or a flipped setting.
-    if tooltipSettings then
-        tooltipSettings.restrictEnhancementMetricsToLevel70 = savedRestriction
-    end
-    REALG.UnitLevel = savedUnitLevel
-    scanNow("policy-pin-restored")
-    local restoredMetrics, restoredResult = currentMetrics()
-    check(savedRestriction == true
-        and restoredResult ~= nil
-        and type(restoredResult.policy) == "table"
-        and restoredResult.policy.restrictEnhancementMetricsToLevel70 == true,
-        "level-70 policy: the restored default is what the next scan is computed under",
-        "restriction=" .. tostring(savedRestriction)
+        -- The user turns the restriction OFF. The CACHED result still answers the
+        -- old setting, so the change is re-evaluated from the cached revision --
+        -- no rescan, no re-inspection.
+        if tooltipSettings then
+            tooltipSettings.restrictEnhancementMetricsToLevel70 = false
+        end
+        local reevaluated = type(ScannerP.Reevaluate) == "function"
+            and ScannerP.Reevaluate() or 0
+        local openMetrics, openResultState = currentMetrics()
+        check(reevaluated ~= nil and reevaluated > 0,
+            "level-70 policy: a settings change re-evaluates the cached revision",
+            "re-evaluated=" .. tostring(reevaluated))
+        check(openMetrics ~= nil
+            and openMetrics.potentialGS ~= nil
+            and openMetrics.potentialGS.status ~= "suppressed",
+            "level-70 policy: with the restriction OFF the cached result stops being suppressed",
+            "status=" .. tostring(openMetrics and openMetrics.potentialGS
+                and openMetrics.potentialGS.status))
+        check(openResultState ~= nil and type(openResultState.policy) == "table"
+            and openResultState.policy.restrictEnhancementMetricsToLevel70 == false,
+            "level-70 policy: the re-evaluated result records the NEW policy",
+            "policy=" .. tostring(openResultState and openResultState.policy
+                and openResultState.policy.restrictEnhancementMetricsToLevel70))
+        -- What the level rule must NOT do is block the metric. On the three
+        -- Classic clients the socket capability is absent, and on the two
+        -- Mainline clients the scan's socket capacity is 0 (the API publishes
+        -- "EMPTY_SOCKET1".."EMPTY_SOCKET3" while Scanner.SOCKET_PREFIX is
+        -- "EMPTY_SOCKET_", so no key ever matches -- a SEPARATE socket-evidence
+        -- defect, out of this harness's scope), so the metric is blocked by the
+        -- SOCKET evidence on every client. The point of the pin is that the
+        -- reason is no longer the LEVEL rule.
+        check(openMetrics ~= nil
+            and openMetrics.potentialGS ~= nil
+            and openMetrics.potentialGS.status ~= "suppressed"
+            and openMetrics.potentialGS.reason ~= "level-policy",
+            "level-70 policy: with the restriction OFF the level rule is not what blocks the metric",
+            "status=" .. tostring(openMetrics and openMetrics.potentialGS
+                and openMetrics.potentialGS.status)
+            .. " reason=" .. tostring(openMetrics and openMetrics.potentialGS
+                and openMetrics.potentialGS.reason))
+        check(openMetrics ~= nil
+            and openMetrics.delta ~= nil
+            and openMetrics.delta.status ~= "suppressed"
+            and openMetrics.delta.reason ~= "level-policy"
+            and openMetrics.completion ~= nil
+            and openMetrics.completion.status ~= "suppressed"
+            and openMetrics.completion.reason ~= "level-policy",
+            "level-70 policy: with the restriction OFF the level rule is not what blocks Delta or Completion either",
+            "delta=" .. tostring(openMetrics and openMetrics.delta
+                and openMetrics.delta.status)
+            .. " completion=" .. tostring(openMetrics and openMetrics.completion
+                and openMetrics.completion.status))
+
+        -- The accessor the RENDER gate reads is the same one the scorer is
+        -- handed: one source of truth, so the two cannot disagree.
+        local policyNow = type(CoreP.GetEnhancementPolicy) == "function"
+            and CoreP.GetEnhancementPolicy() or nil
+        check(policyNow ~= nil
+            and policyNow.restrictEnhancementMetricsToLevel70 == false,
+            "level-70 policy: the accessor the render gate reads follows the setting",
+            "policy=" .. tostring(policyNow
+                and policyNow.restrictEnhancementMetricsToLevel70))
+
+        -- The RENDER half: with the restriction OFF the tooltip no longer
+        -- suppresses the enhancement rows for the level-60 player, and with it
+        -- ON it does. The enhancement status is the tooltip's own statement of
+        -- which rule applied.
+        if SURFACE_ACTIVE and type(namespace.Tooltips) == "table"
+            and type(namespace.Tooltips.GetEnhancementStatus) == "function" then
+            -- The driver script for THIS client, named here because the copy in
+            -- the tooltip section above is scoped to that block.
+            local driveScript = (EXPECTED_DRIVER == "unit-hook")
+                and "OnTooltipSetUnit" or "OnUpdate"
+            local function renderAndStatus()
+                GameTooltipFrame:SetUnit("player")
+                GameTooltipFrame:AddLine("Name")
+                GameTooltipFrame:Show()
+                fireScript(GameTooltipFrame, "OnShow")
+                fireScript(GameTooltipFrame, driveScript)
+                local status, statusReason = namespace.Tooltips.GetEnhancementStatus()
+                return status, statusReason
+            end
+            local openStatus, openReason = renderAndStatus()
+            check(openStatus ~= nil and openStatus ~= "suppressed",
+                "level-70 policy: with the restriction OFF the tooltip does not suppress the level-60 player",
+                "status=" .. tostring(openStatus) .. " reason=" .. tostring(openReason))
+            if tooltipSettings then
+                tooltipSettings.restrictEnhancementMetricsToLevel70 = true
+            end
+            ScannerP.Reevaluate()
+            local shutStatus, shutReason = renderAndStatus()
+            if CLIENT == "forever" then
+                check(shutStatus ~= "suppressed",
+                    "level-70 policy: on WoW Forever the tooltip does not suppress the level-60 player",
+                    "status=" .. tostring(shutStatus) .. " reason=" .. tostring(shutReason))
+            else
+                check(shutStatus == "suppressed" and shutReason == "level-policy",
+                    "level-70 policy: with the restriction ON the tooltip suppresses the level-60 player",
+                    "status=" .. tostring(shutStatus) .. " reason=" .. tostring(shutReason))
+            end
+        else
+            out("   (the adapter refused this run, so the tooltip render half does not apply)\n")
+        end
+
+        -- Restore: the shipped default, the mock level, and a scan under them, so
+        -- nothing downstream sees a level-60 player or a flipped setting.
+        if tooltipSettings then
+            tooltipSettings.restrictEnhancementMetricsToLevel70 = savedRestriction
+        end
+        REALG.UnitLevel = savedUnitLevel
+        scanNow("policy-pin-restored")
+        local restoredMetrics, restoredResult = currentMetrics()
+        check(savedRestriction == true
+            and restoredResult ~= nil
+            and type(restoredResult.policy) == "table"
+            and restoredResult.policy.restrictEnhancementMetricsToLevel70 == true,
+            "level-70 policy: the restored default is what the next scan is computed under",
+            "restriction=" .. tostring(savedRestriction)
             .. " policy=" .. tostring(restoredResult and restoredResult.policy
                 and restoredResult.policy.restrictEnhancementMetricsToLevel70))
-    check(restoredMetrics ~= nil
-        and restoredMetrics.potentialGS ~= nil
-        and restoredMetrics.potentialGS.status ~= "suppressed",
-        "level-70 policy: the restored level-70 player is not restricted",
-        "status=" .. tostring(restoredMetrics and restoredMetrics.potentialGS
-            and restoredMetrics.potentialGS.status))
-else
-    check(false,
-        "level-70 policy: the scanner and the settings owner are both present",
-        "scanner=" .. type(ScannerP) .. " core=" .. type(CoreP))
-end
+        check(restoredMetrics ~= nil
+            and restoredMetrics.potentialGS ~= nil
+            and restoredMetrics.potentialGS.status ~= "suppressed",
+            "level-70 policy: the restored level-70 player is not restricted",
+            "status=" .. tostring(restoredMetrics and restoredMetrics.potentialGS
+                and restoredMetrics.potentialGS.status))
+    else
+        check(false,
+            "level-70 policy: the scanner and the settings owner are both present",
+            "scanner=" .. type(ScannerP) .. " core=" .. type(CoreP))
+    end
 end
 
 -- ---------------------------------------------------------------------------
@@ -9096,130 +9463,130 @@ end
 -- change is overwritten).
 -- ---------------------------------------------------------------------------
 do
-out(("\n-- recovery journal: an upgrade does not lock the takeover --\n"))
-local Adapter2 = namespace.TacoTipAdapter
-local db2 = _G.TacoTipExtrasDB
-local config2 = _G.TacoTipConfig
+    out(("\n-- recovery journal: an upgrade does not lock the takeover --\n"))
+    local Adapter2 = namespace.TacoTipAdapter
+    local db2 = _G.TacoTipExtrasDB
+    local config2 = _G.TacoTipConfig
 
-if type(Adapter2) ~= "table" or type(db2) ~= "table"
-    or type(config2) ~= "table" then
-    check(false,
-        "recovery journal: the adapter, the database and the config are all present",
-        "adapter=" .. type(Adapter2) .. " db=" .. type(db2)
+    if type(Adapter2) ~= "table" or type(db2) ~= "table"
+        or type(config2) ~= "table" then
+        check(false,
+            "recovery journal: the adapter, the database and the config are all present",
+            "adapter=" .. type(Adapter2) .. " db=" .. type(db2)
             .. " config=" .. type(config2))
-elseif not (type(Adapter2.GetCompatibility) == "function"
-    and (Adapter2.GetCompatibility())) then
-    -- This run's adapter REFUSES TacoTip (an old TacoTip, or an inspector
-    -- missing a capability), so there is no takeover to recover: the
-    -- recovery correctly refuses with "recovery-compatibility-unsupported".
-    -- The pin does not apply to a run with no takeover.
-    out("   (this run's adapter refuses TacoTip, so the recovery pin does not apply)\n")
-else
-    -- Release the live lease first, so the adapter is in the state a fresh
-    -- session starts in: no lease, and whatever the journal on disk says.
-    Adapter2.SetTooltipSurfaceEnabled(false)
-    local savedMetadata = type(REALG.C_AddOns) == "table"
-        and REALG.C_AddOns.GetAddOnMetadata or nil
-    local chatBefore = #CHAT
+    elseif not (type(Adapter2.GetCompatibility) == "function"
+            and (Adapter2.GetCompatibility())) then
+        -- This run's adapter REFUSES TacoTip (an old TacoTip, or an inspector
+        -- missing a capability), so there is no takeover to recover: the
+        -- recovery correctly refuses with "recovery-compatibility-unsupported".
+        -- The pin does not apply to a run with no takeover.
+        out("   (this run's adapter refuses TacoTip, so the recovery pin does not apply)\n")
+    else
+        -- Release the live lease first, so the adapter is in the state a fresh
+        -- session starts in: no lease, and whatever the journal on disk says.
+        Adapter2.SetTooltipSurfaceEnabled(false)
+        local savedMetadata = type(REALG.C_AddOns) == "table"
+            and REALG.C_AddOns.GetAddOnMetadata or nil
+        local chatBefore = #CHAT
 
-    -- The journal a session that ended without PLAYER_LOGOUT leaves behind:
-    -- the takeover was running, so the setting it forced is still forced.
-    --
-    -- The original value is a parameter, because the "no restore" half has
-    -- to be able to tell a restore from a no-restore: with the original
-    -- value DIFFERENT from the value the user set, a restore is visible.
-    local function staleJournal(originalValue)
-        db2.tacoTipRecovery = {
-            surface = "tooltip",
-            fingerprint = "tacotip|0.8.0|min-ver|0.8.0|surface|tooltip|OLD-BUILD",
-            entries = {
-                show_gs_player = {
-                    originalValue = originalValue,
-                    forcedValue = false,
-                    owningSurface = "tooltip",
-                    owned = true,
+        -- The journal a session that ended without PLAYER_LOGOUT leaves behind:
+        -- the takeover was running, so the setting it forced is still forced.
+        --
+        -- The original value is a parameter, because the "no restore" half has
+        -- to be able to tell a restore from a no-restore: with the original
+        -- value DIFFERENT from the value the user set, a restore is visible.
+        local function staleJournal(originalValue)
+            db2.tacoTipRecovery = {
+                surface = "tooltip",
+                fingerprint = "tacotip|0.8.0|min-ver|0.8.0|surface|tooltip|OLD-BUILD",
+                entries = {
+                    show_gs_player = {
+                        originalValue = originalValue,
+                        forcedValue = false,
+                        owningSurface = "tooltip",
+                        owned = true,
+                    },
                 },
-            },
-        }
-    end
-
-    -- (a) A stale journal and an UPGRADED TacoTip.
-    staleJournal(true)
-    config2.show_gs_player = false
-    if type(REALG.C_AddOns) == "table" then
-        REALG.C_AddOns.GetAddOnMetadata = function(name, field)
-            if name == TT_GLOBAL and field == "Version" then
-                return "0.9.0"
-            end
-            if name == TT_GLOBAL and field == "Title" then
-                return "TacoTip"
-            end
-            return nil
+            }
         end
-    end
-    local initOK = Adapter2.Initialize(db2)
-    local restored = config2.show_gs_player
-    local journalCleared = db2.tacoTipRecovery == nil
-    local reacquired = Adapter2.SetTooltipSurfaceEnabled(true)
-    check(initOK == true,
-        "recovery journal: the adapter initialises against a stale journal",
-        tostring(initOK))
-    check(restored == true,
-        "recovery journal: a stale journal + an upgraded TacoTip RESTORES the forced setting",
-        "show_gs_player=" .. tostring(restored))
-    check(journalCleared,
-        "recovery journal: the stale journal is cleared once it has been acted on",
-        "journal=" .. tostring(db2.tacoTipRecovery))
-    check(reacquired == true,
-        "recovery journal: the takeover is re-acquired after an upgrade",
-        "re-acquired=" .. tostring(reacquired))
 
-    -- (b) A journal whose forced value no longer matches: the user changed
-    --     the setting themselves, so their change wins.
-    Adapter2.SetTooltipSurfaceEnabled(false)
-    -- The record's original value is FALSE here and the user has set the
-    -- setting to TRUE, so a restore would be visible as a change.
-    staleJournal(false)
-    config2.show_gs_player = true
-    Adapter2.Initialize(db2)
-    local kept = config2.show_gs_player
-    local refused = Adapter2.SetTooltipSurfaceEnabled(true)
-    check(kept == true,
-        "recovery journal: a journal whose forced value no longer matches does NOT restore",
-        "show_gs_player=" .. tostring(kept))
-    check(refused == false,
-        "recovery journal: the user's own change wins -- the takeover is refused",
-        "re-acquired=" .. tostring(refused))
-
-    -- The refusal is never silent: the reason is stated in chat, once.
-    local newChat = 0
-    local mentionsExtras = false
-    for index = chatBefore + 1, #CHAT do
-        newChat = newChat + 1
-        if type(CHAT[index]) == "string"
-            and CHAT[index]:find("TacoTip Extras", 1, true) ~= nil then
-            mentionsExtras = true
+        -- (a) A stale journal and an UPGRADED TacoTip.
+        staleJournal(true)
+        config2.show_gs_player = false
+        if type(REALG.C_AddOns) == "table" then
+            REALG.C_AddOns.GetAddOnMetadata = function(name, field)
+                if name == TT_GLOBAL and field == "Version" then
+                    return "0.9.0"
+                end
+                if name == TT_GLOBAL and field == "Title" then
+                    return "TacoTip"
+                end
+                return nil
+            end
         end
-    end
-    check(newChat >= 1 and mentionsExtras,
-        "recovery journal: the conflict is stated in chat, so the state is never silent",
-        "chat lines=" .. tostring(newChat) .. " mentions=" .. tostring(mentionsExtras))
-    local chatAfterFirst = #CHAT
-    Adapter2.Initialize(db2)
-    check(#CHAT == chatAfterFirst,
-        "recovery journal: the reason is stated ONCE, not on every read",
-        "chat lines " .. tostring(chatAfterFirst) .. " -> " .. tostring(#CHAT))
+        local initOK = Adapter2.Initialize(db2)
+        local restored = config2.show_gs_player
+        local journalCleared = db2.tacoTipRecovery == nil
+        local reacquired = Adapter2.SetTooltipSurfaceEnabled(true)
+        check(initOK == true,
+            "recovery journal: the adapter initialises against a stale journal",
+            tostring(initOK))
+        check(restored == true,
+            "recovery journal: a stale journal + an upgraded TacoTip RESTORES the forced setting",
+            "show_gs_player=" .. tostring(restored))
+        check(journalCleared,
+            "recovery journal: the stale journal is cleared once it has been acted on",
+            "journal=" .. tostring(db2.tacoTipRecovery))
+        check(reacquired == true,
+            "recovery journal: the takeover is re-acquired after an upgrade",
+            "re-acquired=" .. tostring(reacquired))
 
-    -- Restore: the version the harness reports, the journal, the setting and
-    -- the surface, so nothing downstream sees the pin's state.
-    if type(REALG.C_AddOns) == "table" and savedMetadata then
-        REALG.C_AddOns.GetAddOnMetadata = savedMetadata
+        -- (b) A journal whose forced value no longer matches: the user changed
+        --     the setting themselves, so their change wins.
+        Adapter2.SetTooltipSurfaceEnabled(false)
+        -- The record's original value is FALSE here and the user has set the
+        -- setting to TRUE, so a restore would be visible as a change.
+        staleJournal(false)
+        config2.show_gs_player = true
+        Adapter2.Initialize(db2)
+        local kept = config2.show_gs_player
+        local refused = Adapter2.SetTooltipSurfaceEnabled(true)
+        check(kept == true,
+            "recovery journal: a journal whose forced value no longer matches does NOT restore",
+            "show_gs_player=" .. tostring(kept))
+        check(refused == false,
+            "recovery journal: the user's own change wins -- the takeover is refused",
+            "re-acquired=" .. tostring(refused))
+
+        -- The refusal is never silent: the reason is stated in chat, once.
+        local newChat = 0
+        local mentionsExtras = false
+        for index = chatBefore + 1, #CHAT do
+            newChat = newChat + 1
+            if type(CHAT[index]) == "string"
+                and CHAT[index]:find("TacoTip Extras", 1, true) ~= nil then
+                mentionsExtras = true
+            end
+        end
+        check(newChat >= 1 and mentionsExtras,
+            "recovery journal: the conflict is stated in chat, so the state is never silent",
+            "chat lines=" .. tostring(newChat) .. " mentions=" .. tostring(mentionsExtras))
+        local chatAfterFirst = #CHAT
+        Adapter2.Initialize(db2)
+        check(#CHAT == chatAfterFirst,
+            "recovery journal: the reason is stated ONCE, not on every read",
+            "chat lines " .. tostring(chatAfterFirst) .. " -> " .. tostring(#CHAT))
+
+        -- Restore: the version the harness reports, the journal, the setting and
+        -- the surface, so nothing downstream sees the pin's state.
+        if type(REALG.C_AddOns) == "table" and savedMetadata then
+            REALG.C_AddOns.GetAddOnMetadata = savedMetadata
+        end
+        db2.tacoTipRecovery = nil
+        config2.show_gs_player = true
+        Adapter2.Initialize(db2)
+        Adapter2.SetTooltipSurfaceEnabled(true)
     end
-    db2.tacoTipRecovery = nil
-    config2.show_gs_player = true
-    Adapter2.Initialize(db2)
-    Adapter2.SetTooltipSurfaceEnabled(true)
-end
 end
 
 -- ---------------------------------------------------------------------------
@@ -9241,50 +9608,50 @@ end
 -- still.
 -- ---------------------------------------------------------------------------
 do
-out(("\n-- inbound flood door: a burst of queries stops spawning timers --\n"))
-local RankSync4 = namespace.RankSync
-if type(RankSync4) ~= "table"
-    or type(RankSync4.HandlePayload) ~= "function"
-    or type(RankSync4.GetDebugState) ~= "function" then
-    check(false, "the inbound flood door: RankSync is present", type(RankSync4))
-else
-    local savedGetTime = REALG.GetTime
-    local savedTimer = REALG.C_Timer
-    local spawned = 0
-    -- A clock, so the window is measurable. (A client with no clock has no
-    -- measurable window, so the door stays inert -- the same fail-open
-    -- convention every other clock-gated gate in this file follows.)
-    --
-    -- The clock is set well past every clock the sections above used, so
-    -- the window is guaranteed to start empty for this burst rather than
-    -- carrying the earlier traffic's count.
-    REALG.GetTime = function() return 1000000 end
-    REALG.C_Timer = {
-        After = function() spawned = spawned + 1 end,
-    }
-    local limit = RankSync4.INBOUND_WINDOW_MAX or 0
-    local burst = limit + 20
-    local before = (RankSync4.GetDebugState().outcomes or {}).inboundRateLimited or 0
-    for index = 1, burst do
-        RankSync4.HandlePayload("Q;burst" .. index, "GUILD", "Flooder")
+    out(("\n-- inbound flood door: a burst of queries stops spawning timers --\n"))
+    local RankSync4 = namespace.RankSync
+    if type(RankSync4) ~= "table"
+        or type(RankSync4.HandlePayload) ~= "function"
+        or type(RankSync4.GetDebugState) ~= "function" then
+        check(false, "the inbound flood door: RankSync is present", type(RankSync4))
+    else
+        local savedGetTime = REALG.GetTime
+        local savedTimer = REALG.C_Timer
+        local spawned = 0
+        -- A clock, so the window is measurable. (A client with no clock has no
+        -- measurable window, so the door stays inert -- the same fail-open
+        -- convention every other clock-gated gate in this file follows.)
+        --
+        -- The clock is set well past every clock the sections above used, so
+        -- the window is guaranteed to start empty for this burst rather than
+        -- carrying the earlier traffic's count.
+        REALG.GetTime = function() return 1000000 end
+        REALG.C_Timer = {
+            After = function() spawned = spawned + 1 end,
+        }
+        local limit = RankSync4.INBOUND_WINDOW_MAX or 0
+        local burst = limit + 20
+        local before = (RankSync4.GetDebugState().outcomes or {}).inboundRateLimited or 0
+        for index = 1, burst do
+            RankSync4.HandlePayload("Q;burst" .. index, "GUILD", "Flooder")
+        end
+        local after = (RankSync4.GetDebugState().outcomes or {}).inboundRateLimited or 0
+        check(spawned == limit,
+            "a burst of inbound queries stops spawning timers past the limit",
+            "spawned=" .. tostring(spawned) .. " limit=" .. tostring(limit))
+        check(after == before + (burst - limit),
+            "the inbound rate limit counts its refusals in the debug state",
+            "before=" .. tostring(before) .. " after=" .. tostring(after))
+        -- The gear query path is behind the same door.
+        local spawnedBeforeGear = spawned
+        RankSync4.HandlePayload("G;2;burstg;" .. HARNESS_PLAYER_GUID,
+            "GUILD", "Flooder")
+        check(spawned == spawnedBeforeGear,
+            "a gear query past the limit spawns no timer either",
+            "spawned=" .. tostring(spawned))
+        REALG.GetTime = savedGetTime
+        REALG.C_Timer = savedTimer
     end
-    local after = (RankSync4.GetDebugState().outcomes or {}).inboundRateLimited or 0
-    check(spawned == limit,
-        "a burst of inbound queries stops spawning timers past the limit",
-        "spawned=" .. tostring(spawned) .. " limit=" .. tostring(limit))
-    check(after == before + (burst - limit),
-        "the inbound rate limit counts its refusals in the debug state",
-        "before=" .. tostring(before) .. " after=" .. tostring(after))
-    -- The gear query path is behind the same door.
-    local spawnedBeforeGear = spawned
-    RankSync4.HandlePayload("G;2;burstg;" .. HARNESS_PLAYER_GUID,
-        "GUILD", "Flooder")
-    check(spawned == spawnedBeforeGear,
-        "a gear query past the limit spawns no timer either",
-        "spawned=" .. tostring(spawned))
-    REALG.GetTime = savedGetTime
-    REALG.C_Timer = savedTimer
-end
 end
 
 -- ---------------------------------------------------------------------------
@@ -9308,152 +9675,154 @@ end
 -- library is displaced and its minor is downgraded.
 -- ---------------------------------------------------------------------------
 do
-out(("\n-- bundled inspector: the shared alias is not taken by force --\n"))
+    out(("\n-- bundled inspector: the shared alias is not taken by force --\n"))
 
--- Load a file in a sandboxed environment. Lua 5.1 and LuaJIT have setfenv;
--- 5.2+ have load's environment argument. Both are needed: the harness runs
--- on all three.
-local function loadInSandbox(path, env)
-    if setfenv then
-        local chunk = assert(loadfile(path))
-        setfenv(chunk, env)
-        return chunk
-    end
-    local fh = assert(io.open(path, "r"))
-    local source = fh:read("*a")
-    fh:close()
-    return assert(load(source, "@" .. path, "t", env))
-end
-
--- A LibStub with the shape the bundled library expects, and a
--- CallbackHandler-1.0 it can register itself with.
-local function newLibStub()
-    local stub = { libs = {}, minors = {} }
-    function stub:NewLibrary(major, minor)
-        local oldminor = self.minors[major]
-        if oldminor and oldminor >= minor then return nil end
-        self.minors[major], self.libs[major] = minor, self.libs[major] or {}
-        return self.libs[major], oldminor
-    end
-    function stub:GetLibrary(major, silent)
-        if not self.libs[major] and not silent then
-            error("Cannot find a library instance of " .. tostring(major) .. ".", 2)
+    -- Load a file in a sandboxed environment. Lua 5.1 and LuaJIT have setfenv;
+    -- 5.2+ have load's environment argument. Both are needed: the harness runs
+    -- on all three.
+    local function loadInSandbox(path, env)
+        if setfenv then
+            local chunk = assert(loadfile(path))
+            setfenv(chunk, env)
+            return chunk
         end
-        return self.libs[major], self.minors[major]
+        local fh = assert(io.open(path, "r"))
+        local source = fh:read("*a")
+        fh:close()
+        return assert(load(source, "@" .. path, "t", env))
     end
-    setmetatable(stub, {
-        __call = function(self, major) return self:GetLibrary(major, true) end,
-    })
-    stub.libs["CallbackHandler-1.0"] = {
-        New = function(_, target) return { target = target } end,
-    }
-    stub.minors["CallbackHandler-1.0"] = 1
-    return stub
-end
 
--- The sandbox the bundled library loads into: the minimum it reads at load
--- time, and nothing else.
-local function newSandbox(stub)
-    local env = {}
-    env._G = env
-    env.LibStub = stub
-    env.CreateFrame = function()
-        return {
-            RegisterEvent = function() end,
-            UnregisterEvent = function() end,
-            SetScript = function() end,
-            Show = function() end,
-            Hide = function() end,
-            IsShown = function() return false end,
-            GetName = function() return nil end,
+    -- A LibStub with the shape the bundled library expects, and a
+    -- CallbackHandler-1.0 it can register itself with.
+    local function newLibStub()
+        local stub = { libs = {}, minors = {} }
+        function stub:NewLibrary(major, minor)
+            local oldminor = self.minors[major]
+            if oldminor and oldminor >= minor then return nil end
+            self.minors[major], self.libs[major] = minor, self.libs[major] or {}
+            return self.libs[major], oldminor
+        end
+
+        function stub:GetLibrary(major, silent)
+            if not self.libs[major] and not silent then
+                error("Cannot find a library instance of " .. tostring(major) .. ".", 2)
+            end
+            return self.libs[major], self.minors[major]
+        end
+
+        setmetatable(stub, {
+            __call = function(self, major) return self:GetLibrary(major, true) end,
+        })
+        stub.libs["CallbackHandler-1.0"] = {
+            New = function(_, target) return { target = target } end,
         }
+        stub.minors["CallbackHandler-1.0"] = 1
+        return stub
     end
-    env.GetTime = function() return 1000 end
-    env.C_Timer = {
-        After = function() end,
-        NewTicker = function() return { Cancel = function() end } end,
-    }
-    env.GetBuildInfo = function()
-        return "1.15.9", "70000", "d", 11509, "us", "rel"
+
+    -- The sandbox the bundled library loads into: the minimum it reads at load
+    -- time, and nothing else.
+    local function newSandbox(stub)
+        local env = {}
+        env._G = env
+        env.LibStub = stub
+        env.CreateFrame = function()
+            return {
+                RegisterEvent = function() end,
+                UnregisterEvent = function() end,
+                SetScript = function() end,
+                Show = function() end,
+                Hide = function() end,
+                IsShown = function() return false end,
+                GetName = function() return nil end,
+            }
+        end
+        env.GetTime = function() return 1000 end
+        env.C_Timer = {
+            After = function() end,
+            NewTicker = function() return { Cancel = function() end } end,
+        }
+        env.GetBuildInfo = function()
+            return "1.15.9", "70000", "d", 11509, "us", "rel"
+        end
+        env.GetLocale = function() return "enUS" end
+        env.UnitIsPlayer = function() return false end
+        env.UnitGUID = function() return nil end
+        env.UnitExists = function() return false end
+        env.CanInspect = function() return false end
+        env.NotifyInspect = function() end
+        env.InCombatLockdown = function() return false end
+        env.GetItemInfo = function() end
+        env.C_Item = { GetInventoryItemLink = function() end }
+        env.C_PlayerInfo = { GUIDIsPlayer = function() return false end }
+        env.GetSpecializationInfoByID = function() return nil end
+        env.hooksecurefunc = function() end
+        env.geterrorhandler = function() return function() end end
+        env.print = function() end
+        for key, value in pairs({
+            os = os, string = string, table = table, math = math,
+            pairs = pairs, ipairs = ipairs, type = type, tostring = tostring,
+            tonumber = tonumber, pcall = pcall, select = select,
+            setmetatable = setmetatable, rawget = rawget, rawset = rawset,
+            error = error, assert = assert, next = next, xpcall = xpcall,
+            unpack = unpack or table.unpack,
+        }) do
+            env[key] = value
+        end
+        return env
     end
-    env.GetLocale = function() return "enUS" end
-    env.UnitIsPlayer = function() return false end
-    env.UnitGUID = function() return nil end
-    env.UnitExists = function() return false end
-    env.CanInspect = function() return false end
-    env.NotifyInspect = function() end
-    env.InCombatLockdown = function() return false end
-    env.GetItemInfo = function() end
-    env.C_Item = { GetInventoryItemLink = function() end }
-    env.C_PlayerInfo = { GUIDIsPlayer = function() return false end }
-    env.GetSpecializationInfoByID = function() return nil end
-    env.hooksecurefunc = function() end
-    env.geterrorhandler = function() return function() end end
-    env.print = function() end
-    for key, value in pairs({
-        os = os, string = string, table = table, math = math,
-        pairs = pairs, ipairs = ipairs, type = type, tostring = tostring,
-        tonumber = tonumber, pcall = pcall, select = select,
-        setmetatable = setmetatable, rawget = rawget, rawset = rawset,
-        error = error, assert = assert, next = next, xpcall = xpcall,
-        unpack = unpack or table.unpack,
-    }) do
-        env[key] = value
+
+    local INSPECTOR_PATH = ROOT .. "/../Libs/LibForeverInspector/LibForeverInspector.lua"
+    local inspectorFH = io.open(INSPECTOR_PATH, "r")
+    if inspectorFH then
+        inspectorFH:close()
+    else
+        check(false,
+            "the bundled inspector file is where the harness expects it",
+            "missing: " .. tostring(INSPECTOR_PATH))
     end
-    return env
-end
 
-local INSPECTOR_PATH = ROOT .. "/../Libs/LibForeverInspector/LibForeverInspector.lua"
-local inspectorFH = io.open(INSPECTOR_PATH, "r")
-if inspectorFH then
-    inspectorFH:close()
-else
-    check(false,
-        "the bundled inspector file is where the harness expects it",
-        "missing: " .. tostring(INSPECTOR_PATH))
-end
+    -- (a) A pre-existing LibClassicInspector: the bundled alias must not
+    --     displace it, and must not downgrade the minor recorded for it.
+    local stubA = newLibStub()
+    local preExisting = { marker = "the real LibClassicInspector" }
+    stubA.libs["LibClassicInspector"] = preExisting
+    stubA.minors["LibClassicInspector"] = 18
+    local envA = newSandbox(stubA)
+    envA.LibClassicInspector = preExisting
+    local loadedA, loadErrA = pcall(function()
+        loadInSandbox(INSPECTOR_PATH, envA)("TacoTip")
+    end)
+    check(loadedA == true,
+        "the bundled inspector loads in a sandbox",
+        tostring(loadErrA))
+    check(stubA.libs["LibClassicInspector"] == preExisting,
+        "a pre-existing LibClassicInspector is NOT displaced by the bundled alias",
+        "entry=" .. tostring(stubA.libs["LibClassicInspector"]))
+    check(stubA.minors["LibClassicInspector"] == 18,
+        "the pre-existing LibClassicInspector's minor is NOT downgraded",
+        "minor=" .. tostring(stubA.minors["LibClassicInspector"]))
+    check(stubA.libs["LibForeverInspector"] ~= nil,
+        "the bundled inspector still registers under its OWN name",
+        "entry=" .. tostring(stubA.libs["LibForeverInspector"]))
 
--- (a) A pre-existing LibClassicInspector: the bundled alias must not
---     displace it, and must not downgrade the minor recorded for it.
-local stubA = newLibStub()
-local preExisting = { marker = "the real LibClassicInspector" }
-stubA.libs["LibClassicInspector"] = preExisting
-stubA.minors["LibClassicInspector"] = 18
-local envA = newSandbox(stubA)
-envA.LibClassicInspector = preExisting
-local loadedA, loadErrA = pcall(function()
-    loadInSandbox(INSPECTOR_PATH, envA)("TacoTip")
-end)
-check(loadedA == true,
-    "the bundled inspector loads in a sandbox",
-    tostring(loadErrA))
-check(stubA.libs["LibClassicInspector"] == preExisting,
-    "a pre-existing LibClassicInspector is NOT displaced by the bundled alias",
-    "entry=" .. tostring(stubA.libs["LibClassicInspector"]))
-check(stubA.minors["LibClassicInspector"] == 18,
-    "the pre-existing LibClassicInspector's minor is NOT downgraded",
-    "minor=" .. tostring(stubA.minors["LibClassicInspector"]))
-check(stubA.libs["LibForeverInspector"] ~= nil,
-    "the bundled inspector still registers under its OWN name",
-    "entry=" .. tostring(stubA.libs["LibForeverInspector"]))
-
--- (b) The name free: the alias IS published, so the convenience the alias
---     exists for still works.
-local stubB = newLibStub()
-local envB = newSandbox(stubB)
-local loadedB, loadErrB = pcall(function()
-    loadInSandbox(INSPECTOR_PATH, envB)("TacoTip")
-end)
-check(loadedB == true,
-    "the bundled inspector loads in a sandbox with the name free",
-    tostring(loadErrB))
-check(stubB.libs["LibClassicInspector"] == stubB.libs["LibForeverInspector"]
-    and stubB.libs["LibClassicInspector"] ~= nil,
-    "the alias is published when the name is free",
-    "alias=" .. tostring(stubB.libs["LibClassicInspector"]))
-check(stubB.minors["LibClassicInspector"] == 2,
-    "the published alias carries the library's own minor",
-    "minor=" .. tostring(stubB.minors["LibClassicInspector"]))
+    -- (b) The name free: the alias IS published, so the convenience the alias
+    --     exists for still works.
+    local stubB = newLibStub()
+    local envB = newSandbox(stubB)
+    local loadedB, loadErrB = pcall(function()
+        loadInSandbox(INSPECTOR_PATH, envB)("TacoTip")
+    end)
+    check(loadedB == true,
+        "the bundled inspector loads in a sandbox with the name free",
+        tostring(loadErrB))
+    check(stubB.libs["LibClassicInspector"] == stubB.libs["LibForeverInspector"]
+        and stubB.libs["LibClassicInspector"] ~= nil,
+        "the alias is published when the name is free",
+        "alias=" .. tostring(stubB.libs["LibClassicInspector"]))
+    check(stubB.minors["LibClassicInspector"] == 2,
+        "the published alias carries the library's own minor",
+        "minor=" .. tostring(stubB.minors["LibClassicInspector"]))
 end
 
 -- ---------------------------------------------------------------------------
@@ -9502,7 +9871,7 @@ do
             and after.reevaluateErrors > before.reevaluateErrors,
             "a raising scorer is COUNTED",
             "before=" .. tostring(before.reevaluateErrors)
-                .. " after=" .. tostring(after.reevaluateErrors))
+            .. " after=" .. tostring(after.reevaluateErrors))
         check(type(after.lastReevaluateError) == "string"
             and after.lastReevaluateError:find("synthetic scorer raise", 1, true) ~= nil,
             "the counted failure NAMES the failure",
@@ -9702,7 +10071,7 @@ do
         local textBefore = type(label) == "table" and label:GetText() or nil
 
         XL["HELP_GEARSCORE_HEADING"] =
-            "Show Current GS with a deliberately much longer label than the one before"
+        "Show Current GS with a deliberately much longer label than the one before"
         options.Refresh()
         local after = expansionOf(control)
         local textAfter = type(label) == "table" and label:GetText() or nil
@@ -9928,7 +10297,7 @@ do
     check(probeOK == true and returned == false and wasRecorded and loud,
         "a swapped check(cond, label) call is rejected loudly, never counted as a pass",
         "probeOK=" .. tostring(probeOK) .. " returned=" .. tostring(returned)
-            .. " recorded=" .. tostring(wasRecorded) .. " loud=" .. tostring(loud))
+        .. " recorded=" .. tostring(wasRecorded) .. " loud=" .. tostring(loud))
 end
 
 -- ---------------------------------------------------------------------------
@@ -9987,234 +10356,238 @@ end
 -- ---------------------------------------------------------------------------
 
 do
-out(("\n-- the scan crash: engine, consumer and the scan control --\n"))
-local CoreX = namespace.Core
-local ScannerX = namespace.Scanner
-local CacheX = namespace.Cache
-local BrowserX = namespace.RankBrowser
+    out(("\n-- the scan crash: engine, consumer and the scan control --\n"))
+    local CoreX = namespace.Core
+    local ScannerX = namespace.Scanner
+    local CacheX = namespace.Cache
+    local BrowserX = namespace.RankBrowser
 
--- -------------------------------------------------------------------------
--- 1. The consumer cannot be escaped by an Extras-internal raise.
--- -------------------------------------------------------------------------
-local registrations = REALG.LCI_REGISTRATIONS
-local inventoryReadyConsumer = registrations
-    and registrations["INVENTORY_READY"]
-    and registrations["INVENTORY_READY"][ADDON_NAME]
-check(type(inventoryReadyConsumer) == "function",
-    "the Extras registered an INVENTORY_READY consumer with the library",
-    "got " .. type(inventoryReadyConsumer))
+    -- -------------------------------------------------------------------------
+    -- 1. The consumer cannot be escaped by an Extras-internal raise.
+    -- -------------------------------------------------------------------------
+    local registrations = REALG.LCI_REGISTRATIONS
+    local inventoryReadyConsumer = registrations
+        and registrations["INVENTORY_READY"]
+        and registrations["INVENTORY_READY"][ADDON_NAME]
+    check(type(inventoryReadyConsumer) == "function",
+        "the Extras registered an INVENTORY_READY consumer with the library",
+        "got " .. type(inventoryReadyConsumer))
 
-if type(inventoryReadyConsumer) == "function" and type(CoreX) == "table"
-    and type(CoreX.GetConsumerErrors) == "function" then
-    local savedScanner = namespace.Scanner
-    local errorsBefore = CoreX.GetConsumerErrors()
-    namespace.Scanner = {
-        HandleInventoryReady = function()
-            error("injected scanner raise")
-        end,
-    }
-    local escaped, escapedErr = pcall(
-        inventoryReadyConsumer,
-        "INVENTORY_READY",
-        "Player-4242-DEADBEEF",
-        true,
-        "target"
-    )
-    namespace.Scanner = savedScanner
+    if type(inventoryReadyConsumer) == "function" and type(CoreX) == "table"
+        and type(CoreX.GetConsumerErrors) == "function" then
+        local savedScanner = namespace.Scanner
+        local errorsBefore = CoreX.GetConsumerErrors()
+        namespace.Scanner = {
+            HandleInventoryReady = function()
+                error("injected scanner raise")
+            end,
+        }
+        local escaped, escapedErr = pcall(
+            inventoryReadyConsumer,
+            "INVENTORY_READY",
+            "Player-4242-DEADBEEF",
+            true,
+            "target"
+        )
+        namespace.Scanner = savedScanner
 
-    check(escaped == true,
-        "a raise inside the Extras' inventory-ready consumer does not escape into the library's dispatch",
-        tostring(escapedErr))
-    check(CoreX.GetConsumerErrors() == errorsBefore + 1,
-        "...and the raise is COUNTED",
-        "before=" .. tostring(errorsBefore) .. " after=" .. tostring(CoreX.GetConsumerErrors()))
-    check(type(CoreX.GetLastConsumerError()) == "string"
-        and CoreX.GetLastConsumerError():find("injected scanner raise", 1, true) ~= nil,
-        "...and the MESSAGE is kept",
-        "last=" .. tostring(CoreX.GetLastConsumerError()))
+        check(escaped == true,
+            "a raise inside the Extras' inventory-ready consumer does not escape into the library's dispatch",
+            tostring(escapedErr))
+        check(CoreX.GetConsumerErrors() == errorsBefore + 1,
+            "...and the raise is COUNTED",
+            "before=" .. tostring(errorsBefore) .. " after=" .. tostring(CoreX.GetConsumerErrors()))
+        check(type(CoreX.GetLastConsumerError()) == "string"
+            and CoreX.GetLastConsumerError():find("injected scanner raise", 1, true) ~= nil,
+            "...and the MESSAGE is kept",
+            "last=" .. tostring(CoreX.GetLastConsumerError()))
 
-    -- ...and it is VISIBLE. The repo's rule is that a counter no user can see
-    -- is a counter that cannot be acted on, so the diagnostic surface has to
-    -- PRINT it, not merely expose it.
-    local chatBefore = #CHAT
-    if type(REALG.TacoTipExtrasPrintDebugSnapshot) == "function" then
-        pcall(REALG.TacoTipExtrasPrintDebugSnapshot)
-    end
-    local printed = ""
-    for index = chatBefore + 1, #CHAT do
-        printed = printed .. CHAT[index] .. "\n"
-    end
-    check(printed:find("inventory-ready-errors=", 1, true) ~= nil,
-        "/ex debug PRINTS the consumer-failure counter",
-        printed)
-    local messageLine = printed:match("last%-inventory%-ready%-error=([^\n]*)")
-    check(type(messageLine) == "string"
-        and messageLine:find("injected scanner raise", 1, true) ~= nil,
-        "/ex debug PRINTS the consumer-failure message",
-        printed)
-    check(printed:find("inspect-ready-errors=", 1, true) ~= nil,
-        "/ex debug PRINTS the ENGINE's own counter for the same boundary",
-        printed)
-end
-
--- -------------------------------------------------------------------------
--- 2. A client read that raises degrades the capture instead of taking it
---    down. The behaviour is pinned, not the implementation: the capture
---    still PUBLISHES, and the class reads as unavailable.
--- -------------------------------------------------------------------------
-do
-    local savedUnitExists = REALG.UnitExists
-    local savedUnitIsPlayer = REALG.UnitIsPlayer
-    local savedUnitGUID = REALG.UnitGUID
-    local savedGUIDIsPlayer = REALG.GUIDIsPlayer
-    local savedUnitClass = REALG.UnitClass
-    local savedUnitLevel = REALG.UnitLevel
-    local savedGetInventoryItemID = REALG.GetInventoryItemID
-    local savedGetInventoryItemLink = REALG.GetInventoryItemLink
-
-    local REMOTE_GUID = "Player-5150-0A0B0C0D"
-    local REMOTE_UNIT = "crashprobe1"
-
-    REALG.UnitExists = function(unit)
-        return unit == "player" or unit == REMOTE_UNIT
-    end
-    REALG.UnitIsPlayer = function(unit)
-        return unit == "player" or unit == REMOTE_UNIT
-    end
-    REALG.UnitGUID = function(unit)
-        if unit == "player" then return "Player-0000-00000000" end
-        if unit == REMOTE_UNIT then return REMOTE_GUID end
-        return nil
-    end
-    REALG.GUIDIsPlayer = function() return true end
-    REALG.UnitLevel = function() return 70 end
-    -- The class read raises. This is the shape the fuzz found: UnitClass was
-    -- the one client call in the capture path that was not pcall-guarded.
-    REALG.UnitClass = function() error("injected UnitClass raise") end
-    REALG.GetInventoryItemID = function(unit, slotID)
-        if unit == REMOTE_UNIT and slotID == 1 then return 50003 end
-        return nil
-    end
-    REALG.GetInventoryItemLink = function(unit, slotID)
-        if unit == REMOTE_UNIT and slotID == 1 then return HARNESS_ITEM_LINK end
-        return nil
+        -- ...and it is VISIBLE. The repo's rule is that a counter no user can see
+        -- is a counter that cannot be acted on, so the diagnostic surface has to
+        -- PRINT it, not merely expose it.
+        local chatBefore = #CHAT
+        if type(REALG.TacoTipExtrasPrintDebugSnapshot) == "function" then
+            pcall(REALG.TacoTipExtrasPrintDebugSnapshot)
+        end
+        local printed = ""
+        for index = chatBefore + 1, #CHAT do
+            printed = printed .. CHAT[index] .. "\n"
+        end
+        check(printed:find("inventory-ready-errors=", 1, true) ~= nil,
+            "/ex debug PRINTS the consumer-failure counter",
+            printed)
+        local messageLine = printed:match("last%-inventory%-ready%-error=([^\n]*)")
+        check(type(messageLine) == "string"
+            and messageLine:find("injected scanner raise", 1, true) ~= nil,
+            "/ex debug PRINTS the consumer-failure message",
+            printed)
+        check(printed:find("inspect-ready-errors=", 1, true) ~= nil,
+            "/ex debug PRINTS the ENGINE's own counter for the same boundary",
+            printed)
     end
 
-    local raised, raisedErr = pcall(function()
-        return ScannerX.HandleInventoryReady(
-            "INVENTORY_READY", REMOTE_GUID, true, REMOTE_UNIT)
-    end)
-    check(raised == true,
-        "a raising client read in the capture path does not take the capture down",
-        tostring(raisedErr))
-    local snapshot = CacheX and CacheX.Get(REMOTE_GUID) or nil
-    check(type(snapshot) == "table" and snapshot.state == "complete",
-        "...and the capture still PUBLISHES a complete entry",
-        "state=" .. tostring(snapshot and snapshot.state)
+    -- -------------------------------------------------------------------------
+    -- 2. A client read that raises degrades the capture instead of taking it
+    --    down. The behaviour is pinned, not the implementation: the capture
+    --    still PUBLISHES, and the class reads as unavailable.
+    -- -------------------------------------------------------------------------
+    do
+        local savedUnitExists = REALG.UnitExists
+        local savedUnitIsPlayer = REALG.UnitIsPlayer
+        local savedUnitGUID = REALG.UnitGUID
+        local savedGUIDIsPlayer = REALG.GUIDIsPlayer
+        local savedUnitClass = REALG.UnitClass
+        local savedUnitLevel = REALG.UnitLevel
+        local savedGetInventoryItemID = REALG.GetInventoryItemID
+        local savedGetInventoryItemLink = REALG.GetInventoryItemLink
+
+        local REMOTE_GUID = "Player-5150-0A0B0C0D"
+        local REMOTE_UNIT = "crashprobe1"
+
+        REALG.UnitExists = function(unit)
+            return unit == "player" or unit == REMOTE_UNIT
+        end
+        REALG.UnitIsPlayer = function(unit)
+            return unit == "player" or unit == REMOTE_UNIT
+        end
+        REALG.UnitGUID = function(unit)
+            if unit == "player" then return "Player-0000-00000000" end
+            if unit == REMOTE_UNIT then return REMOTE_GUID end
+            return nil
+        end
+        REALG.GUIDIsPlayer = function() return true end
+        REALG.UnitLevel = function() return 70 end
+        -- The class read raises. This is the shape the fuzz found: UnitClass was
+        -- the one client call in the capture path that was not pcall-guarded.
+        REALG.UnitClass = function() error("injected UnitClass raise") end
+        REALG.GetInventoryItemID = function(unit, slotID)
+            if unit == REMOTE_UNIT and slotID == 1 then return 50003 end
+            return nil
+        end
+        REALG.GetInventoryItemLink = function(unit, slotID)
+            if unit == REMOTE_UNIT and slotID == 1 then return HARNESS_ITEM_LINK end
+            return nil
+        end
+
+        local raised, raisedErr = pcall(function()
+            return ScannerX.HandleInventoryReady(
+                "INVENTORY_READY", REMOTE_GUID, true, REMOTE_UNIT)
+        end)
+        check(raised == true,
+            "a raising client read in the capture path does not take the capture down",
+            tostring(raisedErr))
+        local snapshot = CacheX and CacheX.Get(REMOTE_GUID) or nil
+        check(type(snapshot) == "table" and snapshot.state == "complete",
+            "...and the capture still PUBLISHES a complete entry",
+            "state=" .. tostring(snapshot and snapshot.state)
             .. " reason=" .. tostring(snapshot and snapshot.reason))
-    local classBlocked = false
-    if type(snapshot) == "table" and type(snapshot.result) == "table"
-        and type(snapshot.result.metrics) == "table"
-        and type(snapshot.result.metrics.gearScore) == "table" then
-        local metric = snapshot.result.metrics.gearScore
-        classBlocked = (metric.status ~= "complete")
+        local classBlocked = false
+        if type(snapshot) == "table" and type(snapshot.result) == "table"
+            and type(snapshot.result.metrics) == "table"
+            and type(snapshot.result.metrics.gearScore) == "table" then
+            local metric = snapshot.result.metrics.gearScore
+            classBlocked = (metric.status ~= "complete")
+        end
+        check(classBlocked,
+            "...and the unreadable class is published as UNAVAILABLE, not as a zero",
+            "gearScore status=" .. tostring(snapshot and snapshot.result
+                and snapshot.result.metrics.gearScore
+                and snapshot.result.metrics.gearScore.status))
+
+        REALG.UnitExists = savedUnitExists
+        REALG.UnitIsPlayer = savedUnitIsPlayer
+        REALG.UnitGUID = savedUnitGUID
+        REALG.GUIDIsPlayer = savedGUIDIsPlayer
+        REALG.UnitClass = savedUnitClass
+        REALG.UnitLevel = savedUnitLevel
+        REALG.GetInventoryItemID = savedGetInventoryItemID
+        REALG.GetInventoryItemLink = savedGetInventoryItemLink
     end
-    check(classBlocked,
-        "...and the unreadable class is published as UNAVAILABLE, not as a zero",
-        "gearScore status=" .. tostring(snapshot and snapshot.result
-            and snapshot.result.metrics.gearScore
-            and snapshot.result.metrics.gearScore.status))
 
-    REALG.UnitExists = savedUnitExists
-    REALG.UnitIsPlayer = savedUnitIsPlayer
-    REALG.UnitGUID = savedUnitGUID
-    REALG.GUIDIsPlayer = savedGUIDIsPlayer
-    REALG.UnitClass = savedUnitClass
-    REALG.UnitLevel = savedUnitLevel
-    REALG.GetInventoryItemID = savedGetInventoryItemID
-    REALG.GetInventoryItemLink = savedGetInventoryItemLink
-end
+    -- -------------------------------------------------------------------------
+    -- 3. The rank scan control is BLOCKED: it reports no start, bumps no
+    --    generation, and both surfaces are greyed out by ONE shared styler.
+    -- -------------------------------------------------------------------------
+    do
+        check(BrowserX.IsScanAvailable() == false,
+            "RankBrowser reports the rank scan as unavailable", "")
 
--- -------------------------------------------------------------------------
--- 3. The rank scan control is BLOCKED: it reports no start, bumps no
---    generation, and both surfaces are greyed out by ONE shared styler.
--- -------------------------------------------------------------------------
-do
-    check(BrowserX.IsScanAvailable() == false,
-        "RankBrowser reports the rank scan as unavailable", "")
+        local progressBefore = ScannerX.GetProgress()
+        local generationBefore = progressBefore and progressBefore.generation or 0
+        local started = true
+        local startOK, startErr = pcall(function()
+            started = BrowserX.StartScan()
+        end)
+        check(startOK == true,
+            "the blocked scan control does not raise",
+            tostring(startErr))
+        check(started == false,
+            "the blocked scan control reports that no scan started",
+            "started=" .. tostring(started))
 
-    local progressBefore = ScannerX.GetProgress()
-    local generationBefore = progressBefore and progressBefore.generation or 0
-    local started = true
-    local startOK, startErr = pcall(function()
-        started = BrowserX.StartScan()
-    end)
-    check(startOK == true,
-        "the blocked scan control does not raise",
-        tostring(startErr))
-    check(started == false,
-        "the blocked scan control reports that no scan started",
-        "started=" .. tostring(started))
-
-    local progressAfter = ScannerX.GetProgress()
-    local generationAfter = progressAfter and progressAfter.generation or 0
-    check(generationAfter == generationBefore,
-        "a blocked scan bumps NO generation",
-        "before=" .. tostring(generationBefore)
+        local progressAfter = ScannerX.GetProgress()
+        local generationAfter = progressAfter and progressAfter.generation or 0
+        check(generationAfter == generationBefore,
+            "a blocked scan bumps NO generation",
+            "before=" .. tostring(generationBefore)
             .. " after=" .. tostring(generationAfter))
 
-    -- The shared styler: label, disabled state, grey, and a click that cannot
-    -- start anything even if the disabled state is lost. A fake button keeps
-    -- the assertions independent of the harness mock (whose Disable is a noop).
-    local styled = { text = nil, disabled = false, alpha = nil, scripts = {} }
-    function styled:SetText(text) self.text = text end
-    function styled:Disable() self.disabled = true end
-    function styled:Enable() self.disabled = false end
-    function styled:SetAlpha(value) self.alpha = value end
-    function styled:SetScript(name, fn) self.scripts[name] = fn end
-    local styleOK, styleErr = pcall(BrowserX.StyleScanButton, styled, false)
-    check(styleOK == true,
-        "the shared scan styler does not raise", tostring(styleErr))
-    check(type(styled.text) == "string"
+        -- The shared styler: label, disabled state, grey, and a click that cannot
+        -- start anything even if the disabled state is lost. A fake button keeps
+        -- the assertions independent of the harness mock (whose Disable is a noop).
+        local styled = { text = nil, disabled = false, alpha = nil, scripts = {} }
+        function styled:SetText(text) self.text = text end
+
+        function styled:Disable() self.disabled = true end
+
+        function styled:Enable() self.disabled = false end
+
+        function styled:SetAlpha(value) self.alpha = value end
+
+        function styled:SetScript(name, fn) self.scripts[name] = fn end
+
+        local styleOK, styleErr = pcall(BrowserX.StyleScanButton, styled, false)
+        check(styleOK == true,
+            "the shared scan styler does not raise", tostring(styleErr))
+        check(type(styled.text) == "string"
             and styled.text:lower():find("sync", 1, true) ~= nil,
-        "the scan button carries the sync label", tostring(styled.text))
-    check(styled.disabled == false,
-        "the scan button is enabled", tostring(styled.disabled))
-    check(type(styled.alpha) == "number" and styled.alpha == 1,
-        "the scan button has full alpha (1)", tostring(styled.alpha))
-    check(type(styled.scripts.OnClick) == "function",
-        "the scan button's click handler was replaced",
-        type(styled.scripts.OnClick))
-    if type(styled.scripts.OnClick) == "function" then
-        local clickOK, clickResult = pcall(styled.scripts.OnClick, styled)
-        check(clickOK,
-            "clicking the sync button does not raise",
-            tostring(clickResult))
-    end
-    check(BrowserX.StyleScanButton(nil) == false,
-        "the shared scan styler refuses a missing button instead of raising")
+            "the scan button carries the sync label", tostring(styled.text))
+        check(styled.disabled == false,
+            "the scan button is enabled", tostring(styled.disabled))
+        check(type(styled.alpha) == "number" and styled.alpha == 1,
+            "the scan button has full alpha (1)", tostring(styled.alpha))
+        check(type(styled.scripts.OnClick) == "function",
+            "the scan button's click handler was replaced",
+            type(styled.scripts.OnClick))
+        if type(styled.scripts.OnClick) == "function" then
+            local clickOK, clickResult = pcall(styled.scripts.OnClick, styled)
+            check(clickOK,
+                "clicking the sync button does not raise",
+                tostring(clickResult))
+        end
+        check(BrowserX.StyleScanButton(nil) == false,
+            "the shared scan styler refuses a missing button instead of raising")
 
-    -- Both surfaces are styled by that one helper: the Options page button and
-    -- the leaderboard footer's control must agree with it.
-    local optionsButton = RAWL.TacoTip_ExtrasScanNowButton
-    check(type(optionsButton) == "table",
-        "the Options page scan button was created by name",
-        type(optionsButton))
-    if type(optionsButton) == "table" then
-        check(optionsButton:GetText():lower():find("sync", 1, true) ~= nil,
-            "the Options scan button carries the sync label",
-            optionsButton:GetText())
+        -- Both surfaces are styled by that one helper: the Options page button and
+        -- the leaderboard footer's control must agree with it.
+        local optionsButton = RAWL.TacoTip_ExtrasScanNowButton
+        check(type(optionsButton) == "table",
+            "the Options page scan button was created by name",
+            type(optionsButton))
+        if type(optionsButton) == "table" then
+            check(optionsButton:GetText():lower():find("sync", 1, true) ~= nil,
+                "the Options scan button carries the sync label",
+                optionsButton:GetText())
+        end
+        local rankFrameX = RAWL.TacoTipRankFrame
+        if type(rankFrameX) == "table"
+            and type(rankFrameX.scanButton) == "table"
+            and type(rankFrameX.scanButton.GetText) == "function" then
+            check(rankFrameX.scanButton:GetText():lower():find("sync", 1, true) ~= nil,
+                "the leaderboard scan button carries the sync label",
+                rankFrameX.scanButton:GetText())
+        end
     end
-    local rankFrameX = RAWL.TacoTipRankFrame
-    if type(rankFrameX) == "table"
-        and type(rankFrameX.scanButton) == "table"
-        and type(rankFrameX.scanButton.GetText) == "function" then
-        check(rankFrameX.scanButton:GetText():lower():find("sync", 1, true) ~= nil,
-            "the leaderboard scan button carries the sync label",
-            rankFrameX.scanButton:GetText())
-    end
-end
-
 end
 
 -- ---------------------------------------------------------------------------
@@ -10311,7 +10684,7 @@ do
             local dbgAfterSkip = ScannerV128.GetDebugState()
             local skips1 = (dbgAfterSkip and dbgAfterSkip.remoteCacheSkips) or 0
             check(h1 == true and h2 == true and type(c1) == "table" and c1.state == "complete"
-                    and skips1 == skips0 + 1,
+                and skips1 == skips0 + 1,
                 "Scanner reuses complete cache entry when LibForeverInspector _itemsRev is unchanged",
                 ("h1=%s h2=%s skips0=%d skips1=%d"):format(tostring(h1), tostring(h2), skips0, skips1))
 
@@ -10381,7 +10754,7 @@ do
         local sortedAfterSame = RankDBV128.BuildSortedIndices(r128, "gs")
         local recAfterSame = RankDBV128.GetRecord("Player-128-001", r128)
         check(rOK2 == true and rSt2 == "stored" and recAfterSame and recAfterSame.timestamp == now128 - 5
-                and sortedBefore == sortedAfterSame,
+            and sortedBefore == sortedAfterSame,
             "RankDB.StoreRecord refreshes timestamp in place without invalidating sorted cache",
             ("ok=%s st=%s sameTable=%s"):format(tostring(rOK2), tostring(rSt2), tostring(sortedBefore == sortedAfterSame)))
 
@@ -10389,7 +10762,7 @@ do
         local gOK2, gSt2 = RankDBV128.StoreGear("Player-128-001", now128 - 5, "1=1001,2=1002", r128)
         local gRow2 = RankDBV128.GetGear("Player-128-001", r128)
         check(gOK1 == true and gOK2 == true
-                and gRow2 ~= nil and gRow2.t == now128 - 5 and gRow2.ids == "1=1001,2=1002",
+            and gRow2 ~= nil and gRow2.t == now128 - 5 and gRow2.ids == "1=1001,2=1002",
             "RankDB.StoreGear refreshes identical gear row timestamp in place",
             ("st=%s t=%s expected=%s"):format(tostring(gSt2), tostring(gRow2 and gRow2.t), tostring(now128 - 5)))
 
@@ -10432,8 +10805,8 @@ do
 
         local purgeCount = RankDBV128.PurgeDatabase(r128)
         check(purgeCount == 1
-                and RankDBV128.GetRecord("Player-128-001", r128) == nil
-                and RankDBV128.GetGear("Player-128-001", r128) == nil,
+            and RankDBV128.GetRecord("Player-128-001", r128) == nil
+            and RankDBV128.GetGear("Player-128-001", r128) == nil,
             "RankDB.PurgeDatabase removes both rank records and gear snapshots for the realm",
             "purge=" .. tostring(purgeCount))
     end)
@@ -10573,13 +10946,13 @@ do
         local moCache = CacheV129.GetFresh and CacheV129.GetFresh(MO_GUID) or CacheV129.Get(MO_GUID)
         local moRec = RankDBV129.GetRecord(MO_GUID)
         check(startedMO == true and finishedMO == true
-                and type(moCache) == "table" and moCache.state == "complete"
-                and type(moRec) == "table"
-                and moRec.name == "HoveredHero"
-                and moRec.guild == "SilverHand"
-                and moRec.faction == "Alliance"
-                and moRec.level == 24
-                and (tonumber(moRec.gs) or 0) > 0,
+            and type(moCache) == "table" and moCache.state == "complete"
+            and type(moRec) == "table"
+            and moRec.name == "HoveredHero"
+            and moRec.guild == "SilverHand"
+            and moRec.faction == "Alliance"
+            and moRec.level == 24
+            and (tonumber(moRec.gs) or 0) > 0,
             "Scanner saves remote mouseover snapshot to RankDB even after unit unhovered before item load",
             ("started=%s finished=%s state=%s name=%s guild=%s faction=%s lvl=%s gs=%s"):format(
                 tostring(startedMO), tostring(finishedMO), tostring(moCache and moCache.state),
@@ -10656,7 +11029,8 @@ do
         local lowRec = RankDBV129.GetRecord(LOW_GUID)
         check(okLow == true and type(lowRec) == "table" and (tonumber(lowRec.gs) or 0) >= 1,
             "Low-level inspect with gs==0 and positive ilvl stores floor GearScore >= 1 to RankDB",
-            ("ok=%s gs=%s ilvl=%s"):format(tostring(okLow), tostring(lowRec and lowRec.gs), tostring(lowRec and lowRec.ilvl)))
+            ("ok=%s gs=%s ilvl=%s"):format(tostring(okLow), tostring(lowRec and lowRec.gs),
+                tostring(lowRec and lowRec.ilvl)))
 
         -- Restore Scanner globals before DB & Sync checks
         REALG.TT_GS = savedTTGS
@@ -10716,12 +11090,12 @@ do
         }, r129)
         local merged = RankDBV129.GetRecord("Player-1290-00001292", r129)
         check(upOK == true and type(merged) == "table"
-                and merged.gs == 950
-                and merged.name == "Veteran"
-                and merged.faction == "Horde"
-                and merged.specName == "Fury"
-                and merged.guild == "Warband"
-                and merged.level == 60,
+            and merged.gs == 950
+            and merged.name == "Veteran"
+            and merged.faction == "Horde"
+            and merged.specName == "Fury"
+            and merged.guild == "Warband"
+            and merged.level == 60,
             "RankDB.StoreRecord preserves existing metadata when sparse sync record updates row",
             ("name=%s faction=%s spec=%s guild=%s lvl=%s"):format(
                 tostring(merged and merged.name), tostring(merged and merged.faction),
@@ -10763,10 +11137,10 @@ do
         local barTextOk = rf and rf.progressBar and rf.progressBar.text and rf.progressBar.text:GetText() or ""
         local statusTextOk = rf and rf.scanStatus and rf.scanStatus:GetText() or ""
         check(startedOk == true
-                and type(progOk) == "table" and progOk.status == "complete" and progOk.percent == 1
-                and rf and rf.progressBar and rf.progressBar:IsShown() == true
-                and barTextOk:find("Complete", 1, true) ~= nil
-                and statusTextOk:find("Sync", 1, true) ~= nil,
+            and type(progOk) == "table" and progOk.status == "complete" and progOk.percent == 1
+            and rf and rf.progressBar and rf.progressBar:IsShown() == true
+            and barTextOk:find("Complete", 1, true) ~= nil
+            and statusTextOk:find("Sync", 1, true) ~= nil,
             "RankSync.SyncNow(true) + RankBrowser.RefreshProgress renders Complete progress bar state",
             ("status=%s bar=%s scan=%s"):format(tostring(progOk and progOk.status), barTextOk, statusTextOk))
 
@@ -10782,10 +11156,10 @@ do
         local barTextFail = rf and rf.progressBar and rf.progressBar.text and rf.progressBar.text:GetText() or ""
         local statusTextFail = rf and rf.scanStatus and rf.scanStatus:GetText() or ""
         check(startedFail == true
-                and type(progFail) == "table" and progFail.status == "failed" and progFail.reason == "no_transport"
-                and rf and rf.progressBar and rf.progressBar:IsShown() == true
-                and barTextFail:find("Failed", 1, true) ~= nil
-                and statusTextFail:find("Sync failed", 1, true) ~= nil,
+            and type(progFail) == "table" and progFail.status == "failed" and progFail.reason == "no_transport"
+            and rf and rf.progressBar and rf.progressBar:IsShown() == true
+            and barTextFail:find("Failed", 1, true) ~= nil
+            and statusTextFail:find("Sync failed", 1, true) ~= nil,
             "RankSync.SyncNow(true) + RankBrowser.RefreshProgress renders Failed state when no transport exists",
             ("status=%s reason=%s bar=%s scan=%s"):format(
                 tostring(progFail and progFail.status), tostring(progFail and progFail.reason),
@@ -10829,7 +11203,8 @@ do
         local savedGetInvID = REALG.GetInventoryItemID
         local savedGetInvLink = REALG.GetInventoryItemLink
         local savedGetItemInfo = REALG.C_Item and REALG.C_Item.GetItemInfo or REALG.GetItemInfo
-        local savedGetDetailedIlvl = REALG.C_Item and REALG.C_Item.GetDetailedItemLevelInfo or REALG.GetDetailedItemLevelInfo
+        local savedGetDetailedIlvl = REALG.C_Item and REALG.C_Item.GetDetailedItemLevelInfo or
+        REALG.GetDetailedItemLevelInfo
         local savedGetPlayerInfoByGUID = REALG.GetPlayerInfoByGUID
 
         local SEED_LINK = "|cffa335ee|Hitem:28773::::::::70|h[Gorehowl]|h|r"
@@ -10899,7 +11274,8 @@ do
         end
         local itemInfoFn = function(item)
             if item == 28773 or item == SEED_LINK or tostring(item):find("28773", 1, true) then
-                return "Gorehowl", SEED_LINK, 4, 115, 70, "Weapon", "Two-Handed Axes", 1, "INVTYPE_2HWEAPON", 132394, 100, 2, 8
+                return "Gorehowl", SEED_LINK, 4, 115, 70, "Weapon", "Two-Handed Axes", 1, "INVTYPE_2HWEAPON", 132394, 100,
+                    2, 8
             end
         end
         if REALG.C_Item then
@@ -10928,9 +11304,9 @@ do
             "v1.3.0 Scanner.SeedFromInspectorCache processes restored inspector entries in bounded async slices",
             ("s1=%s r1=%s s2=%s r2=%s"):format(tostring(seeded1), tostring(rem1), tostring(seeded2), tostring(rem2)))
         check(type(fresh1) == "table" and fresh1.state == "complete"
-                and type(rec1) == "table" and rec1.name == "SeededOne" and rec1.gs > 0
-                and type(rec2) == "table" and rec2.name == "SeededTwo" and rec2.gs > 0
-                and type(rec3) == "table" and rec3.gs == 5500,
+            and type(rec1) == "table" and rec1.name == "SeededOne" and rec1.gs > 0
+            and type(rec2) == "table" and rec2.name == "SeededTwo" and rec2.gs > 0
+            and type(rec3) == "table" and rec3.gs == 5500,
             "v1.3.0 SeedFromInspectorCache populates Cache + RankDB while keeping newer RankDB records intact",
             ("rec1gs=%s rec2gs=%s rec3gs=%s"):format(
                 tostring(rec1 and rec1.gs), tostring(rec2 and rec2.gs), tostring(rec3 and rec3.gs)))
@@ -10943,8 +11319,8 @@ do
             and namespace.TacoTipAdapter.GetEquipmentSurfaceDiagnostics("character")
             or nil
         check(type(eqDiag) == "table"
-                and type(eqDiag.inspectorCapabilitiesPresent) == "table"
-                and type(eqDiag.inspectorCapabilitiesMissing) == "table",
+            and type(eqDiag.inspectorCapabilitiesPresent) == "table"
+            and type(eqDiag.inspectorCapabilitiesMissing) == "table",
             "v1.3.0 GetEquipmentSurfaceDiagnostics exposes inspectorCapabilitiesPresent and inspectorCapabilitiesMissing",
             "eqDiag=" .. tostring(type(eqDiag)))
 
@@ -11095,14 +11471,14 @@ do
             local dbgAfter = ScannerV130.GetDebugState()
 
             check(q1 and q2 and q3 and moNow
-                    and bg1Before and bg1Before.state == "pending"
-                    and moBefore and moBefore.state == "complete"
-                    and dbgBefore and dbgBefore.asyncQueueDepth == 3
-                    and bg1After1 and bg1After1.state == "complete"
-                    and bg3After1 and bg3After1.state == "pending"
-                    and bg3After2 and bg3After2.state == "complete"
-                    and RankDBV130.GetRecord(bgGuids.nameplate3) ~= nil
-                    and dbgAfter and dbgAfter.asyncQueueDepth == 0 and dbgAfter.asyncProcessedCount >= 3,
+                and bg1Before and bg1Before.state == "pending"
+                and moBefore and moBefore.state == "complete"
+                and dbgBefore and dbgBefore.asyncQueueDepth == 3
+                and bg1After1 and bg1After1.state == "complete"
+                and bg3After1 and bg3After1.state == "pending"
+                and bg3After2 and bg3After2.state == "complete"
+                and RankDBV130.GetRecord(bgGuids.nameplate3) ~= nil
+                and dbgAfter and dbgAfter.asyncQueueDepth == 0 and dbgAfter.asyncProcessedCount >= 3,
                 "v1.3.0 WoW Forever: background nameplate captures run in 2-unit async C_Timer slices while mouseover stays immediate",
                 ("depth0=%s bg1pre=%s mo=%s bg1s1=%s bg3s1=%s bg3s2=%s proc=%s"):format(
                     tostring(dbgBefore and dbgBefore.asyncQueueDepth),
@@ -11175,7 +11551,8 @@ do
             local savedGetInvID = REALG.GetInventoryItemID
             local savedGetInvLink = REALG.GetInventoryItemLink
             local savedGetItemInfo = REALG.C_Item and REALG.C_Item.GetItemInfo or REALG.GetItemInfo
-            local savedGetDetailedIlvl = REALG.C_Item and REALG.C_Item.GetDetailedItemLevelInfo or REALG.GetDetailedItemLevelInfo
+            local savedGetDetailedIlvl = REALG.C_Item and REALG.C_Item.GetDetailedItemLevelInfo or
+            REALG.GetDetailedItemLevelInfo
             local savedGetPlayerInfo = REALG.GetPlayerInfoByGUID
             local savedUnitExists = REALG.UnitExists
             local savedUnitIsPlayer = REALG.UnitIsPlayer
@@ -11283,7 +11660,7 @@ do
         local savedCSI = REALG.C_SpecializationInfo
         REALG.C_SpecializationInfo = {
             GetSpecialization = function(_, _, _, _)
-                return 2  -- a spec INDEX, not an ID
+                return 2 -- a spec INDEX, not an ID
             end,
             GetSpecializationInfo = function(index, _, _, _)
                 if index == 2 then return 71, "Fury" end
@@ -11293,11 +11670,18 @@ do
         local specGuid = "Player-1407-0000A101"
         CacheV107.Begin(specGuid, 9600, "v107-spec-seed")
         CacheV107.PublishComplete(specGuid, 9600,
-            { classToken = { status = "complete", value = "WARRIOR" },
-              level = { status = "complete", value = 70 }, slots = {} },
-            { currentGS = 1000, unenhancedGS = 1000, averageItemLevel = 100,
-              metrics = { gearScore = { status = "complete", value = 1000 } },
-              warnings = {} })
+            {
+                classToken = { status = "complete", value = "WARRIOR" },
+                level = { status = "complete", value = 70 },
+                slots = {}
+            },
+            {
+                currentGS = 1000,
+                unenhancedGS = 1000,
+                averageItemLevel = 100,
+                metrics = { gearScore = { status = "complete", value = 1000 } },
+                warnings = {}
+            })
         local savedExistsS = REALG.UnitExists
         local savedIsPlayerS = REALG.UnitIsPlayer
         local savedGUIDS = REALG.UnitGUID
@@ -11332,8 +11716,8 @@ do
             local talentsOK = ScannerV107.HandleTalentsReady("TALENTS_READY", specGuid, "target")
             local specRec = RankDBV107.GetRecord(specGuid)
             check(talentsOK == true and type(specRec) == "table"
-                    and specRec.class == "WARRIOR" and specRec.classID == 1
-                    and specRec.specID == 0 and specRec.specName == "",
+                and specRec.class == "WARRIOR" and specRec.classID == 1
+                and specRec.specID == 0 and specRec.specName == "",
                 "v1.3.8 Forever Camelot: HandleTalentsReady stores class-only record (specID=0, specName='')",
                 ("handled=%s class=%s classID=%s specID=%s specName=%s"):format(tostring(talentsOK),
                     tostring(specRec and specRec.class), tostring(specRec and specRec.classID),
@@ -11345,8 +11729,8 @@ do
             local talentsOK = ScannerV107.HandleTalentsReady("TALENTS_READY", specGuid, "target")
             local specRec = RankDBV107.GetRecord(specGuid)
             check(talentsOK == true and type(specRec) == "table"
-                    and specRec.class == "WARRIOR" and specRec.classID == 1
-                    and specRec.specID == 0 and specRec.specName == "",
+                and specRec.class == "WARRIOR" and specRec.classID == 1
+                and specRec.specID == 0 and specRec.specName == "",
                 "v1.3.8 HandleTalentsReady stores class-only record (specID=0, specName='')",
                 ("handled=%s class=%s classID=%s specID=%s specName=%s"):format(tostring(talentsOK),
                     tostring(specRec and specRec.class), tostring(specRec and specRec.classID),
@@ -11417,8 +11801,8 @@ do
         end
         local finalEntry = CacheV107.Get(timeoutGuid)
         check(started == true and type(pendingEntry) == "table" and pendingEntry.state == "pending"
-                and type(finalEntry) == "table" and finalEntry.state == "unavailable"
-                and finalEntry.reason == "item-data-timeout",
+            and type(finalEntry) == "table" and finalEntry.state == "unavailable"
+            and finalEntry.reason == "item-data-timeout",
             "v1.0.7 a remote scan with never-loading item data terminates on retry exhaustion instead of staying pending",
             ("started=%s initial=%s final=%s reason=%s"):format(
                 tostring(started), tostring(pendingEntry and pendingEntry.state),
@@ -11483,11 +11867,18 @@ do
             local plateGuid = "Player-1407-0000D101"
             CacheV107.Begin(plateGuid, 9700, "v107-plate")
             CacheV107.PublishComplete(plateGuid, 9700,
-                { classToken = { status = "complete", value = "MAGE" },
-                  level = { status = "complete", value = 60 }, slots = {} },
-                { currentGS = 900, unenhancedGS = 900, averageItemLevel = 80,
-                  metrics = { gearScore = { status = "complete", value = 900 } },
-                  warnings = {} })
+                {
+                    classToken = { status = "complete", value = "MAGE" },
+                    level = { status = "complete", value = 60 },
+                    slots = {}
+                },
+                {
+                    currentGS = 900,
+                    unenhancedGS = 900,
+                    averageItemLevel = 80,
+                    metrics = { gearScore = { status = "complete", value = 900 } },
+                    warnings = {}
+                })
             local prevGetUnitGT = GameTooltipFrame.GetUnit
             local prevSetUnitGT = GameTooltipFrame.SetUnit
             local prevTokFn = REALG.UnitTokenFromGUID
@@ -11610,7 +12001,8 @@ do
                     fs:Show()
                     REALG[fname] = fs
                 end
-                local scrollBox = prevScrollBox or newRegion("Frame", "CharacterStatsPaneScrollBox", REALG.PaperDollFrame)
+                local scrollBox = prevScrollBox or
+                newRegion("Frame", "CharacterStatsPaneScrollBox", REALG.PaperDollFrame)
                 REALG.CharacterStatsPaneScrollBox = scrollBox
                 local footer = newRegion("Frame", nil, scrollBox)
                 footer:Show()
@@ -11640,8 +12032,8 @@ do
         --     double-append Extras rows when UnitFrame_UpdateTooltip adds 2 trailing
         --     lines after TooltipDataProcessor.AddTooltipPostCall renders before Show().
         if SURFACE_ACTIVE and TOOLTIP_SHAPE == "mainline"
-                and type(REALG.__ttUnitPostCalls) == "table" and #REALG.__ttUnitPostCalls > 0
-                and TooltipsV107 and type(TooltipsV107.GetDriverState) == "function" then
+            and type(REALG.__ttUnitPostCalls) == "table" and #REALG.__ttUnitPostCalls > 0
+            and TooltipsV107 and type(TooltipsV107.GetDriverState) == "function" then
             local prevExistsUF = REALG.UnitExists
             local prevIsPlayerUF = REALG.UnitIsPlayer
             local prevGUIDUF = REALG.UnitGUID
@@ -11677,9 +12069,9 @@ do
             local stAfterPoll = TooltipsV107.GetDriverState()
             local linesAfterPoll = #GAME_TOOLTIP_ADDED
             check(stAfterPC.rows == stBefore.rows + 1
-                    and linesAfterPC > linesBeforePC
-                    and stAfterPoll.rows == stAfterPC.rows
-                    and linesAfterPoll == linesBeforePoll,
+                and linesAfterPC > linesBeforePC
+                and stAfterPoll.rows == stAfterPC.rows
+                and linesAfterPoll == linesBeforePoll,
                 "v1.3.2 Mainline UnitFrame hover: OnUpdate does not double-append Extras rows after AddTooltipPostCall + UnitFrame lines",
                 ("rows %s->%s->%s linesAdded PC=%s poll=%s"):format(
                     tostring(stBefore.rows), tostring(stAfterPC.rows), tostring(stAfterPoll.rows),
@@ -11779,7 +12171,8 @@ do
             return nil
         end
         REALG.GUIDIsPlayer = function(g)
-            return g == FH_G1 or g == FH_G2 or g == FH_G3 or g == FH_G4 or g == FH_G5 or g == FH_G6 or g == FH_G7 or g == HARNESS_PLAYER_GUID
+            return g == FH_G1 or g == FH_G2 or g == FH_G3 or g == FH_G4 or g == FH_G5 or g == FH_G6 or g == FH_G7 or
+            g == HARNESS_PLAYER_GUID
         end
         REALG.UnitClass = MOCKC.unitClassMock(function() return "Warrior", "WARRIOR" end, function() return 1 end)
         REALG.UnitLevel = function() return 70 end
@@ -11806,7 +12199,8 @@ do
             REALG.C_Item = {
                 IsItemDataCachedByID = function() return fhItemCached end,
                 RequestLoadItemDataByID = function() return true end,
-                GetItemInfo = function() return "Gorehowl", FH_LINK, 4, 115, 70, "Weapon", "Two-Handed Axes", 1, "INVTYPE_2HWEAPON", 132394, 0, 2, 1 end,
+                GetItemInfo = function() return "Gorehowl", FH_LINK, 4, 115, 70, "Weapon", "Two-Handed Axes", 1,
+                        "INVTYPE_2HWEAPON", 132394, 0, 2, 1 end,
                 GetDetailedItemLevelInfo = function() return 115 end,
                 GetItemNumSockets = function() return 0 end,
             }
@@ -11859,10 +12253,10 @@ do
         local sameServerExpected = ((CLIENT == "forever") and #sameServerArgs == 0)
             or ((CLIENT ~= "forever") and sameServerArgs[1] == "target")
         check(ok1 == true
-                and type(c1Slot1) == "table" and type(c1Slot1.slotID) == "table" and c1Slot1.slotID.value == 1
-                and rankInsidePublish ~= nil
-                and sameServerExpected
-                and RankDBFH.GetRecord(FH_G1) ~= nil,
+            and type(c1Slot1) == "table" and type(c1Slot1.slotID) == "table" and c1Slot1.slotID.value == 1
+            and rankInsidePublish ~= nil
+            and sameServerExpected
+            and RankDBFH.GetRecord(FH_G1) ~= nil,
             "v1.3.2 audit: RankDB updates before Cache.PublishComplete notify, preserves occupied slotID, and honors the Forever same-realm bypass",
             ("ok=%s slotID=%s rankInCB=%s arg1=%s rec=%s"):format(
                 tostring(ok1), tostring(c1Slot1 and c1Slot1.slotID and c1Slot1.slotID.value),
@@ -11993,8 +12387,8 @@ do
                 local promoted = ScannerFH.PromotePendingRemote(FH_G7, "mouseover")
                 local afterPromote = CacheFH.Get(FH_G7)
                 check(type(beforePromote) == "table" and beforePromote.state == "pending"
-                        and promoted == true
-                        and type(afterPromote) == "table" and afterPromote.state == "complete",
+                    and promoted == true
+                    and type(afterPromote) == "table" and afterPromote.state == "complete",
                     "v1.3.2 audit: Scanner.PromotePendingRemote captures queued Forever background unit immediately on hover",
                     ("before=%s promoted=%s after=%s"):format(
                         tostring(beforePromote and beforePromote.state), tostring(promoted),
@@ -12214,9 +12608,9 @@ do
         local foreignAfter = ((RankSync134.GetDebugState().outcomes or {}).scanForeignRealm) or 0
         if CLIENT == "forever" then
             check(RankDB134.GetRecord("Player-1407-00009901") ~= nil
-                    and RankDB134.GetRecord("Player-9999-00009902") ~= nil
-                    and RankDB134.GetRecord("Player-41-00009903") ~= nil
-                    and foreignAfter == foreignBefore,
+                and RankDB134.GetRecord("Player-9999-00009902") ~= nil
+                and RankDB134.GetRecord("Player-41-00009903") ~= nil
+                and foreignAfter == foreignBefore,
                 "v1.3.4 RankSync.recordIsSameRealm accepts all visible players on WoW Forever (Camelot) despite shard serverID/UnitIsSameServer mismatch",
                 ("sameSrv=%s off=%s shard=%s skip=%s->%s->%s"):format(
                     tostring(RankDB134.GetRecord("Player-1407-00009901") ~= nil),
@@ -12225,10 +12619,10 @@ do
                     tostring(foreignBefore), tostring(foreignMid), tostring(foreignAfter)))
         else
             check(RankDB134.GetRecord("Player-1407-00009901") ~= nil
-                    and RankDB134.GetRecord("Player-9999-00009902") ~= nil
-                    and foreignMid == foreignBefore
-                    and RankDB134.GetRecord("Player-41-00009903") == nil
-                    and foreignAfter == foreignBefore + 1,
+                and RankDB134.GetRecord("Player-9999-00009902") ~= nil
+                and foreignMid == foreignBefore
+                and RankDB134.GetRecord("Player-41-00009903") == nil
+                and foreignAfter == foreignBefore + 1,
                 "v1.3.4 RankSync.recordIsSameRealm preserves same-serverID and unresolved offline GUIDs while rejecting live foreign unit",
                 ("sameSrv=%s off=%s foreign=%s skip=%s->%s->%s"):format(
                     tostring(RankDB134.GetRecord("Player-1407-00009901") ~= nil),
@@ -12239,12 +12633,20 @@ do
 
         -- 2. RankDB: single-sort BuildSortedIndices parity & expired-row same-state refresh re-indexing
         RankDB134.StoreRecord({
-            guid = "Player-1407-00008801", name = "TopAlly", faction = "Alliance",
-            class = "WARRIOR", gs = 3000, timestamp = tEpoch,
+            guid = "Player-1407-00008801",
+            name = "TopAlly",
+            faction = "Alliance",
+            class = "WARRIOR",
+            gs = 3000,
+            timestamp = tEpoch,
         })
         RankDB134.StoreRecord({
-            guid = "Player-1407-00008802", name = "SecondAlly", faction = "Alliance",
-            class = "WARRIOR", gs = 2500, timestamp = tEpoch,
+            guid = "Player-1407-00008802",
+            name = "SecondAlly",
+            faction = "Alliance",
+            class = "WARRIOR",
+            gs = 2500,
+            timestamp = tEpoch,
         })
         local rAll1, rFac1, rCls1 = RankDB134.GetPlayerRank("Player-1407-00008802")
         local expectedAllRank = (CLIENT == "forever") and 3 or 2
@@ -12257,21 +12659,42 @@ do
 
         -- Insert an expired entry, build indices without it, then refresh with same state
         local realmName134 = (type(REALG.GetRealmName) == "function" and REALG.GetRealmName()) or "DefaultRealm"
-        local realmTbl = REALG.TacoTipExtrasDB and REALG.TacoTipExtrasDB.ranks and REALG.TacoTipExtrasDB.ranks[realmName134]
+        local realmTbl = REALG.TacoTipExtrasDB and REALG.TacoTipExtrasDB.ranks and
+        REALG.TacoTipExtrasDB.ranks[realmName134]
         if type(realmTbl) == "table" then
             realmTbl["Player-1407-00008803"] = {
-                guid = "Player-1407-00008803", name = "ReturningExp", faction = "Alliance",
-                class = "MAGE", classID = 8, specName = "", specID = 0, guild = "",
-                level = 70, pvpRank = 0, arena = 0,
-                gs = 2400, ilvl = 120, timestamp = 1,
+                guid = "Player-1407-00008803",
+                name = "ReturningExp",
+                faction = "Alliance",
+                class = "MAGE",
+                classID = 8,
+                specName = "",
+                specID = 0,
+                guild = "",
+                level = 70,
+                pvpRank = 0,
+                arena = 0,
+                gs = 2400,
+                ilvl = 120,
+                timestamp = 1,
             }
             RankDB134.BuildSortedIndices()
             local rankBeforeExp = RankDB134.GetPlayerRank("Player-1407-00008803")
             RankDB134.StoreRecord({
-                guid = "Player-1407-00008803", name = "ReturningExp", faction = "Alliance",
-                class = "MAGE", classID = 8, specName = "", specID = 0, guild = "",
-                level = 70, pvpRank = 0, arena = 0,
-                gs = 2400, ilvl = 120, timestamp = tEpoch,
+                guid = "Player-1407-00008803",
+                name = "ReturningExp",
+                faction = "Alliance",
+                class = "MAGE",
+                classID = 8,
+                specName = "",
+                specID = 0,
+                guild = "",
+                level = 70,
+                pvpRank = 0,
+                arena = 0,
+                gs = 2400,
+                ilvl = 120,
+                timestamp = tEpoch,
             })
             local rankAfterExp = RankDB134.GetPlayerRank("Player-1407-00008803")
             check(rankBeforeExp == nil and type(rankAfterExp) == "number",
@@ -12339,7 +12762,8 @@ do
                         return "HelmA", ITEM134_A, 4, 120, 70, "Armor", "Mail", 1, "INVTYPE_HEAD", 132394, 0, 4, 3
                     end
                     if s:find("31002", 1, true) then
-                        return "WeaponB", ITEM134_B, 4, 125, 70, "Weapon", "Maces", 1, "INVTYPE_2HWEAPON", 132394, 0, 2, 5
+                        return "WeaponB", ITEM134_B, 4, 125, 70, "Weapon", "Maces", 1, "INVTYPE_2HWEAPON", 132394, 0, 2,
+                            5
                     end
                     return nil
                 end,
@@ -12384,11 +12808,11 @@ do
             and scCache.revision.slots[1].effectiveItemLevel
             and scCache.revision.slots[1].effectiveItemLevel.value or nil
         check(stAfterFail == "pending"
-                and stAfterFirst == "pending"
-                and promotedNow == true
-                and stAfterProm == "complete"
-                and detailCalls > 0
-                and scoredIlvl == 120,
+            and stAfterFirst == "pending"
+            and promotedNow == true
+            and stAfterProm == "complete"
+            and detailCalls > 0
+            and scoredIlvl == 120,
             "v1.3.4 Scanner coalesces multi-item loads, tolerates transient failures, falls back to scoringItemLevel, and promotes cached pending contexts",
             ("fail=%s first=%s prom=%s final=%s ilvl=%s"):format(
                 tostring(stAfterFail), tostring(stAfterFirst),
@@ -12398,9 +12822,16 @@ do
         if type(insp134) == "table" then
             local camGuid = "Player-1407-00007702"
             RankDB134.StoreRecord({
-                guid = camGuid, name = "PollutedShaman", faction = "Alliance",
-                class = "SHAMAN", classID = 7, specName = "Shaman", specID = 1444,
-                gs = 1000, ilvl = 60, timestamp = tEpoch - 50,
+                guid = camGuid,
+                name = "PollutedShaman",
+                faction = "Alliance",
+                class = "SHAMAN",
+                classID = 7,
+                specName = "Shaman",
+                specID = 1444,
+                gs = 1000,
+                ilvl = 60,
+                timestamp = tEpoch - 50,
             })
             REALG.C_SpecializationInfo = {
                 GetSpecialization = function() return 1 end,
@@ -12434,7 +12865,7 @@ do
             Scanner134.HandleInventoryReady("INVENTORY_READY", camGuid, true, "target")
             local healed = RankDB134.GetRecord(camGuid)
             check(type(healed) == "table" and healed.class == "SHAMAN" and healed.classID == 7
-                    and healed.specName == "" and healed.specID == 0,
+                and healed.specName == "" and healed.specID == 0,
                 "v1.3.8 Scanner stores class-only row (classID=7) and clears polluted specName/specID",
                 ("class=%s classID=%s specName=%s specID=%s"):format(
                     tostring(healed and healed.class), tostring(healed and healed.classID),
@@ -12466,8 +12897,13 @@ do
                 insp134.lastInspectGUID = rfGuid
             end
             RankSync134.QueueInspectRecord({
-                guid = rfGuid, name = "RefreshTarget", faction = "Alliance",
-                class = "SHAMAN", gs = 2900, ilvl = 122, timestamp = tEpoch,
+                guid = rfGuid,
+                name = "RefreshTarget",
+                faction = "Alliance",
+                class = "SHAMAN",
+                gs = 2900,
+                ilvl = 122,
+                timestamp = tEpoch,
             })
 
             local rfHooks = {}
@@ -12526,8 +12962,13 @@ do
             -- 4a2. Inbound "R" sync for the currently bound player triggers RefreshIfBound
             local rCallsBefore = refreshCalls
             local rWire = RankSync134.SerializeRecord({
-                guid = rfGuid, name = "RefreshTarget", classID = 7, specID = 0,
-                gs = 2950, ilvl = 123, timestamp = tEpoch + 5,
+                guid = rfGuid,
+                name = "RefreshTarget",
+                classID = 7,
+                specID = 0,
+                gs = 2950,
+                ilvl = 123,
+                timestamp = tEpoch + 5,
             })
             RankSync134.HandlePayload(rWire or "", "GUILD", "WirePeer")
             check(refreshCalls == rCallsBefore + 1,
@@ -12750,7 +13191,7 @@ do
     local RankSyncR = namespace and namespace.RankSync
     local RankDBR = namespace and namespace.RankDB
     if RankSyncR and type(RankSyncR.SyncNow) == "function"
-            and type(RankSyncR.GetSyncProgress) == "function" then
+        and type(RankSyncR.GetSyncProgress) == "function" then
         local savedJoinR = REALG.JoinChannelByName
         local savedGetChanR = REALG.GetChannelName
         local savedChatR = REALG.C_ChatInfo
@@ -12759,7 +13200,9 @@ do
         local savedEnumsR = REALG.Enum
         local joins = 0
 
-        REALG.JoinChannelByName = function() joins = joins + 1; return 1 end
+        REALG.JoinChannelByName = function()
+            joins = joins + 1; return 1
+        end
         -- A real channel id: with 0 the "waiting for chat channels" gate would
         -- return before joinSyncChannel and the pin would pass vacuously.
         REALG.GetChannelName = function() return 7 end
@@ -12816,7 +13259,7 @@ do
         -- guessed into the wrong list.
         -- -------------------------------------------------------------------
         if RankDBR and type(RankDBR.StoreRecord) == "function"
-                and type(RankDBR.GetLeaderboard) == "function" then
+            and type(RankDBR.GetLeaderboard) == "function" then
             local savedGetPInfoR = REALG.GetPlayerInfoByGUID
             local savedServerTimeR = REALG.GetServerTime
             REALG.GetServerTime = function() return 2500000 end
@@ -12835,16 +13278,28 @@ do
 
             pcall(RankDBR.PurgeDatabase)
             RankDBR.StoreRecord({
-                guid = "Player-1407-0000FC01", name = "AllySynced", class = "WARRIOR",
-                classID = 1, gs = 2900, timestamp = 2500000,
+                guid = "Player-1407-0000FC01",
+                name = "AllySynced",
+                class = "WARRIOR",
+                classID = 1,
+                gs = 2900,
+                timestamp = 2500000,
             })
             RankDBR.StoreRecord({
-                guid = "Player-1407-0000FC02", name = "HordeSynced", class = "WARRIOR",
-                classID = 1, gs = 2800, timestamp = 2500000,
+                guid = "Player-1407-0000FC02",
+                name = "HordeSynced",
+                class = "WARRIOR",
+                classID = 1,
+                gs = 2800,
+                timestamp = 2500000,
             })
             RankDBR.StoreRecord({
-                guid = "Player-1407-0000FC03", name = "PandaSynced", class = "WARRIOR",
-                classID = 1, gs = 2700, timestamp = 2500000,
+                guid = "Player-1407-0000FC03",
+                name = "PandaSynced",
+                class = "WARRIOR",
+                classID = 1,
+                gs = 2700,
+                timestamp = 2500000,
             })
 
             local allyRec = RankDBR.GetRecord("Player-1407-0000FC01")
@@ -12871,15 +13326,15 @@ do
             local allyList = RankDBR.GetLeaderboard(nil, "alliance", "ALL", nil)
             local hordeList = RankDBR.GetLeaderboard(nil, "horde", "ALL", nil)
             check(listHasGuid(allyList, "Player-1407-0000FC01")
-                    and listHasGuid(hordeList, "Player-1407-0000FC02"),
+                and listHasGuid(hordeList, "Player-1407-0000FC02"),
                 "synced players land in their own faction view",
                 ("alliance=%s horde=%s"):format(
                     tostring(listHasGuid(allyList, "Player-1407-0000FC01")),
                     tostring(listHasGuid(hordeList, "Player-1407-0000FC02"))))
             check(not listHasGuid(allyList, "Player-1407-0000FC02")
-                    and not listHasGuid(hordeList, "Player-1407-0000FC01")
-                    and not listHasGuid(allyList, "Player-1407-0000FC03")
-                    and not listHasGuid(hordeList, "Player-1407-0000FC03"),
+                and not listHasGuid(hordeList, "Player-1407-0000FC01")
+                and not listHasGuid(allyList, "Player-1407-0000FC03")
+                and not listHasGuid(hordeList, "Player-1407-0000FC03"),
                 "faction views never mix factions or list an unknown faction",
                 ("allyHorde=%s hordeAlly=%s allyUnknown=%s hordeUnknown=%s"):format(
                     tostring(listHasGuid(allyList, "Player-1407-0000FC02")),
@@ -12902,16 +13357,16 @@ end
 -- while Wide (tip_style = 1) and Shift-expanded Compact/Wide render the
 -- 2-column AddDoubleLine layout. Mini (4, 5) keeps "Minimal".
 -- ===========================================================================
-;(function()
+; (function()
     local syncFn = rawget(REALG, "TacoTipExtrasSyncTooltipStyle")
     local Core37 = namespace and namespace.Core
     local Tooltips37 = namespace and namespace.Tooltips
     local RankDB37 = namespace and namespace.RankDB
     local Cache37 = namespace and namespace.Cache
     if VARIANT == "ok" and SURFACE_ACTIVE and type(syncFn) == "function"
-            and type(Core37) == "table" and type(Tooltips37) == "table"
-            and type(RankDB37) == "table" and type(Cache37) == "table"
-            and type(GameTooltipFrame) == "table" then
+        and type(Core37) == "table" and type(Tooltips37) == "table"
+        and type(RankDB37) == "table" and type(Cache37) == "table"
+        and type(GameTooltipFrame) == "table" then
         local rtSettings = Core37.GetSettings()
         local savedTooltipCfg = {
             mode = rtSettings.tooltip.mode,
@@ -12958,8 +13413,14 @@ end
 
         local nowEpoch = REALG.GetServerTime and REALG.GetServerTime() or 2500000
         RankDB37.StoreRecord({
-            guid = styleGuid, name = "Worfz", faction = "Horde",
-            class = "SHAMAN", classID = 7, gs = 2220, ilvl = 138, timestamp = nowEpoch,
+            guid = styleGuid,
+            name = "Worfz",
+            faction = "Horde",
+            class = "SHAMAN",
+            classID = 7,
+            gs = 2220,
+            ilvl = 138,
+            timestamp = nowEpoch,
         })
         Cache37.Begin(styleGuid, 1, "remote")
         Cache37.PublishComplete(styleGuid, 1, { level = { status = "complete", value = 70 } }, {
@@ -13013,9 +13474,9 @@ end
         local m2, s2 = renderStyleProbe(2, false)
         local joined2 = table.concat(capturedSingle, "\n")
         check(m2 == "Detailed" and s2 == true and #capturedDouble == 0
-                and joined2:find("Current GS:", 1, true) ~= nil
-                and joined2:find("Average iLvl:", 1, true) ~= nil
-                and joined2:find("GS Rank:", 1, true) ~= nil,
+            and joined2:find("Current GS:", 1, true) ~= nil
+            and joined2:find("Average iLvl:", 1, true) ~= nil
+            and joined2:find("GS Rank:", 1, true) ~= nil,
             "v1.3.7 Compact/Wide (tip_style=2) without Shift renders stacked 1.png Detailed lines",
             ("mode=%s shift=%s doubles=%d singles=%d"):format(
                 tostring(m2), tostring(s2), #capturedDouble, #capturedSingle))
@@ -13028,8 +13489,8 @@ end
         local m3, s3 = renderStyleProbe(3, false)
         local joined3 = table.concat(capturedSingle, "\n")
         check(m3 == "Detailed" and s3 == false and #capturedDouble == 0
-                and joined3:find("Current GS:", 1, true) ~= nil
-                and joined3:find("GS Rank:", 1, true) ~= nil,
+            and joined3:find("Current GS:", 1, true) ~= nil
+            and joined3:find("GS Rank:", 1, true) ~= nil,
             "v1.3.7 Compact (tip_style=3) renders stacked 1.png Detailed lines without Shift expansion",
             ("mode=%s shift=%s doubles=%d"):format(tostring(m3), tostring(s3), #capturedDouble))
 
@@ -13077,7 +13538,7 @@ end)()
 -- v1.3.8 — Class-only leaderboard, Titan's Grip iLvl, fractional/new-player
 --          recording, RankDB iLvl preservation/backfill, and rank class fallback
 -- ===========================================================================
-;(function()
+; (function()
     local Scoring38 = namespace and namespace.Scoring
     local RankDB38 = namespace and namespace.RankDB
     local Tooltips38 = namespace and namespace.Tooltips
@@ -13116,7 +13577,7 @@ end)()
         }, { restrictEnhancementMetricsToLevel70 = false })
         local tgAvg = tgRes and tgRes.metrics and tgRes.metrics.averageItemLevel
         check(type(tgAvg) == "table" and tgAvg.status == "complete"
-                and type(tgAvg.value) == "table" and tgAvg.value.raw > 0,
+            and type(tgAvg.value) == "table" and tgAvg.value.raw > 0,
             "v1.3.8 Scoring.Evaluate preserves averageItemLevel for dual-wield 2H (Titan's Grip)",
             ("status=%s raw=%s"):format(tostring(tgAvg and tgAvg.status),
                 tostring(tgAvg and tgAvg.value and tgAvg.value.raw)))
@@ -13124,16 +13585,24 @@ end)()
         -- 2. Low-level fractional iLvl (>= 0.1), bidirectional class/classID normalization,
         --    and StoreRecord iLvl preservation/backfill
         local vFrac = RankDB38.ValidateRecord({
-            guid = "Player-1407-00003801", name = "Newbie",
-            classID = 7, gs = 5, ilvl = 0.3, timestamp = 2500100,
+            guid = "Player-1407-00003801",
+            name = "Newbie",
+            classID = 7,
+            gs = 5,
+            ilvl = 0.3,
+            timestamp = 2500100,
         })
         local vTok = RankDB38.ValidateRecord({
-            guid = "Player-1407-00003802", name = "LockNew",
-            class = "WARLOCK", gs = 10, ilvl = 1, timestamp = 2500100,
+            guid = "Player-1407-00003802",
+            name = "LockNew",
+            class = "WARLOCK",
+            gs = 10,
+            ilvl = 1,
+            timestamp = 2500100,
         })
         check(type(vFrac) == "table" and vFrac.ilvl == 0.3
-                and vFrac.class == "SHAMAN" and vFrac.classID == 7
-                and type(vTok) == "table" and vTok.class == "WARLOCK" and vTok.classID == 9,
+            and vFrac.class == "SHAMAN" and vFrac.classID == 7
+            and type(vTok) == "table" and vTok.class == "WARLOCK" and vTok.classID == 9,
             "v1.3.8 RankDB.ValidateRecord accepts fractional starter iLvl (0.3) and normalizes class/classID both ways",
             ("fracIlvl=%s c=%s id=%s | lockId=%s"):format(
                 tostring(vFrac and vFrac.ilvl), tostring(vFrac and vFrac.class),
@@ -13141,22 +13610,36 @@ end)()
 
         local tsNow = REALG.GetServerTime and REALG.GetServerTime() or 2500100
         RankDB38.StoreRecord({
-            guid = "Player-1407-00003803", name = "KeepIlvl",
-            class = "MAGE", classID = 8, gs = 800, ilvl = 0, timestamp = tsNow - 20,
+            guid = "Player-1407-00003803",
+            name = "KeepIlvl",
+            class = "MAGE",
+            classID = 8,
+            gs = 800,
+            ilvl = 0,
+            timestamp = tsNow - 20,
         })
         RankDB38.StoreRecord({
-            guid = "Player-1407-00003803", name = "KeepIlvl",
-            classID = 8, gs = 800, ilvl = 62.5, timestamp = tsNow - 30, -- older ts backfill
+            guid = "Player-1407-00003803",
+            name = "KeepIlvl",
+            classID = 8,
+            gs = 800,
+            ilvl = 62.5,
+            timestamp = tsNow - 30,                                     -- older ts backfill
         })
         local backfilled = RankDB38.GetRecord("Player-1407-00003803")
         RankDB38.StoreRecord({
-            guid = "Player-1407-00003803", name = "KeepIlvl",
-            class = "UNKNOWN", classID = 0, gs = 800, ilvl = 0, timestamp = tsNow,
+            guid = "Player-1407-00003803",
+            name = "KeepIlvl",
+            class = "UNKNOWN",
+            classID = 0,
+            gs = 800,
+            ilvl = 0,
+            timestamp = tsNow,
         })
         local preserved = RankDB38.GetRecord("Player-1407-00003803")
         check(type(backfilled) == "table" and backfilled.ilvl == 62.5
-                and type(preserved) == "table" and preserved.ilvl == 62.5
-                and preserved.class == "MAGE" and preserved.classID == 8,
+            and type(preserved) == "table" and preserved.ilvl == 62.5
+            and preserved.class == "MAGE" and preserved.classID == 8,
             "v1.3.8 RankDB.StoreRecord backfills missing iLvl on older-ts packets and preserves iLvl/class on zeroed updates",
             ("ilvl=%s class=%s classID=%s"):format(
                 tostring(preserved and preserved.ilvl), tostring(preserved and preserved.class),
@@ -13164,7 +13647,7 @@ end)()
 
         -- 3. Tooltips getRankRow resolves class label from RankDB when UnitClass returns nil
         if VARIANT == "ok" and SURFACE_ACTIVE and type(Tooltips38) == "table"
-                and type(Cache38) == "table" and type(GameTooltipFrame) == "table" then
+            and type(Cache38) == "table" and type(GameTooltipFrame) == "table" then
             local savedExists = REALG.UnitExists
             local savedIsPlayer = REALG.UnitIsPlayer
             local savedUnitGUID = REALG.UnitGUID
@@ -13175,8 +13658,14 @@ end)()
             local savedGetUnit = GameTooltipFrame.GetUnit
             local fbGuid = "Player-1407-00003804"
             RankDB38.StoreRecord({
-                guid = fbGuid, name = "ClassFallback", faction = "Alliance",
-                class = "DRUID", classID = 11, gs = 1500, ilvl = 72, timestamp = tsNow,
+                guid = fbGuid,
+                name = "ClassFallback",
+                faction = "Alliance",
+                class = "DRUID",
+                classID = 11,
+                gs = 1500,
+                ilvl = 72,
+                timestamp = tsNow,
             })
             Cache38.Begin(fbGuid, 1, "remote")
             Cache38.PublishComplete(fbGuid, 1, { level = { status = "complete", value = 60 } }, {
@@ -13219,7 +13708,7 @@ end)()
             end
             local joined38 = table.concat(lines38, "\n")
             check(joined38:find("GS Rank:", 1, true) ~= nil
-                    and (joined38:find("Druid", 1, true) ~= nil or joined38:find("classicon-DRUID", 1, true) ~= nil),
+                and (joined38:find("Druid", 1, true) ~= nil or joined38:find("classicon-DRUID", 1, true) ~= nil),
                 "v1.3.8 Tooltips getRankRow falls back to RankDB class when UnitClass is unavailable",
                 joined38)
 
@@ -13242,7 +13731,7 @@ end)()
 -- ===========================================================================
 -- v1.3.9 — Secret-geometry & BackdropTextureCoordinates hardening
 -- ===========================================================================
-;(function()
+; (function()
     local Core39 = namespace and namespace.Core
     local Minimap39 = namespace and namespace.Minimap
     local Frames39 = namespace and namespace.Frames
@@ -13327,6 +13816,180 @@ end)()
         rawset(REALG, "issecretvalue", savedSecret)
     end
 end)()
+
+-- ---------------------------------------------------------------------------
+-- v1.4.0 — Memory optimization pins (flat RankDB lookups, parallel heaps,
+--          Cache.Peek / readonly subscriber views, realm index eviction)
+-- ---------------------------------------------------------------------------
+do
+    local RankDB40 = namespace.RankDB
+    local Cache40 = namespace.Cache
+        if type(RankDB40) == "table" and type(RankDB40.BuildSortedIndices) == "function" then
+            local r40 = "HarnessV140Realm"
+            RankDB40.PurgeDatabase(r40)
+            local now40 = 1776000000
+            local savedTime = rawget(REALG, "GetServerTime")
+            rawset(REALG, "GetServerTime", function() return now40 end)
+
+            for i = 1, 50 do
+                local faction = (i % 2 == 0) and "Alliance" or "Horde"
+                local classTok = (i % 3 == 0) and "MAGE" or "WARRIOR"
+                RankDB40.StoreRecord({
+                    guid = "Player-140-" .. i,
+                    name = "Hero" .. i,
+                    class = classTok,
+                    classID = (classTok == "MAGE") and 8 or 1,
+                    faction = faction,
+                    gs = 3000 + i * 10,
+                    ilvl = 200,
+                    level = 70,
+                    timestamp = now40 - i,
+                    source = "inspect",
+                }, r40)
+            end
+
+            local idx1, lk1 = RankDB40.BuildSortedIndices(r40)
+            check(idx1 and idx1.total == 50
+                and type(lk1) == "table"
+                and type(lk1.overall) == "table"
+                and type(lk1.faction) == "table"
+                and type(lk1.class) == "table"
+                and lk1["Player-140-50"] == nil,
+                "v1.4.0 RankDB.BuildSortedIndices uses flat lookup maps (0 per-entry sub-tables)")
+
+            local ov50, fac50, cls50, tot50 = RankDB40.GetPlayerRank("Player-140-50", r40)
+            check(ov50 == 1 and fac50 == 1 and cls50 == 1 and tot50 == 50,
+                "v1.4.0 RankDB.GetPlayerRank resolves flat maps accurately",
+                ("ov=%s fac=%s cls=%s tot=%s"):format(tostring(ov50), tostring(fac50), tostring(cls50), tostring(tot50)))
+
+            -- Rebuilding after a store reuses the exact same flat lookup map tables
+            RankDB40.StoreRecord({
+                guid = "Player-140-51",
+                name = "Hero51",
+                class = "MAGE",
+                classID = 8,
+                faction = "Alliance",
+                gs = 4000,
+                ilvl = 220,
+                level = 70,
+                timestamp = now40,
+                source = "inspect",
+            }, r40)
+            local _, lk2 = RankDB40.BuildSortedIndices(r40)
+            check(lk2 == lk1 and lk2.overall == lk1.overall and lk2.overall["Player-140-51"] == 1,
+                "v1.4.0 RankDB.BuildSortedIndices reuses flat lookup map tables across rebuilds")
+
+            -- Multi-realm derived index cache evicts beyond 2 realms (raw rows stay intact)
+            local r40b = "HarnessV140RealmB"
+            local r40c = "HarnessV140RealmC"
+            RankDB40.PurgeDatabase(r40b)
+            RankDB40.PurgeDatabase(r40c)
+            RankDB40.StoreRecord({
+                guid = "Player-140B-1",
+                name = "B1",
+                class = "MAGE",
+                classID = 8,
+                faction = "Alliance",
+                gs = 2000,
+                ilvl = 150,
+                level = 70,
+                timestamp = now40,
+                source = "inspect",
+            }, r40b)
+            RankDB40.StoreRecord({
+                guid = "Player-140C-1",
+                name = "C1",
+                class = "MAGE",
+                classID = 8,
+                faction = "Horde",
+                gs = 2100,
+                ilvl = 155,
+                level = 70,
+                timestamp = now40,
+                source = "inspect",
+            }, r40c)
+            local idxA1 = RankDB40.BuildSortedIndices(r40)
+            RankDB40.BuildSortedIndices(r40b)
+            RankDB40.BuildSortedIndices(r40c)
+            -- r40 was evicted from derived index cache when r40c built, so next build returns a fresh index table
+            local idxA2 = RankDB40.BuildSortedIndices(r40)
+            check(idxA2 ~= idxA1 and idxA2.total == 51,
+                "v1.4.0 RankDB evicts inactive realm derived index caches beyond 2 realms while preserving raw rows")
+
+            local memStats = RankDB40.GetMemoryStats()
+            check(type(memStats) == "table"
+                and memStats.cachedIndexRealms == 2
+                and memStats.maxCachedIndexRealms == 2,
+                "v1.4.0 RankDB.GetMemoryStats reports bounded cached index realms",
+                ("cached=%s max=%s"):format(tostring(memStats and memStats.cachedIndexRealms), tostring(memStats and memStats.maxCachedIndexRealms)))
+
+            RankDB40.PurgeDatabase(r40)
+            RankDB40.PurgeDatabase(r40b)
+            RankDB40.PurgeDatabase(r40c)
+            rawset(REALG, "GetServerTime", savedTime)
+        end
+
+        if type(Cache40) == "table" and type(Cache40.Peek) == "function" then
+            local g40 = "Player-140-CachePeek"
+            local slots = {}
+            for s = 1, 18 do
+                if s ~= 4 then
+                    slots[s] = { state = "occupied", itemID = 30000 + s }
+                end
+            end
+            local rev = { classToken = { status = "complete", value = "MAGE" }, slots = slots }
+            local res = { metrics = { gearScore = { status = "complete", value = 3500 } }, items = {} }
+
+            local roSeen, cloneSeen
+            local roSub = function(guid, snap)
+                if guid == g40 and snap.state == "complete" then roSeen = snap end
+            end
+            local cloneSub = function(guid, snap)
+                if guid == g40 and snap.state == "complete" then
+                    cloneSeen = snap
+                    snap.result.metrics.gearScore.value = 999999
+                end
+            end
+            Cache40.Subscribe(roSub, true)
+            Cache40.Subscribe(cloneSub, false)
+
+            Cache40.Begin(g40, 14001, "v140-test")
+            Cache40.PublishComplete(g40, 14001, rev, res)
+
+            local peeked = Cache40.PeekFresh(g40)
+            local cloned = Cache40.GetFresh(g40)
+            check(peeked ~= nil and peeked.state == "complete"
+                and peeked.result.metrics.gearScore.value == 3500
+                and cloned ~= nil and cloned.result.metrics.gearScore.value == 3500,
+                "v1.4.0 Cache.PeekFresh shares immutable entry without letting clone-subscriber mutations corrupt cache")
+            check(roSeen ~= nil and roSeen.result == peeked.result
+                and cloneSeen ~= nil and cloneSeen.result ~= peeked.result,
+                "v1.4.0 Cache.Subscribe(fn, true) delivers zero-clone view while default subscriber stays isolated")
+
+            -- Allocation benchmark: Cache.Peek allocates orders of magnitude less than Cache.Get
+            collectgarbage("collect")
+            local memPeekBefore = collectgarbage("count")
+            for _ = 1, 200 do
+                local v = Cache40.Peek(g40)
+                if v then _ = v.revisionID end
+            end
+            local memPeekDelta = collectgarbage("count") - memPeekBefore
+
+            collectgarbage("collect")
+            local memGetBefore = collectgarbage("count")
+            for _ = 1, 200 do
+                local v = Cache40.Get(g40)
+                if v then _ = v.revisionID end
+            end
+            local memGetDelta = collectgarbage("count") - memGetBefore
+            check(memPeekDelta < memGetDelta,
+                "v1.4.0 Cache.Peek allocates strictly less memory than deep-cloning Cache.Get",
+                ("peek=%.1fKB get=%.1fKB"):format(memPeekDelta, memGetDelta))
+
+            Cache40.Unsubscribe(roSub)
+            Cache40.Unsubscribe(cloneSub)
+        end
+end
 
 out(("\n-------------------------------------------------------------\n"))
 if #failures == 0 then

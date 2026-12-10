@@ -1241,13 +1241,14 @@ local CONFIG_LAYOUT_KEYS = {
 }
 local CONFIG_BORDER_KEYS = {
     "tooltip_border_texture", "tooltip_border_alpha", "tooltip_border_edge_size",
-    "tooltip_border_use_class", "tooltip_border_item_quality",
+    "tooltip_border_inset", "tooltip_border_use_class", "tooltip_border_item_quality",
     "tooltip_border_color_r", "tooltip_border_color_g", "tooltip_border_color_b",
 }
 local CONFIG_BACKGROUND_KEYS = {
     "tooltip_background_texture", "tooltip_background_alpha",
-    "tooltip_background_use_class", "tooltip_background_color_r",
-    "tooltip_background_color_g", "tooltip_background_color_b",
+    "tooltip_background_tile_size", "tooltip_background_use_class",
+    "tooltip_background_color_r", "tooltip_background_color_g",
+    "tooltip_background_color_b",
 }
 local CONFIG_PORTRAIT_KEYS = {
     "tooltip_portrait", "tooltip_portrait_3d", "tooltip_portrait_scale",

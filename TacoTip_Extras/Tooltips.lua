@@ -560,7 +560,7 @@ local function readSourceMeta(guid, unit)
         return sourceState
     end
 
-    local entry = Cache.Get(guid)
+    local entry = (Cache.Peek or Cache.Get)(guid)
     if type(entry) ~= "table" then
         sourceState.source = "remote"
         sourceState.state = "unavailable"
@@ -585,7 +585,7 @@ end
 local function readSource(guid, unit)
     local meta = readSourceMeta(guid, unit)
     if meta.source == "remote" and meta.state == "complete" and meta.revision == nil then
-        local entry = Cache.Get(guid)
+        local entry = (Cache.Peek or Cache.Get)(guid)
         if type(entry) == "table"
             and entry.state == "complete"
             and type(entry.revision) == "table"
@@ -2234,9 +2234,9 @@ function Tooltips.Initialize(runtimeSettings)
     remoteListener = remotePublished
     Scanner.Subscribe(localListener)
     if type(Scanner.SubscribeRemote) == "function" then
-        Scanner.SubscribeRemote(remoteListener)
+        Scanner.SubscribeRemote(remoteListener, true)
     else
-        Cache.Subscribe(remoteListener)
+        Cache.Subscribe(remoteListener, true)
     end
 
     if type(_G.hooksecurefunc) == "function"

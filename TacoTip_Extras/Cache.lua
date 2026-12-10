@@ -12,6 +12,7 @@ local MAX_ENTRIES = 128
 -- on that cadence, so remote results must stay renderable for the same window.
 -- At 10s the tooltip rows expired and vanished seconds after appearing.
 local FRESHNESS_SECONDS = 300
+local EMPTY_PENDING = {}
 local entries = {}
 local listeners = {}
 local accessSequence = 0
@@ -108,6 +109,29 @@ local function makeSnapshot(entry)
     return snapshot
 end
 
+local function makeReadOnlyView(entry)
+    if type(entry) ~= "table" then
+        return nil
+    end
+
+    local view = {
+        state = entry.state,
+        generation = entry.generation,
+        revisionID = entry.revisionID,
+        startedAt = entry.startedAt,
+        updatedAt = entry.updatedAt,
+        completedAt = entry.completedAt,
+        expiresAt = entry.expiresAt,
+        pendingItemIDs = (entry.state == "pending") and sortedPending(entry.pendingItemIDs) or EMPTY_PENDING,
+        reason = entry.reason,
+    }
+    if entry.state == "complete" then
+        view.revision = entry.revision
+        view.result = entry.result
+    end
+    return view
+end
+
 -- Listener fan-out failures (final hunter M-3).
 --
 -- The fan-out is pcall-guarded on purpose: a raising listener must not stop
@@ -119,20 +143,42 @@ end
 local listenerErrors = 0
 local lastListenerError = nil
 
-local function notify(guid, snapshot)
-    local lastListener
-    for listener in pairs(listeners) do
-        if lastListener ~= nil then
-            local ok, err = pcall(lastListener, guid, clone(snapshot))
+local function notify(guid, entry)
+    if next(listeners) == nil then
+        return
+    end
+    local readOnlyView
+    local snapshot
+    local lastCloneListener
+    for listener, mode in pairs(listeners) do
+        if mode == "readonly" then
+            if not readOnlyView then
+                readOnlyView = makeReadOnlyView(entry)
+            end
+            local ok, err = pcall(listener, guid, readOnlyView)
             if not ok then
                 listenerErrors = listenerErrors + 1
                 lastListenerError = tostring(err)
             end
+        else
+            if lastCloneListener ~= nil then
+                if not snapshot then
+                    snapshot = makeSnapshot(entry)
+                end
+                local ok, err = pcall(lastCloneListener, guid, clone(snapshot))
+                if not ok then
+                    listenerErrors = listenerErrors + 1
+                    lastListenerError = tostring(err)
+                end
+            end
+            lastCloneListener = listener
         end
-        lastListener = listener
     end
-    if lastListener ~= nil then
-        local ok, err = pcall(lastListener, guid, snapshot)
+    if lastCloneListener ~= nil then
+        if not snapshot then
+            snapshot = makeSnapshot(entry)
+        end
+        local ok, err = pcall(lastCloneListener, guid, snapshot)
         if not ok then
             listenerErrors = listenerErrors + 1
             lastListenerError = tostring(err)
@@ -142,7 +188,7 @@ end
 
 local function publishState(guid, entry)
     touch(entry)
-    notify(guid, makeSnapshot(entry))
+    notify(guid, entry)
 end
 
 local function findOldestEvictionCandidate(pendingOnly)
@@ -182,7 +228,7 @@ local function evictIfNeeded()
             generation = evicted.generation,
             revisionID = evicted.revisionID,
             updatedAt = clock(),
-            pendingItemIDs = {},
+            pendingItemIDs = EMPTY_PENDING,
             reason = "cache-entry-evicted",
         })
     end
@@ -317,6 +363,29 @@ function Cache.Get(guid)
     return makeSnapshot(entry)
 end
 
+-- Zero-clone read-only view for internal addon readers (Tooltips, Frames,
+-- Scanner). `entry.revision` and `entry.result` are already immutable clones
+-- created on PublishComplete, so callers that never mutate them skip the ~100
+-- table allocations per hover/inspect.
+function Cache.Peek(guid)
+    local entry = entries[guid]
+    if not entry then
+        return nil
+    end
+
+    expireIfNeeded(guid, entry)
+    touch(entry)
+    return makeReadOnlyView(entry)
+end
+
+function Cache.PeekFresh(guid)
+    local view = Cache.Peek(guid)
+    if view and view.state == "complete" then
+        return view
+    end
+    return nil
+end
+
 -- Zero-allocation metadata lookup for hot per-frame change gates (Tooltips.lua
 -- OnUpdate poll on Mainline) and SeedFromInspectorCache scans. Returns scalars:
 -- state, generation, revisionID, reason (all nil if missing).
@@ -366,18 +435,18 @@ function Cache.ReevaluateAll(evaluator)
             if ok and type(result) == "table" then
                 entry.result = clone(result)
                 replaced = replaced + 1
-                notify(guid, makeSnapshot(entry))
+                notify(guid, entry)
             end
         end
     end
     return replaced
 end
 
-function Cache.Subscribe(listener)
+function Cache.Subscribe(listener, readOnly)
     if type(listener) ~= "function" then
         return false
     end
-    listeners[listener] = true
+    listeners[listener] = (readOnly == true) and "readonly" or "clone"
     return true
 end
 
@@ -389,6 +458,8 @@ end
 -- by /ex debug (Core.lua) and read by the harness.
 function Cache.GetDebugState()
     return {
+        entryCount = entryCount,
+        maxEntries = MAX_ENTRIES,
         listenerErrors = listenerErrors,
         lastListenerError = lastListenerError,
     }

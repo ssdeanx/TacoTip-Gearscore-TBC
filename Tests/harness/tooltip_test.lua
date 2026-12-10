@@ -220,9 +220,9 @@ local function makeWidget(kind, name, parent, template, depth)
     -- position onto the same side and the decision cannot be tested at all.
     w.__right = 0
     w.GetRight = function() return w.__right or 0 end
-    w.GetFrameLevel = function() return 1 end
+    w.GetFrameLevel = function(self) return self.__frameLevel or 1 end
     w.GetFrameStrata = function() return "MEDIUM" end
-    w.SetFrameLevel = function() end
+    w.SetFrameLevel = function(self, lvl) self.__frameLevel = lvl end
     w.SetFrameStrata = function() end
 
     -- Frame level and frame strata are FRAME methods. On Retail and WoW Forever a
@@ -250,7 +250,7 @@ local function makeWidget(kind, name, parent, template, depth)
     w.__alpha = 1
     w.GetAlpha = function(self) return self.__alpha end
     w.SetAlpha = function(self, a) self.__alpha = a end
-    w.SetBackdropColor = function() end
+    w.SetBackdropColor = function(_, r, g, b, a) w.__backdropColor = { r, g, b, a } end
     w.SetBackdropBorderColor = function(_, r, g, b, a) w.__borderColor = { r, g, b, a } end
     w.GetBackdropBorderColor = function() return 1, 1, 1, 1 end
     w.SetClampedToScreen = function() end
@@ -1719,7 +1719,7 @@ do
         local current = (kind == "font") and TT:GetResolvedTooltipFont() or TT:GetResolvedTooltipBorder()
         if (not getter) then return nil, current end
         for _, entry in ipairs(getter(TT) or {}) do
-            if (entry.value and entry.value ~= current) then
+            if (entry.value and entry.value ~= "" and entry.value ~= current) then
                 return entry.value, current
             end
         end
@@ -2195,8 +2195,8 @@ do
         nsTip.NineSlice = {}
         TT:ApplyTooltipAppearance(nsTip, "player")
         local backdrop = nsTip.TacoTipBackdropFrame
-        check("v1.1.5: NineSlice backdrop overlay exists for SetupTextureCoordinates guard",
-            backdrop ~= nil and backdrop ~= nsTip and backdrop.isBorderOnly == true)
+        check("v1.1.6: NineSlice backdrop frame exists for SetupTextureCoordinates guard (full backdrop, not border-only)",
+            backdrop ~= nil and backdrop ~= nsTip and backdrop.isCustom == true and backdrop.isBorderOnly == false)
         if (backdrop) then
             check("v1.1.5: backdrop overlay installs TT.SafeBackdropSetupTextureCoordinates",
                 type(TT.SafeBackdropSetupTextureCoordinates) == "function"
@@ -2370,6 +2370,193 @@ do
             "line1 _tacoTipMaxWidth=" .. tostring(unitLine and unitLine._tacoTipMaxWidth))
 
         CFG.tooltip_max_width = prevMax
+        settlePair(PAIR)
+    end
+
+    -- ---- v1.1.6: Full backdrop, single border, NineSlice suppression & inset ----
+    do
+        local CFG = REALG.TacoTipConfig
+        local prevBgTex = CFG.tooltip_background_texture
+        local prevBgR, prevBgG, prevBgB = CFG.tooltip_background_color_r, CFG.tooltip_background_color_g, CFG.tooltip_background_color_b
+        local prevBgAlpha = CFG.tooltip_background_alpha
+        local prevBgClass = CFG.tooltip_background_use_class
+        local prevBorderTex = CFG.tooltip_border_texture
+        local prevBorderAlpha = CFG.tooltip_border_alpha
+        local prevBorderClass = CFG.tooltip_border_use_class
+        local prevColorClass = CFG.color_class
+        local prevInset = CFG.tooltip_border_inset
+        local prevTileSize = CFG.tooltip_background_tile_size
+
+        local nsAlpha = 1
+        local bTip = REALG.CreateFrame("GameTooltip")
+        bTip:SetFrameLevel(5)
+        bTip.NineSlice = {
+            SetAlpha = function(_, a) nsAlpha = a end,
+            SetBorderColor = function() end,
+            SetCenterColor = function() end,
+        }
+
+        local bgProbe = "Interface\\Buttons\\WHITE8X8"
+        if (TT.GetTooltipBackgroundChoices) then
+            for _, entry in ipairs(TT:GetTooltipBackgroundChoices() or {}) do
+                if (entry.value and entry.value ~= "Interface\\Tooltips\\UI-Tooltip-Background") then
+                    bgProbe = entry.value
+                    break
+                end
+            end
+        end
+        CFG.tooltip_background_texture = bgProbe
+        CFG.tooltip_background_color_r = 0.12
+        CFG.tooltip_background_color_g = 0.24
+        CFG.tooltip_background_color_b = 0.48
+        CFG.tooltip_background_alpha = 0.64
+        CFG.tooltip_background_use_class = false
+        CFG.tooltip_border_use_class = false
+        CFG.color_class = false
+        CFG.tooltip_border_alpha = 0.77
+        CFG.tooltip_border_inset = -6
+        if (TT.InvalidateResolvedTooltipValues) then TT:InvalidateResolvedTooltipValues() end
+
+        TT:ApplyTooltipAppearance(bTip, "player")
+        local bf = bTip.TacoTipBackdropFrame
+        check("v1.1.6: NineSlice native frame is suppressed via SetAlpha(0) (single border only)",
+            nsAlpha == 0 and bf ~= nil and bf.isCustom == true and bf.isBorderOnly == false,
+            "nsAlpha=" .. tostring(nsAlpha) .. " isBorderOnly=" .. tostring(bf and bf.isBorderOnly))
+        check("v1.1.6: custom backdrop frame sits behind tooltip text (frameLevel < parent)",
+            bf ~= nil and bf:GetFrameLevel() == 4,
+            "bfLevel=" .. tostring(bf and bf:GetFrameLevel()))
+        check("v1.1.6: custom backdrop SetBackdrop receives configured bgFile",
+            bf ~= nil and (bf.__backdropInfo or {}).bgFile == bgProbe,
+            "bgFile=" .. tostring(bf and bf.__backdropInfo and bf.__backdropInfo.bgFile))
+        local bgCol = bf and bf.__backdropColor
+        check("v1.1.6: custom background color and alpha are applied to backdrop frame",
+            bgCol ~= nil
+                and math.abs((bgCol[1] or 0) - 0.12) < 0.001
+                and math.abs((bgCol[2] or 0) - 0.24) < 0.001
+                and math.abs((bgCol[3] or 0) - 0.48) < 0.001
+                and math.abs((bgCol[4] or 0) - 0.64) < 0.001,
+            bgCol and string.format("%.2f,%.2f,%.2f,%.2f", bgCol[1], bgCol[2], bgCol[3], bgCol[4]))
+        local bCol = bf and bf.__borderColor
+        check("v1.1.6: border alpha is applied independently to backdrop border",
+            bCol ~= nil and math.abs((bCol[4] or 0) - 0.77) < 0.001,
+            "borderAlpha=" .. tostring(bCol and bCol[4]))
+
+        -- Negative inset expands outward: TOPLEFT (-6, +6), BOTTOMRIGHT (+6, -6)
+        local pts = bf and bf.__points or {}
+        local hasTopLeft = false
+        local hasBottomRight = false
+        for _, pt in ipairs(pts) do
+            if (pt[1] == "TOPLEFT" and pt[3] == "TOPLEFT" and pt[4] == -6 and pt[5] == 6) then
+                hasTopLeft = true
+            elseif (pt[1] == "BOTTOMRIGHT" and pt[3] == "BOTTOMRIGHT" and pt[4] == 6 and pt[5] == -6) then
+                hasBottomRight = true
+            end
+        end
+        check("v1.1.6: negative tooltip_border_inset (-6) anchors backdrop outward",
+            hasTopLeft and hasBottomRight,
+            "pts=" .. tostring(#pts))
+
+        -- Positive inset pulls inward without re-tiling SetBackdrop
+        local tilesBeforeInset = bf and bf.__backdropCalls or 0
+        CFG.tooltip_border_inset = 5
+        TT:ApplyTooltipAppearance(bTip, "player")
+        local tilesAfterInset = bf and bf.__backdropCalls or 0
+        local pts2 = bf and bf.__points or {}
+        local hasInTL, hasInBR = false, false
+        for _, pt in ipairs(pts2) do
+            if (pt[1] == "TOPLEFT" and pt[4] == 5 and pt[5] == -5) then hasInTL = true end
+            if (pt[1] == "BOTTOMRIGHT" and pt[4] == -5 and pt[5] == 5) then hasInBR = true end
+        end
+        check("v1.1.6: positive tooltip_border_inset (+5) re-anchors inward without re-tiling",
+            hasInTL and hasInBR and tilesAfterInset == tilesBeforeInset,
+            "tilesDelta=" .. tostring(tilesAfterInset - tilesBeforeInset))
+
+        -- Changing only background alpha updates SetBackdropColor without re-tiling
+        local tilesBeforeBgAlpha = bf and bf.__backdropCalls or 0
+        CFG.tooltip_background_alpha = 0.33
+        TT:ApplyTooltipAppearance(bTip, "player")
+        local tilesAfterBgAlpha = bf and bf.__backdropCalls or 0
+        local bgCol2 = bf and bf.__backdropColor
+        check("v1.1.6: changing background alpha applies without re-tiling SetBackdrop",
+            tilesAfterBgAlpha == tilesBeforeBgAlpha
+                and bgCol2 ~= nil and math.abs((bgCol2[4] or 0) - 0.33) < 0.001,
+            "tilesDelta=" .. tostring(tilesAfterBgAlpha - tilesBeforeBgAlpha) .. " alpha=" .. tostring(bgCol2 and bgCol2[4]))
+
+        -- Class-colored background applies player class color to backdrop
+        CFG.tooltip_background_use_class = true
+        TT:ApplyTooltipAppearance(bTip, "player")
+        local bgClassCol = bf and bf.__backdropColor
+        check("v1.1.6: tooltip_background_use_class tints custom backdrop",
+            bgClassCol ~= nil and (math.abs((bgClassCol[1] or 0) - 0.12) > 0.01 or math.abs((bgClassCol[3] or 0) - 0.48) > 0.01),
+            bgClassCol and string.format("%.2f,%.2f,%.2f", bgClassCol[1], bgClassCol[2], bgClassCol[3]))
+
+        -- ApplyConfigDefaults clamps out-of-range tooltip_border_inset
+        if (TT.ApplyConfigDefaults) then
+            local probeCfg = { tooltip_border_inset = 99 }
+            TT:ApplyConfigDefaults(probeCfg)
+            check("v1.1.6: ApplyConfigDefaults resets out-of-range tooltip_border_inset",
+                probeCfg.tooltip_border_inset == 0,
+                "got=" .. tostring(probeCfg.tooltip_border_inset))
+        end
+
+        -- Forever loot-window tooltip restores NineSlice alpha=1 and hides custom frame
+        if (FAMILY == "forever") then
+            local lootTip = REALG.CreateFrame("GameTooltip")
+            local lootNsAlpha = 0
+            local lootOwner = {
+                GetSlotIndex = function() return 1 end,
+                GetItemSlotType = function() return 1 end,
+            }
+            lootTip.NineSlice = { SetAlpha = function(_, a) lootNsAlpha = a end }
+            lootTip.GetOwner = function() return lootOwner end
+            local fakeBF = { isCustom = true, __shown = true }
+            fakeBF.Hide = function(self) self.__shown = false end
+            lootTip.TacoTipBackdropFrame = fakeBF
+            if (POSTCALLS and POSTCALLS[2]) then
+                POSTCALLS[2].fn(lootTip, { hyperlink = ITEM[1].link })
+            end
+            check("v1.1.6: Forever loot-window tooltip restores NineSlice alpha=1 and hides custom frame",
+                lootNsAlpha == 1 and fakeBF.__shown == false,
+                "nsAlpha=" .. tostring(lootNsAlpha) .. " bfShown=" .. tostring(fakeBF.__shown))
+        end
+
+        -- Borderless mode ("None (Borderless)" -> "") passes edgeFile=nil, edgeSize=0
+        CFG.tooltip_border_texture = ""
+        if (TT.InvalidateResolvedTooltipValues) then TT:InvalidateResolvedTooltipValues() end
+        TT:ApplyTooltipAppearance(bTip, "player")
+        local borderlessInfo = (bf and bf.__backdropInfo) or {}
+        check("v1.1.6: borderless mode (\"\") sets edgeFile=nil and edgeSize=0",
+            TT:GetResolvedTooltipBorder() == "" and borderlessInfo.edgeFile == nil and borderlessInfo.edgeSize == 0,
+            "resolved=" .. tostring(TT:GetResolvedTooltipBorder()) .. " edgeFile=" .. tostring(borderlessInfo.edgeFile))
+
+        -- Background fill mode: Stretch (0) vs Tile (64px)
+        CFG.tooltip_background_tile_size = 0
+        TT:ApplyTooltipAppearance(bTip, "player")
+        local stretchInfo = (bf and bf.__backdropInfo) or {}
+        check("v1.1.6: tooltip_background_tile_size=0 disables tiling (Stretch mode)",
+            stretchInfo.tile == false and stretchInfo.tileSize == 0,
+            "tile=" .. tostring(stretchInfo.tile) .. " size=" .. tostring(stretchInfo.tileSize))
+
+        CFG.tooltip_background_tile_size = 64
+        TT:ApplyTooltipAppearance(bTip, "player")
+        local tile64Info = (bf and bf.__backdropInfo) or {}
+        check("v1.1.6: tooltip_background_tile_size=64 enables 64px tiling",
+            tile64Info.tile == true and tile64Info.tileSize == 64,
+            "tile=" .. tostring(tile64Info.tile) .. " size=" .. tostring(tile64Info.tileSize))
+
+        CFG.tooltip_background_texture = prevBgTex
+        CFG.tooltip_background_color_r = prevBgR
+        CFG.tooltip_background_color_g = prevBgG
+        CFG.tooltip_background_color_b = prevBgB
+        CFG.tooltip_background_alpha = prevBgAlpha
+        CFG.tooltip_background_use_class = prevBgClass
+        CFG.tooltip_border_texture = prevBorderTex
+        CFG.tooltip_border_alpha = prevBorderAlpha
+        CFG.tooltip_border_use_class = prevBorderClass
+        CFG.color_class = prevColorClass
+        CFG.tooltip_border_inset = prevInset
+        CFG.tooltip_background_tile_size = prevTileSize
+        if (TT.InvalidateResolvedTooltipValues) then TT:InvalidateResolvedTooltipValues() end
         settlePair(PAIR)
     end
 

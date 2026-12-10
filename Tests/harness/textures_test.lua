@@ -253,6 +253,29 @@ check("bundled Media/Borders/*.tga files exist and are non-empty",
     #missingBorders == 0 and (bundledBorders .. " bundled border(s) verified on disk")
         or table.concat(missingBorders, ", "))
 
+local bundledBackgrounds, missingBackgrounds = 0, {}
+for _, entry in ipairs(TT.builtinTooltipBackgrounds or {}) do
+    local rel = tostring(entry.value):match("^[Ii][Nn][Tt][Ee][Rr][Ff][Aa][Cc][Ee]\\[Aa][Dd][Dd][Oo][Nn][Ss]\\[Tt][Aa][Cc][Oo][Tt][Ii][Pp]\\(.+)$")
+    if rel and rel:lower():match("^media\\background\\.*%.tga$") then
+        bundledBackgrounds = bundledBackgrounds + 1
+        local diskPath = root .. "/" .. rel:gsub("\\", "/")
+        local f = io.open(diskPath, "rb")
+        if f then
+            local bytes = f:read("*a")
+            f:close()
+            if not bytes or #bytes == 0 then
+                missingBackgrounds[#missingBackgrounds + 1] = diskPath .. " (empty)"
+            end
+        else
+            missingBackgrounds[#missingBackgrounds + 1] = diskPath .. " (missing)"
+        end
+    end
+end
+check("bundled Media/Background/*.tga files exist and are non-empty",
+    bundledBackgrounds >= 7 and #missingBackgrounds == 0,
+    #missingBackgrounds == 0 and (bundledBackgrounds .. " bundled background(s) verified on disk")
+        or table.concat(missingBackgrounds, ", "))
+
 print(table.concat(results, "\n"))
 print(string.format("\n%d paths shipped, %d reviewed (%d verified-present, %d unverified, %d sentinel)",
     total, counts.VERIFIED + counts.UNVERIFIED + counts.SENTINEL,

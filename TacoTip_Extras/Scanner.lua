@@ -170,9 +170,47 @@ local seedQueue = {}
 local seedCursor = 1
 local seedActive = false
 local seededRecordGUIDs = {}
+local seededGUIDCount = 0
+local SEEDED_GUID_CAP = 256
 local retryCooldownAt = {}
 local RETRY_UNAVAILABLE_COOLDOWN = 4.0
 local RETRY_COOLDOWN_CAP = 128
+
+local function markSeededGUID(guid)
+    if type(guid) ~= "string" or guid == "" then
+        return
+    end
+    if not seededRecordGUIDs[guid] then
+        if seededGUIDCount >= SEEDED_GUID_CAP then
+            local target = math.floor(SEEDED_GUID_CAP / 2)
+            for k in pairs(seededRecordGUIDs) do
+                if seededGUIDCount <= target then
+                    break
+                end
+                if not remoteContexts[k] then
+                    seededRecordGUIDs[k] = nil
+                    seededGUIDCount = seededGUIDCount - 1
+                end
+            end
+            for k in pairs(seededRecordGUIDs) do
+                if seededGUIDCount <= target then
+                    break
+                end
+                seededRecordGUIDs[k] = nil
+                seededGUIDCount = seededGUIDCount - 1
+            end
+        end
+        seededRecordGUIDs[guid] = true
+        seededGUIDCount = seededGUIDCount + 1
+    end
+end
+
+local function clearSeededGUID(guid)
+    if guid and seededRecordGUIDs[guid] then
+        seededRecordGUIDs[guid] = nil
+        seededGUIDCount = math.max(seededGUIDCount - 1, 0)
+    end
+end
 
 local function getRemoteContextTTL()
     local core = namespace.Core
@@ -2027,7 +2065,7 @@ captureRemoteBody = function(context)
     if published then
         remoteContexts[context.guid] = nil
         if context.sourceTag ~= "recent-restore" then
-            seededRecordGUIDs[context.guid] = nil
+            clearSeededGUID(context.guid)
         end
         if type(context.itemsRev) == "number" and context.itemsRev > 0 then
             remoteItemRevs[context.guid] = context.itemsRev
@@ -2248,7 +2286,7 @@ function Scanner.HandleInventoryReady(event, guid, isInspect, unit)
     end
 
     if curItemsRev and remoteItemRevs[guid] == curItemsRev then
-        local freshEntry = Cache.GetFresh(guid)
+        local freshEntry = (Cache.PeekFresh or Cache.GetFresh)(guid)
         if type(freshEntry) == "table"
             and freshEntry.state == "complete"
             and type(freshEntry.revision) == "table" then
@@ -2274,7 +2312,7 @@ function Scanner.HandleInventoryReady(event, guid, isInspect, unit)
                     or (type(skipMeta.pvpRank) == "number" and skipMeta.pvpRank > 0 and (tonumber(existingRec.pvpRank) or 0) == 0)
                     or (type(skipMeta.arena) == "number" and skipMeta.arena > 0 and (tonumber(existingRec.arena) or 0) == 0)
                 if needsUpgrade then
-                    seededRecordGUIDs[guid] = nil
+                    clearSeededGUID(guid)
                     skipMeta.deferTooltipRefresh = true
                     queueRankSync(guid, resolved, freshEntry.revision.classToken, freshEntry.result, "inspect",
                         freshEntry.revision.level, skipMeta, freshEntry.revision)
@@ -2312,6 +2350,7 @@ function Scanner.HandleInventoryReady(event, guid, isInspect, unit)
     if evictedGUID then
         remoteContexts[evictedGUID] = nil
         remoteItemRevs[evictedGUID] = nil
+        clearSeededGUID(evictedGUID)
         clearQueuedAsync(evictedGUID)
     end
     if not began then
@@ -2342,7 +2381,7 @@ function Scanner.HandleTalentsReady(_, guid, unit)
     if not resolved then
         return false
     end
-    local freshEntry = Cache.GetFresh(guid)
+    local freshEntry = (Cache.PeekFresh or Cache.GetFresh)(guid)
     if type(freshEntry) ~= "table" then
         return false
     end
@@ -2360,7 +2399,7 @@ function Scanner.HandleTalentsReady(_, guid, unit)
     if not existing or seededRecordGUIDs[guid] == true
             or (tonumber(existing.ilvl) or 0) <= 0
             or (tonumber(existing.classID) or 0) == 0 then
-        seededRecordGUIDs[guid] = nil
+        clearSeededGUID(guid)
         meta.deferTooltipRefresh = true
         queueRankSync(guid, resolved, revision.classToken, result, "inspect", revision.level, meta, revision)
         if namespace.Tooltips and type(namespace.Tooltips.RefreshIfBound) == "function" then
@@ -2721,9 +2760,9 @@ function Scanner.SeedFromInspectorCache(maxSlice)
             }
             snapshotRemoteMeta(meta, entry.guid, entry.guid)
 
-            local freshEntry = entry.needsCachedRevision and Cache.GetFresh(entry.guid) or nil
+            local freshEntry = entry.needsCachedRevision and (Cache.PeekFresh or Cache.GetFresh)(entry.guid) or nil
             if type(freshEntry) == "table" and type(freshEntry.revision) == "table" then
-                seededRecordGUIDs[entry.guid] = true
+                markSeededGUID(entry.guid)
                 queueRankSync(
                     entry.guid,
                     entry.guid,
@@ -2737,7 +2776,7 @@ function Scanner.SeedFromInspectorCache(maxSlice)
                 seeded = seeded + 1
                 remoteSeededCount = remoteSeededCount + 1
             else
-                seededRecordGUIDs[entry.guid] = true
+                markSeededGUID(entry.guid)
                 remoteGeneration = remoteGeneration + 1
                 local context = {
                     guid = entry.guid,
@@ -2756,6 +2795,7 @@ function Scanner.SeedFromInspectorCache(maxSlice)
                 if evictedGUID then
                     remoteContexts[evictedGUID] = nil
                     remoteItemRevs[evictedGUID] = nil
+                    clearSeededGUID(evictedGUID)
                     clearQueuedAsync(evictedGUID)
                 end
                 if began then
@@ -2888,8 +2928,8 @@ function Scanner.GetFreshRemote(guid)
     return Cache.GetFresh(guid)
 end
 
-function Scanner.SubscribeRemote(listener)
-    return Cache.Subscribe(listener)
+function Scanner.SubscribeRemote(listener, readOnly)
+    return Cache.Subscribe(listener, readOnly)
 end
 
 function Scanner.UnsubscribeRemote(listener)

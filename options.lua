@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.1.5"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.1.6"
 local addOnTitle = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Title")) or
     (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Title")) or addOnName
 local LoadAddOn = _G.LoadAddOn
@@ -117,8 +117,10 @@ local DEFAULTS = {
     tooltip_background_color_b = 0,
     tooltip_background_alpha = 0.85,
     tooltip_background_texture = "Interface\\Tooltips\\UI-Tooltip-Background",
+    tooltip_background_tile_size = 16,
     tooltip_border_texture = "Interface\\Tooltips\\UI-Tooltip-Border",
     tooltip_border_edge_size = 20,
+    tooltip_border_inset = 0,
     tooltip_scale = 1,
     tooltip_portrait = true,
     tooltip_portrait_scale = 1,
@@ -243,6 +245,15 @@ function TT:SafeSanitizeConfig(config)
     end
     if (type(config.tooltip_border_edge_size) ~= "number" or config.tooltip_border_edge_size < 4 or config.tooltip_border_edge_size > 48) then
         config.tooltip_border_edge_size = defaults.tooltip_border_edge_size
+    end
+    if (type(config.tooltip_border_inset) ~= "number" or config.tooltip_border_inset < -16 or config.tooltip_border_inset > 16) then
+        config.tooltip_border_inset = defaults.tooltip_border_inset
+    end
+    do
+        local ts = config.tooltip_background_tile_size
+        if (ts ~= 0 and ts ~= 16 and ts ~= 32 and ts ~= 64 and ts ~= 128) then
+            config.tooltip_background_tile_size = defaults.tooltip_background_tile_size
+        end
     end
     if (type(config.tooltip_border_alpha) ~= "number" or config.tooltip_border_alpha < 0 or config.tooltip_border_alpha > 1) then
         config.tooltip_border_alpha = defaults.tooltip_border_alpha
@@ -993,11 +1004,16 @@ function TT:GetTooltipBorderChoices()
     end
 
     cachedBorderChoices = sortMediaChoices(choices)
+    table.insert(cachedBorderChoices, 1, {
+        value = "",
+        text = "None (Borderless)",
+        menuText = "|cff9ca3afNone (Borderless)|r",
+    })
     return cachedBorderChoices
 end
 
 local function resolveConfiguredMediaValue(choices, configuredValue, fallbackValue)
-    if (configuredValue) then
+    if (configuredValue ~= nil) then
         for _, entry in ipairs(choices) do
             if (entry.value == configuredValue or entry.text == configuredValue) then
                 return entry.value
@@ -1141,7 +1157,7 @@ function TT:GetResolvedTooltipBackground()
 end
 
 function TT:GetResolvedTooltipBorder()
-    if (not cachedResolvedBorder) then
+    if (cachedResolvedBorder == nil) then
         cachedResolvedBorder = resolveConfiguredMediaValue(self:GetTooltipBorderChoices(),
             TacoTipConfig and TacoTipConfig.tooltip_border_texture,
             (TT.GetDefaultTooltipBorder and TT:GetDefaultTooltipBorder())
@@ -3064,6 +3080,15 @@ local function buildTooltipsPage()
         end, 0, 100, 1)
     controls.tooltipBackgroundAlpha:SetPoint("TOPLEFT", content, "TOPLEFT", 16, builder.y)
     controls.tooltipBackgroundAlpha.valueText:SetPoint("LEFT", controls.tooltipBackgroundAlpha, "RIGHT", 8, 0)
+
+    controls.tooltipBorderInset = createOptionsSlider(content, nil,
+        "Border / Backdrop inset",
+        "Shift the tooltip border and backdrop outward (negative) or inward (positive) relative to tooltip text (-16 to +16 px; default 0 px).",
+        function(value)
+            TacoTipConfig.tooltip_border_inset = value
+        end, -16, 16, 1)
+    controls.tooltipBorderInset:SetPoint("TOPLEFT", content, "TOPLEFT", 260, builder.y)
+    controls.tooltipBorderInset.valueText:SetPoint("LEFT", controls.tooltipBorderInset, "RIGHT", 8, 0)
     builder.y = builder.y - 56
 
     controls.tooltipBorderTextureChoice = createOptionsDropdown(content, nil,
@@ -3086,7 +3111,22 @@ local function buildTooltipsPage()
             modernGetConfig()
         end)
     controls.tooltipBackgroundTextureChoice.isTexturePicker = true
-    builder.y = builder.y - layoutDropdownControl(content, controls.tooltipBackgroundTextureChoice, builder.y, 14)
+    builder.y = builder.y - layoutDropdownControl(content, controls.tooltipBackgroundTextureChoice, builder.y, 10)
+
+    controls.tooltipBackgroundTileSizeChoice = createOptionsDropdown(content, nil,
+        "Background fill mode",
+        "Stretch smooth textures or tile repeating patterns at a chosen pixel size.",
+        {
+            { value = 0, text = "Stretch" },
+            { value = 16, text = "Tile (16 px)" },
+            { value = 32, text = "Tile (32 px)" },
+            { value = 64, text = "Tile (64 px)" },
+            { value = 128, text = "Tile (128 px)" },
+        }, function(value)
+            TacoTipConfig.tooltip_background_tile_size = value
+            modernGetConfig()
+        end)
+    builder.y = builder.y - layoutDropdownControl(content, controls.tooltipBackgroundTileSizeChoice, builder.y, 14)
 
     builder:Finalize(64)
 
@@ -3136,18 +3176,27 @@ local function buildTooltipsPage()
             TacoTipConfig.tooltip_background_color_g or 0, TacoTipConfig.tooltip_background_color_b or 0)
         controls.tooltipBorderAlpha:SetValueSilently(math.floor((TacoTipConfig.tooltip_border_alpha or 1) * 100 + 0.5))
 
+        local resolvedBorder = TT.GetResolvedTooltipBorder and TT:GetResolvedTooltipBorder()
+        local isBorderless = (resolvedBorder == "")
         local declaredEdgeSize = TT.GetDeclaredTooltipBorderEdgeSize
             and TT:GetDeclaredTooltipBorderEdgeSize()
         controls.tooltipBorderEdgeSize:SetValueSilently(
             declaredEdgeSize or TacoTipConfig.tooltip_border_edge_size
             or DEFAULTS.tooltip_border_edge_size)
         if (controls.tooltipBorderEdgeSize.SetDisabled) then
-            controls.tooltipBorderEdgeSize:SetDisabled(declaredEdgeSize ~= nil)
+            controls.tooltipBorderEdgeSize:SetDisabled(isBorderless or declaredEdgeSize ~= nil)
+        end
+        if (controls.tooltipBorderAlpha.SetDisabled) then
+            controls.tooltipBorderAlpha:SetDisabled(isBorderless)
         end
         controls.tooltipBackgroundAlpha:SetValueSilently(math.floor((TacoTipConfig.tooltip_background_alpha or 0.85) *
             100 + 0.5))
+        controls.tooltipBorderInset:SetValueSilently(TacoTipConfig.tooltip_border_inset or
+            DEFAULTS.tooltip_border_inset or 0)
         controls.tooltipBackgroundTextureChoice:SetValue(TT:GetResolvedTooltipBackground())
-        controls.tooltipBorderTextureChoice:SetValue(TT:GetResolvedTooltipBorder())
+        controls.tooltipBackgroundTileSizeChoice:SetValue(
+            TacoTipConfig.tooltip_background_tile_size ~= nil and TacoTipConfig.tooltip_background_tile_size or 16)
+        controls.tooltipBorderTextureChoice:SetValue(resolvedBorder)
         controls.tooltipScale:SetValueSilently(math.floor((TacoTipConfig.tooltip_scale or 1) * 100 + 0.5))
         controls.tooltipPortrait:SetChecked(TacoTipConfig.tooltip_portrait)
         controls.tooltipPortraitScale:SetValueSilently(math.floor((TacoTipConfig.tooltip_portrait_scale or 1) * 100 + 0.5))
@@ -5840,6 +5889,7 @@ local function createDashboard()
         local resetColorBtn = createFlatActionCard(card, 54, 24, "Reset", "plain", function()
             if (defaultRGB and onColorChanged) then
                 safeCall(onColorChanged, defaultRGB[1], defaultRGB[2], defaultRGB[3])
+                refreshSwatch()
             end
         end)
         resetColorBtn:SetPoint("RIGHT", card, "RIGHT", -12, 0)
@@ -6044,10 +6094,13 @@ local function createDashboard()
         return curY - 26
     end
 
+    local refreshAppearancePreview = nil
     local function onSettingChanged()
-        if (TT.RefreshOpenUnitTooltip) then TT:RefreshOpenUnitTooltip() end
-        if (refreshOverlayPositions) then refreshOverlayPositions() end
         if (modernGetConfig) then modernGetConfig() end
+        if (refreshOverlayPositions) then refreshOverlayPositions() end
+        if (TT.RefreshOpenUnitTooltip) then TT:RefreshOpenUnitTooltip() end
+        if (TT.RefreshShownTooltipAppearance) then TT.RefreshShownTooltipAppearance() end
+        if (refreshAppearancePreview) then refreshAppearancePreview() end
     end
 
     -- ========================================================================
@@ -6381,6 +6434,311 @@ local function createDashboard()
         local _, appChild = createScrollCategory("appearance", "Appearance & Bars", "Appearance & Bars",
             "Customize health and power bars, textures, borders, colors, and typography.", 3)
         local ay = 0
+
+        -- Live Interactive Tooltip Preview Card
+        local previewCard = CreateFrame("Frame", nil, appChild)
+        previewCard:SetSize(DASH_CARD_W, 148)
+        paintFlatBox(previewCard, DASH_THEME.headerBg, DASH_THEME.borderSubtle)
+        previewCard.searchText = "live tooltip preview border backdrop inset alpha color"
+
+        local previewHeader = previewCard:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        previewHeader:SetPoint("TOPLEFT", previewCard, "TOPLEFT", 12, -8)
+        previewHeader:SetText("|cffffd100Live Tooltip Preview|r")
+
+        local previewMeta = previewCard:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+        previewMeta:SetPoint("TOPRIGHT", previewCard, "TOPRIGHT", -12, -8)
+        previewMeta:SetJustifyH("RIGHT")
+
+        local previewAnchor = CreateFrame("Frame", nil, previewCard)
+        previewAnchor:SetSize(336, 86)
+        previewAnchor:SetPoint("CENTER", previewCard, "CENTER", 0, -6)
+
+        local previewTpl = (BackdropTemplateMixin and "BackdropTemplate") or nil
+        local previewBox = CreateFrame("Frame", nil, previewAnchor, previewTpl) --[[@as any]]
+        previewBox.SetupTextureCoordinates = TT.SafeBackdropSetupTextureCoordinates
+        previewBox:SetAllPoints()
+
+        local pL1 = previewAnchor:CreateFontString(nil, "ARTWORK", "GameTooltipHeaderText")
+        pL1:SetPoint("TOPLEFT", previewAnchor, "TOPLEFT", 12, -10)
+        pL1:SetText("|cffc79c6eArthas|r")
+
+        local pL2 = previewAnchor:CreateFontString(nil, "ARTWORK", "GameTooltipText")
+        pL2:SetPoint("TOPLEFT", pL1, "BOTTOMLEFT", 0, -3)
+        pL2:SetText("|cff40ff40<Knights of the Silver Hand>|r")
+
+        local pL3 = previewAnchor:CreateFontString(nil, "ARTWORK", "GameTooltipText")
+        pL3:SetPoint("TOPLEFT", pL2, "BOTTOMLEFT", 0, -2)
+        pL3:SetText("|cffffffffLevel 70 Human Paladin|r")
+
+        local pL4 = previewAnchor:CreateFontString(nil, "ARTWORK", "GameTooltipText")
+        pL4:SetPoint("TOPLEFT", pL3, "BOTTOMLEFT", 0, -3)
+        pL4:SetText("|cffffd100GearScore:|r |cffb4e6342,450|r   |cff9ca3af(iLvl 141)|r")
+
+        local pHpBar = CreateFrame("StatusBar", nil, previewAnchor)
+        pHpBar:SetSize(324, 5)
+        pHpBar:SetPoint("TOPLEFT", previewAnchor, "BOTTOMLEFT", 6, -3)
+        pHpBar:SetMinMaxValues(0, 100)
+        pHpBar:SetValue(100)
+        pHpBar:SetStatusBarColor(0.10, 0.85, 0.25)
+
+        local pManaBar = CreateFrame("StatusBar", nil, previewAnchor)
+        pManaBar:SetSize(324, 5)
+        pManaBar:SetPoint("TOPLEFT", pHpBar, "BOTTOMLEFT", 0, -2)
+        pManaBar:SetMinMaxValues(0, 100)
+        pManaBar:SetValue(82)
+        pManaBar:SetStatusBarColor(0.10, 0.48, 0.96)
+
+        local lastPreviewSig = nil
+        local lastPreviewInset = nil
+        refreshAppearancePreview = function()
+            local bgTex = (TT.GetResolvedTooltipBackground and TT:GetResolvedTooltipBackground())
+                or TacoTipConfig.tooltip_background_texture or "Interface\\Tooltips\\UI-Tooltip-Background"
+            local borderTex = (TT.GetResolvedTooltipBorder and TT:GetResolvedTooltipBorder())
+            if (borderTex == nil) then
+                borderTex = TacoTipConfig.tooltip_border_texture or "Interface\\Tooltips\\UI-Tooltip-Border"
+            end
+            local hasBorder = (borderTex ~= nil and borderTex ~= "")
+            local edgeFile = hasBorder and borderTex or nil
+            local edgeSize = hasBorder and ((TT.GetResolvedTooltipBorderEdgeSize and TT:GetResolvedTooltipBorderEdgeSize())
+                or TacoTipConfig.tooltip_border_edge_size or 16) or 0
+            local rawInset = tonumber(TacoTipConfig and TacoTipConfig.tooltip_border_inset) or 0
+            local clampedInset = math.max(-16, math.min(16, math.floor(rawInset + 0.5)))
+            local previewInset = math.max(-10, math.min(10, clampedInset))
+            local rawTile = tonumber(TacoTipConfig and TacoTipConfig.tooltip_background_tile_size)
+            local tileSize = (rawTile == 0 or rawTile == 16 or rawTile == 32 or rawTile == 64 or rawTile == 128) and rawTile or 16
+            local useTile = (tileSize > 0)
+            local bgInset = hasBorder and math.max(0, math.min(math.floor(edgeSize * 0.25), 8)) or 0
+
+            if (lastPreviewInset ~= previewInset) then
+                lastPreviewInset = previewInset
+                previewBox:ClearAllPoints()
+                previewBox:SetPoint("TOPLEFT", previewAnchor, "TOPLEFT", previewInset, -previewInset)
+                previewBox:SetPoint("BOTTOMRIGHT", previewAnchor, "BOTTOMRIGHT", -previewInset, previewInset)
+            end
+
+            local sig = tostring(bgTex) .. "|" .. tostring(edgeFile) .. "|" .. tostring(edgeSize) .. "|" .. tostring(bgInset) .. "|" .. tostring(tileSize)
+            if (lastPreviewSig ~= sig and type(previewBox.SetBackdrop) == "function") then
+                lastPreviewSig = sig
+                pcall(previewBox.SetBackdrop, previewBox, {
+                    bgFile = bgTex,
+                    edgeFile = edgeFile,
+                    tile = useTile,
+                    tileSize = tileSize,
+                    edgeSize = edgeSize,
+                    insets = { left = bgInset, right = bgInset, top = bgInset, bottom = bgInset },
+                })
+            end
+
+            local bgR = TacoTipConfig.tooltip_background_color_r or 0
+            local bgG = TacoTipConfig.tooltip_background_color_g or 0
+            local bgB = TacoTipConfig.tooltip_background_color_b or 0
+            local bgA = TacoTipConfig.tooltip_background_alpha or 0.85
+            if (TacoTipConfig.tooltip_background_use_class) then
+                bgR, bgG, bgB = 0.78, 0.61, 0.43
+            end
+            if (type(previewBox.SetBackdropColor) == "function") then
+                pcall(previewBox.SetBackdropColor, previewBox, bgR, bgG, bgB, bgA)
+            end
+
+            if (hasBorder and type(previewBox.SetBackdropBorderColor) == "function") then
+                local bR = TacoTipConfig.tooltip_border_color_r or 1
+                local bG = TacoTipConfig.tooltip_border_color_g or 1
+                local bB = TacoTipConfig.tooltip_border_color_b or 1
+                if (TacoTipConfig.tooltip_border_use_class or TacoTipConfig.color_class) then
+                    bR, bG, bB = 0.78, 0.61, 0.43
+                end
+                local bA = TacoTipConfig.tooltip_border_alpha or 0.9
+                pcall(previewBox.SetBackdropBorderColor, previewBox, bR, bG, bB, bA)
+            end
+
+            local fontPath = (TT.GetResolvedTooltipFont and TT:GetResolvedTooltipFont()) or "Fonts\\FRIZQT__.TTF"
+            local bodyPt = math.max(8, math.min(14, TacoTipConfig.tooltip_font_size or 12))
+            if (type(pL1.SetFont) == "function") then
+                pcall(pL1.SetFont, pL1, fontPath, bodyPt + 2, "")
+                pcall(pL2.SetFont, pL2, fontPath, math.max(8, bodyPt - 1), "")
+                pcall(pL3.SetFont, pL3, fontPath, math.max(8, bodyPt - 1), "")
+                pcall(pL4.SetFont, pL4, fontPath, math.max(8, bodyPt - 1), "")
+            end
+
+            local barTex = (TT.GetResolvedTooltipStatusBarTexture and TT:GetResolvedTooltipStatusBarTexture())
+                or "Interface\\TargetingFrame\\UI-TargetingFrame-BarFill"
+            if (type(pHpBar.SetStatusBarTexture) == "function") then
+                pcall(pHpBar.SetStatusBarTexture, pHpBar, barTex)
+                pcall(pManaBar.SetStatusBarTexture, pManaBar, barTex)
+            end
+            local showHP = TacoTipConfig.show_hp_bar ~= false
+            local showPow = TacoTipConfig.show_power_bar ~= false
+            if (showHP) then pHpBar:Show() else pHpBar:Hide() end
+            if (showPow) then
+                pManaBar:ClearAllPoints()
+                if (showHP) then
+                    pManaBar:SetPoint("TOPLEFT", pHpBar, "BOTTOMLEFT", 0, -2)
+                else
+                    pManaBar:SetPoint("TOPLEFT", previewAnchor, "BOTTOMLEFT", 6, -3)
+                end
+                pManaBar:Show()
+            else
+                pManaBar:Hide()
+            end
+
+            local edgeStr = hasBorder and ("Edge: " .. tostring(edgeSize) .. "px") or "Borderless"
+            local insetStr = "Inset: " .. (clampedInset > 0 and ("+" .. tostring(clampedInset)) or tostring(clampedInset)) .. "px"
+            local fillStr = useTile and ("Tile " .. tostring(tileSize) .. "px") or "Stretch"
+            previewMeta:SetText(edgeStr .. "  |  " .. insetStr .. "  |  " .. fillStr)
+        end
+        ay = registerRow(appChild, previewCard, "appearance", ay, 148)
+
+        -- One-Click Theme Presets & Reset
+        local presetRow = CreateFrame("Frame", nil, appChild)
+        presetRow:SetSize(DASH_CARD_W, 52)
+        paintFlatBox(presetRow, DASH_THEME.cardBg, DASH_THEME.borderSubtle)
+        presetRow.searchText = "theme preset classic minimal glass storm gold class glow reset appearance"
+
+        local presetTitle = presetRow:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        presetTitle:SetPoint("TOPLEFT", presetRow, "TOPLEFT", 12, -8)
+        presetTitle:SetText("Theme Presets")
+
+        local presetDesc = presetRow:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+        presetDesc:SetPoint("TOPLEFT", presetTitle, "BOTTOMLEFT", 0, -2)
+        presetDesc:SetText("One-click styles")
+
+        local function applyAppearancePreset(cfgPatch)
+            for k, v in pairs(cfgPatch) do
+                TacoTipConfig[k] = v
+            end
+            onSettingChanged()
+            if (frame.RefreshAll) then frame:RefreshAll() end
+        end
+
+        local presetSpecs = {
+            {
+                label = "Classic",
+                w = 72,
+                style = "plain",
+                patch = {
+                    tooltip_border_texture = "Interface\\Tooltips\\UI-Tooltip-Border",
+                    tooltip_background_texture = "Interface\\Tooltips\\UI-Tooltip-Background",
+                    tooltip_border_edge_size = 16,
+                    tooltip_border_inset = 0,
+                    tooltip_background_tile_size = 16,
+                    tooltip_border_alpha = 0.9,
+                    tooltip_background_alpha = 0.85,
+                    tooltip_border_color_r = 1, tooltip_border_color_g = 1, tooltip_border_color_b = 1,
+                    tooltip_background_color_r = 0, tooltip_background_color_g = 0, tooltip_background_color_b = 0,
+                    tooltip_background_use_class = false,
+                },
+            },
+            {
+                label = "Minimal",
+                w = 72,
+                style = "plain",
+                patch = {
+                    tooltip_border_texture = "",
+                    tooltip_background_texture = "Interface\\Buttons\\WHITE8X8",
+                    tooltip_border_inset = -2,
+                    tooltip_background_tile_size = 0,
+                    tooltip_background_alpha = 0.92,
+                    tooltip_background_color_r = 0.05, tooltip_background_color_g = 0.06, tooltip_background_color_b = 0.08,
+                    tooltip_background_use_class = false,
+                },
+            },
+            {
+                label = "Glass",
+                w = 68,
+                style = "plain",
+                patch = {
+                    tooltip_border_texture = "Interface\\Tooltips\\UI-Tooltip-Border",
+                    tooltip_background_texture = "Interface\\Buttons\\WHITE8X8",
+                    tooltip_border_edge_size = 12,
+                    tooltip_border_inset = -2,
+                    tooltip_background_tile_size = 0,
+                    tooltip_border_alpha = 0.75,
+                    tooltip_background_alpha = 0.72,
+                    tooltip_border_color_r = 0.45, tooltip_border_color_g = 0.70, tooltip_border_color_b = 0.95,
+                    tooltip_background_color_r = 0.05, tooltip_background_color_g = 0.08, tooltip_background_color_b = 0.13,
+                    tooltip_border_use_class = false,
+                    tooltip_background_use_class = false,
+                },
+            },
+            {
+                label = "Storm Gold",
+                w = 88,
+                style = "gold",
+                patch = {
+                    tooltip_border_texture = "Interface\\AddOns\\TacoTip\\Media\\Borders\\StormBar.tga",
+                    tooltip_background_texture = "Interface\\AddOns\\TacoTip\\Media\\Background\\smoke.tga",
+                    tooltip_border_edge_size = 20,
+                    tooltip_border_inset = -4,
+                    tooltip_background_tile_size = 0,
+                    tooltip_border_alpha = 0.95,
+                    tooltip_background_alpha = 0.90,
+                    tooltip_border_color_r = 1.0, tooltip_border_color_g = 0.82, tooltip_border_color_b = 0.25,
+                    tooltip_background_color_r = 0.08, tooltip_background_color_g = 0.07, tooltip_background_color_b = 0.06,
+                    tooltip_border_use_class = false,
+                    tooltip_background_use_class = false,
+                },
+            },
+            {
+                label = "Class Glow",
+                w = 86,
+                style = "emerald",
+                patch = {
+                    tooltip_border_texture = "Interface\\AddOns\\TacoTip\\Media\\Borders\\NameplateSelected.tga",
+                    tooltip_background_texture = "Interface\\AddOns\\TacoTip\\Media\\Background\\brushedmetal.tga",
+                    tooltip_border_edge_size = 16,
+                    tooltip_border_inset = -3,
+                    tooltip_background_tile_size = 0,
+                    tooltip_border_alpha = 0.95,
+                    tooltip_background_alpha = 0.80,
+                    tooltip_border_use_class = true,
+                    tooltip_background_use_class = true,
+                },
+            },
+            {
+                label = "Reset",
+                w = 60,
+                style = "danger",
+                patch = {
+                    show_hp_bar = DEFAULTS.show_hp_bar,
+                    show_power_bar = DEFAULTS.show_power_bar,
+                    tooltip_bar_texture = DEFAULTS.tooltip_bar_texture,
+                    tooltip_border_use_class = DEFAULTS.tooltip_border_use_class,
+                    tooltip_border_item_quality = DEFAULTS.tooltip_border_item_quality,
+                    tooltip_background_use_class = DEFAULTS.tooltip_background_use_class,
+                    tooltip_border_texture = DEFAULTS.tooltip_border_texture,
+                    tooltip_background_texture = DEFAULTS.tooltip_background_texture,
+                    tooltip_background_tile_size = DEFAULTS.tooltip_background_tile_size,
+                    tooltip_border_color_r = DEFAULTS.tooltip_border_color_r,
+                    tooltip_border_color_g = DEFAULTS.tooltip_border_color_g,
+                    tooltip_border_color_b = DEFAULTS.tooltip_border_color_b,
+                    tooltip_background_color_r = DEFAULTS.tooltip_background_color_r,
+                    tooltip_background_color_g = DEFAULTS.tooltip_background_color_g,
+                    tooltip_background_color_b = DEFAULTS.tooltip_background_color_b,
+                    tooltip_border_edge_size = DEFAULTS.tooltip_border_edge_size,
+                    tooltip_border_inset = DEFAULTS.tooltip_border_inset,
+                    tooltip_border_alpha = DEFAULTS.tooltip_border_alpha,
+                    tooltip_background_alpha = DEFAULTS.tooltip_background_alpha,
+                    tooltip_font = DEFAULTS.tooltip_font,
+                    tooltip_font_size = DEFAULTS.tooltip_font_size,
+                    tooltip_max_width = DEFAULTS.tooltip_max_width,
+                },
+            },
+        }
+        local prevPresetBtn = nil
+        for idx = #presetSpecs, 1, -1 do
+            local spec = presetSpecs[idx]
+            local btn = createFlatActionCard(presetRow, spec.w, 26, spec.label, spec.style, function()
+                applyAppearancePreset(spec.patch)
+            end)
+            if (not prevPresetBtn) then
+                btn:SetPoint("RIGHT", presetRow, "RIGHT", -12, 0)
+            else
+                btn:SetPoint("RIGHT", prevPresetBtn, "LEFT", -6, 0)
+            end
+            prevPresetBtn = btn
+        end
+        ay = registerRow(appChild, presetRow, "appearance", ay, 52)
+
         ay = addSectionHeader(appChild, "Status Bars & Texture", ay, "appearance")
 
         syncControls.show_hp_bar = createPillToggle(appChild, "Show Health Bar",
@@ -6439,8 +6797,8 @@ local function createDashboard()
             function() return TT:GetResolvedTooltipBorder() end,
             function(val)
                 TacoTipConfig.tooltip_border_texture = val
-                if (frame.RefreshDependencyStates) then frame:RefreshDependencyStates() end
                 onSettingChanged()
+                if (frame.RefreshDependencyStates) then frame:RefreshDependencyStates() end
             end)
         ay = registerRow(appChild, syncControls.tooltip_border_texture, "appearance", ay, 46)
 
@@ -6453,6 +6811,22 @@ local function createDashboard()
                 onSettingChanged()
             end)
         ay = registerRow(appChild, syncControls.tooltip_background_texture, "appearance", ay, 46)
+
+        syncControls.tooltip_background_tile_size = createFlatChoiceRow(appChild, "Background Fill Mode",
+            "Stretch smooth textures or tile repeating patterns at a chosen pixel size.",
+            {
+                { value = 0, label = "Stretch" },
+                { value = 16, label = "16px" },
+                { value = 32, label = "32px" },
+                { value = 64, label = "64px" },
+                { value = 128, label = "128px" },
+            },
+            TacoTipConfig.tooltip_background_tile_size ~= nil and TacoTipConfig.tooltip_background_tile_size or 16,
+            function(val)
+                TacoTipConfig.tooltip_background_tile_size = val
+                onSettingChanged()
+            end, 54)
+        ay = registerRow(appChild, syncControls.tooltip_background_tile_size, "appearance", ay, 48)
 
         syncControls.tooltip_border_color = createFlatColorRow(appChild, "Base Border Color",
             "Default border tint when class or item quality border coloring is not overriding it.",
@@ -6485,15 +6859,26 @@ local function createDashboard()
         ay = registerRow(appChild, syncControls.tooltip_background_color, "appearance", ay, 46)
 
         syncControls.tooltip_border_edge_size = createDashboardSlider(appChild, "Border Thickness",
-            "Pixel thickness of the tooltip border edge (4 to 48 px; default 16 px).", 4, 48, 1,
-            TacoTipConfig.tooltip_border_edge_size or DEFAULTS.tooltip_border_edge_size or 16, function(v)
+            "Pixel thickness of the tooltip border edge (4 to 48 px; default 20 px).", 4, 48, 1,
+            TacoTipConfig.tooltip_border_edge_size or DEFAULTS.tooltip_border_edge_size or 20, function(v)
                 TacoTipConfig.tooltip_border_edge_size = v
                 onSettingChanged()
             end, function(v) return tostring(v) .. " px" end)
         ay = registerRow(appChild, syncControls.tooltip_border_edge_size, "appearance", ay, 48)
 
+        syncControls.tooltip_border_inset = createDashboardSlider(appChild, "Border / Backdrop Inset",
+            "Shift the tooltip border and backdrop outward (negative) or inward (positive) relative to tooltip text (-16 to +16 px; default 0 px).",
+            -16, 16, 1,
+            TacoTipConfig.tooltip_border_inset or DEFAULTS.tooltip_border_inset or 0, function(v)
+                TacoTipConfig.tooltip_border_inset = v
+                onSettingChanged()
+            end, function(v)
+                return (v > 0 and ("+" .. tostring(v)) or tostring(v)) .. " px"
+            end)
+        ay = registerRow(appChild, syncControls.tooltip_border_inset, "appearance", ay, 48)
+
         syncControls.tooltip_border_alpha = createDashboardSlider(appChild, "Border Opacity",
-            "Adjust how strong the tooltip border tint appears.", 0, 100, 1,
+            "Adjust how strong the tooltip border and tint appear (0% to 100%).", 0, 100, 1,
             math.floor((TacoTipConfig.tooltip_border_alpha or 0.9) * 100 + 0.5), function(v)
                 TacoTipConfig.tooltip_border_alpha = v / 100
                 onSettingChanged()
@@ -6501,7 +6886,7 @@ local function createDashboard()
         ay = registerRow(appChild, syncControls.tooltip_border_alpha, "appearance", ay, 48)
 
         syncControls.tooltip_background_alpha = createDashboardSlider(appChild, "Background Opacity",
-            "Adjust backdrop opacity behind tooltips.", 0, 100, 1,
+            "Adjust custom backdrop opacity behind tooltips (0% to 100%).", 0, 100, 1,
             math.floor((TacoTipConfig.tooltip_background_alpha or 0.85) * 100 + 0.5), function(v)
                 TacoTipConfig.tooltip_background_alpha = v / 100
                 onSettingChanged()
@@ -8177,10 +8562,17 @@ local function createDashboard()
             syncControls.anchor_mouse_world:SetDisabled(not anchorMouse, "Enable 'Anchor to Mouse Cursor' above first.")
         end
 
+        local resolvedBorder = TT and TT.GetResolvedTooltipBorder and TT:GetResolvedTooltipBorder()
+        local isBorderless = (resolvedBorder == "")
         local declaredEdge = TT and TT.GetDeclaredTooltipBorderEdgeSize and TT:GetDeclaredTooltipBorderEdgeSize() or nil
         if (syncControls.tooltip_border_edge_size) then
-            syncControls.tooltip_border_edge_size:SetDisabled(declaredEdge ~= nil,
-                "Selected border texture specifies its own fixed edge size.")
+            syncControls.tooltip_border_edge_size:SetDisabled(isBorderless or declaredEdge ~= nil,
+                isBorderless and "Select a border texture to adjust border thickness."
+                or "Selected border texture specifies its own fixed edge size.")
+        end
+        if (syncControls.tooltip_border_alpha) then
+            syncControls.tooltip_border_alpha:SetDisabled(isBorderless,
+                "Select a border texture to adjust border opacity.")
         end
 
         local hasCharGS = TacoTipConfig.show_gs_character and true or false
@@ -8246,10 +8638,18 @@ local function createDashboard()
         if (syncControls.tooltip_delay) then
             syncControls.tooltip_delay:SetValueSilently(math.floor((TacoTipConfig.tooltip_delay or 0) * 1000 + 0.5))
         end
+        if (syncControls.tooltip_background_tile_size) then
+            syncControls.tooltip_background_tile_size:SetValue(
+                TacoTipConfig.tooltip_background_tile_size ~= nil and TacoTipConfig.tooltip_background_tile_size or 16)
+        end
         if (syncControls.tooltip_border_edge_size) then
             local declaredEdge = TT and TT.GetDeclaredTooltipBorderEdgeSize and TT:GetDeclaredTooltipBorderEdgeSize()
             syncControls.tooltip_border_edge_size:SetValueSilently(
                 declaredEdge or TacoTipConfig.tooltip_border_edge_size or DEFAULTS.tooltip_border_edge_size or 16)
+        end
+        if (syncControls.tooltip_border_inset) then
+            syncControls.tooltip_border_inset:SetValueSilently(
+                TacoTipConfig.tooltip_border_inset or DEFAULTS.tooltip_border_inset or 0)
         end
         if (syncControls.tooltip_border_alpha) then
             syncControls.tooltip_border_alpha:SetValueSilently(math.floor((TacoTipConfig.tooltip_border_alpha or 0.9) *
@@ -8287,6 +8687,7 @@ local function createDashboard()
         if (syncControls.inspect_ilvl_offsets) then syncControls.inspect_ilvl_offsets:RefreshOffsets() end
         if (frame._refreshPositionSummary) then frame._refreshPositionSummary() end
         if (frame.RefreshDependencyStates) then frame:RefreshDependencyStates() end
+        if (refreshAppearancePreview) then refreshAppearancePreview() end
         if (frame.RefreshDiagnostics) then frame:RefreshDiagnostics() end
         if (frame.RefreshHeaderProgress) then frame:RefreshHeaderProgress() end
         if (frame.RefreshProgression and frame.activeTab == "progression") then frame:RefreshProgression() end

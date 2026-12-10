@@ -1,4 +1,4 @@
-# Packaging attributes — read by `git archive`, not by the game client and not
+aw# Packaging attributes — read by `git archive`, not by the game client and not
 # by the offline test harness. The add-on root doubles as the development
 # workshop, so every path that is not TacoTip runtime is marked `export-ignore`.
 # `Tools/verify_release.sh` checks the resulting archive is runtime-only; this
@@ -79,9 +79,17 @@
 /Libs/LibRangeCheck-2.0/** export-ignore
 /Libs/LibSharedMedia-3.0/** export-ignore
 
-# Unreferenced media source assets (only Media/Fonts/*.ttf and the 5 compiled
-# 256x32 WoW Backdrop TGAs under Media/Borders/ ship)
+# Unreferenced media source assets (only Media/Fonts/*.ttf, the 5 compiled
+# 256x32 WoW Backdrop TGAs under Media/Borders/, and the 7 bundled backdrop TGAs
+# under Media/Background/ ship)
 /Media/Background/** export-ignore
+/Media/Background/bricks.tga -export-ignore
+/Media/Background/brushedmetal.tga -export-ignore
+/Media/Background/copper.tga -export-ignore
+/Media/Background/moo.tga -export-ignore
+/Media/Background/smoke.tga -export-ignore
+/Media/Background/OverlayRect.tga -export-ignore
+/Media/Background/ScreenOverlay.tga -export-ignore
 /Media/Borders/** export-ignore
 /Media/Borders/StormBar.tga -export-ignore
 /Media/Borders/NameplateAggro.tga -export-ignore

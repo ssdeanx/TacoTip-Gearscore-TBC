@@ -1621,6 +1621,27 @@ local function collectDebugSnapshotLines(emit)
         .. " last-scanner-listener-error=" .. tostring(scannerDebug and scannerDebug.lastListenerError))
     emit("scanner-capture-errors=" .. tostring(scannerDebug and scannerDebug.captureErrors)
         .. " last-scanner-capture-error=" .. tostring(scannerDebug and scannerDebug.lastCaptureError))
+    local rankDB = namespace.RankDB
+    local rankMem = (rankDB and type(rankDB.GetMemoryStats) == "function")
+        and rankDB.GetMemoryStats() or nil
+    local addonMemStr = "n/a"
+    local updateMem = rawget(_G, "UpdateAddOnMemoryUsage")
+    local getMem = rawget(_G, "GetAddOnMemoryUsage")
+    if type(getMem) == "function" then
+        if type(updateMem) == "function" then
+            pcall(updateMem)
+        end
+        local okMem, memKB = pcall(getMem, addonName)
+        if okMem and type(memKB) == "number" then
+            addonMemStr = string.format("%.1fKB", memKB)
+        end
+    end
+    emit("memory-and-caches lua-mem=" .. addonMemStr
+        .. " cache=" .. tostring(cacheDebug and cacheDebug.entryCount or 0)
+        .. "/" .. tostring(cacheDebug and cacheDebug.maxEntries or 0)
+        .. " rankdb-index-realms=" .. tostring(rankMem and rankMem.cachedIndexRealms or 0)
+        .. "/" .. tostring(rankMem and rankMem.maxCachedIndexRealms or 0)
+        .. " rankdb-rows=" .. tostring(rankMem and rankMem.totalRows or 0))
     -- The library-callback ledger (the guarded INVENTORY_READY consumer) and
     -- the ENGINE's own ledger for the same boundary.
     --
@@ -1700,7 +1721,7 @@ local function buildExtrasDiagnosticsReport()
         end
     end
 
-    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.3.6") .. ") ===")
+    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.4.0") .. ") ===")
 
     local adapter = namespace.TacoTipAdapter
     if type(adapter) == "table" and type(adapter.GetCapabilityReport) == "function" then

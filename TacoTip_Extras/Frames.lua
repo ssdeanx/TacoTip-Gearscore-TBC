@@ -1101,7 +1101,7 @@ renderRemote = function(snapshot)
     if not equipmentContextActive(context) and not acquireEquipmentContext(context) then
         return hideForEquipmentFailure(context, "equipment-compatibility-unsupported")
     end
-    snapshot = type(snapshot) == "table" and snapshot or Cache.Get(guid)
+    snapshot = type(snapshot) == "table" and snapshot or (Cache.Peek or Cache.Get)(guid)
     -- Cache freshness limits whether a result may be reused for a later
     -- inspection. They must not erase an already-rendered, identity-matched
     -- snapshot while the same Inspect PaperDoll remains continuously open.
@@ -1171,7 +1171,7 @@ scheduleInspectExpiry = function(context)
             or context.guid ~= expectedGuid or not inspectPaperDollActive(context) then
             return
         end
-        local snapshot = Cache.Get(expectedGuid)
+        local snapshot = (Cache.Peek or Cache.Get)(expectedGuid)
         if type(snapshot) == "table" and snapshot.state == "complete" then
             renderRemote(snapshot)
             return
@@ -1256,7 +1256,7 @@ local function bindInspectUnit(expectNewGeneration, acceptedSnapshot)
             renderRemote(
                 type(acceptedSnapshot) == "table"
                     and acceptedSnapshot
-                    or Cache.Get(guid)
+                    or (Cache.Peek or Cache.Get)(guid)
             )
         end
         return true
@@ -1277,7 +1277,7 @@ local function bindInspectUnit(expectNewGeneration, acceptedSnapshot)
         and isFiniteNumber(acceptedSnapshot.generation) then
         context.minimumGeneration = acceptedSnapshot.generation
     elseif expectNewGeneration then
-        local prior = Cache.Get(guid)
+        local prior = (Cache.Peek or Cache.Get)(guid)
         local priorGeneration = type(prior) == "table" and prior.generation or 0
         if isFiniteNumber(priorGeneration) then
             context.minimumGeneration = priorGeneration + 1
@@ -1296,7 +1296,7 @@ local function bindInspectUnit(expectNewGeneration, acceptedSnapshot)
         elseif expectNewGeneration then
             renderState(context, "pending")
         else
-            renderRemote(Cache.Get(guid))
+            renderRemote((Cache.Peek or Cache.Get)(guid))
         end
     end
     return true
@@ -1328,7 +1328,7 @@ local function onInspectShow()
         -- Always re-check the exact-GUID cache. A publication can complete
         -- between Blizzard's Inspect hooks; minimumGeneration is enforced by
         -- renderRemote rather than by blindly forcing the pending row here.
-        renderRemote(Cache.Get(guid))
+        renderRemote((Cache.Peek or Cache.Get)(guid))
     end
 end
 
@@ -1674,9 +1674,9 @@ function Frames.Initialize(runtimeSettings)
     remoteListener = remotePublished
     Scanner.Subscribe(localListener)
     if type(Scanner.SubscribeRemote) == "function" then
-        Scanner.SubscribeRemote(remoteListener)
+        Scanner.SubscribeRemote(remoteListener, true)
     else
-        Cache.Subscribe(remoteListener)
+        Cache.Subscribe(remoteListener, true)
     end
     eventFrame = CreateFrame("Frame")
     eventFrame:SetScript("OnEvent", onEvent)
@@ -1738,7 +1738,7 @@ function Frames.ApplySettings()
         if guid ~= context.guid then
             bindInspectUnit(false)
         else
-            renderRemote(Cache.Get(guid))
+            renderRemote((Cache.Peek or Cache.Get)(guid))
         end
     end
     reapplyPositions()

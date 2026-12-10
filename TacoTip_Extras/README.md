@@ -2,9 +2,9 @@
 
 <p style="text-align:center;">![TacoTip Extras](https://media.forgecdn.net/attachments/2065/485/2-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Version](https://img.shields.io/badge/Release-v1.3.9-d4a84b?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Dependency](https://img.shields.io/badge/Requires-TacoTip%20v1.1.5-2ecc71?style=for-the-badge&logo=curseforge&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Version](https://img.shields.io/badge/Release-v1.4.0-d4a84b?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Dependency](https://img.shields.io/badge/Requires-TacoTip%20v1.1.6-2ecc71?style=for-the-badge&logo=curseforge&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
-<p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![Harness 42/42](<https://img.shields.io/badge/Verification-42/42 Multi--Lua Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
+<p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flaat-square&logo=battledotnet&logoColor=white>) ![Harness 42/42](<https://img.shields.io/badge/Verification-42/42 Multi--Lua Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
 ***
 
@@ -62,11 +62,21 @@
 
 ***
 
-## 🆕 <span style="color:#d4a84b">What's New in v1.3.9</span>
+## 🆕 <span style="color:#d4a84b">What's New in v1.4.0</span>
 
-_Current build status: offline verification gates passed (Lua 5.1 harness 14/14, `wowlua_ls` 0 errors); in-game verification pending._
+_Current build status: offline verification gates passed (Lua 5.1/5.4/LuaJIT harness 42/42, `wowlua_ls` 0 errors); in-game verification pending._
 
-🛡️ **<span style="color:#b4e634">Synced Secret-Geometry &amp; Backdrop Hardening (<code>TacoTip v1.1.5</code>):</span>** Added `Core.SafeBackdropSetupTextureCoordinates` and installed it on `RankBrowser` backdrop frames (`TacoTipRankFrame` and the 17-slot gear inspector) to prevent `BackdropTemplateMixin:SetupTextureCoordinates` arithmetic errors on secret or non-numeric frame dimensions; guarded secret numbers ahead of `NaN` (`value == value`) and numeric comparisons across `Frames.lua`, `Minimap.lua`, and `Options.lua`.
+🚀 **<span style="color:#b4e634">Major Memory &amp; Garbage-Churn Reduction (`RankDB.lua`, `Cache.lua`, `Tooltips.lua`, `Frames.lua`, `Scanner.lua`):</span>**
+
+* **Zero-Sub-Table `RankDB` Index Rebuilds:** Replaced the 20,000 per-entry `{ overallRank, factionRank, classRank }` hash tables allocated on every `BuildSortedIndices` rebuild (~4.5 MB garbage per rebuild) with three reused flat per-realm maps (`overall`, `faction`, `class`), and capped derived index caches to 2 active realms (`MAX_CACHED_INDEX_REALMS = 2`) while preserving all persisted `TacoTipExtrasDB` rows.
+* **Parallel-Array Min-Heaps (`RankDB.lua`):** Converted `oldestHeap` and `gearOldestHeap` from `{ ts, guid }` wrapper tables to parallel arrays (`{ ts = {}, guid = {}, n = 0 }`), eliminating up to 22,000 heap wrapper allocations at capacity.
+* **Zero-Clone `Cache.Peek` &amp; Read-Only Subscribers (`Cache.lua`, `Tooltips.lua`, `Frames.lua`, `Scanner.lua`):** Added `Cache.Peek` / `Cache.PeekFresh` and `Cache.Subscribe(fn, true)` read-only fan-out so internal tooltip, paper-doll/inspect frame, and scanner readers reuse immutable `PublishComplete` snapshots without deep-cloning 17-slot gear/metric trees on every hover or background scan, while `Cache.Get` / `Cache.GetFresh` keep full deep-clone isolation for external callers.
+* **Bounded `seededRecordGUIDs` Ledger (`Scanner.lua`):** Cleared `seededRecordGUIDs` alongside `Cache` evictions and enforced a 256-entry cap.
+* **Compact AddOn Icon &amp; Memory Telemetry (`tt-2.tga`, `Core.lua`, `RankDB.lua`, `Cache.lua`):** Downscaled `TacoTip_Extras/tt-2.tga` from `2048×2048` (`12.58 MB`) to `256×256` (`196 KB`, `-98.4%`) and added live `memory-and-caches` telemetry (`lua-mem`, `cache`, `rankdb-index-realms`, `rankdb-rows`) to `/ex debug`.
+
+### Included from v1.3.9
+
+🛡️ **<span style="color:#b4e634">Synced Secret-Geometry &amp; Backdrop Hardening (`TacoTip v1.1.5`):</span>** Added `Core.SafeBackdropSetupTextureCoordinates` and installed it on `RankBrowser` backdrop frames (`TacoTipRankFrame` and the 17-slot gear inspector) to prevent `BackdropTemplateMixin:SetupTextureCoordinates` arithmetic errors on secret or non-numeric frame dimensions; guarded secret numbers ahead of `NaN` (`value == value`) and numeric comparisons across `Frames.lua`, `Minimap.lua`, and `Options.lua`.
 
 ⚡ **<span style="color:#b4e634">Faster Remote Item Retry Alignment (<code>Scanner.lua</code>):</span>** Tightened `REMOTE_ITEM_RETRY_DELAYS` from `{0.25, 0.75, 2.0}` to `{0.15, 0.45, 1.20}` to match TacoTip `v1.1.5`'s snappier city inspect and GearScore retry ladders while preserving the `4.0s` cooldown and `128`-entry cache invariants.
 
@@ -79,6 +89,7 @@ _Release notes from v1.3.8:_
 🏛️ **<span style="color:#b4e634">Class-Only Leaderboard Built for 12,000+ Player Realms (<code>Scanner</code>, <code>RankDB</code>, <code>RankSync</code>, <code>RankBrowser</code>):</span>** As WoW Forever realm databases grew past 12,000 tracked characters, collecting specialization metadata created inconsistent rows and wasted storage across class-level specs and spec swaps. Starting in `v1.3.8`, the leaderboard collects and displays **Class** only (`class` / `classID`, localized class names and class colors across `RankBrowser`, row tooltips, and the `/tt` dashboard). Canonical `class` <-> `classID` normalization keeps synced and local rows uniform while keeping the 13-field `R;2` wire format 100% compatible with existing peers, and fresh scans self-heal legacy polluted spec fields cleanly.
 
 📊 **<span style="color:#b4e634">Guaranteed Average iLvl &amp; New-Player Capture (<code>Scoring</code>, <code>Scanner</code>, <code>RankDB</code>, <code>Tooltips</code>):</span>**
+
 * ⚔️ Fixed **Titan's Grip** (`INVTYPE_2HWEAPON` main-hand + occupied off-hand) blocking `averageItemLevel` to unavailable — both equipped weapons now score cleanly into Average iLvl.
 * 🌱 Lowered `RankDB.ValidateRecord`'s minimum iLvl threshold (`1.0` -> `0.1`), added slot-level `computeFallbackAverageItemLevel`, and added dual `(fallbackGS, fallbackILvl)` recovery from `TT_GS:GetScore` so **brand-new / low-level characters** wearing grey/white starter gear always record both GearScore and Average iLvl on first hover/login.
 * 🔄 `RankDB.StoreRecord` now preserves existing positive `ilvl` / `classID` on partial updates (and backfills missing `ilvl`/`classID` from equal-GS packets even on older-timestamp arrivals).
@@ -187,7 +198,7 @@ Character and Inspect windows share one summary mode (`Disabled`, `Basic`, `Deta
 
 ## ⚠️ <span style="color:#d4a84b">Known Limitations &amp; Technical Contracts</span>
 
-* **Release Status:** **v1.3.9** is the current repository build (offline verification passed; in-game verification pending); **v1.2.6** is the prior published CurseForge release.
+* **Release Status:** **v1.4.0** is the current repository build (offline verification passed; in-game verification pending); **v1.2.6** is the prior published CurseForge release.
 * **Partial English Status Lines:** While all core UI, columns, tooltips, class names, options controls, and 11 locales are translated, the three Options diagnostic status strings (`TacoTip integration: …`, `Remote enhancement analysis: …`, `Remote enhancement blocker: …`), `Reset summary positions`, `How these scores work`, the `Drag` handle label, and gear panel `Last synced …` notes remain English-only.
 * **`GetItemStats` & Socket Contract:** Classic Era, TBC Anniversary, and Titanforge lack `GetItemStats`, so gem bonuses still score from item links while empty sockets / Potential GS / Completion stay omitted rather than guessed. On Retail & WoW Forever, `C_Item.GetItemNumSockets` is cross-checked in both directions against parsed link gems; contradictory items withhold socket-based metrics instead of guessing.
 * **Capability Gating (`TacoTipAdapter`):** Enforces TacoTip `>= 0.8.0` and probes required `LibForeverInspector` capabilities rather than hardcoding inspector versions (`Adapter.GetCapabilityReport()` exposes every probe).
@@ -240,5 +251,5 @@ TacoTip Extras is released under the **MIT License** — see [LICENSE](LICENSE) 
 
 <!--
 release-metadata (verified by Tools/verify_release_extras.sh --worktree)
-version: 1.3.9
+version: 1.4.0
 -->
