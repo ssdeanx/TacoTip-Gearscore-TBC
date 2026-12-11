@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.1.7"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.1.8"
 local addOnTitle = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Title")) or
     (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Title")) or addOnName
 local LoadAddOn = _G.LoadAddOn
@@ -142,6 +142,7 @@ local DEFAULTS = {
     progression_chat = true,
     progression_sound = true,
     show_minimap = true,
+    show_whats_new = true,
 }
 
 function TT:GetDefaults()
@@ -195,7 +196,7 @@ function TT:SafeSanitizeConfig(config)
         "anchor_mouse_spells", "unlock_info_position", "show_achievement_points",
         "show_honor_rank", "show_ilvl_inline", "show_realm",
         "show_role_icon", "show_separators",
-        "progression_chat", "progression_sound", "show_minimap"
+        "progression_chat", "progression_sound", "show_minimap", "show_whats_new"
     }
     for _, key in ipairs(booleanKeys) do
         local val = config[key]
@@ -464,6 +465,7 @@ local function registerSlashCommands()
         elseif (cmd == "help") then
             print("|cff59f0dcTacoTip:|r /tacotip - open TacoTip options")
             print("|cff59f0dcTacoTip:|r /tacotip profile - open Profile Import/Export")
+            print("|cff59f0dcTacoTip:|r /tacotip changelog - show What's New release notes")
             print("|cff59f0dcTacoTip:|r /tacotip minimap - toggle TacoTip minimap icon")
             print("|cff59f0dcTacoTip:|r /tacotip custom - show the tooltip mover")
             print("|cff59f0dcTacoTip:|r /tacotip reset - reset TacoTip settings")
@@ -555,6 +557,10 @@ local function registerSlashCommands()
         elseif (cmd == "diag ui" or cmd == "diagui") then
             if (TT and TT.ShowStandaloneDashboard) then
                 pcall(TT.ShowStandaloneDashboard, TT, "diagnostics")
+            end
+        elseif (cmd == "changelog" or cmd == "whatsnew" or cmd == "notes") then
+            if (TT and TT.ShowWhatsNewPopup) then
+                pcall(TT.ShowWhatsNewPopup, TT, true)
             end
         elseif (cmd == "profile" or cmd == "profiles") then
             if (TT and TT.ShowStandaloneDashboard) then
@@ -2010,24 +2016,28 @@ local EXTRAS_URL = "https://www.curseforge.com/wow/addons/tacotip-extras"
 local WHITE8X8 = "Interface\\Buttons\\WHITE8X8"
 local LOGO_TEXTURE_PATH = "Interface\\AddOns\\" .. tostring(addOnName or "TacoTip") .. "\\logo.tga"
 
--- Enterprise dark theme palette derived from logo.png (Charcoal Slate, Taco Gold, Lime / Green-Yellow)
+-- Enterprise dark theme palette (Obsidian Slate + Electric Lime Neon Green)
 local DASH_THEME = {
-    windowBg = { 0.105, 0.108, 0.112, 0.98 },
-    headerBg = { 0.080, 0.082, 0.085, 1.00 },
-    sidebarBg = { 0.090, 0.092, 0.095, 1.00 },
-    cardBg = { 0.135, 0.138, 0.140, 0.96 },
-    cardHoverBg = { 0.170, 0.178, 0.160, 0.98 },
-    cardActiveBg = { 0.185, 0.190, 0.135, 0.98 },
-    inputBg = { 0.065, 0.068, 0.070, 1.00 },
-    borderSubtle = { 0.220, 0.225, 0.230, 1.00 },
+    windowBg = { 0.082, 0.086, 0.094, 0.98 },
+    headerBg = { 0.060, 0.064, 0.072, 1.00 },
+    sidebarBg = { 0.068, 0.072, 0.080, 1.00 },
+    cardBg = { 0.106, 0.112, 0.122, 0.96 },
+    cardHoverBg = { 0.132, 0.150, 0.126, 0.98 },
+    cardActiveBg = { 0.116, 0.168, 0.082, 0.98 },
+    inputBg = { 0.052, 0.056, 0.062, 1.00 },
+    borderSubtle = { 0.185, 0.196, 0.212, 1.00 },
+    borderAccent = { 0.659, 1.000, 0.157, 1.00 },
+    borderAccentDim = { 0.480, 0.780, 0.120, 0.85 },
     borderGold = { 1.000, 0.780, 0.120, 1.00 },
-    borderEmerald = { 0.680, 0.860, 0.200, 1.00 },
+    borderEmerald = { 0.659, 1.000, 0.157, 1.00 },
     borderDiscord = { 0.380, 0.420, 0.460, 1.00 },
     borderAmber = { 0.920, 0.700, 0.140, 1.00 },
     borderCoral = { 0.906, 0.320, 0.240, 1.00 },
     gold = { 1.000, 0.780, 0.120 },
-    emerald = { 0.680, 0.860, 0.200 },
-    lime = { 0.720, 0.880, 0.180 },
+    emerald = { 0.659, 1.000, 0.157 },
+    lime = { 0.659, 1.000, 0.157 },
+    limeGlow = { 0.780, 1.000, 0.340, 1.00 },
+    limeTrack = { 0.110, 0.165, 0.055, 0.95 },
     greenYellow = { 0.780, 0.900, 0.220 },
     cyan = { 0.750, 0.880, 0.250 },
     amber = { 0.920, 0.700, 0.140 },
@@ -2144,11 +2154,11 @@ local function createFlatActionCard(parent, width, height, labelText, variant, o
     card:EnableMouse(true)
 
     local normalBg, hoverBg, normalBorder, hoverBorder
-    if (variant == "emerald") then
-        normalBg = { 0.16, 0.25, 0.10, 0.96 }
-        hoverBg = { 0.22, 0.35, 0.14, 1.00 }
-        normalBorder = DASH_THEME.borderEmerald
-        hoverBorder = { 0.75, 0.92, 0.24, 1.00 }
+    if (variant == "emerald" or variant == "lime") then
+        normalBg = { 0.13, 0.24, 0.07, 0.96 }
+        hoverBg = { 0.19, 0.34, 0.10, 1.00 }
+        normalBorder = DASH_THEME.borderAccent
+        hoverBorder = DASH_THEME.limeGlow
     elseif (variant == "gold") then
         normalBg = { 0.26, 0.20, 0.06, 0.96 }
         hoverBg = { 0.36, 0.28, 0.08, 1.00 }
@@ -2165,10 +2175,10 @@ local function createFlatActionCard(parent, width, height, labelText, variant, o
         normalBorder = DASH_THEME.borderSubtle
         hoverBorder = DASH_THEME.borderAmber
     else
-        normalBg = { 0.135, 0.138, 0.140, 0.96 }
-        hoverBg = { 0.180, 0.188, 0.170, 1.00 }
+        normalBg = DASH_THEME.cardBg
+        hoverBg = DASH_THEME.cardHoverBg
         normalBorder = DASH_THEME.borderSubtle
-        hoverBorder = DASH_THEME.borderEmerald
+        hoverBorder = DASH_THEME.borderAccent
     end
 
     paintFlatBox(card, normalBg, normalBorder)
@@ -2720,6 +2730,15 @@ local function buildTooltipsPage()
     controls.showMinimap:SetPoint("TOPLEFT", content, "TOPLEFT", 260, builder.y)
     builder.y = builder.y - 36
 
+    controls.showWhatsNew = createOptionsCheckbox(content, nil,
+        "Show What's New on version updates",
+        "Automatically open the What's New changelog dialog once after updating TacoTip.",
+        function(_, value)
+            TacoTipConfig.show_whats_new = value
+        end)
+    controls.showWhatsNew:SetPoint("TOPLEFT", content, "TOPLEFT", 16, builder.y)
+    builder.y = builder.y - 36
+
     -- ========================================================================
     -- Section 2: Player & Unit Content
     -- ========================================================================
@@ -3214,6 +3233,7 @@ local function buildTooltipsPage()
         controls.showIlvlInline:SetChecked(TacoTipConfig.show_ilvl_inline)
         controls.showSeparators:SetChecked(TacoTipConfig.show_separators)
         controls.showMinimap:SetChecked(TacoTipConfig.show_minimap ~= false)
+        if (controls.showWhatsNew) then controls.showWhatsNew:SetChecked(TacoTipConfig.show_whats_new ~= false) end
         controls.tooltipMaxWidth:SetValueSilently(TacoTipConfig.tooltip_max_width or 0)
 
         updateControlDependencies()

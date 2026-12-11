@@ -78,6 +78,14 @@
 /Libs/LibDBIcon-1.0/LibStub/** export-ignore
 /Libs/LibRangeCheck-2.0/** export-ignore
 /Libs/LibSharedMedia-3.0/** export-ignore
+/Libs/LibAnimate/LibAnimate.toc export-ignore
+/Libs/LibAnimate/LibAnimate_Camelot.toc export-ignore
+/Libs/LibAnimate/LibAnimate_Mists.toc export-ignore
+/Libs/LibAnimate/LibAnimate_TBC.toc export-ignore
+/Libs/LibAnimate/lib.xml export-ignore
+/Libs/LibAnimate/LICENSE export-ignore
+/Libs/LibAnimate/assets/** export-ignore
+/Libs/LibAnimate/Libs/** export-ignore
 
 # Unreferenced media source assets (only Media/Fonts/*.ttf, the 5 compiled
 # 256x32 WoW Backdrop TGAs under Media/Borders/, and the 7 bundled backdrop TGAs

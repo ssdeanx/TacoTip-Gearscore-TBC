@@ -1,9 +1,9 @@
 ## Interface: 11509, 20506, 38002, 16001, 120105, 120107
-## Version: 1.1.7
+## Version: 1.1.8
 ## Title: TacoTip
 ## Notes: TacoTip (GearScore | Talents | Pawn Integration | Class Colors | 3D PlayerPortrait | Options) for WoW Forever, Retail, Classic Era, TBC Anniversary, and WoTLK Titanforge. Based on TacoTip by kebabstorm (https://www.curseforge.com/wow/addons/tacotip-gearscore-talents).
 ## IconTexture: Interface\AddOns\TacoTip\logo.tga
-## Author: Aca kebabstorm (Original TacoTip — https://www.curseforge.com/wow/addons/tacotip-gearscore-talents)
+## Author: AcidBomb - kebabstorm (Original TacoTip — https://www.curseforge.com/wow/addons/tacotip-gearscore-talents)
 ## X-Curse-Project-ID: 1555962
 ## SavedVariables: TacoTipConfig
 ## OptionalDependencies: LibStub, CallbackHandler-1.0, LibDetours-1.0, Pawn, LibSharedMedia-3.0, SharedMedia
@@ -14,6 +14,8 @@ Libs\LibDetours-1.0\LibDetours-1.0.lua
 Libs\LibForeverInspector\LibForeverInspector.lua
 Libs\LibDataBroker-1.1\LibDataBroker-1.1.lua
 Libs\LibDBIcon-1.0\LibDBIcon-1.0.lua
+Libs\LibAnimate\LibAnimate.lua
+Libs\LibAnimate\Animations.lua
 
 Locale\deDE.lua
 Locale\esES.lua

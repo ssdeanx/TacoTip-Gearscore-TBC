@@ -2,7 +2,7 @@
 
 <p style="text-align:center;">![tbc-ss1](https://media.forgecdn.net/attachments/2178/795/1-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-500,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.1.7-gold?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-500,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.1.8-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
 <p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![wowlua_ls Clean](<https://img.shields.io/badge/Quality-0 Warnings-success?style=flat-square&logo=checkmarx&logoColor=white>) ![Automated harness 81/81 (offline pins, not in-game verification)](<https://img.shields.io/badge/Verification-81/81 Automated Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
@@ -72,7 +72,23 @@
 
 ***
 
-## <span style="color:#e67e23">What's New in v1.1.7</span>
+## <span style="color:#a8ff28">What's New in v1.1.8</span>
+
+_Current build status: offline verification gates passed (81/81 Lua 5.1 harness invocations, 0 warnings across main TacoTip + `LibForeverInspector.lua`); in-game verification pending._
+
+⚡ **<span style="color:#a8ff28">Enterprise Obsidian &amp; Lime Neon Dashboard Overhaul (`dashboard.lua`, `options.lua`):</span>**
+* **Unified Lime Neon Design System:** Upgraded `DASH_THEME` to a cohesive Obsidian Slate (`#151618` / `#1b1c1f`) + Electric Lime Neon (`#a8ff28`) palette with a 2px top header glow strip, active lime sidebar indicator bars, lime-accented section headers with hairline rules, and a new **Neon Lime** one-click tooltip preset.
+* **Custom Progress-Bar Sliders with Inline Numeric Editing:** Replaced legacy Blizzard `OptionsSliderTemplate` controls with custom flat lime progress-bar sliders featuring filled `StatusBar` tracks, top sheen + handle cap, drag + wheel stepping (`Shift` for 5× step), clickable inline numeric `EditBox` input, lime modified-from-default indicator dots, and right-click reset to default.
+* **Custom Thin Flat Scrollbars &amp; Animated Widgets:** Replaced `UIPanelScrollFrameTemplate` across dashboard tabs and diagnostics with a custom 6px flat scrollbar with lime hover/drag thumb; added `CreateAnimationGroup` smooth knob transitions on pill toggles; unified segmented choice rows into connected pill bars; and replaced `InputBoxTemplate` on the sidebar search with a flat lime-focus input.
+* **Pinned Live Tooltip Preview &amp; Fine Offset Nudging:** Pinned the Live Tooltip Preview card above the scroll area on **Appearance &amp; Bars** so slider/color/font changes stay visible while scrolling, and added `Shift`-click `1px` fine-nudging on Character/Inspect offset rows.
+* **First-Login What's New Popup &amp; `LibAnimate` Integration (`Libs/LibAnimate`, `dashboard.lua`, `main.lua`):** Hardened `LibAnimate` with nil-frame/alpha guards and wired smooth entrance/exit transitions into `/tt` and a new version-aware **What's New** dialog (`/tt changelog`) that opens automatically on first login after an update.
+
+🛡️ **<span style="color:#a8ff28">UX, Bug Fixes &amp; Performance (`dashboard.lua`):</span>**
+* **`Show Player GearScore` Extras Lease Indicator:** When **TacoTip Extras** is holding the player tooltip lease (`show_gs_player == false` with an active `TacoTipExtrasDB.tacoTipRecovery.entries.show_gs_player` journal), the **Show Player GearScore** row now displays a `[MANAGED BY EXTRAS]` status badge and explanatory description/tooltip instead of looking silently disabled.
+* **Header GearScore Progress Bar Readability:** Elevated `_foreverLabels` onto an overlay layer with crisp drop shadows so the fill cursor no longer cuts across stage text.
+* **Color Swatch Reset Fix &amp; Search Debounce:** Fixed `createFlatColorRow`'s **Reset** button (`refreshSwatch` forward-declaration bug) and added query deduplication + `0.06s` keystroke debouncing to `applySearch`.
+
+### Included from v1.1.7
 
 _Current build status: offline verification gates passed (81/81 Lua 5.1 harness invocations, 0 warnings across main TacoTip + `LibForeverInspector.lua`); in-game verification pending._
 
@@ -238,6 +254,6 @@ Full attribution and license notices are available in [THIRD\_PARTY\_NOTICES.md]
 
 <!--
 release-metadata (verified by Tools/verify_release.sh --worktree)
-version: 1.1.7
+version: 1.1.8
 linter: wowlua_ls check . — 0 errors, 5 warnings (0 in main TacoTip + LibForeverInspector; 5 test-harness exports in TacoTip_Extras)
 -->

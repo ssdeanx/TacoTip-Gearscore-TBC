@@ -18,6 +18,16 @@ end
 
 local L = TT.L or _G["TACOTIP_LOCALE"] or {}
 local CI = LibStub and LibStub("LibForeverInspector", true) or nil
+local LibAnimate = LibStub and LibStub("LibAnimate", true) or nil
+
+local function animateFrame(target, animName, opts)
+    local animateFn = LibAnimate and rawget(LibAnimate, "Animate")
+    if (type(animateFn) ~= "function" or not target or type(target.GetPoint) ~= "function") then
+        return false
+    end
+    local ok, res = pcall(animateFn, LibAnimate, target, animName, opts)
+    return ok and res or false
+end
 
 local UI = TT._ui or {}
 local DASH_THEME = UI.DASH_THEME
@@ -32,7 +42,6 @@ local isPawnLoaded = UI.isPawnLoaded
 local paintFlatBox = UI.paintFlatBox
 local createFlatActionCard = UI.createFlatActionCard
 local createWrappedText = UI.createWrappedText
-local createScrollPage = UI.createScrollPage
 local openColorPicker = UI.openColorPicker
 local showHoverTooltip = UI.showHoverTooltip
 local showTooltipMover = UI.showTooltipMover
@@ -60,6 +69,177 @@ local function playerGUID()
         return nil
     end
     return safeGUID("player")
+end
+
+---@return boolean
+local function isExtrasManagingPlayerGS()
+    if (TacoTipConfig and TacoTipConfig.show_gs_player) then
+        return false
+    end
+    local db = rawget(_G, "TacoTipExtrasDB")
+    if (type(db) ~= "table") then
+        return false
+    end
+    local recovery = db.tacoTipRecovery
+    if (type(recovery) ~= "table") then
+        return false
+    end
+    local entries = recovery.entries
+    if (type(entries) ~= "table") then
+        return false
+    end
+    return type(entries.show_gs_player) == "table"
+end
+
+---@return ScrollFrame, Frame, Frame
+local function createDashboardScrollPage(parent, scrollName)
+    local scrollFrame = CreateFrame("ScrollFrame", scrollName, parent)
+    scrollFrame:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
+    scrollFrame:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -12, 0)
+
+    local content = CreateFrame("Frame", nil, scrollFrame)
+    content:SetPoint("TOPLEFT")
+    content:SetSize(1, 1)
+    scrollFrame:SetScrollChild(content)
+    scrollFrame:EnableMouseWheel(true)
+
+    local track = CreateFrame("Frame", nil, parent) --[[@as TacoTipFlatFrame]]
+    track:SetWidth(6)
+    track:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -2, -2)
+    track:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -2, 2)
+    paintFlatBox(track, { 0.050, 0.054, 0.062, 0.92 }, DASH_THEME.borderSubtle)
+    track:EnableMouse(true)
+
+    local thumb = CreateFrame("Frame", nil, track) --[[@as TacoTipFlatFrame]]
+    thumb:SetWidth(6)
+    thumb:SetHeight(36)
+    thumb:SetPoint("TOP", track, "TOP", 0, 0)
+    paintFlatBox(thumb, { 0.30, 0.40, 0.22, 0.90 }, DASH_THEME.borderAccentDim)
+    thumb:EnableMouse(true)
+
+    local isDragging = false
+    local dragStartY = 0
+    local dragStartScroll = 0
+
+    local function updateThumb()
+        local maxScroll = (scrollFrame.GetVerticalScrollRange and scrollFrame:GetVerticalScrollRange()) or 0
+        if (maxScroll <= 1) then
+            track:Hide()
+            return
+        end
+        track:Show()
+        local trackH = (track.GetHeight and track:GetHeight()) or 0
+        local viewH = (scrollFrame.GetHeight and scrollFrame:GetHeight()) or 0
+        if (trackH <= 0 or viewH <= 0) then
+            return
+        end
+        local contentH = viewH + maxScroll
+        local thumbH = math.max(24, math.min(trackH, math.floor(trackH * (viewH / contentH) + 0.5)))
+        thumb:SetHeight(thumbH)
+        local curScroll = (scrollFrame.GetVerticalScroll and scrollFrame:GetVerticalScroll()) or 0
+        local ratio = math.max(0, math.min(1, curScroll / maxScroll))
+        local offsetY = math.floor((trackH - thumbH) * ratio + 0.5)
+        thumb:ClearAllPoints()
+        thumb:SetPoint("TOP", track, "TOP", 0, -offsetY)
+    end
+
+    local function setScrollClamped(nextOffset)
+        local maxOffset = (scrollFrame.GetVerticalScrollRange and scrollFrame:GetVerticalScrollRange()) or 0
+        if (nextOffset < 0) then
+            nextOffset = 0
+        elseif (nextOffset > maxOffset) then
+            nextOffset = maxOffset
+        end
+        scrollFrame:SetVerticalScroll(nextOffset)
+        updateThumb()
+    end
+
+    scrollFrame:SetScript("OnSizeChanged", function(self, width)
+        local w = width or (self.GetWidth and self:GetWidth()) or 0
+        if (w > 20) then
+            content:SetWidth(w - 6)
+        end
+        updateThumb()
+    end)
+    scrollFrame:SetScript("OnVerticalScroll", function()
+        updateThumb()
+    end)
+    scrollFrame:SetScript("OnScrollRangeChanged", function()
+        updateThumb()
+    end)
+    scrollFrame:SetScript("OnMouseWheel", function(self, delta)
+        local stepValue = 36
+        local cur = (self.GetVerticalScroll and self:GetVerticalScroll()) or 0
+        setScrollClamped(cur - (delta * stepValue))
+    end)
+
+    thumb:SetScript("OnEnter", function(self)
+        self:SetFlatColors(DASH_THEME.lime, DASH_THEME.limeGlow)
+    end)
+    thumb:SetScript("OnLeave", function(self)
+        if (not isDragging) then
+            self:SetFlatColors({ 0.30, 0.40, 0.22, 0.90 }, DASH_THEME.borderAccentDim)
+        end
+    end)
+    thumb:SetScript("OnMouseDown", function(self, button)
+        if (button ~= "LeftButton") then return end
+        local getCursor = _G.GetCursorPosition
+        if (type(getCursor) ~= "function") then return end
+        local _, cy = getCursor()
+        local scale = (self.GetEffectiveScale and self:GetEffectiveScale()) or 1
+        isDragging = true
+        dragStartY = cy / scale
+        dragStartScroll = (scrollFrame.GetVerticalScroll and scrollFrame:GetVerticalScroll()) or 0
+        self:SetFlatColors(DASH_THEME.lime, DASH_THEME.limeGlow)
+        self:SetScript("OnUpdate", function()
+            if (not isDragging) then
+                self:SetScript("OnUpdate", nil)
+                return
+            end
+            local _, curY = getCursor()
+            local curScale = (self.GetEffectiveScale and self:GetEffectiveScale()) or 1
+            local dy = dragStartY - (curY / curScale)
+            local trackH = (track.GetHeight and track:GetHeight()) or 1
+            local thumbH = (self.GetHeight and self:GetHeight()) or 24
+            local maxScroll = (scrollFrame.GetVerticalScrollRange and scrollFrame:GetVerticalScrollRange()) or 0
+            local usable = math.max(1, trackH - thumbH)
+            setScrollClamped(dragStartScroll + (dy / usable) * maxScroll)
+        end)
+    end)
+    thumb:SetScript("OnMouseUp", function(self)
+        if (isDragging) then
+            isDragging = false
+            self:SetScript("OnUpdate", nil)
+            self:SetFlatColors({ 0.30, 0.40, 0.22, 0.90 }, DASH_THEME.borderAccentDim)
+        end
+    end)
+
+    track:SetScript("OnMouseDown", function(self, button)
+        if (button ~= "LeftButton") then return end
+        local getCursor = _G.GetCursorPosition
+        if (type(getCursor) ~= "function") then return end
+        local _, cy = getCursor()
+        local scale = (self.GetEffectiveScale and self:GetEffectiveScale()) or 1
+        local top = self.GetTop and self:GetTop()
+        local height = (self.GetHeight and self:GetHeight()) or 0
+        if (type(top) == "number" and height > 0) then
+            local ratio = math.max(0, math.min(1, (top - (cy / scale)) / height))
+            local maxScroll = (scrollFrame.GetVerticalScrollRange and scrollFrame:GetVerticalScrollRange()) or 0
+            setScrollClamped(ratio * maxScroll)
+        end
+    end)
+
+    local function proxyWheel(_, delta)
+        local fn = scrollFrame:GetScript("OnMouseWheel")
+        if (fn) then fn(scrollFrame, delta) end
+    end
+    content:EnableMouseWheel(true)
+    content:SetScript("OnMouseWheel", proxyWheel)
+
+    scrollFrame._track = track
+    scrollFrame._thumb = thumb
+    scrollFrame._updateThumb = updateThumb
+    return scrollFrame, content, track
 end
 
 function TT:GetDashboardFrame()
@@ -166,9 +346,9 @@ local function buildDashboardProfileCard(parent, frame, onSettingChanged, cardWi
     boxFrame:SetHeight(56)
     paintFlatBox(boxFrame, DASH_THEME.inputBg, DASH_THEME.borderSubtle)
 
-    local scroll = CreateFrame("ScrollFrame", "TacoTipDashboardProfileScroll", boxFrame, "UIPanelScrollFrameTemplate")
+    local scroll = CreateFrame("ScrollFrame", "TacoTipDashboardProfileScroll", boxFrame)
     scroll:SetPoint("TOPLEFT", boxFrame, "TOPLEFT", 6, -5)
-    scroll:SetPoint("BOTTOMRIGHT", boxFrame, "BOTTOMRIGHT", -24, 5)
+    scroll:SetPoint("BOTTOMRIGHT", boxFrame, "BOTTOMRIGHT", -8, 5)
     scroll:EnableMouseWheel(true)
     scroll:SetScript("OnMouseWheel", function(self, delta)
         local cur = self:GetVerticalScroll() or 0
@@ -1323,7 +1503,7 @@ local function createDashboard()
             end
         end
     end)
-    paintFlatBox(frame, DASH_THEME.windowBg, DASH_THEME.borderGold)
+    paintFlatBox(frame, DASH_THEME.windowBg, DASH_THEME.borderAccent)
     frame:Hide()
     if (_G.UISpecialFrames) then
         tinsert(_G.UISpecialFrames, "TacoTipDashboard")
@@ -1335,6 +1515,17 @@ local function createDashboard()
     header:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -1, -1)
     header:SetHeight(62)
     paintFlatBox(header, DASH_THEME.headerBg)
+
+    local headerTopGlow = header:CreateTexture(nil, "OVERLAY")
+    headerTopGlow:SetHeight(2)
+    headerTopGlow:SetPoint("TOPLEFT", header, "TOPLEFT", 0, 0)
+    headerTopGlow:SetPoint("TOPRIGHT", header, "TOPRIGHT", 0, 0)
+    if (type(headerTopGlow.SetColorTexture) == "function") then
+        headerTopGlow:SetColorTexture(DASH_THEME.lime[1], DASH_THEME.lime[2], DASH_THEME.lime[3], 0.92)
+    else
+        headerTopGlow:SetTexture(WHITE8X8)
+        headerTopGlow:SetVertexColor(DASH_THEME.lime[1], DASH_THEME.lime[2], DASH_THEME.lime[3], 0.92)
+    end
 
     local logo = header:CreateTexture(nil, "ARTWORK")
     logo:SetSize(48, 48)
@@ -1408,10 +1599,17 @@ local function createDashboard()
     setSolidColor(hProgFill, 0.18, 0.72, 0.40, 0.92)
     hProgFill:Hide()
 
+    local hProgSheen = hProgTrack:CreateTexture(nil, "ARTWORK", nil, 1)
+    hProgSheen:SetPoint("TOPLEFT", hProgFill, "TOPLEFT", 0, 0)
+    hProgSheen:SetPoint("TOPRIGHT", hProgFill, "TOPRIGHT", 0, 0)
+    hProgSheen:SetHeight(2)
+    setSolidColor(hProgSheen, 1.0, 1.0, 1.0, 0.24)
+    hProgSheen:Hide()
+
     local hProgCursor = hProgTrack:CreateTexture(nil, "OVERLAY")
     hProgCursor:SetSize(2, 16)
     hProgCursor:SetPoint("RIGHT", hProgFill, "RIGHT", 0, 0)
-    setSolidColor(hProgCursor, 1.0, 0.92, 0.45, 0.98)
+    setSolidColor(hProgCursor, DASH_THEME.lime[1], DASH_THEME.lime[2], DASH_THEME.lime[3], 0.98)
     hProgCursor:Hide()
 
     local hProgPeak = hProgTrack:CreateTexture(nil, "OVERLAY")
@@ -1427,10 +1625,16 @@ local function createDashboard()
         hProgBracketTicks[b] = div
     end
 
+    local hProgLabelLayer = CreateFrame("Frame", nil, hProgTrack)
+    hProgLabelLayer:SetAllPoints(hProgTrack)
+    hProgLabelLayer:SetFrameLevel(clampFrameLevel(hProgTrack:GetFrameLevel() + 2))
+
     hProgTrack._foreverLabels = {}
     for b = 1, #TT.FOREVER_GS_SECTIONS do
-        local fl = hProgTrack:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        local fl = hProgLabelLayer:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         fl:SetJustifyH("CENTER")
+        if (fl.SetShadowOffset) then fl:SetShadowOffset(1, -1) end
+        if (fl.SetShadowColor) then fl:SetShadowColor(0, 0, 0, 0.95) end
         fl:SetText(TT.FOREVER_GS_SECTIONS[b].label)
         fl:Hide()
         hProgTrack._foreverLabels[b] = fl
@@ -1532,7 +1736,7 @@ local function createDashboard()
 
     headerProg:SetScript("OnEnter", function(self)
         if (hProgTrack.SetFlatColors) then
-            hProgTrack:SetFlatColors(nil, DASH_THEME.borderGold)
+            hProgTrack:SetFlatColors(nil, DASH_THEME.borderAccent)
         end
         if (GameTooltip) then
             local rec = TT and TT.GetPlayerProgression and TT:GetPlayerProgression() or {}
@@ -1682,10 +1886,12 @@ local function createDashboard()
             local fillW = math.min(innerW, math.max(2, math.floor(innerW * ratio + 0.5)))
             hProgFill:SetWidth(fillW)
             hProgFill:Show()
+            hProgSheen:Show()
             hProgCursor:Show()
         else
             hProgFill:SetWidth(1)
             hProgFill:Hide()
+            hProgSheen:Hide()
             hProgCursor:Hide()
         end
 
@@ -1891,22 +2097,34 @@ local function createDashboard()
         end
     end)
 
-    -- Sidebar Search Box (Matching 178px sidebar)
-    local searchBox = CreateFrame("EditBox", "TacoTipDashboardSearch", sidebar, "InputBoxTemplate")
-    searchBox:SetSize(134, 24)
-    searchBox:SetPoint("TOPLEFT", sidebar, "TOPLEFT", 12, -10)
+    local whatsNewFooterBtn = createFlatActionCard(footer, 98, 22, "What's New", "plain", function()
+        if (TT and TT.ShowWhatsNewPopup) then
+            TT:ShowWhatsNewPopup(true)
+        end
+    end, "What's New", "View the latest TacoTip release notes and changelog (/tt changelog).")
+    whatsNewFooterBtn:SetPoint("RIGHT", resetCard, "LEFT", -8, 0)
+
+    -- Sidebar Search Box (Flat obsidian input with lime focus border)
+    local searchWrap = CreateFrame("Frame", nil, sidebar) --[[@as TacoTipFlatFrame]]
+    searchWrap:SetSize(158, 24)
+    searchWrap:SetPoint("TOPLEFT", sidebar, "TOPLEFT", 10, -10)
+    paintFlatBox(searchWrap, DASH_THEME.inputBg, DASH_THEME.borderSubtle)
+
+    local searchBox = CreateFrame("EditBox", "TacoTipDashboardSearch", searchWrap)
+    searchBox:SetPoint("TOPLEFT", searchWrap, "TOPLEFT", 7, -1)
+    searchBox:SetPoint("BOTTOMRIGHT", searchWrap, "BOTTOMRIGHT", -22, 1)
     searchBox:SetAutoFocus(false)
     searchBox:SetFontObject("GameFontHighlightSmall")
 
     local searchPlaceholder = searchBox:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    searchPlaceholder:SetPoint("LEFT", searchBox, "LEFT", 4, 0)
+    searchPlaceholder:SetPoint("LEFT", searchBox, "LEFT", 1, 0)
     searchPlaceholder:SetText("Search settings...")
 
-    local searchClearBtn = createFlatActionCard(sidebar, 20, 20, "x", "plain", function()
+    local searchClearBtn = createFlatActionCard(searchWrap, 18, 18, "x", "plain", function()
         searchBox:SetText("")
         searchBox:ClearFocus()
     end, "Clear Search", "Reset the settings search filter.")
-    searchClearBtn:SetPoint("LEFT", searchBox, "RIGHT", 2, 0)
+    searchClearBtn:SetPoint("RIGHT", searchWrap, "RIGHT", -3, 0)
     searchClearBtn:Hide()
 
     -- Shared floating picker menu for flat dropdown rows (avoids UIDropDownMenu taint)
@@ -1915,7 +2133,7 @@ local function createDashboard()
     pickerPopup:SetFrameLevel(clampFrameLevel(frame:GetFrameLevel() + 20))
     pickerPopup:EnableMouse(true)
     pickerPopup:EnableMouseWheel(true)
-    paintFlatBox(pickerPopup, DASH_THEME.headerBg, DASH_THEME.borderGold)
+    paintFlatBox(pickerPopup, DASH_THEME.headerBg, DASH_THEME.borderAccent)
     pickerPopup:Hide()
     local pickerPopupRows = {}
     local pickerPopupChoices = {}
@@ -1946,13 +2164,13 @@ local function createDashboard()
                 row.txt = txt
                 row:SetScript("OnEnter", function(self)
                     ---@cast self TacoTipFlatButton
-                    self:SetFlatColors(DASH_THEME.cardHoverBg, DASH_THEME.borderGold)
+                    self:SetFlatColors(DASH_THEME.cardHoverBg, DASH_THEME.borderAccent)
                 end)
                 row:SetScript("OnLeave", function(self)
                     ---@cast self TacoTipFlatButton
                     local sel = (self._choice and self._choice.value == pickerPopupSelected)
                     self:SetFlatColors(sel and DASH_THEME.cardActiveBg or DASH_THEME.cardBg,
-                        sel and DASH_THEME.borderGold or DASH_THEME.headerBg)
+                        sel and DASH_THEME.borderAccent or DASH_THEME.headerBg)
                 end)
                 row:SetScript("OnClick", function(self)
                     local ch = self._choice
@@ -1967,10 +2185,10 @@ local function createDashboard()
             if (ch) then
                 row._choice = ch
                 local sel = (ch.value == pickerPopupSelected)
-                row.txt:SetText((sel and "|cffffd100► " or "") ..
+                row.txt:SetText((sel and "|cffa8ff28► " or "") ..
                     tostring(ch.text or ch.value or "") .. (sel and "|r" or ""))
                 row:SetFlatColors(sel and DASH_THEME.cardActiveBg or DASH_THEME.cardBg,
-                    sel and DASH_THEME.borderGold or DASH_THEME.headerBg)
+                    sel and DASH_THEME.borderAccent or DASH_THEME.headerBg)
                 row:Show()
             else
                 row._choice = nil
@@ -2005,7 +2223,7 @@ local function createDashboard()
         pickerPopup:Show()
     end
 
-    -- Helper: Pill Toggle Switch Card
+    -- Helper: Animated Pill Toggle Switch Card (with optional status badge)
     local function createPillToggle(parent, titleText, descText, initialVal, onToggle)
         local card = CreateFrame("Frame", nil, parent) --[[@as TacoTipFlatFrame]]
         card:SetSize(DASH_CARD_W, 42)
@@ -2016,40 +2234,66 @@ local function createDashboard()
         t:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -6)
         t:SetText(titleText or "")
 
+        local badge = card:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        badge:SetPoint("LEFT", t, "RIGHT", 8, 0)
+        badge:SetText("")
+        badge:Hide()
+
         local d = card:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
         d:SetPoint("TOPLEFT", t, "BOTTOMLEFT", 0, -2)
-        d:SetPoint("RIGHT", card, "RIGHT", -64, 0)
+        d:SetPoint("RIGHT", card, "RIGHT", -68, 0)
         d:SetJustifyH("LEFT")
         d:SetText(descText or "")
 
         local pill = CreateFrame("Frame", nil, card) --[[@as TacoTipFlatFrame]]
-        pill:SetSize(38, 18)
+        pill:SetSize(42, 20)
         pill:SetPoint("RIGHT", card, "RIGHT", -14, 0)
-        paintFlatBox(pill, { 0.16, 0.18, 0.18, 1 }, { 0.28, 0.30, 0.30, 1 })
+        paintFlatBox(pill, { 0.14, 0.16, 0.18, 1 }, { 0.24, 0.26, 0.29, 1 })
 
         local knob = pill:CreateTexture(nil, "ARTWORK")
         knob:SetTexture(WHITE8X8)
-        knob:SetSize(12, 12)
+        knob:SetSize(14, 14)
+
+        local slideGroup, slideTrans
+        if (type(knob.CreateAnimationGroup) == "function") then
+            local okAnim, ag = pcall(knob.CreateAnimationGroup, knob)
+            if (okAnim and ag and type(ag.CreateAnimation) == "function") then
+                local okTr, tr = pcall(ag.CreateAnimation, ag, "Translation")
+                if (okTr and tr) then
+                    tr:SetDuration(0.12)
+                    if (tr.SetSmoothing) then tr:SetSmoothing("OUT") end
+                    slideGroup = ag
+                    slideTrans = tr
+                end
+            end
+        end
 
         local isChecked = initialVal and true or false
         local isDisabled = false
         local disabledReason = nil
+        local statusTooltip = nil
+        local baseDesc = descText or ""
 
-        local function updatePill()
+        local function updatePill(animate)
             if (isDisabled) then return end
             if (isChecked) then
-                pill:SetFlatColors({ 0.70, 0.86, 0.20, 0.95 }, DASH_THEME.borderEmerald)
+                pill:SetFlatColors({ 0.62, 0.96, 0.16, 0.95 }, DASH_THEME.borderAccent)
                 knob:ClearAllPoints()
                 knob:SetPoint("RIGHT", pill, "RIGHT", -3, 0)
-                knob:SetVertexColor(0.10, 0.12, 0.08, 1)
+                knob:SetVertexColor(0.06, 0.08, 0.05, 1)
             else
-                pill:SetFlatColors({ 0.16, 0.18, 0.18, 1 }, { 0.28, 0.30, 0.30, 1 })
+                pill:SetFlatColors({ 0.14, 0.16, 0.18, 1 }, { 0.24, 0.26, 0.29, 1 })
                 knob:ClearAllPoints()
                 knob:SetPoint("LEFT", pill, "LEFT", 3, 0)
-                knob:SetVertexColor(0.60, 0.65, 0.60, 1)
+                knob:SetVertexColor(0.58, 0.62, 0.66, 1)
+            end
+            if (animate and slideGroup and slideTrans) then
+                slideTrans:SetOffset(isChecked and -14 or 14, 0)
+                slideGroup:Stop()
+                slideGroup:Play()
             end
         end
-        updatePill()
+        updatePill(false)
 
         card:SetScript("OnEnter", function(self)
             if (isDisabled) then
@@ -2058,19 +2302,23 @@ local function createDashboard()
                 end
                 return
             end
-            self:SetFlatColors(DASH_THEME.cardHoverBg, DASH_THEME.borderGold)
+            self:SetFlatColors(DASH_THEME.cardHoverBg, DASH_THEME.borderAccent)
+            if (statusTooltip) then
+                showHoverTooltip(self, titleText, statusTooltip)
+            end
         end)
         card:SetScript("OnLeave", function(self)
             if (isDisabled) then
                 if (disabledReason and GameTooltip) then GameTooltip:Hide() end
                 return
             end
+            if (statusTooltip and GameTooltip) then GameTooltip:Hide() end
             self:SetFlatColors(DASH_THEME.cardBg, DASH_THEME.borderSubtle)
         end)
         card:SetScript("OnMouseDown", function()
             if (isDisabled) then return end
             isChecked = not isChecked
-            updatePill()
+            updatePill(true)
             if (onToggle) then
                 safeCall(onToggle, isChecked)
             end
@@ -2078,34 +2326,56 @@ local function createDashboard()
 
         card.SetChecked = function(_, val)
             isChecked = val and true or false
-            updatePill()
+            updatePill(false)
         end
         card.GetChecked = function() return isChecked end
+        card.SetStatusBadge = function(_, badgeText, descOverride, tooltipOverride)
+            if (badgeText and badgeText ~= "") then
+                badge:SetText("|cffa8ff28[" .. badgeText .. "]|r")
+                badge:Show()
+                d:SetText(descOverride or baseDesc)
+                statusTooltip = tooltipOverride
+            else
+                badge:SetText("")
+                badge:Hide()
+                d:SetText(baseDesc)
+                statusTooltip = nil
+            end
+        end
         card.SetDisabled = function(_, disabled, reason)
             isDisabled = disabled and true or false
             disabledReason = reason
             if (isDisabled) then
                 t:SetTextColor(DASH_THEME.textDisabled[1], DASH_THEME.textDisabled[2], DASH_THEME.textDisabled[3])
                 d:SetTextColor(DASH_THEME.textDisabled[1], DASH_THEME.textDisabled[2], DASH_THEME.textDisabled[3])
-                pill:SetFlatColors({ 0.12, 0.13, 0.14, 0.8 }, { 0.20, 0.22, 0.24, 0.8 })
+                pill:SetFlatColors({ 0.11, 0.12, 0.13, 0.8 }, { 0.19, 0.21, 0.23, 0.8 })
                 knob:SetVertexColor(0.35, 0.38, 0.40, 0.8)
             else
                 t:SetTextColor(DASH_THEME.textPrimary[1], DASH_THEME.textPrimary[2], DASH_THEME.textPrimary[3])
                 d:SetTextColor(DASH_THEME.textMuted[1], DASH_THEME.textMuted[2], DASH_THEME.textMuted[3])
-                updatePill()
+                updatePill(false)
             end
         end
+        card._badge = badge
+        card._pill = pill
         card.searchText = strlower((titleText or "") .. " " .. (descText or ""))
         return card
     end
 
-    -- Helper: Slider Card
+    -- Helper: Flat Progress-Bar Slider Card (click/drag track, wheel step, inline numeric edit, right-click default reset)
     local function createDashboardSlider(parent, titleText, descText, minVal, maxVal, step, initialVal, onValueChange,
-                                         formatVal)
+                                         formatVal, defaultVal)
         local card = CreateFrame("Frame", nil, parent) --[[@as TacoTipFlatFrame]]
         card:SetSize(DASH_CARD_W, 48)
         card:EnableMouse(true)
         paintFlatBox(card, DASH_THEME.cardBg, DASH_THEME.borderSubtle)
+
+        local modDot = card:CreateTexture(nil, "ARTWORK")
+        modDot:SetTexture(WHITE8X8)
+        modDot:SetSize(4, 14)
+        modDot:SetPoint("TOPLEFT", card, "TOPLEFT", 5, -7)
+        modDot:SetVertexColor(DASH_THEME.lime[1], DASH_THEME.lime[2], DASH_THEME.lime[3], 0.95)
+        modDot:Hide()
 
         local t = card:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
         t:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -6)
@@ -2113,50 +2383,188 @@ local function createDashboard()
 
         local d = card:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
         d:SetPoint("TOPLEFT", t, "BOTTOMLEFT", 0, -2)
-        d:SetPoint("RIGHT", card, "RIGHT", -190, 0)
+        d:SetPoint("RIGHT", card, "RIGHT", -250, 0)
         d:SetJustifyH("LEFT")
         d:SetText(descText or "")
 
-        local valText = card:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        valText:SetPoint("RIGHT", card, "RIGHT", -14, 0)
-        valText:SetJustifyH("RIGHT")
+        local valBox = CreateFrame("Frame", nil, card) --[[@as TacoTipFlatFrame]]
+        valBox:SetSize(62, 22)
+        valBox:SetPoint("RIGHT", card, "RIGHT", -12, 0)
+        paintFlatBox(valBox, DASH_THEME.inputBg, DASH_THEME.borderSubtle)
 
-        local slider = CreateFrame("Slider", nil, card, "OptionsSliderTemplate")
-        slider:SetSize(120, 14)
-        slider:SetPoint("RIGHT", valText, "LEFT", -10, 0)
-        slider:SetMinMaxValues(minVal, maxVal)
-        slider:SetValueStep(step or 1)
-        slider:EnableMouseWheel(true)
-        if (slider.SetObeyStepOnDrag) then slider:SetObeyStepOnDrag(true) end
+        local valEdit = CreateFrame("EditBox", nil, valBox)
+        valEdit:SetPoint("TOPLEFT", valBox, "TOPLEFT", 4, -1)
+        valEdit:SetPoint("BOTTOMRIGHT", valBox, "BOTTOMRIGHT", -4, 1)
+        valEdit:SetAutoFocus(false)
+        valEdit:SetFontObject("GameFontHighlightSmall")
+        valEdit:SetJustifyH("CENTER")
 
+        local track = CreateFrame("Frame", nil, card) --[[@as TacoTipFlatFrame]]
+        track:SetSize(166, 14)
+        track:SetPoint("RIGHT", valBox, "LEFT", -10, 0)
+        track:EnableMouse(true)
+        track:EnableMouseWheel(true)
+        paintFlatBox(track, { 0.048, 0.052, 0.060, 1.0 }, DASH_THEME.borderSubtle)
+
+        local fillBar = CreateFrame("StatusBar", nil, track)
+        fillBar:SetPoint("TOPLEFT", track, "TOPLEFT", 1, -1)
+        fillBar:SetPoint("BOTTOMRIGHT", track, "BOTTOMRIGHT", -1, 1)
+        fillBar:SetStatusBarTexture(WHITE8X8)
+        fillBar:SetStatusBarColor(0.62, 0.96, 0.16, 0.92)
+        fillBar:SetMinMaxValues(minVal, maxVal)
+
+        local gloss = fillBar:CreateTexture(nil, "OVERLAY")
+        gloss:SetHeight(2)
+        gloss:SetPoint("TOPLEFT", fillBar, "TOPLEFT", 0, 0)
+        gloss:SetPoint("TOPRIGHT", fillBar, "TOPRIGHT", 0, 0)
+        gloss:SetTexture(WHITE8X8)
+        gloss:SetVertexColor(0.88, 1.0, 0.62, 0.34)
+
+        local cap = track:CreateTexture(nil, "OVERLAY")
+        cap:SetSize(3, 16)
+        cap:SetTexture(WHITE8X8)
+        cap:SetVertexColor(0.92, 1.0, 0.72, 1.0)
+
+        local stepSize = step or 1
+        local currentVal = initialVal or minVal
         local isDisabled = false
+        local isDragging = false
         local disabledReason = nil
 
-        local function display(v)
+        local function snapValue(v)
+            local clamped = math.max(minVal, math.min(maxVal, tonumber(v) or minVal))
+            local snapped = minVal + math.floor(((clamped - minVal) / stepSize) + 0.5) * stepSize
+            snapped = math.max(minVal, math.min(maxVal, snapped))
+            if (stepSize < 1) then
+                snapped = math.floor(snapped * 1000 + 0.5) / 1000
+            end
+            return snapped
+        end
+
+        local function formatDisplay(v)
             if (formatVal) then
-                valText:SetText(formatVal(v))
-            else
-                valText:SetText(tostring(v))
+                return tostring(formatVal(v))
+            end
+            return tostring(v)
+        end
+
+        local function updateVisuals(v)
+            currentVal = snapValue(v)
+            fillBar:SetValue(currentVal)
+            local span = math.max(0.0001, maxVal - minVal)
+            local ratio = math.max(0, math.min(1, (currentVal - minVal) / span))
+            local trackW = (track.GetWidth and track:GetWidth()) or 166
+            local innerW = math.max(2, trackW - 2)
+            local capX = math.max(1, math.min(innerW, math.floor(innerW * ratio + 0.5)))
+            cap:ClearAllPoints()
+            cap:SetPoint("CENTER", track, "LEFT", capX + 1, 0)
+            if (not (valEdit.HasFocus and valEdit:HasFocus())) then
+                valEdit:SetText(formatDisplay(currentVal))
+            end
+            if (defaultVal ~= nil) then
+                if (math.abs(currentVal - snapValue(defaultVal)) > 0.0001) then
+                    modDot:Show()
+                else
+                    modDot:Hide()
+                end
             end
         end
-        local current = initialVal or minVal
-        display(current)
-        slider._refreshing = true
-        slider:SetValue(current)
-        slider._refreshing = false
 
-        slider:SetScript("OnValueChanged", function(self, val)
-            val = math.floor((val / (step or 1)) + 0.5) * (step or 1)
-            display(val)
-            if (not self._refreshing and not isDisabled and onValueChange) then
-                safeCall(onValueChange, val)
+        local function commitValue(nextV, fireCallback)
+            local snapped = snapValue(nextV)
+            local changed = math.abs(snapped - currentVal) > 0.0001
+            updateVisuals(snapped)
+            if (fireCallback and changed and not isDisabled and onValueChange) then
+                safeCall(onValueChange, snapped)
+            end
+        end
+
+        local function valueFromCursor()
+            local getCursor = _G.GetCursorPosition
+            if (type(getCursor) ~= "function") then return currentVal end
+            local cx = getCursor()
+            local scale = (track.GetEffectiveScale and track:GetEffectiveScale()) or 1
+            local left = track.GetLeft and track:GetLeft()
+            local width = (track.GetWidth and track:GetWidth()) or 0
+            if (type(left) ~= "number" or width <= 0) then return currentVal end
+            local ratio = math.max(0, math.min(1, ((cx / scale) - left) / width))
+            return minVal + ratio * (maxVal - minVal)
+        end
+
+        updateVisuals(currentVal)
+
+        track:SetScript("OnEnter", function()
+            if (isDisabled) then return end
+            track:SetFlatColors({ 0.060, 0.070, 0.068, 1.0 }, DASH_THEME.borderAccent)
+            cap:SetVertexColor(1, 1, 1, 1)
+            if (defaultVal ~= nil) then
+                showHoverTooltip(track, titleText,
+                    "Drag bar, scroll wheel, or click value to type.\n|cffa8ff28Right-click|r bar to reset to default (" ..
+                    formatDisplay(defaultVal) .. ").")
             end
         end)
-        slider:SetScript("OnMouseWheel", function(self, delta)
+        track:SetScript("OnLeave", function()
+            if (not isDragging) then
+                track:SetFlatColors({ 0.048, 0.052, 0.060, 1.0 }, DASH_THEME.borderSubtle)
+                cap:SetVertexColor(0.92, 1.0, 0.72, 1.0)
+            end
+            if (GameTooltip) then GameTooltip:Hide() end
+        end)
+        track:SetScript("OnMouseDown", function(self, button)
             if (isDisabled) then return end
-            local s = step or 1
-            local nextV = math.max(minVal, math.min(maxVal, (self:GetValue() or minVal) + delta * s))
-            self:SetValue(nextV)
+            if (button == "RightButton" and defaultVal ~= nil) then
+                commitValue(defaultVal, true)
+                return
+            end
+            if (button ~= "LeftButton") then return end
+            isDragging = true
+            commitValue(valueFromCursor(), true)
+            self:SetScript("OnUpdate", function()
+                if (not isDragging) then
+                    self:SetScript("OnUpdate", nil)
+                    return
+                end
+                commitValue(valueFromCursor(), true)
+            end)
+        end)
+        track:SetScript("OnMouseUp", function(self)
+            if (isDragging) then
+                isDragging = false
+                self:SetScript("OnUpdate", nil)
+                track:SetFlatColors({ 0.048, 0.052, 0.060, 1.0 }, DASH_THEME.borderSubtle)
+            end
+        end)
+        track:SetScript("OnMouseWheel", function(_, delta)
+            if (isDisabled) then return end
+            local mult = (type(_G.IsShiftKeyDown) == "function" and _G.IsShiftKeyDown()) and 5 or 1
+            commitValue(currentVal + delta * stepSize * mult, true)
+        end)
+
+        valEdit:SetScript("OnEditFocusGained", function(self)
+            if (isDisabled) then
+                self:ClearFocus()
+                return
+            end
+            valBox:SetFlatColors(DASH_THEME.inputBg, DASH_THEME.borderAccent)
+            self:SetText(tostring(currentVal))
+            if (self.HighlightText) then self:HighlightText() end
+        end)
+        valEdit:SetScript("OnEditFocusLost", function(self)
+            valBox:SetFlatColors(DASH_THEME.inputBg, DASH_THEME.borderSubtle)
+            self:SetText(formatDisplay(currentVal))
+        end)
+        valEdit:SetScript("OnEnterPressed", function(self)
+            local raw = self:GetText() or ""
+            local num = tonumber((raw:gsub("[^%d%.%-]", "")))
+            if (num ~= nil) then
+                commitValue(num, true)
+            end
+            self:ClearFocus()
+            self:SetText(formatDisplay(currentVal))
+        end)
+        valEdit:SetScript("OnEscapePressed", function(self)
+            self:SetText(formatDisplay(currentVal))
+            self:ClearFocus()
         end)
 
         card:SetScript("OnEnter", function(self)
@@ -2166,7 +2574,7 @@ local function createDashboard()
                 end
                 return
             end
-            self:SetFlatColors(DASH_THEME.cardHoverBg, DASH_THEME.borderGold)
+            self:SetFlatColors(DASH_THEME.cardHoverBg, DASH_THEME.borderAccent)
         end)
         card:SetScript("OnLeave", function(self)
             if (isDisabled and disabledReason and GameTooltip) then
@@ -2176,44 +2584,48 @@ local function createDashboard()
         end)
 
         card.SetValueSilently = function(_, v)
-            slider._refreshing = true
-            display(v)
-            slider:SetValue(v)
-            slider._refreshing = false
+            updateVisuals(v)
         end
         card.SetValue = function(_, v)
-            card:SetValueSilently(v)
+            updateVisuals(v)
         end
+        card.GetValue = function() return currentVal end
         card.SetDisabled = function(_, disabled, reason)
             isDisabled = disabled and true or false
             disabledReason = reason
             if (isDisabled) then
-                if (slider.Disable) then slider:Disable() end
+                isDragging = false
+                track:SetScript("OnUpdate", nil)
                 t:SetTextColor(DASH_THEME.textDisabled[1], DASH_THEME.textDisabled[2], DASH_THEME.textDisabled[3])
                 d:SetTextColor(DASH_THEME.textDisabled[1], DASH_THEME.textDisabled[2], DASH_THEME.textDisabled[3])
-                valText:SetTextColor(DASH_THEME.textDisabled[1], DASH_THEME.textDisabled[2], DASH_THEME.textDisabled[3])
+                valEdit:SetTextColor(DASH_THEME.textDisabled[1], DASH_THEME.textDisabled[2], DASH_THEME.textDisabled[3])
+                fillBar:SetStatusBarColor(0.32, 0.36, 0.34, 0.7)
                 card:SetAlpha(0.55)
             else
-                if (slider.Enable) then slider:Enable() end
                 t:SetTextColor(DASH_THEME.textPrimary[1], DASH_THEME.textPrimary[2], DASH_THEME.textPrimary[3])
                 d:SetTextColor(DASH_THEME.textMuted[1], DASH_THEME.textMuted[2], DASH_THEME.textMuted[3])
-                valText:SetTextColor(DASH_THEME.textPrimary[1], DASH_THEME.textPrimary[2], DASH_THEME.textPrimary[3])
+                valEdit:SetTextColor(DASH_THEME.textPrimary[1], DASH_THEME.textPrimary[2], DASH_THEME.textPrimary[3])
+                fillBar:SetStatusBarColor(0.62, 0.96, 0.16, 0.92)
                 card:SetAlpha(1.0)
             end
         end
+        card._progressFill = fillBar
+        card._valueEditBox = valEdit
+        card._track = track
         card.searchText = strlower((titleText or "") .. " " .. (descText or ""))
         return card
     end
 
-    -- Helper: Segmented Pill Choice Row
+    -- Helper: Connected Segmented Pill Choice Row
     local function createFlatChoiceRow(parent, titleText, descText, choices, initialVal, onSelect, btnWidth)
         local card = CreateFrame("Frame", nil, parent) --[[@as TacoTipFlatFrame]]
         card:SetSize(DASH_CARD_W, 48)
         card:EnableMouse(true)
         paintFlatBox(card, DASH_THEME.cardBg, DASH_THEME.borderSubtle)
 
-        local bw = btnWidth or 52
-        local rightPad = #choices * (bw + 6) + 20
+        local bw = btnWidth or 54
+        local segW = #choices * bw + 4
+        local rightPad = segW + 22
 
         local t = card:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
         t:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -7)
@@ -2224,6 +2636,11 @@ local function createDashboard()
         d:SetPoint("RIGHT", card, "RIGHT", -rightPad, 0)
         d:SetJustifyH("LEFT")
         d:SetText(descText or "")
+
+        local segWrap = CreateFrame("Frame", nil, card) --[[@as TacoTipFlatFrame]]
+        segWrap:SetSize(segW, 26)
+        segWrap:SetPoint("RIGHT", card, "RIGHT", -12, 0)
+        paintFlatBox(segWrap, DASH_THEME.inputBg, DASH_THEME.borderSubtle)
 
         ---@type any[]
         local choiceBtns = {}
@@ -2236,10 +2653,10 @@ local function createDashboard()
             for _, btn in ipairs(choiceBtns) do
                 local active = (currentVal == btn._val)
                 if (active) then
-                    btn:SetFlatColors(DASH_THEME.cardActiveBg, DASH_THEME.borderGold)
-                    btn.txt:SetText("|cffffd100" .. btn._label .. "|r")
+                    btn:SetFlatColors(DASH_THEME.cardActiveBg, DASH_THEME.borderAccent)
+                    btn.txt:SetText("|cffa8ff28" .. btn._label .. "|r")
                 else
-                    btn:SetFlatColors(DASH_THEME.cardBg, DASH_THEME.borderSubtle)
+                    btn:SetFlatColors({ 0.08, 0.085, 0.095, 0.9 }, { 0.14, 0.15, 0.17, 0.8 })
                     btn.txt:SetText("|cffb0b8c4" .. btn._label .. "|r")
                 end
             end
@@ -2248,14 +2665,14 @@ local function createDashboard()
         for idx = #choices, 1, -1 do
             local ch = choices[idx]
             ---@type any
-            local btn = CreateFrame("Frame", nil, card)
-            btn:SetSize(bw, 24)
+            local btn = CreateFrame("Frame", nil, segWrap)
+            btn:SetSize(bw, 22)
             btn:EnableMouse(true)
             paintFlatBox(btn, DASH_THEME.cardBg, DASH_THEME.borderSubtle)
             if (idx == #choices) then
-                btn:SetPoint("RIGHT", card, "RIGHT", -12, 0)
+                btn:SetPoint("RIGHT", segWrap, "RIGHT", -2, 0)
             else
-                btn:SetPoint("RIGHT", choiceBtns[1], "LEFT", -6, 0)
+                btn:SetPoint("RIGHT", choiceBtns[1], "LEFT", 0, 0)
             end
             local txt = btn:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
             txt:SetPoint("CENTER", btn, "CENTER", 0, 0)
@@ -2265,7 +2682,7 @@ local function createDashboard()
             btn:SetScript("OnEnter", ---@param self any
                 function(self)
                     if (isDisabled) then return end
-                    self:SetFlatColors(DASH_THEME.cardHoverBg, DASH_THEME.borderGold)
+                    self:SetFlatColors(DASH_THEME.cardHoverBg, DASH_THEME.borderAccent)
                 end)
             btn:SetScript("OnLeave", function() refreshBtns() end)
             btn:SetScript("OnMouseDown", function()
@@ -2337,7 +2754,7 @@ local function createDashboard()
                     break
                 end
             end
-            pickBtn.text:SetText("|cffffd100" .. label .. "|r")
+            pickBtn.text:SetText("|cffa8ff28" .. label .. "|r")
             card:SetAlpha(isDisabled and 0.48 or 1.0)
         end
 
@@ -2397,6 +2814,15 @@ local function createDashboard()
         d:SetJustifyH("LEFT")
         d:SetText(descText or "")
 
+        local swatchBox = CreateFrame("Frame", nil, card) --[[@as TacoTipFlatFrame]]
+        swatchBox:SetSize(24, 24)
+
+        local function refreshSwatch()
+            local r, g, b = 1, 1, 1
+            if (getRGB) then r, g, b = getRGB() end
+            swatchBox:SetFlatColors({ r or 1, g or 1, b or 1, 1 }, DASH_THEME.borderAccent)
+        end
+
         local resetColorBtn = createFlatActionCard(card, 54, 24, "Reset", "plain", function()
             if (defaultRGB and onColorChanged) then
                 safeCall(onColorChanged, defaultRGB[1], defaultRGB[2], defaultRGB[3])
@@ -2405,19 +2831,12 @@ local function createDashboard()
         end)
         resetColorBtn:SetPoint("RIGHT", card, "RIGHT", -12, 0)
 
-        local pickColorBtn = createFlatActionCard(card, 86, 24, "Pick Color", "gold")
+        local pickColorBtn = createFlatActionCard(card, 86, 24, "Pick Color", "emerald")
         pickColorBtn:SetPoint("RIGHT", resetColorBtn, "LEFT", -6, 0)
 
-        local swatchBox = CreateFrame("Frame", nil, card) --[[@as TacoTipFlatFrame]]
-        swatchBox:SetSize(24, 24)
         swatchBox:SetPoint("RIGHT", pickColorBtn, "LEFT", -8, 0)
-        paintFlatBox(swatchBox, { 1, 1, 1, 1 }, DASH_THEME.borderGold)
-
-        local function refreshSwatch()
-            local r, g, b = 1, 1, 1
-            if (getRGB) then r, g, b = getRGB() end
-            swatchBox:SetFlatColors({ r or 1, g or 1, b or 1, 1 }, DASH_THEME.borderGold)
-        end
+        paintFlatBox(swatchBox, { 1, 1, 1, 1 }, DASH_THEME.borderAccent)
+        card._resetBtn = resetColorBtn
 
         pickColorBtn:SetScript("OnMouseDown", function()
             local r, g, b = 1, 1, 1
@@ -2493,7 +2912,7 @@ local function createDashboard()
             if (btn) then
                 local isActive = (tabId == id)
                 btn:SetFlatColors(isActive and DASH_THEME.cardActiveBg or DASH_THEME.sidebarBg,
-                    isActive and DASH_THEME.borderGold or DASH_THEME.sidebarBg)
+                    isActive and DASH_THEME.borderAccent or DASH_THEME.sidebarBg)
                 if (btn._accentBar) then
                     btn._accentBar:SetShown(isActive)
                 end
@@ -2533,7 +2952,7 @@ local function createDashboard()
             btn.text:SetJustifyH("LEFT")
         end
         local accentBar = btn:CreateTexture(nil, "OVERLAY")
-        setSolidColor(accentBar, DASH_THEME.borderGold[1], DASH_THEME.borderGold[2], DASH_THEME.borderGold[3], 1)
+        setSolidColor(accentBar, DASH_THEME.lime[1], DASH_THEME.lime[2], DASH_THEME.lime[3], 1)
         accentBar:SetSize(3, 22)
         accentBar:SetPoint("LEFT", btn, "LEFT", 2, 0)
         accentBar:Hide()
@@ -2552,17 +2971,21 @@ local function createDashboard()
         local page = addTab(id, label, order, isBottom)
         local ph = page:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
         ph:SetPoint("TOPLEFT", page, "TOPLEFT", 4, 0)
-        ph:SetText("|cffffd100" .. titleText .. "|r")
+        ph:SetText("|cffa8ff28" .. titleText .. "|r")
 
         local pd = createWrappedText(page, "GameFontHighlightSmall", DASH_CARD_W, descText)
         pd:SetPoint("TOPLEFT", ph, "BOTTOMLEFT", 0, -4)
 
-        local scroll, scrollChild = createScrollPage(page)
-        scroll:ClearAllPoints()
-        scroll:SetPoint("TOPLEFT", pd, "BOTTOMLEFT", 0, -8)
-        scroll:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -18, 4)
+        local scrollHolder = CreateFrame("Frame", nil, page)
+        scrollHolder:SetPoint("TOPLEFT", pd, "BOTTOMLEFT", 0, -8)
+        scrollHolder:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -4, 4)
+
+        local scroll, scrollChild = createDashboardScrollPage(scrollHolder)
         tabScrollChildren[id] = scrollChild
         tabLayoutEntries[id] = {}
+        page._scrollHolder = scrollHolder
+        page._scrollFrame = scroll
+        page._descText = pd
         return page, scrollChild
     end
 
@@ -2607,15 +3030,31 @@ local function createDashboard()
     end
 
     local function addSectionHeader(scrollChild, headerText, curY, tabId)
-        local h = scrollChild:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-        h:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 6, curY - 4)
-        h:SetText("|cffffd100" .. headerText .. "|r")
-        h._defaultY = curY - 4
+        local row = CreateFrame("Frame", nil, scrollChild)
+        row:SetSize(DASH_CARD_W, 22)
+        row:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, curY - 4)
+
+        local pill = row:CreateTexture(nil, "ARTWORK")
+        pill:SetSize(3, 13)
+        pill:SetPoint("LEFT", row, "LEFT", 2, 0)
+        setSolidColor(pill, DASH_THEME.lime[1], DASH_THEME.lime[2], DASH_THEME.lime[3], 0.95)
+
+        local h = row:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        h:SetPoint("LEFT", pill, "RIGHT", 7, 0)
+        h:SetText("|cffa8ff28" .. headerText .. "|r")
+
+        local rule = row:CreateTexture(nil, "BORDER")
+        rule:SetHeight(1)
+        rule:SetPoint("LEFT", h, "RIGHT", 10, 0)
+        rule:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+        setSolidColor(rule, 0.22, 0.26, 0.22, 0.70)
+
+        row._defaultY = curY - 4
         if (tabId) then
-            activeSectionByTab[tabId] = h
+            activeSectionByTab[tabId] = row
             local list = tabLayoutEntries[tabId]
             if (list) then
-                list[#list + 1] = { kind = "header", frame = h, defaultY = curY - 4, height = 22, gap = 4 }
+                list[#list + 1] = { kind = "header", frame = row, defaultY = curY - 4, height = 22, gap = 4 }
             end
         end
         return curY - 26
@@ -2793,13 +3232,21 @@ local function createDashboard()
             end)
         gy = registerRow(generalChild, syncControls.show_minimap, "general", gy)
 
+        syncControls.show_whats_new = createPillToggle(generalChild, "Show What's New on Updates",
+            "Automatically display the What's New changelog dialog once when a new version is installed.",
+            TacoTipConfig.show_whats_new ~= false, function(v)
+                TacoTipConfig.show_whats_new = v
+                onSettingChanged()
+            end)
+        gy = registerRow(generalChild, syncControls.show_whats_new, "general", gy)
+
         syncControls.tooltip_scale = createDashboardSlider(generalChild, "Tooltip Scale",
             "Adjust the overall scale of tooltips (50% to 200%).", 0.5, 2.0, 0.05,
             TacoTipConfig.tooltip_scale or 1.0, function(v)
                 TacoTipConfig.tooltip_scale = math.floor(v * 100 + 0.5) / 100
                 if (TT and TT.ApplyTooltipScale) then TT:ApplyTooltipScale() end
                 onSettingChanged()
-            end, function(v) return math.floor(v * 100 + 0.5) .. "%" end)
+            end, function(v) return math.floor(v * 100 + 0.5) .. "%" end, DEFAULTS.tooltip_scale or 1.0)
         gy = registerRow(generalChild, syncControls.tooltip_scale, "general", gy, 48)
 
         syncControls.tooltip_delay = createDashboardSlider(generalChild, "Tooltip Delay",
@@ -2807,7 +3254,7 @@ local function createDashboard()
             math.floor((TacoTipConfig.tooltip_delay or 0) * 1000 + 0.5), function(v)
                 TacoTipConfig.tooltip_delay = v / 1000
                 onSettingChanged()
-            end, function(v) return tostring(v) .. " ms" end)
+            end, function(v) return tostring(v) .. " ms" end, math.floor((DEFAULTS.tooltip_delay or 0) * 1000 + 0.5))
         gy = registerRow(generalChild, syncControls.tooltip_delay, "general", gy, 48)
 
         gy = addSectionHeader(generalChild, "Language & Client Tooltips", gy, "general")
@@ -2961,19 +3408,27 @@ local function createDashboard()
     -- Tab 3: Appearance & Bars
     -- ========================================================================
     do
-        local _, appChild = createScrollCategory("appearance", "Appearance & Bars", "Appearance & Bars",
+        local appPage, appChild = createScrollCategory("appearance", "Appearance & Bars", "Appearance & Bars",
             "Customize health and power bars, textures, borders, colors, and typography.", 3)
         local ay = 0
 
-        -- Live Interactive Tooltip Preview Card
-        local previewCard = CreateFrame("Frame", nil, appChild)
+        -- Live Interactive Tooltip Preview Card (pinned above scroll area)
+        local previewCard = CreateFrame("Frame", nil, appPage)
         previewCard:SetSize(DASH_CARD_W, 148)
+        previewCard:SetPoint("TOPLEFT", appPage._descText, "BOTTOMLEFT", 0, -8)
         paintFlatBox(previewCard, DASH_THEME.headerBg, DASH_THEME.borderSubtle)
         previewCard.searchText = "live tooltip preview border backdrop inset alpha color"
+        frame._appearancePreviewCard = previewCard
+
+        if (appPage._scrollHolder) then
+            appPage._scrollHolder:ClearAllPoints()
+            appPage._scrollHolder:SetPoint("TOPLEFT", previewCard, "BOTTOMLEFT", 0, -8)
+            appPage._scrollHolder:SetPoint("BOTTOMRIGHT", appPage, "BOTTOMRIGHT", -4, 4)
+        end
 
         local previewHeader = previewCard:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
         previewHeader:SetPoint("TOPLEFT", previewCard, "TOPLEFT", 12, -8)
-        previewHeader:SetText("|cffffd100Live Tooltip Preview|r")
+        previewHeader:SetText("|cffa8ff28Live Tooltip Preview|r")
 
         local previewMeta = previewCard:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
         previewMeta:SetPoint("TOPRIGHT", previewCard, "TOPRIGHT", -12, -8)
@@ -3116,7 +3571,6 @@ local function createDashboard()
             local fillStr = useTile and ("Tile " .. tostring(tileSize) .. "px") or "Stretch"
             previewMeta:SetText(edgeStr .. "  |  " .. insetStr .. "  |  " .. fillStr)
         end
-        ay = registerRow(appChild, previewCard, "appearance", ay, 148)
 
         -- One-Click Theme Presets & Reset
         local presetRow = CreateFrame("Frame", nil, appChild)
@@ -3222,6 +3676,24 @@ local function createDashboard()
                     tooltip_background_alpha = 0.80,
                     tooltip_border_use_class = true,
                     tooltip_background_use_class = true,
+                },
+            },
+            {
+                label = "Neon Lime",
+                w = 86,
+                style = "emerald",
+                patch = {
+                    tooltip_border_texture = "Interface\\Buttons\\WHITE8X8",
+                    tooltip_background_texture = "Interface\\Buttons\\WHITE8X8",
+                    tooltip_border_edge_size = 2,
+                    tooltip_border_inset = -2,
+                    tooltip_background_tile_size = 0,
+                    tooltip_border_alpha = 0.95,
+                    tooltip_background_alpha = 0.92,
+                    tooltip_border_color_r = 0.659, tooltip_border_color_g = 1.000, tooltip_border_color_b = 0.157,
+                    tooltip_background_color_r = 0.06, tooltip_background_color_g = 0.07, tooltip_background_color_b = 0.08,
+                    tooltip_border_use_class = false,
+                    tooltip_background_use_class = false,
                 },
             },
             {
@@ -3393,7 +3865,7 @@ local function createDashboard()
             TacoTipConfig.tooltip_border_edge_size or DEFAULTS.tooltip_border_edge_size or 12, function(v)
                 TacoTipConfig.tooltip_border_edge_size = v
                 onSettingChanged()
-            end, function(v) return tostring(v) .. " px" end)
+            end, function(v) return tostring(v) .. " px" end, DEFAULTS.tooltip_border_edge_size or 12)
         ay = registerRow(appChild, syncControls.tooltip_border_edge_size, "appearance", ay, 48)
 
         syncControls.tooltip_border_inset = createDashboardSlider(appChild, "Border / Backdrop Inset",
@@ -3404,7 +3876,7 @@ local function createDashboard()
                 onSettingChanged()
             end, function(v)
                 return (v > 0 and ("+" .. tostring(v)) or tostring(v)) .. " px"
-            end)
+            end, DEFAULTS.tooltip_border_inset or 0)
         ay = registerRow(appChild, syncControls.tooltip_border_inset, "appearance", ay, 48)
 
         syncControls.tooltip_border_alpha = createDashboardSlider(appChild, "Border Opacity",
@@ -3412,7 +3884,7 @@ local function createDashboard()
             math.floor((TacoTipConfig.tooltip_border_alpha or 0.9) * 100 + 0.5), function(v)
                 TacoTipConfig.tooltip_border_alpha = v / 100
                 onSettingChanged()
-            end, function(v) return tostring(v) .. "%" end)
+            end, function(v) return tostring(v) .. "%" end, math.floor((DEFAULTS.tooltip_border_alpha or 0.9) * 100 + 0.5))
         ay = registerRow(appChild, syncControls.tooltip_border_alpha, "appearance", ay, 48)
 
         syncControls.tooltip_background_alpha = createDashboardSlider(appChild, "Background Opacity",
@@ -3420,7 +3892,7 @@ local function createDashboard()
             math.floor((TacoTipConfig.tooltip_background_alpha or 0.85) * 100 + 0.5), function(v)
                 TacoTipConfig.tooltip_background_alpha = v / 100
                 onSettingChanged()
-            end, function(v) return tostring(v) .. "%" end)
+            end, function(v) return tostring(v) .. "%" end, math.floor((DEFAULTS.tooltip_background_alpha or 0.85) * 100 + 0.5))
         ay = registerRow(appChild, syncControls.tooltip_background_alpha, "appearance", ay, 48)
 
         ay = addSectionHeader(appChild, "Typography & Dimensions", ay, "appearance")
@@ -3440,7 +3912,7 @@ local function createDashboard()
             TacoTipConfig.tooltip_font_size or 12, function(v)
                 TacoTipConfig.tooltip_font_size = v
                 onSettingChanged()
-            end, function(v) return tostring(v) .. " pt" end)
+            end, function(v) return tostring(v) .. " pt" end, DEFAULTS.tooltip_font_size or 12)
         ay = registerRow(appChild, syncControls.tooltip_font_size, "appearance", ay, 48)
 
         syncControls.tooltip_max_width = createDashboardSlider(appChild, "Tooltip Maximum Width",
@@ -3448,7 +3920,7 @@ local function createDashboard()
             TacoTipConfig.tooltip_max_width or 0, function(v)
                 TacoTipConfig.tooltip_max_width = v
                 onSettingChanged()
-            end, function(v) return (v == 0 and "Uncapped") or (tostring(v) .. " px") end)
+            end, function(v) return (v == 0 and "Uncapped") or (tostring(v) .. " px") end, DEFAULTS.tooltip_max_width or 0)
         ay = registerRow(appChild, syncControls.tooltip_max_width, "appearance", ay, 48)
         tabDefaultHeights.appearance = math.abs(ay) + 20
         appChild:SetHeight(tabDefaultHeights.appearance)
@@ -3497,7 +3969,7 @@ local function createDashboard()
                 TacoTipConfig.tooltip_portrait_scale = math.floor(v * 100 + 0.5) / 100
                 if (TT and TT.ApplyTooltipScale) then TT:ApplyTooltipScale() end
                 onSettingChanged()
-            end, function(v) return math.floor(v * 100 + 0.5) .. "%" end)
+            end, function(v) return math.floor(v * 100 + 0.5) .. "%" end, DEFAULTS.tooltip_portrait_scale or 1.0)
         py = registerRow(portChild, syncControls.tooltip_portrait_scale, "portrait", py, 48)
 
         syncControls.tooltip_portrait_zoom = createDashboardSlider(portChild, "3D Camera Zoom",
@@ -3505,7 +3977,7 @@ local function createDashboard()
             TacoTipConfig.tooltip_portrait_zoom or 0.7, function(v)
                 TacoTipConfig.tooltip_portrait_zoom = v
                 onSettingChanged()
-            end, function(v) return math.floor(v * 100 + 0.5) .. "%" end)
+            end, function(v) return math.floor(v * 100 + 0.5) .. "%" end, DEFAULTS.tooltip_portrait_zoom or 0.75)
         py = registerRow(portChild, syncControls.tooltip_portrait_zoom, "portrait", py, 48)
 
         py = addSectionHeader(portChild, "Badges & Icons", py, "portrait")
@@ -3530,7 +4002,7 @@ local function createDashboard()
             TacoTipConfig.class_icon_size or 20, function(v)
                 TacoTipConfig.class_icon_size = v
                 onSettingChanged()
-            end, function(v) return tostring(v) .. " px" end)
+            end, function(v) return tostring(v) .. " px" end, DEFAULTS.class_icon_size or 20)
         py = registerRow(portChild, syncControls.class_icon_size, "portrait", py, 48)
         tabDefaultHeights.portrait = math.abs(py) + 20
         portChild:SetHeight(tabDefaultHeights.portrait)
@@ -3794,13 +4266,15 @@ local function createDashboard()
             local function refreshVal()
                 local x = tonumber(TacoTipConfig[keyX]) or 0
                 local y = tonumber(TacoTipConfig[keyY]) or 0
-                valTxt:SetText(string.format("X: |cffffd100%d|r  Y: |cffffd100%d|r", x, y))
+                valTxt:SetText(string.format("X: |cffa8ff28%d|r  Y: |cffa8ff28%d|r", x, y))
                 card:SetAlpha(isDisabled and 0.45 or 1.0)
             end
 
             local function nudge(k, delta)
                 if (isDisabled) then return end
-                local nextVal = (delta == nil) and 0 or ((tonumber(TacoTipConfig[k]) or 0) + delta)
+                local stepMult = (delta ~= nil and type(_G.IsShiftKeyDown) == "function" and _G.IsShiftKeyDown()) and 1 or 5
+                local signed = (delta == nil) and 0 or (delta > 0 and stepMult or -stepMult)
+                local nextVal = (delta == nil) and 0 or ((tonumber(TacoTipConfig[k]) or 0) + signed)
                 setOffsetValue(k, nextVal, false)
                 refreshVal()
             end
@@ -4720,17 +5194,10 @@ local function createDashboard()
         diagBoxFrame:SetPoint("BOTTOMRIGHT", diag, "BOTTOMRIGHT", -4, 38)
         paintFlatBox(diagBoxFrame, DASH_THEME.inputBg, DASH_THEME.borderSubtle)
 
-        local diagScroll = CreateFrame("ScrollFrame", "TacoTipDashboardDiagScroll", diagBoxFrame,
-            "UIPanelScrollFrameTemplate")
-        diagScroll:SetPoint("TOPLEFT", diagBoxFrame, "TOPLEFT", 8, -8)
-        diagScroll:SetPoint("BOTTOMRIGHT", diagBoxFrame, "BOTTOMRIGHT", -26, 8)
-        diagScroll:EnableMouseWheel(true)
-        diagScroll:SetScript("OnMouseWheel", function(self, delta)
-            local step = 36
-            local cur = self:GetVerticalScroll() or 0
-            local maxV = self:GetVerticalScrollRange() or 0
-            self:SetVerticalScroll(math.max(0, math.min(maxV, cur - delta * step)))
-        end)
+        local diagScrollHolder = CreateFrame("Frame", nil, diagBoxFrame)
+        diagScrollHolder:SetPoint("TOPLEFT", diagBoxFrame, "TOPLEFT", 8, -8)
+        diagScrollHolder:SetPoint("BOTTOMRIGHT", diagBoxFrame, "BOTTOMRIGHT", -6, 8)
+        local diagScroll = createDashboardScrollPage(diagScrollHolder, "TacoTipDashboardDiagScroll")
 
         local diagBox = CreateFrame("EditBox", nil, diagScroll)
         diagBox:SetMultiLine(true)
@@ -4739,7 +5206,8 @@ local function createDashboard()
         diagBox:SetWidth(DASH_CARD_W - 38)
         diagBox:EnableMouseWheel(true)
         diagBox:SetScript("OnMouseWheel", function(_, delta)
-            diagScroll:GetScript("OnMouseWheel")(diagScroll, delta)
+            local fn = diagScroll:GetScript("OnMouseWheel")
+            if (fn) then fn(diagScroll, delta) end
         end)
         diagBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
         diagScroll:SetScrollChild(diagBox)
@@ -5128,6 +5596,15 @@ local function createDashboard()
                 ctl:SetChecked(TacoTipConfig[k])
             end
         end
+        if (syncControls.show_gs_player and syncControls.show_gs_player.SetStatusBadge) then
+            if (isExtrasManagingPlayerGS()) then
+                syncControls.show_gs_player:SetStatusBadge("MANAGED BY EXTRAS",
+                    "TacoTip Extras is rendering the enhanced player GearScore line (this toggle is set OFF automatically to prevent duplicate lines).",
+                    "TacoTip Extras currently holds the player tooltip lease. Leave this OFF while using Extras tooltips, or toggle ON to switch back to TacoTip's native line.")
+            else
+                syncControls.show_gs_player:SetStatusBadge(nil)
+            end
+        end
         if (syncControls.uber_tooltips and GetCVar) then
             syncControls.uber_tooltips:SetChecked(GetCVar("UberTooltips") == "1")
         end
@@ -5226,12 +5703,19 @@ local function createDashboard()
         if (frame.RefreshProgression and frame.activeTab == "progression") then frame:RefreshProgression() end
     end
 
-    -- Real-time Search Filter Engine (with clean Y-reflow & section header folding)
-    applySearch = function()
+    -- Real-time Search Filter Engine (with clean Y-reflow, query dedup & section header folding)
+    local lastSearchQuery = nil
+    local searchSeq = 0
+    applySearch = function(force)
         inSearchUpdate = true
         if (pickerPopup and pickerPopup:IsShown()) then pickerPopup:Hide() end
         local query = strlower(searchBox:GetText() or "")
         query = query:match("^%s*(.-)%s*$") or ""
+        if (not force and query == lastSearchQuery and query ~= "") then
+            inSearchUpdate = false
+            return
+        end
+        lastSearchQuery = query
         if (query == "") then
             searchPlaceholder:Show()
             searchClearBtn:Hide()
@@ -5324,7 +5808,7 @@ local function createDashboard()
                 local count = tabCounts[tabId] or 0
                 local base = tabLabels[tabId] or tabId
                 if (count > 0) then
-                    btn.text:SetText(base .. " |cffffb81c(" .. count .. ")|r")
+                    btn.text:SetText(base .. " |cffa8ff28(" .. count .. ")|r")
                 else
                     btn.text:SetText(base)
                 end
@@ -5333,15 +5817,32 @@ local function createDashboard()
         inSearchUpdate = false
     end
 
-    searchBox:SetScript("OnTextChanged", function() applySearch() end)
-    searchBox:SetScript("OnEditFocusGained", function() searchPlaceholder:Hide() end)
+    searchBox:SetScript("OnTextChanged", function()
+        searchSeq = searchSeq + 1
+        local seq = searchSeq
+        local q = (searchBox:GetText() or ""):match("^%s*(.-)%s*$") or ""
+        if (q == "" or type(_G.C_Timer) ~= "table" or type(_G.C_Timer.After) ~= "function") then
+            applySearch(true)
+            return
+        end
+        pcall(_G.C_Timer.After, 0.06, function()
+            if (seq == searchSeq) then
+                applySearch(true)
+            end
+        end)
+    end)
+    searchBox:SetScript("OnEditFocusGained", function()
+        searchPlaceholder:Hide()
+        searchWrap:SetFlatColors(DASH_THEME.inputBg, DASH_THEME.borderAccent)
+    end)
     searchBox:SetScript("OnEditFocusLost", function(self)
+        searchWrap:SetFlatColors(DASH_THEME.inputBg, DASH_THEME.borderSubtle)
         if ((self:GetText() or "") == "") then searchPlaceholder:Show() end
     end)
     searchBox:SetScript("OnEscapePressed", function(self)
         self:SetText("")
         self:ClearFocus()
-        applySearch()
+        applySearch(true)
     end)
 
     frame:SetScript("OnShow", function(self)
@@ -5361,16 +5862,363 @@ local function createDashboard()
         if (pickerPopup and pickerPopup:IsShown()) then pickerPopup:Hide() end
     end)
 
+    frame._syncControls = syncControls
     selectTab("general")
     return frame
+end
+
+local whatsNewFrame
+local WHATS_NEW_RELEASES = {
+    {
+        version = "1.1.8",
+        date = "2026-12-11",
+        headline = "Enterprise Obsidian & Lime Neon Dashboard + Interactive Widgets",
+        summary = "Complete visual and UX overhaul of the /tt Dashboard with electric lime neon accents, custom progress-bar sliders, flat scrollbars, LibAnimate transitions, and this first-login What's New dialog.",
+        items = {
+            {
+                tag = "UI/UX",
+                title = "Obsidian & Electric Lime Neon Theme",
+                desc = "Unified DASH_THEME around deep obsidian surfaces and #a8ff28 electric lime accents with a 2px header glow strip, active lime sidebar bars, lime section rules, flat search input, and a new Neon Lime tooltip preset.",
+            },
+            {
+                tag = "NEW",
+                title = "Progress-Bar Sliders with Inline Editing",
+                desc = "Replaced Blizzard OptionsSliderTemplate with custom lime StatusBar sliders featuring drag + wheel stepping (Shift for 5x), clickable numeric EditBox input, modified-from-default dots, and right-click reset.",
+            },
+            {
+                tag = "UI/UX",
+                title = "Custom Flat Scrollbars, Animated Toggles & Pinned Preview",
+                desc = "Added a custom 6px flat scrollbar with lime drag thumb, CreateAnimationGroup pill toggle slides, connected segmented controls, Shift-click 1px offset nudging, and a pinned Live Tooltip Preview on Appearance & Bars.",
+            },
+            {
+                tag = "NEW",
+                title = "LibAnimate Engine & First-Login What's New Dialog",
+                desc = "Hardened and integrated LibAnimate for smooth dashboard/modal transitions, plus this version-aware changelog popup (/tt changelog) with version history tabs.",
+            },
+            {
+                tag = "FIX",
+                title = "Extras Lease Badge, Header Bar & Color Reset Fixes",
+                desc = "Added [MANAGED BY EXTRAS] badge on Show Player GearScore when TacoTip Extras owns the tooltip line, elevated header progress stage labels above the fill cursor, fixed createFlatColorRow Reset, and debounced search.",
+            },
+        },
+    },
+    {
+        version = "1.1.7",
+        date = "2026-12-10",
+        headline = "500,000+ Downloads, Modular dashboard.lua & Pixel-Perfect Scaling",
+        summary = "Extracted the standalone /tt dashboard into dashboard.lua, expanded the window to 1120x680, fixed the header GearScore progress bar, and added physical pixel-grid snapping.",
+        items = {
+            {
+                tag = "NEW",
+                title = "Expanded 1120x680 Dashboard & Modular Architecture",
+                desc = "Separated dashboard.lua from options.lua, widened cards to 864px with 12-row Leaderboard and 8-row Progression Chronicle.",
+            },
+            {
+                tag = "UI/UX",
+                title = "Physical Pixel-Grid Snapping",
+                desc = "Added TT:GetPixelSize / TT:SnapToPixel / TT:SnapBackdropToPixelGrid across borders, 3:4 portraits, mouse anchor, and scale/display events.",
+            },
+            {
+                tag = "FIX",
+                title = "Header GearScore Progress Bar & BigBorder Default",
+                desc = "Fixed header progress bar layout/refresh timing and set Tooltip-BigBorder.blp (12px) as the default tooltip border.",
+            },
+        },
+    },
+    {
+        version = "1.1.6",
+        date = "2026-12-09",
+        headline = "Unified Tooltip Backdrop, Adjustable Inset & Live Preview",
+        summary = "Replaced the NineSlice border overlay with a single BackdropTemplate frame behind tooltip text, enabling custom backgrounds, independent alphas, and theme presets.",
+        items = {
+            {
+                tag = "UI/UX",
+                title = "Single Clean Border & Custom Backdrops",
+                desc = "Suppressed native NineSlice cleanly while preserving native Forever loot tooltips, and shipped 7 bundled Media/Background/*.tga textures.",
+            },
+            {
+                tag = "NEW",
+                title = "Border/Backdrop Inset & Theme Presets",
+                desc = "Added -16 to +16 px border inset slider, borderless mode, and Classic/Minimal/Glass/Storm Gold/Class Glow presets.",
+            },
+        },
+    },
+}
+
+local function createWhatsNewPopup()
+    local WIN_W = 660
+    local WIN_H = 540
+    local CARD_W = 610
+
+    local f = CreateFrame("Frame", "TacoTipWhatsNewFrame", UIParent) --[[@as TacoTipFlatFrame]]
+    f:SetSize(WIN_W, WIN_H)
+    f:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    f:SetFrameStrata("FULLSCREEN_DIALOG")
+    f:SetFrameLevel(100)
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:SetClampedToScreen(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    f:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        if (TT and TT.SnapToPixel and self.GetLeft and self.GetBottom and self.ClearAllPoints and self.SetPoint) then
+            local left, bottom = self:GetLeft(), self:GetBottom()
+            if (type(left) == "number" and type(bottom) == "number") then
+                self:ClearAllPoints()
+                self:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT",
+                    TT:SnapToPixel(left, UIParent), TT:SnapToPixel(bottom, UIParent))
+            end
+        end
+    end)
+    paintFlatBox(f, DASH_THEME.windowBg, DASH_THEME.borderAccent)
+    f:Hide()
+    if (_G.UISpecialFrames) then
+        tinsert(_G.UISpecialFrames, "TacoTipWhatsNewFrame")
+    end
+
+    local header = CreateFrame("Frame", nil, f)
+    header:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -1)
+    header:SetPoint("TOPRIGHT", f, "TOPRIGHT", -1, -1)
+    header:SetHeight(64)
+    paintFlatBox(header, DASH_THEME.headerBg)
+
+    local topGlow = header:CreateTexture(nil, "OVERLAY")
+    topGlow:SetHeight(2)
+    topGlow:SetPoint("TOPLEFT", header, "TOPLEFT", 0, 0)
+    topGlow:SetPoint("TOPRIGHT", header, "TOPRIGHT", 0, 0)
+    topGlow:SetTexture(WHITE8X8)
+    topGlow:SetVertexColor(DASH_THEME.lime[1], DASH_THEME.lime[2], DASH_THEME.lime[3], 0.96)
+
+    local logo = header:CreateTexture(nil, "ARTWORK")
+    logo:SetSize(42, 42)
+    logo:SetPoint("LEFT", header, "LEFT", 14, 0)
+    logo:SetTexture(LOGO_TEXTURE_PATH)
+
+    local title = header:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", logo, "TOPRIGHT", 12, -2)
+    title:SetText("|cffffffffWHAT'S NEW IN |cffa8ff28TACOTIP|r")
+
+    local subtitle = header:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
+    subtitle:SetText("Installed v" .. tostring(addOnVersion) .. " · " .. getClientFamilyDisplayLabel())
+
+    local closePopup
+    local closeBtn = createFlatActionCard(header, 28, 24, "X", "danger", function()
+        closePopup()
+    end, "Close", "Close release notes (ESC also works).")
+    closeBtn:SetPoint("TOPRIGHT", header, "TOPRIGHT", -12, -12)
+
+    -- Version selector strip
+    local verBar = CreateFrame("Frame", nil, f)
+    verBar:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 14, -10)
+    verBar:SetPoint("TOPRIGHT", header, "BOTTOMRIGHT", -14, -10)
+    verBar:SetHeight(28)
+
+    local verBtns = {}
+    local selectedVerIdx = 1
+
+    -- Hero summary card
+    local hero = CreateFrame("Frame", nil, f) --[[@as TacoTipFlatFrame]]
+    hero:SetPoint("TOPLEFT", verBar, "BOTTOMLEFT", 0, -8)
+    hero:SetPoint("TOPRIGHT", verBar, "BOTTOMRIGHT", 0, -8)
+    hero:SetHeight(76)
+    paintFlatBox(hero, DASH_THEME.cardActiveBg, DASH_THEME.borderAccentDim)
+
+    local heroVer = hero:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    heroVer:SetPoint("TOPLEFT", hero, "TOPLEFT", 12, -10)
+
+    local heroDate = hero:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    heroDate:SetPoint("TOPRIGHT", hero, "TOPRIGHT", -12, -11)
+
+    local heroSummary = createWrappedText(hero, "GameFontHighlightSmall", CARD_W - 24, "")
+    heroSummary:SetPoint("TOPLEFT", heroVer, "BOTTOMLEFT", 0, -5)
+
+    -- Scrollable release notes list
+    local scrollHolder = CreateFrame("Frame", nil, f)
+    scrollHolder:SetPoint("TOPLEFT", hero, "BOTTOMLEFT", 0, -10)
+    scrollHolder:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 46)
+
+    local scrollFrame, scrollChild = createDashboardScrollPage(scrollHolder, "TacoTipWhatsNewScroll")
+
+    local itemCards = {}
+    local tagColors = {
+        ["NEW"] = "|cffa8ff28[NEW]|r",
+        ["UI/UX"] = "|cff59f0dc[UI/UX]|r",
+        ["FIX"] = "|cffffd100[FIX]|r",
+        ["PERF"] = "|cff7be046[PERF]|r",
+    }
+
+    local function renderRelease(idx)
+        selectedVerIdx = idx
+        local rel = WHATS_NEW_RELEASES[idx] or WHATS_NEW_RELEASES[1]
+        for bIdx, btn in ipairs(verBtns) do
+            local active = (bIdx == idx)
+            btn:SetFlatColors(active and DASH_THEME.cardActiveBg or DASH_THEME.cardBg,
+                active and DASH_THEME.borderAccent or DASH_THEME.borderSubtle)
+            if (btn.text) then
+                btn.text:SetText((active and "|cffa8ff28" or "|cffb0b8c4") .. "v" .. WHATS_NEW_RELEASES[bIdx].version .. "|r")
+            end
+        end
+
+        heroVer:SetText("|cffa8ff28v" .. rel.version .. "|r · |cffffffff" .. rel.headline .. "|r")
+        heroDate:SetText("Released " .. tostring(rel.date))
+        heroSummary:SetText(rel.summary)
+
+        for _, c in ipairs(itemCards) do
+            c:Hide()
+        end
+
+        local curY = 0
+        for i, item in ipairs(rel.items or {}) do
+            local card = itemCards[i]
+            if (not card) then
+                card = CreateFrame("Frame", nil, scrollChild) --[[@as TacoTipFlatFrame]]
+                card:SetWidth(CARD_W)
+                paintFlatBox(card, DASH_THEME.cardBg, DASH_THEME.borderSubtle)
+                local tagFs = card:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+                tagFs:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -9)
+                card._tag = tagFs
+                local titleFs = card:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+                titleFs:SetPoint("LEFT", tagFs, "RIGHT", 6, 0)
+                titleFs:SetPoint("RIGHT", card, "RIGHT", -12, 0)
+                titleFs:SetJustifyH("LEFT")
+                card._title = titleFs
+                local descFs = createWrappedText(card, "GameFontDisableSmall", CARD_W - 24, "")
+                descFs:SetPoint("TOPLEFT", tagFs, "BOTTOMLEFT", 0, -5)
+                card._desc = descFs
+                itemCards[i] = card
+            end
+            card._tag:SetText(tagColors[item.tag] or "|cffa8ff28[INFO]|r")
+            card._title:SetText(item.title or "")
+            card._desc:SetText(item.desc or "")
+            local descH = (card._desc.GetStringHeight and card._desc:GetStringHeight()) or 28
+            local cardH = math.max(58, math.ceil(descH) + 34)
+            card:SetSize(CARD_W, cardH)
+            card:ClearAllPoints()
+            card:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, curY)
+            card:Show()
+            curY = curY - cardH - 8
+        end
+        scrollChild:SetHeight(math.max(120, math.abs(curY) + 8))
+        if (scrollFrame.SetVerticalScroll) then
+            scrollFrame:SetVerticalScroll(0)
+        end
+    end
+
+    for idx, rel in ipairs(WHATS_NEW_RELEASES) do
+        local vBtn = createFlatActionCard(verBar, 76, 24, "v" .. rel.version, "plain", function()
+            renderRelease(idx)
+        end)
+        if (idx == 1) then
+            vBtn:SetPoint("LEFT", verBar, "LEFT", 0, 0)
+        else
+            vBtn:SetPoint("LEFT", verBtns[idx - 1], "RIGHT", 8, 0)
+        end
+        verBtns[idx] = vBtn
+    end
+
+    -- Footer controls
+    local footer = CreateFrame("Frame", nil, f)
+    footer:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 1, 1)
+    footer:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -1, 1)
+    footer:SetHeight(40)
+    paintFlatBox(footer, DASH_THEME.headerBg)
+
+    local autoToggle = CreateFrame("Frame", nil, footer) --[[@as TacoTipFlatFrame]]
+    autoToggle:SetSize(210, 22)
+    autoToggle:SetPoint("LEFT", footer, "LEFT", 14, 0)
+    autoToggle:EnableMouse(true)
+    local autoText = autoToggle:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    autoText:SetPoint("LEFT", autoToggle, "LEFT", 0, 0)
+
+    local function refreshAutoToggle()
+        local enabled = (not TacoTipConfig) or (TacoTipConfig.show_whats_new ~= false)
+        autoText:SetText((enabled and "|cffa8ff28[X]|r " or "|cff9ba3ae[ ]|r ") .. "Show on version updates")
+    end
+    autoToggle:SetScript("OnMouseDown", function()
+        if (TacoTipConfig) then
+            TacoTipConfig.show_whats_new = (TacoTipConfig.show_whats_new == false)
+            refreshAutoToggle()
+        end
+    end)
+
+    closePopup = function()
+        if (not f:IsShown()) then return end
+        if (LibAnimate and type(f.GetPoint) == "function") then
+            local started = animateFrame(f, "fadeOutDown", {
+                duration = 0.16,
+                distance = 14,
+                onFinished = function(frm)
+                    frm:Hide()
+                    frm:SetAlpha(1)
+                end,
+            })
+            if (started) then return end
+        end
+        f:Hide()
+    end
+
+    local gotItBtn = createFlatActionCard(footer, 92, 24, "Got It", "plain", function()
+        closePopup()
+    end)
+    gotItBtn:SetPoint("RIGHT", footer, "RIGHT", -14, 0)
+
+    local openDashBtn = createFlatActionCard(footer, 134, 24, "Open Dashboard", "emerald", function()
+        f:Hide()
+        if (TT and TT.ShowStandaloneDashboard) then
+            TT:ShowStandaloneDashboard("general")
+        end
+    end)
+    openDashBtn:SetPoint("RIGHT", gotItBtn, "LEFT", -8, 0)
+
+    f._renderRelease = renderRelease
+    f._refreshAutoToggle = refreshAutoToggle
+    f._verBtns = verBtns
+    f._selectedVerIdx = function() return selectedVerIdx end
+    renderRelease(1)
+    refreshAutoToggle()
+    return f
+end
+
+function TT:GetWhatsNewFrame()
+    return whatsNewFrame
+end
+
+function TT:ShowWhatsNewPopup(force)
+    if (not force and TacoTipConfig) then
+        if (TacoTipConfig.show_whats_new == false) then
+            return false
+        end
+        if (TacoTipConfig.last_seen_changelog == addOnVersion) then
+            return false
+        end
+    end
+    if (not whatsNewFrame) then
+        whatsNewFrame = createWhatsNewPopup()
+    end
+    if (TacoTipConfig) then
+        TacoTipConfig.last_seen_changelog = addOnVersion
+    end
+    if (whatsNewFrame._refreshAutoToggle) then whatsNewFrame._refreshAutoToggle() end
+    if (whatsNewFrame._renderRelease) then whatsNewFrame._renderRelease(1) end
+    whatsNewFrame:SetAlpha(1)
+    whatsNewFrame:Show()
+    animateFrame(whatsNewFrame, "fadeInUp", { duration = 0.24, distance = 18 })
+    return true
 end
 
 function TT:ShowStandaloneDashboard(tab)
     if (not dashboard) then
         dashboard = createDashboard()
     end
+    local wasShown = dashboard.IsShown and dashboard:IsShown()
+    dashboard:SetAlpha(1)
     dashboard:Show()
     dashboard:SelectTab(tab or dashboard.activeTab or "general")
+    if (not wasShown) then
+        animateFrame(dashboard, "fadeInUp", { duration = 0.20, distance = 12 })
+    end
 end
 
 function TT:ToggleStandaloneDashboard()

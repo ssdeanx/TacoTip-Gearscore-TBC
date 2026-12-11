@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.1.7"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.1.8"
 
 
 
@@ -7726,6 +7726,18 @@ local function onEvent(self, event, ...)
                     TacoTipConfig.custom_pos = nil
                 end
             end
+            if (TacoTipConfig.last_seen_changelog ~= addOnVersion
+                    and TacoTipConfig.show_whats_new ~= false
+                    and type(_G.C_Timer) == "table" and type(_G.C_Timer.After) == "function") then
+                pcall(_G.C_Timer.After, 2.0, function()
+                    if (InCombatLockdown and InCombatLockdown()) then
+                        return
+                    end
+                    if (TT and TT.ShowWhatsNewPopup) then
+                        pcall(TT.ShowWhatsNewPopup, TT, false)
+                    end
+                end)
+            end
             -- Sanitize custom_pos: the old GetPoint()-after-drag-stop bug
             -- could have stored {nil, nil, nil, nil} which passes the
             -- "table is not nil" check below but has nil entries that
@@ -7996,7 +8008,7 @@ do
                     end
                     local clientTag = (CI and CI.GetClientLabel and CI:GetClientLabel()) or "WoW"
                     tooltip:AddLine(string.format("|cff59f0dcTacoTip|r |cffffb81cv%s|r",
-                        tostring(addOnVersion or "1.1.7")))
+                        tostring(addOnVersion or "1.1.8")))
                     tooltip:AddLine("|cff9ca3af" .. tostring(clientTag) .. "|r", 0.7, 0.72, 0.75)
                     if (TT.GetPlayerProgression) then
                         local okProg, rec = pcall(TT.GetPlayerProgression, TT)

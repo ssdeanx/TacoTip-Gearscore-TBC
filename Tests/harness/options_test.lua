@@ -1562,6 +1562,88 @@ do
         end
 
         if (dash.Hide) then dash:Hide() end
+
+        -- v1.1.8 — Lime Neon theme, progress-bar sliders, color Reset fix, Extras badge, pinned preview
+        local theme = TT._ui and TT._ui.DASH_THEME
+        check("v1.1.8 DASH_THEME exports electric lime neon borderAccent and lime",
+            type(theme) == "table" and type(theme.borderAccent) == "table" and type(theme.lime) == "table")
+
+        local scaleSlider = dash._syncControls and dash._syncControls.tooltip_scale
+        local scaleFillOk = scaleSlider and scaleSlider._progressFill ~= nil and scaleSlider._valueEditBox ~= nil
+        if (scaleSlider and scaleSlider._valueEditBox) then
+            scaleSlider:SetValueSilently(1.25)
+            local txt = scaleSlider._valueEditBox:GetText()
+            scaleFillOk = scaleFillOk and (txt == "125%")
+            local onEnterPressed = scaleSlider._valueEditBox:GetScript("OnEnterPressed")
+            if (onEnterPressed) then
+                scaleSlider._valueEditBox:SetText("1.5")
+                onEnterPressed(scaleSlider._valueEditBox)
+                scaleFillOk = scaleFillOk and (math.abs((REALG.TacoTipConfig.tooltip_scale or 0) - 1.5) < 0.01)
+            end
+            scaleSlider:SetValueSilently(1.0)
+            REALG.TacoTipConfig.tooltip_scale = 1.0
+        end
+        check("v1.1.8 progress-bar slider supports SetValueSilently and inline numeric EditBox commit",
+            scaleFillOk == true)
+
+        local borderColRow = dash._syncControls and dash._syncControls.tooltip_border_color
+        local okColorReset, errColorReset = pcall(function()
+            if (borderColRow and borderColRow._resetBtn and borderColRow._resetBtn:GetScript("OnMouseDown")) then
+                borderColRow._resetBtn:GetScript("OnMouseDown")(borderColRow._resetBtn, "LeftButton")
+            end
+        end)
+        check("v1.1.8 createFlatColorRow Reset button runs cleanly without refreshSwatch nil error",
+            okColorReset and borderColRow ~= nil and borderColRow._resetBtn ~= nil,
+            "err=" .. tostring(errColorReset))
+
+        local gsRow = dash._syncControls and dash._syncControls.show_gs_player
+        local prevShowGS = REALG.TacoTipConfig.show_gs_player
+        REALG.TacoTipConfig.show_gs_player = false
+        rawset(REALG, "TacoTipExtrasDB", {
+            tacoTipRecovery = { entries = { show_gs_player = { surface = "tooltip" } } }
+        })
+        if (dash.RefreshAll) then dash:RefreshAll() end
+        local badgeShown = gsRow and gsRow._badge and gsRow._badge:IsShown()
+            and tostring(gsRow._badge:GetText()):find("MANAGED BY EXTRAS", 1, true) ~= nil
+        rawset(REALG, "TacoTipExtrasDB", nil)
+        if (dash.RefreshAll) then dash:RefreshAll() end
+        local badgeCleared = gsRow and gsRow._badge and (not gsRow._badge:IsShown())
+        REALG.TacoTipConfig.show_gs_player = prevShowGS
+        check("v1.1.8 Show Player GearScore displays and clears MANAGED BY EXTRAS badge",
+            badgeShown == true and badgeCleared == true,
+            "shown=" .. tostring(badgeShown) .. " cleared=" .. tostring(badgeCleared))
+
+        check("v1.1.8 Appearance & Bars pins Live Tooltip Preview outside scroll area",
+            dash._appearancePreviewCard ~= nil)
+
+        local LibAnimate = REALG.LibStub and REALG.LibStub("LibAnimate", true)
+        if (LibAnimate) then
+            local okAnimNil, errAnimNil = pcall(function()
+                local r1 = LibAnimate:Animate(nil, "fadeIn")
+                LibAnimate:Stop(nil)
+                LibAnimate:UpdateAnchor(nil, 0, 0)
+                local r2 = LibAnimate:IsAnimating(nil)
+                assert(r1 == false and r2 == false)
+            end)
+            check("v1.1.8 LibAnimate nil-frame guards prevent table-index-nil errors",
+                okAnimNil, "err=" .. tostring(errAnimNil))
+        end
+
+        REALG.TacoTipConfig.last_seen_changelog = nil
+        REALG.TacoTipConfig.show_whats_new = true
+        local firstShow = TT.ShowWhatsNewPopup and TT:ShowWhatsNewPopup(false)
+        local wnFrame = TT.GetWhatsNewFrame and TT:GetWhatsNewFrame()
+        local secondShow = TT.ShowWhatsNewPopup and TT:ShowWhatsNewPopup(false)
+        local forcedShow = TT.ShowWhatsNewPopup and TT:ShowWhatsNewPopup(true)
+        if (wnFrame and wnFrame._renderRelease) then
+            wnFrame._renderRelease(2)
+            wnFrame._renderRelease(1)
+        end
+        if (wnFrame and wnFrame.Hide) then wnFrame:Hide() end
+        check("v1.1.8 ShowWhatsNewPopup opens on first login, records last_seen_changelog, and skips repeat auto-show",
+            firstShow == true and wnFrame ~= nil and secondShow == false and forcedShow == true
+            and REALG.TacoTipConfig.last_seen_changelog ~= nil,
+            "first=" .. tostring(firstShow) .. " second=" .. tostring(secondShow) .. " forced=" .. tostring(forcedShow))
     end
     rawset(REALG, "TacoTipExtrasDB", savedExDB)
     rawset(REALG, "TacoTipExtrasRankDB", savedRankDB)

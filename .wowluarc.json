@@ -13,7 +13,8 @@
         "Libs/LibDetours-1.0/",
         "Libs/LibDBIcon-1.0/",
         "Libs/LibDataBroker-1.1/",
-        "Libs/LibSharedMedia-3.0/"
+        "Libs/LibSharedMedia-3.0/",
+        "Libs/LibAnimate/"
     ],
     "ignore": [
         "docs/",
