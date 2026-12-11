@@ -2081,7 +2081,7 @@ local function applyTooltipBackdrop(tooltip)
     local borderTexture = (TT.GetResolvedTooltipBorder and TT:GetResolvedTooltipBorder()) or
         TacoTipConfig.tooltip_border_texture
         or (TT.GetDefaultTooltipBorder and TT:GetDefaultTooltipBorder())
-        or "Interface\\Tooltips\\UI-Tooltip-Border"
+        or "Interface\\AddOns\\TacoTip\\Media\\Borders\\Tooltip-BigBorder.blp"
     local hasBorder = borderTexture and borderTexture ~= ""
 
     -- Resolve what this branch will actually draw, then compare. SetBackdrop
@@ -2096,7 +2096,7 @@ local function applyTooltipBackdrop(tooltip)
     local edgeFile = hasBorder and borderTexture or nil
     local edgeSize = hasBorder and ((TT.GetResolvedTooltipBorderEdgeSize
             and TT:GetResolvedTooltipBorderEdgeSize())
-        or TacoTipConfig.tooltip_border_edge_size or 16) or 0
+        or TacoTipConfig.tooltip_border_edge_size or 12) or 0
 
     local rawInset = tonumber(TacoTipConfig and TacoTipConfig.tooltip_border_inset) or 0
     if (rawInset < -16) then
@@ -2202,7 +2202,7 @@ local function applyTooltipBorderOverlay(tooltip, unit, borderR, borderG, border
     local borderTexture = (TT.GetResolvedTooltipBorder and TT:GetResolvedTooltipBorder()) or
         TacoTipConfig.tooltip_border_texture
         or (TT.GetDefaultTooltipBorder and TT:GetDefaultTooltipBorder())
-        or "Interface\\Tooltips\\UI-Tooltip-Border"
+        or "Interface\\AddOns\\TacoTip\\Media\\Borders\\Tooltip-BigBorder.blp"
     local hasBorder = borderTexture and borderTexture ~= ""
     if (not hasBorder) then
         return

@@ -992,9 +992,9 @@ end
 -- sure no fabricated path creeps back into the lists.
 do
     local getDefault = TT.GetDefaultTooltipBorder and TT:GetDefaultTooltipBorder()
-    local want = "Interface\\Tooltips\\UI-Tooltip-Border"
+    local want = "Interface\\AddOns\\TacoTip\\Media\\Borders\\Tooltip-BigBorder.blp"
     checks[#checks + 1] = { getDefault == want,
-        "default border is the verified UI-Tooltip-Border (got " .. tostring(getDefault) .. ")" }
+        "default border is the verified Tooltip-BigBorder.blp (got " .. tostring(getDefault) .. ")" }
 
     -- The historical default is a label that matches no entry, so it must resolve
     -- to that fallback rather than to whatever matched first.

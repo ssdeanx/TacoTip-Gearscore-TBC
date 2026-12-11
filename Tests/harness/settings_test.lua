@@ -1223,14 +1223,14 @@ do
     local ef = assert(io.open(ROOT .. "Locale/enUS.lua", "r"))
     local ebody = ef:read("*a")
     ef:close()
-    check("the shipped enUS border-thickness help states the 16px default",
-        ebody:find("Default is 16px", 1, true) ~= nil)
+    check("the shipped enUS border-thickness help states the 12px default",
+        ebody:find("Default is 12px", 1, true) ~= nil)
 
     local fh = assert(io.open(ROOT .. "options.lua", "r"))
     local src = fh:read("*a")
     fh:close()
-    check("the options.lua border-thickness fallback states the 16px default",
-        src:find("Default is 16px", 1, true) ~= nil)
+    check("the options.lua border-thickness fallback states the 12px default",
+        src:find("Default is 12px", 1, true) ~= nil)
 end
 
 check("saved values survive a save/load round-trip",

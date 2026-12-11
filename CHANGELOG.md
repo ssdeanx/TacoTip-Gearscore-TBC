@@ -61,7 +61,7 @@ Test counts quoted inside an entry are that entry's gate state on its own date. 
 
 - **Physical Pixel-Grid Helpers (`main.lua`):** Added `TT:GetPixelSize`, `TT:SnapToPixel`, `TT:SnapTextureToPixelGrid` (`SetSnapToPixelGrid(true)` + `SetTexelSnappingBias(0)`), and `TT:SnapBackdropToPixelGrid` (falling back cleanly to `1` in headless harnesses without `GetPhysicalScreenSize`).
 - **Scaling & Display-Change Hardening (`main.lua`, `options.lua`, `dashboard.lua`):** Snapped `edgeSize`, `borderInset`, `bgInset`, 3:4 portrait dimensions (`unitStep*3 × unitStep*4`), portrait gap, `TacoTipMouseAnchor` cursor coords, dragged `TacoTipDragButton` `custom_pos`, dragged `TacoTipDashboard` coordinates, and `paintFlatBox` 1px borders; quantized `tooltip_scale` / `tooltip_portrait_scale` slider writes to 2 decimal places; refreshed backdrops on all 6 scaled tooltips and shown portraits inside `TT:ApplyTooltipScale()`; and hooked `UI_SCALE_CHANGED` and `DISPLAY_SIZE_CHANGED`.
-- **Packaging & Texture Allow-List:** Fixed the stray `aw#` typo on line 1 of `.gitattributes` and registered `Media/Borders/Tooltip-BigBorder.blp` in `Tests/harness/textures.txt` and `Tools/verify_release.sh`.
+- **Packaging, Default Border & Texture Allow-List:** Fixed the stray `aw#` typo on line 1 of `.gitattributes`, registered `Media/Borders/Tooltip-BigBorder.blp` (`BigBorder`) in `Tests/harness/textures.txt` and `Tools/verify_release.sh`, and set `BigBorder` (`Tooltip-BigBorder.blp`) at `12px` as the default tooltip border (`DEFAULTS`, `TT:GetDefaultTooltipBorder`, `main.lua`, `dashboard.lua`, `Locale/enUS.lua`).
 
 ## [1.1.6] — 2026-12-09
 

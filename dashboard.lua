@@ -3025,12 +3025,12 @@ local function createDashboard()
                 or TacoTipConfig.tooltip_background_texture or "Interface\\Tooltips\\UI-Tooltip-Background"
             local borderTex = (TT.GetResolvedTooltipBorder and TT:GetResolvedTooltipBorder())
             if (borderTex == nil) then
-                borderTex = TacoTipConfig.tooltip_border_texture or "Interface\\Tooltips\\UI-Tooltip-Border"
+                borderTex = TacoTipConfig.tooltip_border_texture or "Interface\\AddOns\\TacoTip\\Media\\Borders\\Tooltip-BigBorder.blp"
             end
             local hasBorder = (borderTex ~= nil and borderTex ~= "")
             local edgeFile = hasBorder and borderTex or nil
             local edgeSize = hasBorder and ((TT.GetResolvedTooltipBorderEdgeSize and TT:GetResolvedTooltipBorderEdgeSize())
-                or TacoTipConfig.tooltip_border_edge_size or 16) or 0
+                or TacoTipConfig.tooltip_border_edge_size or 12) or 0
             local rawInset = tonumber(TacoTipConfig and TacoTipConfig.tooltip_border_inset) or 0
             local clampedInset = math.max(-16, math.min(16, math.floor(rawInset + 0.5)))
             local previewInset = math.max(-10, math.min(10, clampedInset))
@@ -3390,7 +3390,7 @@ local function createDashboard()
 
         syncControls.tooltip_border_edge_size = createDashboardSlider(appChild, "Border Thickness",
             "Pixel thickness of the tooltip border edge (4 to 48 px; default 20 px).", 4, 48, 1,
-            TacoTipConfig.tooltip_border_edge_size or DEFAULTS.tooltip_border_edge_size or 20, function(v)
+            TacoTipConfig.tooltip_border_edge_size or DEFAULTS.tooltip_border_edge_size or 12, function(v)
                 TacoTipConfig.tooltip_border_edge_size = v
                 onSettingChanged()
             end, function(v) return tostring(v) .. " px" end)
@@ -5178,7 +5178,7 @@ local function createDashboard()
         if (syncControls.tooltip_border_edge_size) then
             local declaredEdge = TT and TT.GetDeclaredTooltipBorderEdgeSize and TT:GetDeclaredTooltipBorderEdgeSize()
             syncControls.tooltip_border_edge_size:SetValueSilently(
-                declaredEdge or TacoTipConfig.tooltip_border_edge_size or DEFAULTS.tooltip_border_edge_size or 16)
+                declaredEdge or TacoTipConfig.tooltip_border_edge_size or DEFAULTS.tooltip_border_edge_size or 12)
         end
         if (syncControls.tooltip_border_inset) then
             syncControls.tooltip_border_inset:SetValueSilently(

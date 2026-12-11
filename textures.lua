@@ -190,7 +190,7 @@ TT.builtinStatusBarTextures = {
 -- Resolved lazily and defensively: it must never raise on the way, and the
 -- library may not be present yet.
 function TT:GetDefaultTooltipBorder()
-    return "Interface\\Tooltips\\UI-Tooltip-Border"
+    return "Interface\\AddOns\\TacoTip\\Media\\Borders\\Tooltip-BigBorder.blp"
 end
 
 -- Per-client default background, for the same reason. Only consumed on the legacy

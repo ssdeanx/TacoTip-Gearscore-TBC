@@ -2175,8 +2175,8 @@ do
         if (backdrop) then backdrop._tacoTipBackdropSig = nil end
         settlePair(PAIR)
         local info = (backdrop and backdrop.__backdropInfo) or {}
-        check("the border edge size falls back to the shipped default (16)",
-            info.edgeSize == 16, "edgeSize=" .. tostring(info.edgeSize))
+        check("the border edge size falls back to the shipped default (12)",
+            info.edgeSize == 12, "edgeSize=" .. tostring(info.edgeSize))
         TT.GetResolvedTooltipBorderEdgeSize = savedResolver
         CFG.tooltip_border_edge_size = savedSize
         if (backdrop) then backdrop._tacoTipBackdropSig = savedSig end

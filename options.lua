@@ -104,8 +104,8 @@ local DEFAULTS = {
     tooltip_background_alpha = 0.85,
     tooltip_background_texture = "Interface\\Tooltips\\UI-Tooltip-Background",
     tooltip_background_tile_size = 16,
-    tooltip_border_texture = "Interface\\Tooltips\\UI-Tooltip-Border",
-    tooltip_border_edge_size = 20,
+    tooltip_border_texture = "Interface\\AddOns\\TacoTip\\Media\\Borders\\Tooltip-BigBorder.blp",
+    tooltip_border_edge_size = 12,
     tooltip_border_inset = 0,
     tooltip_scale = 1,
     tooltip_portrait = true,
@@ -1189,7 +1189,7 @@ function TT:GetResolvedTooltipBorderEdgeSize()
         -- cannot change a declared size.
         return math.floor(configured)
     end
-    return 16
+    return 12
 end
 
 -- The edge size a border choice declares for itself, or nil when it defers to
@@ -3055,7 +3055,7 @@ local function buildTooltipsPage()
     controls.tooltipBorderEdgeSize = createOptionsSlider(content, nil,
         L["OPTIONS_TOOLTIP_BORDER_THICKNESS"] or "Border thickness",
         L["OPTIONS_TOOLTIP_BORDER_THICKNESS_DESC"] or
-        "Control how thick the tooltip border appears. Higher values create a wider, more prominent border edge. Default is 16px.",
+        "Control how thick the tooltip border appears. Higher values create a wider, more prominent border edge. Default is 12px.",
         function(value)
             TacoTipConfig.tooltip_border_edge_size = value
         end, 4, 48, 1)

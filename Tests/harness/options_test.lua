@@ -818,8 +818,8 @@ do
     local locales = rawget(REALG, "TACOTIP_LOCALES") or {}
     local enUS = locales["enUS"] or {}
     local desc = enUS["OPTIONS_TOOLTIP_BORDER_THICKNESS_DESC"]
-    check("the border-thickness description states the shipped default (16px)",
-        type(desc) == "string" and desc:find("16px", 1, true) ~= nil,
+    check("the border-thickness description states the shipped default (12px)",
+        type(desc) == "string" and desc:find("12px", 1, true) ~= nil,
         "desc=" .. tostring(desc))
     local active = rawget(REALG, "TACOTIP_LOCALE") or {}
     local activeDesc = active["OPTIONS_TOOLTIP_BORDER_THICKNESS_DESC"]
@@ -832,31 +832,31 @@ do
     local prevSize = CFG.tooltip_border_edge_size
     -- A plain border texture: a themed one declares its own edge size and
     -- never reaches the fallback this is about.
-    CFG.tooltip_border_texture = "Interface\\Tooltips\\UI-Tooltip-Border"
+    CFG.tooltip_border_texture = "Interface\\AddOns\\TacoTip\\Media\\Borders\\Tooltip-BigBorder.blp"
     CFG.tooltip_border_edge_size = nil
     TT:InvalidateResolvedMediaCache()
-    check("the border-thickness resolver falls back to the shipped default (16)",
-        TT:GetResolvedTooltipBorderEdgeSize() == 16,
+    check("the border-thickness resolver falls back to the shipped default (12)",
+        TT:GetResolvedTooltipBorderEdgeSize() == 12,
         "got " .. tostring(TT:GetResolvedTooltipBorderEdgeSize()))
 
     -- An out-of-range saved value is sanitised back to the same default.
     CFG.tooltip_border_edge_size = 999
-    check("an out-of-range saved edge size resolves to the shipped default (16)",
-        TT:GetResolvedTooltipBorderEdgeSize() == 16,
+    check("an out-of-range saved edge size resolves to the shipped default (12)",
+        TT:GetResolvedTooltipBorderEdgeSize() == 12,
         "got " .. tostring(TT:GetResolvedTooltipBorderEdgeSize()))
 
-    -- A fresh profile: the default is copied in, and it is 20.
+    -- A fresh profile: the default is copied in, and it is 12.
     local fresh = {}
     TT:ApplyConfigDefaults(fresh)
-    check("a fresh profile resolves to the shipped default (20)",
-        fresh.tooltip_border_edge_size == 20,
+    check("a fresh profile resolves to the shipped default (12)",
+        fresh.tooltip_border_edge_size == 12,
         "got " .. tostring(fresh.tooltip_border_edge_size))
 
     -- A player's own setting still wins, so an existing profile's border does
     -- not change.
-    CFG.tooltip_border_edge_size = 12
+    CFG.tooltip_border_edge_size = 16
     check("a configured edge size still wins over the default",
-        TT:GetResolvedTooltipBorderEdgeSize() == 12,
+        TT:GetResolvedTooltipBorderEdgeSize() == 16,
         "got " .. tostring(TT:GetResolvedTooltipBorderEdgeSize()))
 
     CFG.tooltip_border_texture = prevTexture
@@ -885,7 +885,7 @@ do
     -- file-local: SlashCmdList is what WoW itself invokes for /tacotip.
     rawget(REALG, "SlashCmdList").TACOTIP("reset")
     check("reset invalidates the resolved-media cache",
-        TT:GetResolvedTooltipBorder() == "Interface\\Tooltips\\UI-Tooltip-Border",
+        TT:GetResolvedTooltipBorder() == "Interface\\AddOns\\TacoTip\\Media\\Borders\\Tooltip-BigBorder.blp",
         "after reset=" .. tostring(TT:GetResolvedTooltipBorder()))
 end
 
