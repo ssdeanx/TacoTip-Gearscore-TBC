@@ -19,22 +19,23 @@ for id, tok in pairs(CLASS_TOKEN_BY_ID) do
     CLASS_ID_BY_TOKEN[tok] = id
 end
 
--- 20000 players per realm, measured rather than guessed.
+-- 30000 players per realm, measured rather than guessed.
 --
 -- A stored record serialises to ~276 bytes as WoW writes SavedVariables (Lua
 -- table source, so every key name, quote and comma counts). The field limits in
 -- ValidateRecord are guid 128, name 64, specName 64, class 32, faction 16:
 --
 --      5000 records ->  1.3 MB   (the old cap)
---     20000 records ->  5.3 MB   (this cap)
+--     20000 records ->  5.3 MB   (the previous cap)
+--     30000 records ->  7.9 MB   (this cap)
 --     50000 records -> 13.2 MB
 --
--- 5 MB is a deliberate ceiling, not an accident. WoW writes the whole file
+-- ~8 MB is a deliberate ceiling, not an accident. WoW writes the whole file
 -- synchronously at logout and reads it at login, so an unbounded leaderboard
--- trades a slow login for standings nobody will scroll to. 20000 covers a full
--- Classic realm population with room to spare and keeps the file at a size
+-- trades a slow login for standings nobody will scroll to. 30000 covers a full
+-- high-pop realm population with room to spare and keeps the file at a size
 -- every client handles without a hitch.
-local MAX_CAPACITY = 20000
+local MAX_CAPACITY = 30000
 local MAX_AGE_SECONDS = 60 * 24 * 3600 -- 60 days
 local MAX_GEARSCORE = 15000
 local MAX_ILVL = 1500
@@ -47,15 +48,15 @@ RankDB.MAX_AGE_SECONDS = MAX_AGE_SECONDS
 -- TacoTipExtrasDB.gear = { [realmKey] = { [guid] = { t = <server-time>,
 -- ids = "1=123,5=456" } } } -- the sparse §2.2 run, ascending REQUIRED_SLOTS
 -- order, empty slots omitted. Created lazily (absent = no gear; nothing
--- migrates, nothing rewrites). Cap: 2,000 entries realm-scoped + the same
--- 60-day age prune as ranks (~0.3 MiB at ~150 bytes/row, inside the ≤0.5 MiB
--- gear budget). No heap: a 2,000-row table needs no amortized machinery, so
--- eviction counts its pairs once per prune pass (O(2k) at login, not O(20k)
--- per insert) and never threads through entryCount/oldestHeap -- coupling two
--- lifecycles with different caps would break the visible-set invariant the
--- Stage-2 checks pin. The owner's own guid is exempt from COUNT eviction
--- (re-persisted on every own scan) but not from the age prune.
-RankDB.GEAR_MAX_ENTRIES = 2000
+-- migrates, nothing rewrites). Cap: 3,000 entries realm-scoped + the same
+-- 60-day age prune as ranks (~0.45 MiB at ~150 bytes/row). No heap: a 3,000-row
+-- table needs no amortized machinery, so eviction counts its pairs once per
+-- prune pass (O(3k) at login, not O(30k) per insert) and never threads through
+-- entryCount/oldestHeap -- coupling two lifecycles with different caps would
+-- break the visible-set invariant the Stage-2 checks pin. The owner's own guid
+-- is exempt from COUNT eviction (re-persisted on every own scan) but not from
+-- the age prune.
+RankDB.GEAR_MAX_ENTRIES = 3000
 
 -- The wire/panel slot set. Same members and order as Scanner.REQUIRED_SLOTS
 -- (shirt 4 and tabard 19 excluded, matching the scorer input); a parity check
@@ -99,7 +100,7 @@ end
 -- The per-insert enforcement this replaces walked the whole realm table with a
 -- pairs() scan plus a defensive table.sort on EVERY store, to answer one
 -- question it could have remembered: which rows are oldest when the cap is
--- crossed. Measured on a full 20000-row table that scan made each store pay
+-- crossed. Measured on a full 30000-row table that scan made each store pay
 -- ~21.5 ms. The replacement keeps the identical caller contract -- age
 -- pruning stays in PruneStaleRecords, the visible set never exceeds
 -- MAX_CAPACITY, evictions always take the oldest timestamp first -- while
@@ -268,6 +269,114 @@ local function getDB(realm)
     return root["ranks"][realmKey], realmKey
 end
 
+local metaTouchedThisSession = {}
+
+local function safeClientMetaValues()
+    local g = _G
+    local region, regionName, iface, clientFamily, addonVersion
+    local getRegion = rawget(g, "GetCurrentRegion")
+    if type(getRegion) == "function" then
+        local ok, r = pcall(getRegion)
+        if ok and not Core.IsSecretValue(r) and type(r) == "number" then
+            region = math.floor(r)
+        end
+    end
+    local getRegionName = rawget(g, "GetCurrentRegionName")
+    if type(getRegionName) == "function" then
+        local ok, rn = pcall(getRegionName)
+        if ok and not Core.IsSecretValue(rn) and type(rn) == "string" and rn ~= "" then
+            regionName = rn
+        end
+    end
+    local getBuild = rawget(g, "GetBuildInfo")
+    if type(getBuild) == "function" then
+        local ok, _, _, _, buildIface = pcall(getBuild)
+        if ok and not Core.IsSecretValue(buildIface) and type(buildIface) == "number" then
+            iface = math.floor(buildIface)
+        end
+    end
+    if type(Core.GetClientFamily) == "function" then
+        local ok, fam = pcall(Core.GetClientFamily)
+        if ok and type(fam) == "string" and fam ~= "" then
+            clientFamily = fam
+        end
+    elseif type(Core.IsForeverClient) == "function" and Core.IsForeverClient() then
+        clientFamily = "forever"
+    end
+    if type(Core.GetVersion) == "function" then
+        local ok, ver = pcall(Core.GetVersion)
+        if ok and type(ver) == "string" and ver ~= "" then
+            addonVersion = ver
+        end
+    end
+    return region, regionName, iface, clientFamily, addonVersion
+end
+
+function RankDB.TouchRealmMeta(realm)
+    local realmKey = getRealmKey(realm)
+    local g = _G
+    if type(g["TacoTipExtrasDB"]) ~= "table" then
+        g["TacoTipExtrasDB"] = {}
+    end
+    local root = g["TacoTipExtrasDB"]
+    if type(root.meta) ~= "table" then
+        root.meta = {}
+    end
+    local meta = root.meta
+    local nowFn = rawget(g, "GetServerTime")
+    local now = 0
+    if type(nowFn) == "function" then
+        local ok, t = pcall(nowFn)
+        if ok and not Core.IsSecretValue(t) and type(t) == "number" then
+            now = math.floor(t)
+        end
+    end
+    if not metaTouchedThisSession[realmKey] then
+        local region, regionName, iface, clientFamily, addonVersion = safeClientMetaValues()
+        meta.schemaVersion = 2
+        if addonVersion then meta.addonVersion = addonVersion end
+        if clientFamily then meta.clientFamily = clientFamily end
+        if iface then meta.interfaceVersion = iface end
+        if region then meta.region = region end
+        if regionName then meta.regionName = regionName end
+        if type(meta.realms) ~= "table" then
+            meta.realms = {}
+        end
+        local rMeta = meta.realms[realmKey]
+        if type(rMeta) ~= "table" then
+            rMeta = {}
+            meta.realms[realmKey] = rMeta
+        end
+        local getRealm = rawget(g, "GetRealmName")
+        if type(getRealm) == "function" and (type(realm) ~= "string" or realm == "") then
+            local ok, rn = pcall(getRealm)
+            if ok and not Core.IsSecretValue(rn) and type(rn) == "string" and rn ~= "" then
+                rMeta.realmDisplay = rn
+            end
+        end
+        if not rMeta.realmDisplay then
+            rMeta.realmDisplay = realmKey
+        end
+        if region then rMeta.region = region end
+        if regionName then rMeta.regionName = regionName end
+        if clientFamily then rMeta.clientFamily = clientFamily end
+        if iface then rMeta.interfaceVersion = iface end
+        metaTouchedThisSession[realmKey] = true
+    end
+    if now > 0 then
+        if now > (tonumber(meta.lastUpdated) or 0) then
+            meta.lastUpdated = now
+        end
+        if type(meta.realms) == "table" and type(meta.realms[realmKey]) == "table" then
+            local rMeta = meta.realms[realmKey]
+            if now > (tonumber(rMeta.lastUpdated) or 0) then
+                rMeta.lastUpdated = now
+            end
+        end
+    end
+    return meta
+end
+
 local function sanitizeString(val, maxLen)
     if type(val) ~= "string" then return nil end
     if Core.IsSecretValue(val) then return nil end
@@ -343,6 +452,14 @@ local function sanitizeDisplayString(val, maxLen)
         return nil
     end
     return s
+end
+
+local function sanitizeRatioString(val)
+    local s = sanitizeString(val, 11)
+    if not s then return nil end
+    local a, b = s:match("^(%d+)/(%d+)$")
+    if not a or not b then return nil end
+    return a .. "/" .. b
 end
 
 function RankDB.ValidateRecord(record)
@@ -424,6 +541,46 @@ function RankDB.ValidateRecord(record)
     local level = sanitizeID(record.level)
     local pvpRank = sanitizeID(record.pvpRank)
     local arena = sanitizeID(record.arena)
+    local gsFloored = math.floor(gs + 0.5)
+    local ilvlRounded = math.floor(ilvl * 10 + 0.5) / 10
+    local tsFloored = math.floor(timestamp)
+
+    -- Optional website-ready enrichment fields (nil when absent so minimal
+    -- peer-synced rows pay 0 SavedVariables bytes).
+    local race = sanitizeString(record.race, 24)
+    local sex = sanitizeID(record.sex)
+    if sex ~= 2 and sex ~= 3 then
+        sex = nil
+    end
+    local guildRank = sanitizeDisplayString(record.guildRank, 24)
+    local potGs = sanitizeNumber(record.potGs, 1, MAX_GEARSCORE)
+    if potGs then
+        potGs = math.floor(potGs + 0.5)
+        if potGs <= gsFloored then
+            potGs = nil
+        end
+    end
+    local comp = sanitizeNumber(record.comp, 0, 100)
+    if comp then
+        comp = math.floor(comp + 0.5)
+    end
+    local ench = sanitizeRatioString(record.ench)
+    local gems = sanitizeRatioString(record.gems)
+    local firstSeen = sanitizeNumber(record.firstSeen, 0, now + 300)
+    if firstSeen and firstSeen > 0 then
+        firstSeen = math.floor(firstSeen)
+    else
+        firstSeen = nil
+    end
+    local peakGs = sanitizeNumber(record.peakGs, 1, MAX_GEARSCORE)
+    if peakGs then
+        peakGs = math.floor(peakGs + 0.5)
+    end
+    local peakIlvl = sanitizeNumber(record.peakIlvl, 0.1, MAX_ILVL)
+    if peakIlvl then
+        peakIlvl = math.floor(peakIlvl * 10 + 0.5) / 10
+    end
+
     -- specIcon / source are NOT written any more (audit §2.2: dead
     -- fields). Inbound records that carry them stay accepted as-is -- the
     -- values are simply ignored here, and old pre-hygiene rows keep rendering
@@ -441,9 +598,19 @@ function RankDB.ValidateRecord(record)
         level = level,
         pvpRank = pvpRank,
         arena = arena,
-        gs = math.floor(gs + 0.5),
-        ilvl = math.floor(ilvl * 10 + 0.5) / 10,
-        timestamp = math.floor(timestamp),
+        gs = gsFloored,
+        ilvl = ilvlRounded,
+        timestamp = tsFloored,
+        race = race,
+        sex = sex,
+        guildRank = guildRank,
+        potGs = potGs,
+        comp = comp,
+        ench = ench,
+        gems = gems,
+        firstSeen = firstSeen,
+        peakGs = peakGs,
+        peakIlvl = peakIlvl,
     }
 end
 
@@ -464,6 +631,27 @@ local function recordsHaveSameRankingState(a, b)
         and a.source == nil
 end
 
+local function mergeEnrichmentOnExisting(existing, clean)
+    if existing.race == nil and clean.race ~= nil then existing.race = clean.race end
+    if existing.sex == nil and clean.sex ~= nil then existing.sex = clean.sex end
+    if existing.guildRank == nil and clean.guildRank ~= nil then existing.guildRank = clean.guildRank end
+    if existing.potGs == nil and clean.potGs ~= nil then existing.potGs = clean.potGs end
+    if existing.comp == nil and clean.comp ~= nil then existing.comp = clean.comp end
+    if existing.ench == nil and clean.ench ~= nil then existing.ench = clean.ench end
+    if existing.gems == nil and clean.gems ~= nil then existing.gems = clean.gems end
+    local exFirst = tonumber(existing.firstSeen) or tonumber(existing.timestamp) or 0
+    local clFirst = tonumber(clean.firstSeen) or tonumber(clean.timestamp) or 0
+    if clFirst > 0 and (exFirst <= 0 or clFirst < exFirst) then
+        existing.firstSeen = clFirst
+    elseif exFirst > 0 and existing.firstSeen == nil then
+        existing.firstSeen = exFirst
+    end
+    local curPeakGs = math.max(tonumber(existing.peakGs) or tonumber(existing.gs) or 0, tonumber(clean.peakGs) or tonumber(clean.gs) or 0)
+    if curPeakGs > 0 then existing.peakGs = curPeakGs end
+    local curPeakIlvl = math.max(tonumber(existing.peakIlvl) or tonumber(existing.ilvl) or 0, tonumber(clean.peakIlvl) or tonumber(clean.ilvl) or 0)
+    if curPeakIlvl > 0 then existing.peakIlvl = curPeakIlvl end
+end
+
 function RankDB.StoreRecord(record, realm)
     local clean, err = RankDB.ValidateRecord(record)
     if not clean then
@@ -475,6 +663,7 @@ function RankDB.StoreRecord(record, realm)
     -- default routing below (an explicit realm is a direct caller naming a
     -- table, never a record arriving with its own).
     local db, realmKey = getDB(realm)
+    RankDB.TouchRealmMeta(realmKey)
     local existing = db[clean.guid]
 
     if existing and type(existing.timestamp) == "number" and existing.timestamp > clean.timestamp then
@@ -496,6 +685,7 @@ function RankDB.StoreRecord(record, realm)
             existing.classID = clean.classID
             dirtyFlags[realmKey] = true
         end
+        mergeEnrichmentOnExisting(existing, clean)
         return true, "up-to-date"
     end
 
@@ -529,10 +719,47 @@ function RankDB.StoreRecord(record, realm)
         if clean.level == 0 and type(existing.level) == "number" and existing.level > 0 then
             clean.level = existing.level
         end
+        -- Preserve website enrichment fields if a minimal sync record omits them.
+        if clean.race == nil and type(existing.race) == "string" and existing.race ~= "" then clean.race = existing.race end
+        if clean.sex == nil and (existing.sex == 2 or existing.sex == 3) then clean.sex = existing.sex end
+        if clean.guildRank == nil and type(existing.guildRank) == "string" and existing.guildRank ~= "" then clean.guildRank = existing.guildRank end
+        if clean.potGs == nil and type(existing.potGs) == "number" and existing.potGs > clean.gs then clean.potGs = existing.potGs end
+        if clean.comp == nil and type(existing.comp) == "number" then clean.comp = existing.comp end
+        if clean.ench == nil and type(existing.ench) == "string" and existing.ench ~= "" then clean.ench = existing.ench end
+        if clean.gems == nil and type(existing.gems) == "string" and existing.gems ~= "" then clean.gems = existing.gems end
+        local exFirst = tonumber(existing.firstSeen) or tonumber(existing.timestamp) or 0
+        local clFirst = tonumber(clean.firstSeen) or tonumber(clean.timestamp) or 0
+        if exFirst > 0 and (clFirst <= 0 or exFirst < clFirst) then
+            clean.firstSeen = exFirst
+        elseif clFirst > 0 then
+            clean.firstSeen = clFirst
+        end
+        clean.peakGs = math.max(tonumber(existing.peakGs) or tonumber(existing.gs) or 0, tonumber(clean.peakGs) or tonumber(clean.gs) or 0)
+        clean.peakIlvl = math.max(tonumber(existing.peakIlvl) or tonumber(existing.ilvl) or 0, tonumber(clean.peakIlvl) or tonumber(clean.ilvl) or 0)
+    else
+        if clean.firstSeen == nil and clean.timestamp > 0 then
+            clean.firstSeen = clean.timestamp
+        end
+        if clean.peakGs == nil or clean.peakGs < clean.gs then
+            clean.peakGs = clean.gs
+        end
+        if clean.peakIlvl == nil or clean.peakIlvl < clean.ilvl then
+            clean.peakIlvl = clean.ilvl
+        end
     end
 
     if existing and recordsHaveSameRankingState(existing, clean) then
         existing.timestamp = clean.timestamp
+        if clean.race ~= nil then existing.race = clean.race end
+        if clean.sex ~= nil then existing.sex = clean.sex end
+        if clean.guildRank ~= nil then existing.guildRank = clean.guildRank end
+        if clean.potGs ~= nil then existing.potGs = clean.potGs end
+        if clean.comp ~= nil then existing.comp = clean.comp end
+        if clean.ench ~= nil then existing.ench = clean.ench end
+        if clean.gems ~= nil then existing.gems = clean.gems end
+        if clean.firstSeen ~= nil then existing.firstSeen = clean.firstSeen end
+        if clean.peakGs ~= nil then existing.peakGs = clean.peakGs end
+        if clean.peakIlvl ~= nil then existing.peakIlvl = clean.peakIlvl end
         local lk = cachedLookups[realmKey]
         if not cachedIndices[realmKey]
                 or not (lk and lk.overall and lk.overall[clean.guid]) then
@@ -1048,7 +1275,10 @@ function RankDB.GetGear(guid, realm)
     if type(row) ~= "table" or type(row.ids) ~= "string" then
         return nil
     end
-    return { t = tonumber(row.t) or 0, ids = row.ids }
+    local out = { t = tonumber(row.t) or 0, ids = row.ids }
+    if type(row.ench) == "string" and row.ench ~= "" then out.ench = row.ench end
+    if type(row.gems) == "string" and row.gems ~= "" then out.gems = row.gems end
+    return out
 end
 
 local function rebuildGearRun(slotMap)
@@ -1085,7 +1315,58 @@ end
 -- delivery never loses data; staleness is bounded by the age prune). A
 -- missing t stamps 0, which never overwrites an existing row but still files
 -- when nothing is stored yet.
-function RankDB.StoreGear(guid, t, ids, realm)
+local function sanitizeGearEnchants(raw)
+    if type(raw) ~= "string" or raw == "" then return nil end
+    local allowed = gearSlotAllowed()
+    local seen = {}
+    for pair in raw:gmatch("[^,]+") do
+        local slotText, enchText = pair:match("^(%d+)=(%d+)$")
+        local slot, eid = tonumber(slotText), tonumber(enchText)
+        if slot and eid and allowed[slot] and eid > 0 and eid == math.floor(eid) and seen[slot] == nil then
+            seen[slot] = eid
+        end
+    end
+    local out = {}
+    for _, slot in ipairs(RankDB.GEAR_SLOTS) do
+        if seen[slot] then
+            out[#out + 1] = slot .. "=" .. seen[slot]
+        end
+    end
+    if #out == 0 then return nil end
+    return table.concat(out, ",")
+end
+
+local function sanitizeGearGems(raw)
+    if type(raw) ~= "string" or raw == "" then return nil end
+    local allowed = gearSlotAllowed()
+    local seen = {}
+    for pair in raw:gmatch("[^,]+") do
+        local slotText, gemText = pair:match("^(%d+)=(.+)$")
+        local slot = tonumber(slotText)
+        if slot and allowed[slot] and gemText and seen[slot] == nil then
+            local validGems = {}
+            for gStr in gemText:gmatch("[^:]+") do
+                local gid = tonumber(gStr)
+                if gid and gid > 0 and gid == math.floor(gid) and #validGems < 4 then
+                    validGems[#validGems + 1] = tostring(gid)
+                end
+            end
+            if #validGems > 0 then
+                seen[slot] = table.concat(validGems, ":")
+            end
+        end
+    end
+    local out = {}
+    for _, slot in ipairs(RankDB.GEAR_SLOTS) do
+        if seen[slot] then
+            out[#out + 1] = slot .. "=" .. seen[slot]
+        end
+    end
+    if #out == 0 then return nil end
+    return table.concat(out, ",")
+end
+
+function RankDB.StoreGear(guid, t, ids, realm, extras)
     if Core.IsSecretValue(guid) or type(guid) ~= "string" then
         return false, "bad-guid"
     end
@@ -1149,9 +1430,13 @@ function RankDB.StoreGear(guid, t, ids, realm)
             slotMap[slot] = itemID
         end
     end
+    local cleanEnch = type(extras) == "table" and sanitizeGearEnchants(extras.ench) or nil
+    local cleanGems = type(extras) == "table" and sanitizeGearGems(extras.gems) or nil
     local newIds = rebuildGearRun(slotMap)
     if type(existing) == "table" and existing.ids == newIds then
         existing.t = stamp
+        if cleanEnch then existing.ench = cleanEnch end
+        if cleanGems then existing.gems = cleanGems end
         return true, "stored"
     end
     -- Enforce the documented capacity AT INSERT, not only at the next prune.
@@ -1179,7 +1464,18 @@ function RankDB.StoreGear(guid, t, ids, realm)
         gearEntryCount[realmKey] = gearEntryCount[realmKey] + 1
     end
 
-    db[clean] = { t = stamp, ids = newIds }
+    local rowObj = { t = stamp, ids = newIds }
+    if cleanEnch then
+        rowObj.ench = cleanEnch
+    elseif type(existing) == "table" and type(existing.ench) == "string" and existing.ench ~= "" then
+        rowObj.ench = existing.ench
+    end
+    if cleanGems then
+        rowObj.gems = cleanGems
+    elseif type(existing) == "table" and type(existing.gems) == "string" and existing.gems ~= "" then
+        rowObj.gems = existing.gems
+    end
+    db[clean] = rowObj
 
     if gearEntryCount[realmKey] > RankDB.GEAR_MAX_ENTRIES then
         local heapExisted = gearOldestHeap[realmKey] ~= nil

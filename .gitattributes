@@ -1,4 +1,4 @@
-aw# Packaging attributes — read by `git archive`, not by the game client and not
+# Packaging attributes — read by `git archive`, not by the game client and not
 # by the offline test harness. The add-on root doubles as the development
 # workshop, so every path that is not TacoTip runtime is marked `export-ignore`.
 # `Tools/verify_release.sh` checks the resulting archive is runtime-only; this

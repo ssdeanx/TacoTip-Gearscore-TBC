@@ -959,6 +959,98 @@ local function queueRankSync(guid, unit, classToken, result, sourceTag, levelCel
         end
     end
 
+    local race, sex, guildRank
+    if liveUnit then
+        local uRace = rawget(g, "UnitRace")
+        if type(uRace) == "function" then
+            local okR, _, rEng = pcall(uRace, liveUnit)
+            if okR and not isSecretValue(rEng) and type(rEng) == "string" and rEng ~= "" then
+                race = rEng
+            end
+        end
+        local uSex = rawget(g, "UnitSex")
+        if type(uSex) == "function" then
+            local okS, sVal = pcall(uSex, liveUnit)
+            if okS and not isSecretValue(sVal) and type(sVal) == "number" and (sVal == 2 or sVal == 3) then
+                sex = sVal
+            end
+        end
+        local gInfo = rawget(g, "GetGuildInfo")
+        if type(gInfo) == "function" then
+            local okG, _, rankName = pcall(gInfo, liveUnit)
+            if okG and not isSecretValue(rankName) and type(rankName) == "string" and rankName ~= "" then
+                guildRank = rankName:gsub("[%c;]", ""):match("^%s*(.-)%s*$")
+                if guildRank == "" then guildRank = nil end
+            end
+        end
+    end
+
+    local potGs, comp, enchSummary, gemsSummary
+    if type(result) == "table" and type(result.metrics) == "table" then
+        local potMetric = result.metrics.potentialGS
+        if type(potMetric) == "table" and potMetric.status == "complete"
+                and not isSecretValue(potMetric.value) and type(potMetric.value) == "number" then
+            local pRounded = math.floor(potMetric.value + 0.5)
+            if pRounded > math.floor(gs + 0.5) then
+                potGs = pRounded
+            end
+        end
+        local compMetric = result.metrics.completion
+        if type(compMetric) == "table" and compMetric.status == "complete"
+                and type(compMetric.value) == "table"
+                and not isSecretValue(compMetric.value.displayPercent)
+                and type(compMetric.value.displayPercent) == "number" then
+            comp = compMetric.value.displayPercent
+        end
+    end
+    if type(result) == "table" and type(result.items) == "table" then
+        local eHave, eTot = 0, 0
+        local revSlots = type(revision) == "table" and type(revision.slots) == "table" and revision.slots or nil
+        for slotID, itemRes in pairs(result.items) do
+            if type(itemRes) == "table" then
+                local me = itemRes.missingEnchant
+                if type(me) == "table" and me.status == "complete" then
+                    if me.value == true then
+                        eTot = eTot + 1
+                    else
+                        local sCell = revSlots and revSlots[slotID]
+                        local pe = type(sCell) == "table" and sCell.permanentEnchantID or nil
+                        if type(pe) == "table" and pe.status == "complete"
+                                and type(pe.value) == "number" and pe.value > 0 then
+                            eTot = eTot + 1
+                            eHave = eHave + 1
+                        end
+                    end
+                end
+            end
+        end
+        if eTot > 0 then enchSummary = eHave .. "/" .. eTot end
+    end
+    if type(revision) == "table" and type(revision.slots) == "table" then
+        local gHave, gTot = 0, 0
+        for _, sCell in pairs(revision.slots) do
+            if type(sCell) == "table" then
+                local sk = sCell.sockets
+                if type(sk) == "table" and sk.status == "complete" and type(sk.value) == "table" then
+                    local cap = tonumber(sk.value.capacity) or 0
+                    if cap > 0 then
+                        gTot = gTot + cap
+                        local gemIDs = sk.value.gemIDs
+                        if type(gemIDs) == "table" then
+                            for idx = 1, cap do
+                                local gid = tonumber(gemIDs[idx]) or 0
+                                if gid > 0 then
+                                    gHave = gHave + 1
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        if gTot > 0 then gemsSummary = gHave .. "/" .. gTot end
+    end
+
     rankSync.QueueInspectRecord({
         guid = guid,
         name = pName or "Unknown",
@@ -976,6 +1068,13 @@ local function queueRankSync(guid, unit, classToken, result, sourceTag, levelCel
         gs = gs,
         ilvl = ilvl,
         timestamp = ts,
+        race = race,
+        sex = sex,
+        guildRank = guildRank,
+        potGs = potGs,
+        comp = comp,
+        ench = enchSummary,
+        gems = gemsSummary,
         source = sourceTag or "inspect",
         skipBroadcast = type(meta) == "table" and meta.skipBroadcast == true or false,
         deferTooltipRefresh = type(meta) == "table" and meta.deferTooltipRefresh == true or false,
@@ -1757,7 +1856,37 @@ local function capture(targetGeneration)
                     and lastLocalGearWrite.guid == playerGUID
                     and lastLocalGearWrite.blob == blob
                     and lastLocalGearWrite.t == gearT) then
-                    local okGear = pcall(namespace.RankDB.StoreGear, playerGUID, gearT, blob)
+                    local enchPairs, gemPairs = {}, {}
+                    if type(revision) == "table" and type(revision.slots) == "table" then
+                        for _, sID in ipairs(REQUIRED_SLOTS) do
+                            local sCell = revision.slots[sID]
+                            if type(sCell) == "table" then
+                                local pe = sCell.permanentEnchantID
+                                if type(pe) == "table" and pe.status == "complete"
+                                        and type(pe.value) == "number" and pe.value > 0 then
+                                    enchPairs[#enchPairs + 1] = sID .. "=" .. math.floor(pe.value)
+                                end
+                                local sk = sCell.sockets
+                                if type(sk) == "table" and sk.status == "complete"
+                                        and type(sk.value) == "table" and type(sk.value.gemIDs) == "table" then
+                                    local gList = {}
+                                    for _, gid in ipairs(sk.value.gemIDs) do
+                                        if type(gid) == "number" and gid > 0 then
+                                            gList[#gList + 1] = tostring(math.floor(gid))
+                                        end
+                                    end
+                                    if #gList > 0 then
+                                        gemPairs[#gemPairs + 1] = sID .. "=" .. table.concat(gList, ":")
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    local gearExtras = (#enchPairs > 0 or #gemPairs > 0) and {
+                        ench = (#enchPairs > 0) and table.concat(enchPairs, ",") or nil,
+                        gems = (#gemPairs > 0) and table.concat(gemPairs, ",") or nil,
+                    } or nil
+                    local okGear = pcall(namespace.RankDB.StoreGear, playerGUID, gearT, blob, nil, gearExtras)
                     if okGear then
                         lastLocalGearWrite = { guid = playerGUID, blob = blob, t = gearT }
                     end

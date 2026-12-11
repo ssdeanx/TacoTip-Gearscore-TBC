@@ -1,9 +1,9 @@
 # TacoTip — Project Memory
 
-> **Version:** `1.1.6` | **CurseForge ID:** `1555962` | **License:** MIT (`AcidBomb` & `kebabstorm`)  
+> **Version:** `1.1.7` | **CurseForge ID:** `1555962` | **License:** MIT (`AcidBomb` & `kebabstorm`)  
 > **Upstream Lineage:** Based on original TacoTip by `kebabstorm` (`https://www.curseforge.com/wow/addons/tacotip-gearscore-talents`) and `GearScoreLite` (`Mirrikat45 & others`)  
 > **Supported Interfaces:** `11509` (Classic Era / SoD), `20506` (TBC Anniversary), `38002` (WotLK Titanforge), `16001` (WoW Forever / Camelot), `120105` & `120107` (Retail)  
-> **Companion Addon:** `TacoTip_Extras/` (`v1.4.0`, separate package & CurseForge project — see [TacoTip_Extras/MEMORY.md](file:///home/sam/TacoTip-Gearscore-TBC/TacoTip_Extras/MEMORY.md))
+> **Companion Addon:** `TacoTip_Extras/` (`v1.4.1`, separate package & CurseForge project — see [TacoTip_Extras/MEMORY.md](file:///home/sam/TacoTip-Gearscore-TBC/TacoTip_Extras/MEMORY.md))
 
 ---
 
@@ -17,11 +17,12 @@ TacoTip runs a single codebase across five WoW client families, loaded in strict
    - [gearscore.lua](file:///home/sam/TacoTip-Gearscore-TBC/gearscore.lua) (`_G.TT_GS`): Item/player GearScore & HunterScore calculators (`GetQuality`, `GetItemScoreFromInfo`, `GetItemScore`, `GetItemHunterScore`, `GetScore`), early slash bootstrap (`registerBootstrapSlash`), and throttled `RequestLoadItemDataByID` (`2.0s` cooldown).
    - [pawn.lua](file:///home/sam/TacoTip-Gearscore-TBC/pawn.lua) (`_G.TT_PAWN`): Client-aware Pawn scale bridge (`GetItemScore`, `GetScore`), dual-spec caching, and throttled late-load handling.
    - [textures.lua](file:///home/sam/TacoTip-Gearscore-TBC/textures.lua): Built-in/SharedMedia catalog (`LSM`), UTF-8 script detection (`detectScripts`), and font fallback resolver (`PickScriptFont`, `GetScriptFontPath`) mapping Cyrillic → `Media/Fonts/NotoSans-Regular.ttf`, Chinese → `WenQuanYiMicroHei.ttf`, Korean → `NanumGothic-Regular.ttf` (with `FRIZQT__`/`Expressway`/`Roboto`/`MORPHEUS`/`SKURRI` marked as non-CJK/Cyrillic/Hangul).
-   - [options.lua](file:///home/sam/TacoTip-Gearscore-TBC/options.lua): Config `DEFAULTS`, `SafeSanitizeConfig`, final `/tacotip` / `/tt` slash router (`registerSlashCommands`), 4 Blizzard Settings canvas pages, and lazy `/tt` standalone dashboard (`createDashboard`).
-   - [main.lua](file:///home/sam/TacoTip-Gearscore-TBC/main.lua) (`_G.TT`): Tooltip lifecycle (`onTooltipSetUnit` decomposed via `TT._formatPlayerIdentityAndIcons` / `_appendUnitTalentLines` / `_appendUnitZoneRow` / `_renderTooltipPowerBar`, `itemToolTipHook`, `onTooltipShow`, `FriendsTooltip`, World Map pins), script font pass, secret guards, `FojjiCore` / `BetterBlizzFrames` suppression, inspect cache integration, GS/Pawn memoization, PaperDoll/Inspect overlays + Forever stats footer, mover UI (`TacoTipDragButton`), and event handlers.
+   - [options.lua](file:///home/sam/TacoTip-Gearscore-TBC/options.lua): Config `DEFAULTS`, `SafeSanitizeConfig`, final `/tacotip` / `/tt` slash router (`registerSlashCommands`), 4 Blizzard Settings canvas pages, and shared `TT._ui` UI primitives.
+   - [main.lua](file:///home/sam/TacoTip-Gearscore-TBC/main.lua) (`_G.TT`): Tooltip lifecycle (`onTooltipSetUnit` decomposed via `TT._formatPlayerIdentityAndIcons` / `_appendUnitTalentLines` / `_appendUnitZoneRow` / `_renderTooltipPowerBar`, `itemToolTipHook`, `onTooltipShow`, `FriendsTooltip`, World Map pins), script font pass, secret guards, `FojjiCore` / `BetterBlizzFrames` suppression, inspect cache integration, GS/Pawn memoization, PaperDoll/Inspect overlays + Forever stats footer, mover UI (`TacoTipDragButton`), pixel-grid scaling (`GetPixelSize`, `SnapToPixel`, `SnapTextureToPixelGrid`, `SnapBackdropToPixelGrid`), and event handlers (`UI_SCALE_CHANGED`, `DISPLAY_SIZE_CHANGED`).
    - [diagnostics.lua](file:///home/sam/TacoTip-Gearscore-TBC/diagnostics.lua): `/tt diag` / `/tt report` collector & Markdown/JSON redacted exporters.
    - [progression.lua](file:///home/sam/TacoTip-Gearscore-TBC/progression.lua): 10-trophy Gear Progression & Upgrade Chronicle engine (`EvaluatePlayerEquipment` resolving `C_Item.GetItemInfo` first for Forever/Retail rarity), extracted from `main.lua` in v1.1.4.
    - [profiles.lua](file:///home/sam/TacoTip-Gearscore-TBC/profiles.lua): Pure Lua 5.1 shareable settings profile codec (`!TT1!<adler32>!<base64>`), strict `DEFAULTS` allowlist, Preview/Import/Undo, and client-family gating (`/tt profile`).
+   - [dashboard.lua](file:///home/sam/TacoTip-Gearscore-TBC/dashboard.lua): Standalone `/tt` `1120×680` dashboard UI (`createDashboard`, `TT:ShowStandaloneDashboard`, `TT:ToggleStandaloneDashboard`, `TT:GetDashboardFrame`, `TT:GetForeverProgressSection`), extracted from `options.lua` in v1.1.7.
 
 ---
 
@@ -70,7 +71,7 @@ All WoW API verification references read-only `/home/sam/wow-ui-source` (`origin
 
 ## 5. Options, `/tt` Dashboard, Overlays, Progression & Diagnostics
 
-- **Dashboard (`/tt`, `options.lua`):** `960x580` dark-themed UI (`DASH_CARD_W = 732`) with:
+- **Dashboard (`/tt`, `dashboard.lua`):** `1120×680` dark-themed UI (`178px` sidebar with `158×30` `GameFontHighlight` nav buttons + active gold accent bar, `DASH_CARD_W = 864`) with:
   - **Header Overall GS Bar (`_headerProg`):** Forever displays the calibrated 6-stage `TT.FOREVER_GS_SECTIONS` track (`Leveling 0–550` · `Pre-Raid 550–800` · `Tier 1 800–1000` · `Tier 2 1000–1180` · `Tier 3 1180–1300` · `??? 1300–1500+` dynamic cap), stage bands/dividers, peak marker, and up to `18` clickable snapshot pins.
   - **Tabs:** `General` (3×2 preset grid + Live Summary, combat hiding + modifier key, scale `50–200%`, `instant_fade`, minimap icon, language picker, CVar toggles), `Unit Content`, `Appearance & Bars` (flat font/bar/border/backdrop pickers, `openColorPicker` swatches, alpha/thickness), `Portrait & Icons`, `Positioning` (mutual exclusion between `custom_pos` [4-element literal contract] & `anchor_mouse`, `custom_anchor` corners, live coords), `Character & Inspect` (item-tooltip iLvl/GS/HunterScore + PaperDoll/Inspect X/Y offset nudgers), `Progression` (Hero card, 3-col Milestone Summary, 10 `TROPHY_DEFINITIONS` w/ `def.icon` & lock progress hints, 500-entry filterable Upgrade Chronicle, Snapshot/Export/Clear), optional `Extras` (P2P leaderboard), `Diagnostics` (bordered `/tt diag` viewer + Markdown export), `Community` (copyable URL cards + slash cheat-sheet), and `Reset Defaults` (footer Reset enforces 2-click confirmation).
   - **Engine Features:** `applySearch()` reflows matching rows from `y = 0`, hides empty sections/notices, updates scroll height; `createDashboardSlider` supports `SetValueSilently` & `SetDisabled`; `RefreshDependencyStates()` gates child options.
@@ -91,6 +92,6 @@ All WoW API verification references read-only `/home/sam/wow-ui-source` (`origin
 
 - **Compiler Ceilings:** Keep `main.lua` under 200 file-scope locals and `onTooltipSetUnit` under 60 upvalues (`do ... end` helper groups attached to `TT.*`); keep `createDashboard()` tabs inside `do ... end`.
 - **Verification Gates:**
-  - `wowlua_ls check .` — **0 errors**, no new warnings above the `README.md` baseline (`8 warnings / 0 errors` — 0 across main TacoTip + `LibForeverInspector`, 8 in untouched `TacoTip_Extras/`; `luacheck` is retired).
+  - `wowlua_ls check .` — **0 errors**, no new warnings above the `README.md` baseline (`5 warnings / 0 errors` — 0 across main TacoTip + `LibForeverInspector`, 5 test-harness exports in `TacoTip_Extras/`; `luacheck` is retired).
   - `bash Tests/harness/run_all.sh` — **81 / 81 passed, 0 failed** (`lua5.1` only; plus `TacoTip_Extras/Tests/harness/run_all.sh` **42 / 42**).
   - `bash Tools/verify_release.sh --worktree` & `bash Tools/verify_release_extras.sh --worktree` — both **PASS**. Never run state-changing git commands.

@@ -2,7 +2,7 @@
 
 ## 1. Runtime Load Order (`TacoTip.toc`)
 
-TacoTip (`v1.0.5`) loads files in strict dependency order:
+TacoTip (`v1.1.7`) loads files in strict dependency order:
 
 1. **Libraries (`Libs/`):**
    - `Libs/LibStub/LibStub.lua`, `Libs/CallbackHandler-1.0/CallbackHandler-1.0.lua`, `Libs/LibDetours-1.0/LibDetours-1.0.lua` (`SecureHook` / `SecureUnhook`)
@@ -16,8 +16,12 @@ TacoTip (`v1.0.5`) loads files in strict dependency order:
    - `gearscore.lua` (`_G.TT_GS`) — `GetQuality`, `GetItemScoreFromInfo`, `GetItemScore`, `GetItemHunterScore`, `GetScore`; frozen formulas & client brackets (`200` Classic/Forever, `400` TBC, `1000` Retail/Titanforge).
    - `pawn.lua` (`_G.TT_PAWN`) — `GetItemScore`, `GetScore` (spec matching + throttled late-load Pawn integration).
    - `textures.lua` — Media catalog (`LSM` optional), UTF-8 `detectScripts` + `PickScriptFont` / `GetScriptFontPath` resolving Cyrillic (`NotoSans-Regular.ttf`), Chinese (`WenQuanYiMicroHei.ttf`), and Korean (`NanumGothic-Regular.ttf`).
-   - `options.lua` — SavedVariables migration (`SafeSanitizeConfig`), slash commands, Blizzard Settings canvases (`TacoTip`, `Tooltips`, `Positioning`, `Character & Inspect`), and lazy `/tt` standalone Dashboard (`TacoTipDashboard`, `TT:ShowStandaloneDashboard`).
-   - `main.lua` (`_G.TT`) — Unit/spell/`FriendsTooltip`/World Map hooks, secrecy guards (`isSecretValue`, `safeEquals`, `tooltipDataReadable`, `safeUnit*`), script font pipeline (`ApplyTooltipFonts`, `ApplyFontIfNeeded`), `FojjiCore` guard (`blockFojjiCoreScoreRow`), GearScore/Pawn memoization, `recentCache` persistence, PaperDoll/Inspect overlays + Forever stats footer & hover breakdown (`ShowCharacterStatTooltip`), Progression & Trophy engine, and `/tt diag` telemetry.
+   - `options.lua` — SavedVariables migration (`SafeSanitizeConfig`), slash commands, 4 Blizzard Settings canvases (`TacoTip`, `Tooltips`, `Positioning`, `Character & Inspect`), and shared `TT._ui` UI primitives.
+   - `main.lua` (`_G.TT`) — Unit/spell/`FriendsTooltip`/World Map hooks, secrecy guards (`isSecretValue`, `safeEquals`, `tooltipDataReadable`, `safeUnit*`), script font pipeline (`ApplyTooltipFonts`, `ApplyFontIfNeeded`), `FojjiCore` guard (`blockFojjiCoreScoreRow`), GearScore/Pawn memoization, `recentCache` persistence, PaperDoll/Inspect overlays + Forever stats footer & hover breakdown (`ShowCharacterStatTooltip`), physical pixel-grid scaling (`GetPixelSize`, `SnapToPixel`, `SnapTextureToPixelGrid`, `SnapBackdropToPixelGrid`), and `UI_SCALE_CHANGED`/`DISPLAY_SIZE_CHANGED` handlers.
+   - `diagnostics.lua` — `/tt diag` / `/tt report` collector & Markdown/JSON redacted exporters.
+   - `progression.lua` — 10-trophy Gear Progression & Upgrade Chronicle engine (`EvaluatePlayerEquipment`, `GetGearLevelInfo`, `GetGearScoreProgressCap`, `GetProgressionBarSnapshots`).
+   - `profiles.lua` — Pure Lua 5.1 shareable settings profile codec (`!TT1!<adler32>!<base64>`), strict `DEFAULTS` allowlist, Preview/Import/Undo, and client-family gating (`/tt profile`).
+   - `dashboard.lua` — Standalone `/tt` `1120×680` Dashboard (`TacoTipDashboard`, `TT:ShowStandaloneDashboard`, `TT:ToggleStandaloneDashboard`, `TT:GetDashboardFrame`, `TT:GetForeverProgressSection`).
 
 ---
 
@@ -43,5 +47,5 @@ TacoTip (`v1.0.5`) loads files in strict dependency order:
 ## 4. Lua 5.1 Compiler Budgets & Workshop Separation
 
 - `main.lua` sits near Lua 5.1's **200 file-scope local limit** and `onTooltipSetUnit` sits near the **60-upvalue ceiling** — group helpers inside `do ... end` blocks and expose shared helpers on `TT.*`.
-- `createDashboard()` in `options.lua` wraps each tab in `do ... end` for the same 200-local limit.
+- `createDashboard()` in `dashboard.lua` wraps each tab in `do ... end` for the same 200-local limit.
 - Non-shipped paths (`Tests/`, `Tools/`, `desks/`, `bench/`, `OLD/`, `TacoTip_Extras/`, `.omg/`, `MEMORY.md`, `AGENTS.md`) are excluded from the core release zip via `.gitattributes`.

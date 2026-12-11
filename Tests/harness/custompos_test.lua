@@ -59,7 +59,7 @@ local function check(name, cond, detail)
     checks[#checks + 1] = { name, cond and true or false, detail }
 end
 
-local OPTIONS_PATH = STD.os.getenv("TACOTIP_OPTIONS_OVERRIDE") or (ROOT .. "options.lua")
+local OPTIONS_PATH = STD.os.getenv("TACOTIP_OPTIONS_OVERRIDE") or (ROOT .. "dashboard.lua")
 
 local function readFile(path)
     local fh = assert(STD.io.open(path, "rb"), "cannot open " .. path)

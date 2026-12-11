@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.1.6"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.1.7"
 
 
 
@@ -1549,6 +1549,9 @@ local function ensureTooltipPortrait(tooltip)
     if (not tooltip.TacoTipPortrait) then
         tooltip.TacoTipPortrait = tooltip:CreateTexture(nil, "ARTWORK")
         tooltip.TacoTipPortrait:SetTexCoord(0.1, 0.9, 0.1, 0.9)
+        if (TT.SnapTextureToPixelGrid) then
+            TT:SnapTextureToPixelGrid(tooltip.TacoTipPortrait)
+        end
     end
     if (tooltip.TacoTipPortrait3D) then
         tooltip.TacoTipPortrait3D:Hide()
@@ -1862,7 +1865,7 @@ local function getOrCreateBackdropFrame(tooltip)
         bf:SetAllPoints()
         if (type(bf.SetFrameLevel) == "function") then
             local parentLevel = 1
-            if (type(tooltip.GetFrameLevel) == "function") then
+            if (tooltip and type(tooltip.GetFrameLevel) == "function") then
                 local okLvl, rawLvl = pcall(tooltip.GetFrameLevel, tooltip)
                 if (okLvl and type(rawLvl) == "number" and not isSecretValue(rawLvl)) then
                     parentLevel = rawLvl
@@ -1988,6 +1991,74 @@ function TT.ApplyTooltipBackgroundColor(tooltip, r, g, b, a)
     end
 end
 
+function TT:GetPixelSize(frame)
+    local getPhys = rawget(_G, "GetPhysicalScreenSize")
+    if (type(getPhys) ~= "function") then
+        return 1
+    end
+    local okPhys, _, physH = pcall(getPhys)
+    if (not okPhys or isSecretValue(physH) or type(physH) ~= "number") then
+        return 1
+    end
+    if (physH <= 0) then
+        return 1
+    end
+    local effScale
+    if (frame and type(frame.GetEffectiveScale) == "function") then
+        local okS, s = pcall(frame.GetEffectiveScale, frame)
+        if (okS and not isSecretValue(s) and type(s) == "number" and s > 0) then
+            effScale = s
+        end
+    end
+    if (not effScale and UIParent and type(UIParent.GetEffectiveScale) == "function") then
+        local okU, u = pcall(UIParent.GetEffectiveScale, UIParent)
+        if (okU and not isSecretValue(u) and type(u) == "number" and u > 0) then
+            effScale = u
+        end
+    end
+    effScale = effScale or 1
+    return 768 / (physH * effScale)
+end
+
+function TT:SnapToPixel(value, frame)
+    if (type(value) ~= "number") then
+        return 0
+    end
+    local px = TT:GetPixelSize(frame)
+    if (px <= 0) then
+        return value
+    end
+    return math.floor(value / px + 0.5) * px
+end
+
+function TT:SnapTextureToPixelGrid(tex)
+    if (not tex) then
+        return
+    end
+    if (type(tex.SetSnapToPixelGrid) == "function") then
+        pcall(tex.SetSnapToPixelGrid, tex, true)
+    end
+    if (type(tex.SetTexelSnappingBias) == "function") then
+        pcall(tex.SetTexelSnappingBias, tex, 0)
+    end
+end
+
+function TT:SnapBackdropToPixelGrid(backdrop)
+    if (type(backdrop) ~= "table") then
+        return
+    end
+    local regions = {
+        "TopLeftCorner", "TopRightCorner", "BottomLeftCorner", "BottomRightCorner",
+        "TopEdge", "BottomEdge", "LeftEdge", "RightEdge", "Center",
+    }
+    for _, key in ipairs(regions) do
+        local region = backdrop[key]
+        if (region) then
+            TT:SnapTextureToPixelGrid(region)
+        end
+    end
+end
+
 local function applyTooltipBackdrop(tooltip)
     if (isForeverLootTooltip(tooltip)) then
         TT.RestoreNativeNineSlice(tooltip)
@@ -2035,11 +2106,19 @@ local function applyTooltipBackdrop(tooltip)
     end
     local borderInset = math.floor(rawInset + 0.5)
 
+    local px = TT:GetPixelSize(backdrop)
+    if (hasBorder and edgeSize > 0 and px ~= 1) then
+        edgeSize = math.max(px, TT:SnapToPixel(edgeSize, backdrop))
+    end
+    if (borderInset ~= 0 and px ~= 1) then
+        borderInset = TT:SnapToPixel(borderInset, backdrop)
+    end
+
     if (backdrop.isCustom) then
         TT.SuppressNativeNineSlice(tooltip)
         if (type(backdrop.SetFrameLevel) == "function") then
             local parentLevel = 1
-            if (type(tooltip.GetFrameLevel) == "function") then
+            if (tooltip and type(tooltip.GetFrameLevel) == "function") then
                 local okLvl, rawLvl = pcall(tooltip.GetFrameLevel, tooltip)
                 if (okLvl and type(rawLvl) == "number" and not isSecretValue(rawLvl)) then
                     parentLevel = rawLvl
@@ -2051,13 +2130,14 @@ local function applyTooltipBackdrop(tooltip)
                 backdrop._tacoTipFrameLevel = targetLevel
             end
         end
-        if (backdrop._tacoTipBorderInset ~= borderInset
+        if ((backdrop._tacoTipBorderInset ~= borderInset or backdrop._tacoTipPx ~= px)
                 and type(backdrop.ClearAllPoints) == "function"
                 and type(backdrop.SetPoint) == "function") then
             backdrop:ClearAllPoints()
             backdrop:SetPoint("TOPLEFT", tooltip, "TOPLEFT", borderInset, -borderInset)
             backdrop:SetPoint("BOTTOMRIGHT", tooltip, "BOTTOMRIGHT", -borderInset, borderInset)
             backdrop._tacoTipBorderInset = borderInset
+            backdrop._tacoTipPx = px
         end
     end
 
@@ -2065,13 +2145,17 @@ local function applyTooltipBackdrop(tooltip)
     if (not backdrop.isCustom and borderInset > 0) then
         bgInset = bgInset + borderInset
     end
+    if (bgInset > 0 and px ~= 1) then
+        bgInset = TT:SnapToPixel(bgInset, backdrop)
+    end
 
     local rawTile = tonumber(TacoTipConfig and TacoTipConfig.tooltip_background_tile_size)
     local tileSize = (rawTile == 0 or rawTile == 16 or rawTile == 32 or rawTile == 64 or rawTile == 128) and rawTile or 16
     local useTile = (tileSize > 0)
 
     local signature = tostring(edgeFile) .. "|" .. tostring(edgeSize)
-        .. "|" .. tostring(backgroundTexture) .. "|" .. tostring(bgInset) .. "|tile" .. tostring(tileSize)
+        .. "|" .. tostring(backgroundTexture) .. "|" .. tostring(bgInset)
+        .. "|tile" .. tostring(tileSize) .. "|px" .. string.format("%.4f", px)
     if (backdrop._tacoTipBackdropSig == signature) then
         return false
     end
@@ -2098,6 +2182,7 @@ local function applyTooltipBackdrop(tooltip)
         edgeSize = edgeSize,
         insets = insets
     })
+    TT:SnapBackdropToPixelGrid(backdrop)
     return true
 end
 
@@ -2359,16 +2444,6 @@ local function applyFrameScale(frame, scale)
     end
 end
 
-function TT:ApplyTooltipScale()
-    local scale = (TacoTipConfig and TacoTipConfig.tooltip_scale) or 1
-    applyFrameScale(GameTooltip, scale)
-    applyFrameScale(ItemRefTooltip, scale)
-    applyFrameScale(ShoppingTooltip1, scale)
-    applyFrameScale(ShoppingTooltip2, scale)
-    applyFrameScale(_G["ItemRefShoppingTooltip1"], scale)
-    applyFrameScale(_G["ItemRefShoppingTooltip2"], scale)
-end
-
 -- Anchors the tooltip portrait on the tooltip's free edge.
 --
 -- This is a function because of a modern-client ordering fact: on Retail and
@@ -2387,9 +2462,14 @@ local function anchorTooltipPortrait(tooltip, portrait, fromShow)
     local state = getTooltipState(tooltip)
     local portraitScale = TacoTipConfig.tooltip_portrait_scale or 1
     -- 66 x 88 (was 72 x 96). Still exact 3:4, still exact integers at every
-    -- slider stop: 33x44, 66x88, 99x132, 132x176.
-    local portraitW = math.floor(66 * portraitScale)
-    local portraitH = math.floor(88 * portraitScale)
+    -- slider stop: 33x44, 66x88, 99x132, 132x176, and snapped to the
+    -- physical pixel grid via unitStep*3 x unitStep*4.
+    local unitStep = TT:SnapToPixel(22 * portraitScale, tooltip)
+    if (unitStep < 11) then
+        unitStep = 11
+    end
+    local portraitW = unitStep * 3
+    local portraitH = unitStep * 4
     local shown = (not tooltip.IsShown) or tooltip:IsShown()
     local invertSide = TacoTipConfig.tooltip_portrait_invert_side and true or false
     local cachedSide = state.portraitSide
@@ -2464,10 +2544,39 @@ local function anchorTooltipPortrait(tooltip, portrait, fromShow)
     portrait:ClearAllPoints()
     portrait:SetSize(portraitW, portraitH)
     TT.ev.portraitAnchor = (TT.ev.portraitAnchor or 0) + 1
+    local gap = TT:SnapToPixel(8, tooltip)
     if (cachedSide == "left") then
-        portrait:SetPoint("TOPRIGHT", tooltip, "TOPLEFT", -8, 0)
+        portrait:SetPoint("TOPRIGHT", tooltip, "TOPLEFT", -gap, 0)
     else
-        portrait:SetPoint("TOPLEFT", tooltip, "TOPRIGHT", 8, 0)
+        portrait:SetPoint("TOPLEFT", tooltip, "TOPRIGHT", gap, 0)
+    end
+end
+
+function TT:ApplyTooltipScale()
+    local scale = (TacoTipConfig and TacoTipConfig.tooltip_scale) or 1
+    local scaledFrames = {
+        GameTooltip,
+        ItemRefTooltip,
+        ShoppingTooltip1,
+        ShoppingTooltip2,
+        _G["ItemRefShoppingTooltip1"],
+        _G["ItemRefShoppingTooltip2"],
+    }
+    for _, tip in ipairs(scaledFrames) do
+        if (type(tip) == "table") then
+            applyFrameScale(tip, scale)
+            if (type((tip --[[@as table]]).TacoTipBackdropFrame) == "table" and not isForeverLootTooltip(tip)) then
+                applyTooltipBackdrop(tip)
+            end
+        end
+    end
+    if (GameTooltip and GameTooltip.IsShown and GameTooltip:IsShown()) then
+        local portrait = (TacoTipConfig and TacoTipConfig.tooltip_portrait_3d)
+            and GameTooltip.TacoTipPortrait3D or GameTooltip.TacoTipPortrait
+        if (type(portrait) == "table") then
+            portrait._tacoTipScale = nil
+            anchorTooltipPortrait(GameTooltip, portrait, true)
+        end
     end
 end
 
@@ -6484,7 +6593,9 @@ local function CreateMouseAnchor()
         end
         lastCX, lastCY, lastScale = cx, cy, scale
         TacoTipMouseAnchor:ClearAllPoints()
-        TacoTipMouseAnchor:SetPoint("CENTER", UIParent, "BOTTOMLEFT", cx / scale, cy / scale)
+        local snapX = math.floor(cx + 0.5) / scale
+        local snapY = math.floor(cy + 0.5) / scale
+        TacoTipMouseAnchor:SetPoint("CENTER", UIParent, "BOTTOMLEFT", snapX, snapY)
     end
     TT.UpdateMouseAnchorPosition(true)
     TacoTipMouseAnchor:SetScript("OnUpdate", function()
@@ -7693,6 +7804,13 @@ local function onEvent(self, event, ...)
                 state.fadeTimer = timer
             end
         end
+    elseif (event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED") then
+        if (TT.ApplyTooltipScale) then
+            TT:ApplyTooltipScale()
+        end
+        if (TT.UpdateMouseAnchorPosition) then
+            TT.UpdateMouseAnchorPosition(true)
+        end
     elseif (event == "INVENTORY_READY" or event == "TALENTS_READY") then
         if (type(TT.InitInspectFrame) == "function" and InspectModelFrame and InspectPaperDollFrame) then
             pcall(TT.InitInspectFrame, TT)
@@ -7808,6 +7926,8 @@ do
     f:RegisterEvent("ADDON_LOADED")
     f:RegisterEvent("PLAYER_LOGIN")
     f:RegisterEvent("PLAYER_LOGOUT")
+    pcall(f.RegisterEvent, f, "UI_SCALE_CHANGED")
+    pcall(f.RegisterEvent, f, "DISPLAY_SIZE_CHANGED")
     CI.RegisterCallback(addOnName, "INVENTORY_READY", function(...) return safeCall(onEvent, f, ...) end)
     CI.RegisterCallback(addOnName, "TALENTS_READY", function(...) return safeCall(onEvent, f, ...) end)
     TT.frame = f
@@ -7876,7 +7996,7 @@ do
                     end
                     local clientTag = (CI and CI.GetClientLabel and CI:GetClientLabel()) or "WoW"
                     tooltip:AddLine(string.format("|cff59f0dcTacoTip|r |cffffb81cv%s|r",
-                        tostring(addOnVersion or "1.1.6")))
+                        tostring(addOnVersion or "1.1.7")))
                     tooltip:AddLine("|cff9ca3af" .. tostring(clientTag) .. "|r", 0.7, 0.72, 0.75)
                     if (TT.GetPlayerProgression) then
                         local okProg, rec = pcall(TT.GetPlayerProgression, TT)
@@ -7978,6 +8098,10 @@ function TacoTip_CustomPosEnable(show)
             local left = self:GetLeft()
             local bottom = self:GetBottom()
             if (left and bottom) then
+                if (TT and TT.SnapToPixel) then
+                    left = TT:SnapToPixel(left, UIParent)
+                    bottom = TT:SnapToPixel(bottom, UIParent)
+                end
                 TacoTipConfig.custom_pos = { "BOTTOMLEFT", "BOTTOMLEFT", left, bottom }
             else
                 TacoTipConfig.custom_pos = getDefaultTooltipMoverPosition()

@@ -1914,8 +1914,8 @@ end
 check(REALG.io.open(ROOT .. "/" .. ADDON_NAME .. ".toc", "r") ~= nil,
     "TOC filename equals add-on folder name",
     "WoW requires it; a mismatch means the add-on never loads at all")
-check(tocMeta.Version == "1.4.0",
-    "TOC ## Version is 1.4.0", "got " .. tostring(tocMeta.Version))
+check(tocMeta.Version == "1.4.1",
+    "TOC ## Version is 1.4.1", "got " .. tostring(tocMeta.Version))
 check(tocMeta.Dependencies == "TacoTip",
     "TOC ## Dependencies is TacoTip", "got " .. tostring(tocMeta.Dependencies))
 check(tocMeta.SavedVariables == "TacoTipExtrasDB",
@@ -8223,8 +8223,9 @@ do
         end
 
         -- 11. Cap, local exemption, realm scoping.
+        local GEAR_CAP = RankDB.GEAR_MAX_ENTRIES or 3000
         local capRealm = "GearCapA"
-        for index = 1, 2005 do
+        for index = 1, GEAR_CAP + 5 do
             RankDB.StoreGear("Player-72-G" .. index, testNow - index,
                 "1=" .. (100000 + index) .. ",5=" .. (200000 + index), capRealm)
         end
@@ -8235,33 +8236,23 @@ do
         RankDB.StoreGear("Player-72-O4", testNow - 8, "1=4", "GearCapB")
         RankDB.StoreGear("Player-72-O5", testNow - 9, "1=5", "GearCapB")
         RankDB.PruneAllRealms()
-        check(gearCount(capRealm) == 2000
+        check(gearCount(capRealm) == GEAR_CAP
             and type(RankDB.GetGear(HARNESS_PLAYER_GUID, capRealm)) == "table",
-            "gear table caps at 2000, local exempt, realm-scoped",
+            "gear table caps at GEAR_MAX_ENTRIES, local exempt, realm-scoped",
             "count=" .. gearCount(capRealm))
-        check(RankDB.GetGear("Player-72-G2005", capRealm) == nil
-            and RankDB.GetGear("Player-72-G2000", capRealm) == nil
-            and type(RankDB.GetGear("Player-72-G1999", capRealm)) == "table",
+        check(RankDB.GetGear("Player-72-G" .. (GEAR_CAP + 5), capRealm) == nil
+            and RankDB.GetGear("Player-72-G" .. GEAR_CAP, capRealm) == nil
+            and type(RankDB.GetGear("Player-72-G" .. (GEAR_CAP - 1), capRealm)) == "table",
             "gear eviction takes the oldest-t first",
-            "g2005=" .. tostring(RankDB.GetGear("Player-72-G2005", capRealm))
-            .. " g1999=" .. tostring(type(RankDB.GetGear("Player-72-G1999", capRealm))))
+            "gOver=" .. tostring(RankDB.GetGear("Player-72-G" .. (GEAR_CAP + 5), capRealm))
+            .. " gKeep=" .. tostring(type(RankDB.GetGear("Player-72-G" .. (GEAR_CAP - 1), capRealm))))
         check(gearCount("GearCapB") == 5,
             "a second realm's gear is untouched by the first realm's cap",
             "other=" .. gearCount("GearCapB"))
 
         -- 11b. The cap is enforced AT INSERT, not only at the next prune.
-        --
-        -- The gear table had a documented capacity (2,000 rows per realm) that only
-        -- the PRUNE pass enforced -- login, or the SAVED_VARIABLES_TOO_LARGE
-        -- response. Between two prunes the table grew without bound: every inbound
-        -- D answer added a row, so a session that received many answers could push
-        -- the persisted gear far past the budget the table is supposed to hold --
-        -- and that table is the file the client writes synchronously at logout.
-        --
-        -- The count below is read WITHOUT any prune in between, so it measures the
-        -- insert-time enforcement and nothing else.
         local insertRealm = "GearInsertCap"
-        for index = 1, 2005 do
+        for index = 1, GEAR_CAP + 5 do
             RankDB.StoreGear("Player-73-I" .. index, testNow - index,
                 "1=" .. (400000 + index), insertRealm)
         end
@@ -8269,10 +8260,10 @@ do
             "the gear cap is enforced at INSERT, not only at the next prune",
             "count=" .. gearCount(insertRealm)
             .. " cap=" .. tostring(RankDB.GEAR_MAX_ENTRIES))
-        check(RankDB.GetGear("Player-73-I2005", insertRealm) == nil
+        check(RankDB.GetGear("Player-73-I" .. (GEAR_CAP + 5), insertRealm) == nil
             and type(RankDB.GetGear("Player-73-I1", insertRealm)) == "table",
             "the insert-time gear eviction takes the oldest-t first",
-            "i2005=" .. tostring(RankDB.GetGear("Player-73-I2005", insertRealm))
+            "iOver=" .. tostring(RankDB.GetGear("Player-73-I" .. (GEAR_CAP + 5), insertRealm))
             .. " i1=" .. tostring(type(RankDB.GetGear("Player-73-I1", insertRealm))))
         -- The owner's own row is exempt from the count eviction, exactly as the
         -- prune pass applies it (it is re-persisted on every own scan).
@@ -8301,7 +8292,8 @@ do
 
         -- 13. The TOO_LARGE path halves gear (cap) while fresh ranks survive.
         local aggroRealm = "AggroGear"
-        for index = 1, 1500 do
+        local aggroGearCap = math.floor(GEAR_CAP / 2)
+        for index = 1, aggroGearCap + 500 do
             RankDB.StoreGear("Player-72-H" .. index, testNow - 3 * DAY,
                 "1=" .. (300000 + index), aggroRealm)
         end
@@ -8315,7 +8307,7 @@ do
             }, aggroRealm)
         end
         fireEvent("SAVED_VARIABLES_TOO_LARGE", ADDON_NAME)
-        check(gearCount(aggroRealm) == 1000,
+        check(gearCount(aggroRealm) == aggroGearCap,
             "gear aggressive-prune halves before ranks",
             "gear=" .. gearCount(aggroRealm))
         check(rankCount(aggroRealm) == 100,
@@ -13988,6 +13980,74 @@ do
 
             Cache40.Unsubscribe(roSub)
             Cache40.Unsubscribe(cloneSub)
+        end
+
+        -- v1.4.1 — 30,000-player cap & website-ready enriched storage pins
+        do
+            local RankDB = namespace.RankDB
+            check(RankDB.MAX_CAPACITY == 30000 and RankDB.GEAR_MAX_ENTRIES == 3000,
+                "v1.4.1 RankDB raises MAX_CAPACITY to 30000 and GEAR_MAX_ENTRIES to 3000",
+                "max=" .. tostring(RankDB.MAX_CAPACITY) .. " gear=" .. tostring(RankDB.GEAR_MAX_ENTRIES))
+
+            local webRealm = "WebExportRealm"
+            local webGuid = "Player-41-WEB1"
+            local okStoreWeb = RankDB.StoreRecord({
+                guid = webGuid,
+                name = "WebHero",
+                faction = "Alliance",
+                class = "PALADIN",
+                classID = 2,
+                guild = "Vanguard",
+                level = 70,
+                gs = 2400,
+                ilvl = 128.5,
+                timestamp = 1700001000,
+                race = "Human",
+                sex = 2,
+                guildRank = "Officer",
+                potGs = 2650,
+                comp = 88,
+                ench = "8/9",
+                gems = "10/12",
+            }, webRealm)
+            local webRow = RankDB.GetRecord(webGuid, webRealm)
+            check(okStoreWeb and type(webRow) == "table"
+                and webRow.race == "Human" and webRow.sex == 2
+                and webRow.guildRank == "Officer" and webRow.potGs == 2650
+                and webRow.comp == 88 and webRow.ench == "8/9" and webRow.gems == "10/12"
+                and webRow.firstSeen == 1700001000 and webRow.peakGs == 2400,
+                "v1.4.1 RankDB.StoreRecord persists additive website-ready fields")
+
+            local dbRoot41 = rawget(REALG, "TacoTipExtrasDB")
+            check(type(dbRoot41) == "table" and type(dbRoot41.meta) == "table"
+                and dbRoot41.meta.schemaVersion == 2
+                and type(dbRoot41.meta.realms) == "table"
+                and type(dbRoot41.meta.realms[webRealm]) == "table",
+                "v1.4.1 RankDB populates TacoTipExtrasDB.meta with schemaVersion=2 and realm metadata")
+
+            -- Minimal peer-sync update (no website fields) must NOT wipe existing website enrichment,
+            -- and peakGs / firstSeen must remain monotonic.
+            RankDB.StoreRecord({
+                guid = webGuid,
+                name = "WebHero",
+                class = "PALADIN",
+                gs = 2200,
+                ilvl = 120.0,
+                timestamp = 1700002000,
+            }, webRealm)
+            local mergedWebRow = RankDB.GetRecord(webGuid, webRealm)
+            check(mergedWebRow ~= nil and mergedWebRow.race == "Human"
+                and mergedWebRow.guildRank == "Officer" and mergedWebRow.ench == "8/9"
+                and mergedWebRow.firstSeen == 1700001000 and mergedWebRow.peakGs == 2400
+                and mergedWebRow.peakIlvl == 128.5,
+                "v1.4.1 minimal sync update preserves website enrichment and monotonic peaks")
+
+            local okGearWeb = RankDB.StoreGear(webGuid, 1700001000, "1=29011,5=29012", webRealm,
+                { ench = "1=3001,5=2661", gems = "1=24027:24028" })
+            local gotGearWeb = RankDB.GetGear(webGuid, webRealm)
+            check(okGearWeb and type(gotGearWeb) == "table"
+                and gotGearWeb.ench == "1=3001,5=2661" and gotGearWeb.gems == "1=24027:24028",
+                "v1.4.1 RankDB.StoreGear persists optional ench and gems blobs")
         end
 end
 

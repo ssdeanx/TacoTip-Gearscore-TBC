@@ -128,7 +128,7 @@ local order = {
     "Locale/ptBR.lua", "Locale/ruRU.lua", "Locale/zhCN.lua",
     "Locale/zhTW.lua", "Locale/enUS.lua",
     "gearscore.lua", "pawn.lua", "textures.lua", "options.lua", "main.lua",
-    "diagnostics.lua", "progression.lua", "profiles.lua",
+    "diagnostics.lua", "progression.lua", "profiles.lua", "dashboard.lua",
 }
 for _, rel in STD.ipairs(order) do
     local chunk, err = STD.loadfile(ROOT .. rel)

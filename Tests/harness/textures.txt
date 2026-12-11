@@ -71,6 +71,7 @@ Interface\AddOns\TacoTip\Media\Borders\NameplateAggro.tga
 Interface\AddOns\TacoTip\Media\Borders\NameplateCast.tga
 Interface\AddOns\TacoTip\Media\Borders\NameplateSelected.tga
 Interface\AddOns\TacoTip\Media\Borders\NameplateTargeted.tga
+Interface\AddOns\TacoTip\Media\Borders\Tooltip-BigBorder.blp
 
 # Interface\AchievementFrame
 Interface\AchievementFrame\UI-Achievement-Parchment-Horizontal

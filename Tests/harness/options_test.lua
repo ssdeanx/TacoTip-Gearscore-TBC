@@ -592,7 +592,7 @@ local orderPost = {
     "Locale/deDE.lua", "Locale/esES.lua", "Locale/esMX.lua", "Locale/frFR.lua",
     "Locale/itIT.lua", "Locale/koKR.lua", "Locale/ptBR.lua", "Locale/ruRU.lua",
     "Locale/zhCN.lua", "Locale/zhTW.lua", "Locale/enUS.lua",
-    "gearscore.lua", "pawn.lua", "textures.lua", "options.lua", "main.lua", "diagnostics.lua", "progression.lua", "profiles.lua",
+    "gearscore.lua", "pawn.lua", "textures.lua", "options.lua", "main.lua", "diagnostics.lua", "progression.lua", "profiles.lua", "dashboard.lua",
 }
 
 local loadFail
@@ -1473,6 +1473,40 @@ do
         end)
         check("dashboard tabs, RefreshAll, and search reflow run cleanly",
             okTabs, "err=" .. tostring(errTabs))
+
+        -- v1.1.7 — Expanded 1120x680 dashboard, pixel-perfect helpers, and header progress live refresh
+        local dw, dh = dash:GetWidth(), dash:GetHeight()
+        check(dw == 1120 and dh == 680,
+            "v1.1.7 TacoTipDashboard uses expanded 1120x680 layout",
+            "w=" .. tostring(dw) .. " h=" .. tostring(dh))
+        check(type(TT.GetPixelSize) == "function" and type(TT.SnapToPixel) == "function"
+            and type(TT.SnapTextureToPixelGrid) == "function" and type(TT.SnapBackdropToPixelGrid) == "function",
+            "v1.1.7 pixel-perfect scaling helpers are exported on TT")
+        local origPhys = rawget(REALG, "GetPhysicalScreenSize")
+        rawset(REALG, "GetPhysicalScreenSize", function() return 2560, 1440 end)
+        local px = TT:GetPixelSize(dash)
+        local snapped = TT:SnapToPixel(16, dash)
+        rawset(REALG, "GetPhysicalScreenSize", origPhys)
+        check(type(px) == "number" and px > 0 and px < 1 and type(snapped) == "number" and snapped > 0,
+            "v1.1.7 TT:GetPixelSize and TT:SnapToPixel compute sub-unit physical pixel steps when GetPhysicalScreenSize is present",
+            "px=" .. tostring(px) .. " snapped=" .. tostring(snapped))
+
+        local recBefore = TT.GetPlayerProgression and TT:GetPlayerProgression()
+        if (recBefore) then
+            recBefore.currentScore = 0
+            local origEval = TT.EvaluatePlayerEquipment
+            local evalCalled = false
+            TT.EvaluatePlayerEquipment = function(self, isSilent)
+                evalCalled = true
+                recBefore.currentScore = 850
+                if (origEval) then origEval(self, isSilent) end
+            end
+            dash:RefreshHeaderProgress()
+            TT.EvaluatePlayerEquipment = origEval
+            check(evalCalled and dash._headerProgRightText
+                and tostring(dash._headerProgRightText:GetText()):find("850", 1, true) ~= nil,
+                "v1.1.7 RefreshHeaderProgress silently evaluates live gear when currentScore is 0")
+        end
 
         -- Test /tt profile slash command & Profile card presence
         local slashH = rawget(rawget(REALG, "SlashCmdList") or {}, "TACOTIP")

@@ -184,7 +184,7 @@ while IFS= read -r f; do
     TacoTip.toc|CHANGELOG.md|LICENSE|README.md|THIRD_PARTY_NOTICES.md|tt.tga|logo.tga) ;;
     */*)
       case "$f" in
-        Locale/*.lua|Libs/*|Media/Fonts/*|Media/Borders/StormBar.tga|Media/Borders/NameplateAggro.tga|Media/Borders/NameplateCast.tga|Media/Borders/NameplateSelected.tga|Media/Borders/NameplateTargeted.tga|Media/Background/bricks.tga|Media/Background/brushedmetal.tga|Media/Background/copper.tga|Media/Background/moo.tga|Media/Background/smoke.tga|Media/Background/OverlayRect.tga|Media/Background/ScreenOverlay.tga) ;;
+        Locale/*.lua|Libs/*|Media/Fonts/*|Media/Borders/StormBar.tga|Media/Borders/NameplateAggro.tga|Media/Borders/NameplateCast.tga|Media/Borders/NameplateSelected.tga|Media/Borders/NameplateTargeted.tga|Media/Borders/Tooltip-BigBorder.blp|Media/Background/bricks.tga|Media/Background/brushedmetal.tga|Media/Background/copper.tga|Media/Background/moo.tga|Media/Background/smoke.tga|Media/Background/OverlayRect.tga|Media/Background/ScreenOverlay.tga) ;;
         *) unexpected="$unexpected$f"$'\n' ;;
       esac
       ;;

@@ -2,13 +2,13 @@
 
 <p style="text-align:center;">![tbc-ss1](https://media.forgecdn.net/attachments/2178/795/1-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-450,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.1.6-gold?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-500,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.1.7-gold?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
 <p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![wowlua_ls Clean](<https://img.shields.io/badge/Quality-0 Warnings-success?style=flat-square&logo=checkmarx&logoColor=white>) ![Automated harness 81/81 (offline pins, not in-game verification)](<https://img.shields.io/badge/Verification-81/81 Automated Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
 ***
 
-<div><h2>🏆 450,000+ Downloads Milestone &amp; Community Celebration</h2><p><strong>A monumental thank you to over 450,000 World of Warcraft players and guild leaders worldwide!</strong> <em>Your passionate feedback, bug reports, and community support have powered TacoTip from a Classic tooltip tweak into the definitive cross-engine tooltip suite.</em> <strong><a href="https://discord.gg/JuVJBwXqv" target="_blank" rel="nofollow">Join our official Discord community</a></strong> to share your ideas, get instant support, and shape the next generation of features!</p></div>
+<div><h2>🏆 500,000+ Downloads Milestone &amp; Community Celebration</h2><p><strong>A monumental thank you to over 500,000 World of Warcraft players and guild leaders worldwide!</strong> <em>Your passionate feedback, bug reports, and community support have powered TacoTip from a Classic tooltip tweak into the definitive cross-engine tooltip suite.</em> <strong><a href="https://discord.gg/JuVJBwXqv" target="_blank" rel="nofollow">Join our official Discord community</a></strong> to share your ideas, get instant support, and shape the next generation of features!</p></div>
 
 ***
 
@@ -49,7 +49,7 @@
 | <strong>Smooth Unit Power &amp; Health Bars</strong> | ✅ Smooth Fade-Out | ✅ Untainted Secret Values | ✅ AllowedWhenTainted |
 | <strong>Group Role-Priority Inspects</strong> | ✅ Tank &gt; Healer &gt; DPS | ✅ Tank &gt; Healer &gt; DPS | ✅ Tank &gt; Healer &gt; DPS |
 | <strong>Dynamic Zone Tracking</strong> | ✅ Native <code>C_Map</code> Readout | ✅ Native <code>C_Map</code> Readout | ✅ Native <code>C_Map</code> Readout |
-| <strong>Enterprise Dashboard (<code>/tt</code>)</strong> | ✅ <code>1000×600</code> Slate &amp; Lime | ✅ <code>1000×600</code> Slate &amp; Lime | ✅ <code>1000×600</code> Slate &amp; Lime |
+| <strong>Enterprise Dashboard (<code>/tt</code>)</strong> | ✅ <code>1120×680</code> Slate &amp; Lime | ✅ <code>1120×680</code> Slate &amp; Lime | ✅ <code>1120×680</code> Slate &amp; Lime |
 | <strong>Shareable Settings Profiles (<code>!TT1!</code>)</strong> | ✅ Checksummed Import/Export + Undo | ✅ Checksummed Import/Export + Undo | ✅ Checksummed Import/Export + Undo |
 | <strong>Directly Embedded Leaderboard</strong> | ✅ KPI Strip, Class Filter, Sorts &amp; 12k+ Scroll | ✅ KPI Strip, Class Filter, Sorts &amp; 12k+ Scroll | ✅ KPI Strip, Class Filter, Sorts &amp; 12k+ Scroll |
 | <strong>1-Click Markdown Diagnostic Export</strong> | ✅ <code>/tt report</code> | ✅ <code>/tt report</code> | ✅ <code>/tt report</code> |
@@ -60,7 +60,7 @@
 
 | Command | Action |
 | :--- | :--- |
-| <code>/tt</code> or <code>/tacotip</code> | Toggle the modern <strong>1000×600 Enterprise Settings Dashboard</strong> |
+| <code>/tt</code> or <code>/tacotip</code> | Toggle the modern <strong>1120×680 Enterprise Settings Dashboard</strong> |
 | <code>/tt profile</code> or <code>/tt profiles</code> | Jump straight to the dashboard's <strong>Shareable Profile String (<code>!TT1!</code>)</strong> card (Export / Preview / Import / Undo) |
 | <code>/tt report</code> or <code>/tt export</code> | Generate a 1-click <strong>Markdown Diagnostic Report</strong> ready to paste into Discord or GitHub |
 | <code>/tt diag</code> | Print the real-time <strong>Diagnostic Report to chat</strong> (yardage, cache status, inspect queue depth) |
@@ -72,7 +72,20 @@
 
 ***
 
-## <span style="color:#e67e23">What's New in v1.1.6</span>
+## <span style="color:#e67e23">What's New in v1.1.7</span>
+
+_Current build status: offline verification gates passed (81/81 Lua 5.1 harness invocations, 0 warnings across main TacoTip + `LibForeverInspector.lua`); in-game verification pending._
+
+🎉 **<span style="color:#b4e634">500,000+ Downloads Milestone &amp; Modular Standalone Dashboard (`dashboard.lua`, `options.lua`, `TacoTip.toc`):</span>**
+* **Dedicated `dashboard.lua` Module:** Extracted the `/tt` standalone dashboard out of `options.lua` into its own TOC-loaded module (`dashboard.lua`), keeping `options.lua` clean and modular.
+* **Expanded `1120×680` Full-Width Layout &amp; Readable Sidebar:** Widened the dashboard from `1000×600` to `1120×680` with a `178px` sidebar, larger `GameFontHighlight` (`158×30`) navigation buttons with an active gold accent bar, `864px` full-width content cards with clean scrollbar gutters across every tab, `12`-row embedded Leaderboard, and `8`-row Progression Chronicle.
+* **Fixed Header GearScore Progress Bar:** Resolved the header progress bar layout/refresh race by giving the title container a fixed anchor width, increasing header height to `62px` (`16px` track), using pixel-snapped `SetColorTexture` fills, evaluating live player gear silently on open/refresh, and scheduling a 1-frame deferred post-show relayout.
+
+📐 **<span style="color:#b4e634">Pixel-Perfect Scaling &amp; Display-Change Snapping (`main.lua`, `options.lua`, `dashboard.lua`):</span>**
+* **Physical Pixel Grid Alignment (`TT:GetPixelSize`, `TT:SnapToPixel`, `TT:SnapTextureToPixelGrid`, `TT:SnapBackdropToPixelGrid`):** Snaps tooltip border `edgeSize`, `borderInset`, `bgInset`, 3:4 portrait dimensions (`unitStep*3 × unitStep*4`), portrait gap, mouse anchor coordinates, and dashboard flat-box borders to exact physical screen pixels with `SetSnapToPixelGrid(true)` and `SetTexelSnappingBias(0)`.
+* **Live Scale &amp; Resolution Refresh:** Quantizes `tooltip_scale` and `tooltip_portrait_scale` slider values to 2 decimal places, immediately re-snaps backdrops and shown portraits inside `TT:ApplyTooltipScale()`, and hooks `UI_SCALE_CHANGED` and `DISPLAY_SIZE_CHANGED` so changing UI scale or window resolution never leaves blurry or torn edges.
+
+### Included from v1.1.6
 
 _Current build status: offline verification gates passed (81/81 Lua 5.1 harness invocations, 0 warnings across main TacoTip + `LibForeverInspector.lua`); in-game verification pending._
 
@@ -225,6 +238,6 @@ Full attribution and license notices are available in [THIRD\_PARTY\_NOTICES.md]
 
 <!--
 release-metadata (verified by Tools/verify_release.sh --worktree)
-version: 1.1.6
+version: 1.1.7
 linter: wowlua_ls check . — 0 errors, 5 warnings (0 in main TacoTip + LibForeverInspector; 5 test-harness exports in TacoTip_Extras)
 -->

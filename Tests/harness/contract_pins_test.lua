@@ -969,6 +969,7 @@ local OPTIONS_PATH = STD.getenv("TACOTIP_OPTIONS_OVERRIDE") or (ROOT .. "options
 local DIAG_PATH = STD.getenv("TACOTIP_DIAG_OVERRIDE") or (ROOT .. "diagnostics.lua")
 local PROG_PATH = STD.getenv("TACOTIP_PROG_OVERRIDE") or (ROOT .. "progression.lua")
 local PROF_PATH = STD.getenv("TACOTIP_PROF_OVERRIDE") or (ROOT .. "profiles.lua")
+local DASH_PATH = STD.getenv("TACOTIP_DASH_OVERRIDE") or (ROOT .. "dashboard.lua")
 
 local order = {
     ROOT .. "Libs/LibStub/LibStub.lua",
@@ -980,7 +981,7 @@ local order = {
     ROOT .. "Locale/ptBR.lua", ROOT .. "Locale/ruRU.lua", ROOT .. "Locale/zhCN.lua",
     ROOT .. "Locale/zhTW.lua", ROOT .. "Locale/enUS.lua",
     GS_PATH, ROOT .. "pawn.lua", ROOT .. "textures.lua", OPTIONS_PATH, MAIN_PATH,
-    DIAG_PATH, PROG_PATH, PROF_PATH,
+    DIAG_PATH, PROG_PATH, PROF_PATH, DASH_PATH,
 }
 local loadFail
 for _, path in STD.ipairs(order) do
@@ -1917,7 +1918,7 @@ do
     -- TOC (it reads TT members main.lua publishes), and every diagnostic entry
     -- point present after a full load.
     local tocFh = STD.io.open(ROOT .. "TacoTip.toc", "r")
-    local mainIdx, diagIdx, progIdx, profIdx, tocSrc = nil, nil, nil, nil, nil
+    local mainIdx, diagIdx, progIdx, profIdx, dashIdx, tocSrc = nil, nil, nil, nil, nil, nil
     if (tocFh) then
         tocSrc = tocFh:read("*a")
         tocFh:close()
@@ -1929,6 +1930,7 @@ do
                 if (line:match("^diagnostics%.lua%s*$")) then diagIdx = idx end
                 if (line:match("^progression%.lua%s*$")) then progIdx = idx end
                 if (line:match("^profiles%.lua%s*$")) then profIdx = idx end
+                if (line:match("^dashboard%.lua%s*$")) then dashIdx = idx end
             end
         end
     end
@@ -1939,6 +1941,9 @@ do
         diagIdx ~= nil and progIdx ~= nil and profIdx ~= nil
         and progIdx > diagIdx and profIdx > diagIdx,
         "diag=" .. describe(diagIdx) .. " prog=" .. describe(progIdx) .. " prof=" .. describe(profIdx))
+    check("TacoTip.toc loads dashboard.lua after profiles.lua",
+        profIdx ~= nil and dashIdx ~= nil and dashIdx == profIdx + 1,
+        "prof=" .. describe(profIdx) .. " dash=" .. describe(dashIdx))
     -- Every script the TOC lists must exist in the tree. A TOC line that names
     -- a missing file is a silent partial load on the client (Blizzard logs it
     -- and keeps going), and the release verifier cannot catch it: --worktree
@@ -1996,6 +2001,7 @@ do
             { name = "diagnostics.lua",         path = DIAG_PATH },
             { name = "progression.lua",         path = PROG_PATH },
             { name = "profiles.lua",            path = PROF_PATH },
+            { name = "dashboard.lua",           path = DASH_PATH },
             { name = "LibForeverInspector.lua", path = LIB_PATH },
         }
         local UPVAL_LIMIT = 54

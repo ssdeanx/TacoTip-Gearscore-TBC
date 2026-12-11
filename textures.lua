@@ -350,7 +350,9 @@ TT.builtinTooltipBorders = {
     { value = "Interface\\AddOns\\TacoTip\\Media\\Borders\\NameplateAggro.tga",    text = "TacoTip - Nameplate Aggro" },
     { value = "Interface\\AddOns\\TacoTip\\Media\\Borders\\NameplateCast.tga",     text = "TacoTip - Nameplate Cast" },
     { value = "Interface\\AddOns\\TacoTip\\Media\\Borders\\NameplateSelected.tga", text = "TacoTip - Nameplate Selected" },
+    { value = "Interface\\AddOns\\TacoTip\\Media\\Borders\\Tooltip-BigBorder.blp", text = "BigBorder" },
     { value = "Interface\\AddOns\\TacoTip\\Media\\Borders\\NameplateTargeted.tga", text = "TacoTip - Nameplate Targeted" },
+
 
     -- AchievementFrame
     { value = "Interface\\AchievementFrame\\UI-Achievement-WoodBorder",            text = "Blizzard - Achievement Wood" },

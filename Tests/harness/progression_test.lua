@@ -185,6 +185,7 @@ local function loadAddonIn(projectId, iface, fam)
         order[#order + 1] = PROG_PATH
     end
     order[#order + 1] = ROOT .. "profiles.lua"
+    order[#order + 1] = ROOT .. "dashboard.lua"
 
     for _, path in STD.ipairs(order) do
         local chunk, err = STD.loadfile(path)

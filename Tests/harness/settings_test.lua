@@ -615,7 +615,7 @@ local order = {
     "Locale/deDE.lua", "Locale/esES.lua", "Locale/esMX.lua", "Locale/frFR.lua",
     "Locale/itIT.lua", "Locale/koKR.lua", "Locale/ptBR.lua", "Locale/ruRU.lua",
     "Locale/zhCN.lua", "Locale/zhTW.lua", "Locale/enUS.lua",
-    "gearscore.lua", "pawn.lua", "textures.lua", "options.lua", "main.lua", "diagnostics.lua", "progression.lua", "profiles.lua",
+    "gearscore.lua", "pawn.lua", "textures.lua", "options.lua", "main.lua", "diagnostics.lua", "progression.lua", "profiles.lua", "dashboard.lua",
 }
 local loadFail
 for _, rel in ipairs(order) do
@@ -1147,7 +1147,7 @@ check("no control writes an undeclared key", #unknownWrites == 0,
 -- A setting nobody can reach AND nobody reads is dead weight. "Read" means the
 -- key appears in at least one runtime file.
 local readAnywhere = {}
-for _, f in ipairs({ "main.lua", "diagnostics.lua", "progression.lua", "profiles.lua", "gearscore.lua", "pawn.lua", "textures.lua" }) do
+for _, f in ipairs({ "main.lua", "diagnostics.lua", "progression.lua", "profiles.lua", "dashboard.lua", "gearscore.lua", "pawn.lua", "textures.lua" }) do
     local fh = assert(io.open(ROOT .. f, "r"))
     local body = fh:read("*a")
     fh:close()
