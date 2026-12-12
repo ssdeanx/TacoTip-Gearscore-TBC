@@ -1914,8 +1914,8 @@ end
 check(REALG.io.open(ROOT .. "/" .. ADDON_NAME .. ".toc", "r") ~= nil,
     "TOC filename equals add-on folder name",
     "WoW requires it; a mismatch means the add-on never loads at all")
-check(tocMeta.Version == "1.4.1",
-    "TOC ## Version is 1.4.1", "got " .. tostring(tocMeta.Version))
+check(tocMeta.Version == "1.4.2",
+    "TOC ## Version is 1.4.2", "got " .. tostring(tocMeta.Version))
 check(tocMeta.Dependencies == "TacoTip",
     "TOC ## Dependencies is TacoTip", "got " .. tostring(tocMeta.Dependencies))
 check(tocMeta.SavedVariables == "TacoTipExtrasDB",
@@ -13985,8 +13985,8 @@ do
         -- v1.4.1 — 30,000-player cap & website-ready enriched storage pins
         do
             local RankDB = namespace.RankDB
-            check(RankDB.MAX_CAPACITY == 30000 and RankDB.GEAR_MAX_ENTRIES == 3000,
-                "v1.4.1 RankDB raises MAX_CAPACITY to 30000 and GEAR_MAX_ENTRIES to 3000",
+            check(RankDB.MAX_CAPACITY == 50000 and RankDB.GEAR_MAX_ENTRIES == 5000,
+                "v1.4.2 RankDB raises MAX_CAPACITY to 50000 and GEAR_MAX_ENTRIES to 5000",
                 "max=" .. tostring(RankDB.MAX_CAPACITY) .. " gear=" .. tostring(RankDB.GEAR_MAX_ENTRIES))
 
             local webRealm = "WebExportRealm"
@@ -14048,6 +14048,69 @@ do
             check(okGearWeb and type(gotGearWeb) == "table"
                 and gotGearWeb.ench == "1=3001,5=2661" and gotGearWeb.gems == "1=24027:24028",
                 "v1.4.1 RankDB.StoreGear persists optional ench and gems blobs")
+        end
+
+        -- v1.4.2 — 50,000-player cap & local-only PvP dataset pins
+        do
+            local RankDB = namespace.RankDB
+            local pvpGuid = "Player-41-PVP1"
+            local pvpRealm = "PvpRealm"
+            RankDB.StoreRecord({
+                guid = pvpGuid, name = "PvPHero", class = "WARRIOR", classID = 1,
+                gs = 2000, ilvl = 110.0, timestamp = 1700003000,
+                honorLevel = 120, honorKills = 5000, dishonorableKills = 12,
+                lastWeekStanding = 345, pvpFlagged = 1,
+            }, pvpRealm)
+            local pvpRow = RankDB.GetRecord(pvpGuid, pvpRealm)
+            check(type(pvpRow) == "table"
+                and pvpRow.honorLevel == 120 and pvpRow.honorKills == 5000
+                and pvpRow.dishonorableKills == 12 and pvpRow.lastWeekStanding == 345
+                and pvpRow.pvpFlagged == 1,
+                "v1.4.2 RankDB.StoreRecord persists the local-only PvP dataset fields")
+
+            RankDB.StoreRecord({
+                guid = pvpGuid, name = "PvPHero", class = "WARRIOR", classID = 1,
+                gs = 2100, ilvl = 112.0, timestamp = 1700004000,
+            }, pvpRealm)
+            local pvpMerged = RankDB.GetRecord(pvpGuid, pvpRealm)
+            check(pvpMerged ~= nil and pvpMerged.honorLevel == 120
+                and pvpMerged.honorKills == 5000 and pvpMerged.dishonorableKills == 12
+                and pvpMerged.lastWeekStanding == 345 and pvpMerged.pvpFlagged == 1,
+                "v1.4.2 minimal update preserves the PvP dataset fields")
+
+            RankDB.StoreRecord({
+                guid = pvpGuid, name = "PvPHero", class = "WARRIOR", classID = 1,
+                gs = 2100, ilvl = 112.0, timestamp = 1700002000,
+                honorLevel = 100, honorKills = 4000, dishonorableKills = 1,
+            }, pvpRealm)
+            local pvpOlder = RankDB.GetRecord(pvpGuid, pvpRealm)
+            check(pvpOlder ~= nil and pvpOlder.honorLevel == 120
+                and pvpOlder.honorKills == 5000 and pvpOlder.dishonorableKills == 12,
+                "v1.4.2 older packet cannot roll back monotonic PvP counters")
+
+            RankDB.StoreRecord({
+                guid = pvpGuid, name = "PvPHero", class = "WARRIOR", classID = 1,
+                gs = 2200, ilvl = 114.0, timestamp = 1700005000,
+                honorKills = 6000, lastWeekStanding = 200, pvpFlagged = 0,
+            }, pvpRealm)
+            local pvpNewer = RankDB.GetRecord(pvpGuid, pvpRealm)
+            check(pvpNewer ~= nil and pvpNewer.honorKills == 6000
+                and pvpNewer.lastWeekStanding == 200 and pvpNewer.pvpFlagged == 0,
+                "v1.4.2 newer packet grows counters and takes latest snapshot fields")
+
+            local savedSecret = rawget(REALG, "issecretvalue")
+            local SECRET_COUNT = 424242
+            rawset(REALG, "issecretvalue", function(v) return v == SECRET_COUNT end)
+            RankDB.StoreRecord({
+                guid = "Player-41-PVP2", name = "SecretHK", class = "MAGE", classID = 8,
+                gs = 1000, ilvl = 60.0, timestamp = 1700006000,
+                honorKills = SECRET_COUNT, pvpFlagged = SECRET_COUNT,
+            }, pvpRealm)
+            rawset(REALG, "issecretvalue", savedSecret)
+            local secretRow = RankDB.GetRecord("Player-41-PVP2", pvpRealm)
+            check(type(secretRow) == "table" and secretRow.honorKills == nil
+                and secretRow.pvpFlagged == nil,
+                "v1.4.2 secret PvP values are never stored")
         end
 end
 

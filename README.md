@@ -2,9 +2,9 @@
 
 <p style="text-align:center;">![tbc-ss1](https://media.forgecdn.net/attachments/2178/795/1-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-500,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.1.8-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-500,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.1.9-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
-<p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![wowlua_ls Clean](<https://img.shields.io/badge/Quality-0 Warnings-success?style=flat-square&logo=checkmarx&logoColor=white>) ![Automated harness 81/81 (offline pins, not in-game verification)](<https://img.shields.io/badge/Verification-81/81 Automated Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
+<p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![wowlua_ls Clean](<https://img.shields.io/badge/Quality-0 Errors-success?style=flat-square&logo=checkmarx&logoColor=white>) ![Automated harness 81/81 (offline pins, not in-game verification)](<https://img.shields.io/badge/Verification-81/81 Automated Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
 ***
 
@@ -72,7 +72,17 @@
 
 ***
 
-## <span style="color:#a8ff28">What's New in v1.1.8</span>
+## <span style="color:#a8ff28">What's New in v1.1.9</span>
+
+_Current build status: offline verification gates passed (81/81 Lua 5.1 harness invocations, 0 warnings across main TacoTip + `LibForeverInspector.lua`); in-game verification pending._
+
+⚡ **<span style="color:#a8ff28">Two-Column Dashboard Toggle Grids &amp; Clearer Section Headers (`dashboard.lua`):</span>**
+* **Toggle sections in two columns:** Unit Content, Character &amp; Inspect, and the toggle groups in General, Appearance &amp; Bars, Portrait &amp; Icons, Positioning, and Progression now pair switches side-by-side instead of stacking one full-width card per row — every tab is noticeably shorter to scan. Sliders, pickers, and color rows stay full-width where they have room to breathe.
+* **Section headers you can spot while scrolling:** Every settings group now sits under a prominent lime section header, including the new **Theme Presets** header on Appearance &amp; Bars and **Mouse Cursor Anchoring** on Positioning.
+* **Search understands the grid:** Dashboard search packs matching toggles two-per-row and restores exact positions when cleared. No settings were renamed or reset — your configuration carries over untouched.
+* **Smoother motion:** Tab switches now crossfade, closing the dashboard (header X or `/tt`) animates out like the What's New dialog, and dragging a window mid-animation hands over cleanly instead of fighting the entrance tween.
+
+### Included from v1.1.8
 
 _Current build status: offline verification gates passed (81/81 Lua 5.1 harness invocations, 0 warnings across main TacoTip + `LibForeverInspector.lua`); in-game verification pending._
 
@@ -254,6 +264,6 @@ Full attribution and license notices are available in [THIRD\_PARTY\_NOTICES.md]
 
 <!--
 release-metadata (verified by Tools/verify_release.sh --worktree)
-version: 1.1.8
-linter: wowlua_ls check . — 0 errors, 5 warnings (0 in main TacoTip + LibForeverInspector; 5 test-harness exports in TacoTip_Extras)
+version: 1.1.9
+linter: wowlua_ls check . — 0 errors, 5 warnings (0 in main TacoTip + LibForeverInspector; 5 unused-function warnings in TacoTip_Extras runtime files)
 -->

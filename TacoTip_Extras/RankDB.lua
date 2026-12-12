@@ -30,12 +30,15 @@ end
 --     30000 records ->  7.9 MB   (this cap)
 --     50000 records -> 13.2 MB
 --
--- ~8 MB is a deliberate ceiling, not an accident. WoW writes the whole file
--- synchronously at logout and reads it at login, so an unbounded leaderboard
--- trades a slow login for standings nobody will scroll to. 30000 covers a full
--- high-pop realm population with room to spare and keeps the file at a size
--- every client handles without a hitch.
-local MAX_CAPACITY = 30000
+-- v1.4.2 raises the ceiling to 50000 (~13.2 MB): live realms reached ~28,000
+-- tracked players against the old 30,000 cap, so the cap itself became the
+-- eviction pressure. The size trade is deliberate and bounded: WoW writes the
+-- whole file synchronously at logout and reads it at login, and if a client's
+-- SavedVariables write ever refuses the file, SAVED_VARIABLES_TOO_LARGE runs
+-- PruneAggressive (7-day age, half-cap) before the next logout. 50000 covers
+-- a full high-pop realm population (30k players and growing) with room to
+-- spare.
+local MAX_CAPACITY = 50000
 local MAX_AGE_SECONDS = 60 * 24 * 3600 -- 60 days
 local MAX_GEARSCORE = 15000
 local MAX_ILVL = 1500
@@ -48,15 +51,15 @@ RankDB.MAX_AGE_SECONDS = MAX_AGE_SECONDS
 -- TacoTipExtrasDB.gear = { [realmKey] = { [guid] = { t = <server-time>,
 -- ids = "1=123,5=456" } } } -- the sparse §2.2 run, ascending REQUIRED_SLOTS
 -- order, empty slots omitted. Created lazily (absent = no gear; nothing
--- migrates, nothing rewrites). Cap: 3,000 entries realm-scoped + the same
--- 60-day age prune as ranks (~0.45 MiB at ~150 bytes/row). No heap: a 3,000-row
+-- migrates, nothing rewrites). Cap: 5,000 entries realm-scoped + the same
+-- 60-day age prune as ranks (~0.75 MiB at ~150 bytes/row). No heap: a 5,000-row
 -- table needs no amortized machinery, so eviction counts its pairs once per
--- prune pass (O(3k) at login, not O(30k) per insert) and never threads through
+-- prune pass (O(5k) at login, not O(50k) per insert) and never threads through
 -- entryCount/oldestHeap -- coupling two lifecycles with different caps would
 -- break the visible-set invariant the Stage-2 checks pin. The owner's own guid
 -- is exempt from COUNT eviction (re-persisted on every own scan) but not from
 -- the age prune.
-RankDB.GEAR_MAX_ENTRIES = 3000
+RankDB.GEAR_MAX_ENTRIES = 5000
 
 -- The wire/panel slot set. Same members and order as Scanner.REQUIRED_SLOTS
 -- (shirt 4 and tabard 19 excluded, matching the scorer input); a parity check
@@ -581,6 +584,37 @@ function RankDB.ValidateRecord(record)
         peakIlvl = math.floor(peakIlvl * 10 + 0.5) / 10
     end
 
+    -- v1.4.2 local-only PvP dataset fields for external export. They are
+    -- never serialized onto the R;2 wire and never rendered by the
+    -- leaderboard UI; a peer record simply arrives without them and the
+    -- merge below preserves whatever a local capture already stored.
+    -- Counters are lifetime/monotonic (a stored 0 reads as absent, nil, so
+    -- minimal rows pay no bytes); lastWeekStanding and pvpFlagged are
+    -- latest-snapshot values.
+    local honorLevel = sanitizeID(record.honorLevel, 500)
+    if honorLevel == 0 then
+        honorLevel = nil
+    end
+    local honorKills = sanitizeID(record.honorKills, 999999999)
+    if honorKills == 0 then
+        honorKills = nil
+    end
+    local dishonorableKills = sanitizeID(record.dishonorableKills, 999999999)
+    if dishonorableKills == 0 then
+        dishonorableKills = nil
+    end
+    local lastWeekStanding = sanitizeID(record.lastWeekStanding, 999999)
+    if lastWeekStanding == 0 then
+        lastWeekStanding = nil
+    end
+    local pvpFlagged = nil
+    if type(record.pvpFlagged) == "number" and not Core.IsSecretValue(record.pvpFlagged) then
+        local flaggedNum = tonumber(record.pvpFlagged)
+        if flaggedNum ~= nil and flaggedNum == flaggedNum then
+            pvpFlagged = (math.floor(flaggedNum) > 0) and 1 or 0
+        end
+    end
+
     -- specIcon / source are NOT written any more (audit §2.2: dead
     -- fields). Inbound records that carry them stay accepted as-is -- the
     -- values are simply ignored here, and old pre-hygiene rows keep rendering
@@ -611,6 +645,11 @@ function RankDB.ValidateRecord(record)
         firstSeen = firstSeen,
         peakGs = peakGs,
         peakIlvl = peakIlvl,
+        honorLevel = honorLevel,
+        honorKills = honorKills,
+        dishonorableKills = dishonorableKills,
+        lastWeekStanding = lastWeekStanding,
+        pvpFlagged = pvpFlagged,
     }
 end
 
@@ -650,6 +689,20 @@ local function mergeEnrichmentOnExisting(existing, clean)
     if curPeakGs > 0 then existing.peakGs = curPeakGs end
     local curPeakIlvl = math.max(tonumber(existing.peakIlvl) or tonumber(existing.ilvl) or 0, tonumber(clean.peakIlvl) or tonumber(clean.ilvl) or 0)
     if curPeakIlvl > 0 then existing.peakIlvl = curPeakIlvl end
+    -- v1.4.2 PvP dataset: lifetime counters and honor level only ever grow,
+    -- so they merge as a monotonic max (an older peer packet can never roll
+    -- them back); the weekly standing and the flagged snapshot are
+    -- point-in-time values and take the newer record's reading.
+    local curHonorLevel = math.max(tonumber(existing.honorLevel) or 0, tonumber(clean.honorLevel) or 0)
+    if curHonorLevel > 0 then existing.honorLevel = curHonorLevel end
+    local curHonorKills = math.max(tonumber(existing.honorKills) or 0, tonumber(clean.honorKills) or 0)
+    if curHonorKills > 0 then existing.honorKills = curHonorKills end
+    local curDishonorableKills = math.max(tonumber(existing.dishonorableKills) or 0, tonumber(clean.dishonorableKills) or 0)
+    if curDishonorableKills > 0 then existing.dishonorableKills = curDishonorableKills end
+    if (tonumber(clean.timestamp) or 0) >= (tonumber(existing.timestamp) or 0) then
+        if clean.lastWeekStanding ~= nil then existing.lastWeekStanding = clean.lastWeekStanding end
+        if clean.pvpFlagged ~= nil then existing.pvpFlagged = clean.pvpFlagged end
+    end
 end
 
 function RankDB.StoreRecord(record, realm)
@@ -736,6 +789,17 @@ function RankDB.StoreRecord(record, realm)
         end
         clean.peakGs = math.max(tonumber(existing.peakGs) or tonumber(existing.gs) or 0, tonumber(clean.peakGs) or tonumber(clean.gs) or 0)
         clean.peakIlvl = math.max(tonumber(existing.peakIlvl) or tonumber(existing.ilvl) or 0, tonumber(clean.peakIlvl) or tonumber(clean.ilvl) or 0)
+        -- v1.4.2 PvP dataset preservation: counters merge monotonic, the
+        -- snapshot fields fall back to the stored reading when the incoming
+        -- record (usually a minimal peer packet) carries none.
+        local mergedHonorLevel = math.max(tonumber(existing.honorLevel) or 0, tonumber(clean.honorLevel) or 0)
+        clean.honorLevel = mergedHonorLevel > 0 and mergedHonorLevel or nil
+        local mergedHonorKills = math.max(tonumber(existing.honorKills) or 0, tonumber(clean.honorKills) or 0)
+        clean.honorKills = mergedHonorKills > 0 and mergedHonorKills or nil
+        local mergedDishonorableKills = math.max(tonumber(existing.dishonorableKills) or 0, tonumber(clean.dishonorableKills) or 0)
+        clean.dishonorableKills = mergedDishonorableKills > 0 and mergedDishonorableKills or nil
+        if clean.lastWeekStanding == nil and type(existing.lastWeekStanding) == "number" then clean.lastWeekStanding = existing.lastWeekStanding end
+        if clean.pvpFlagged == nil and type(existing.pvpFlagged) == "number" then clean.pvpFlagged = existing.pvpFlagged end
     else
         if clean.firstSeen == nil and clean.timestamp > 0 then
             clean.firstSeen = clean.timestamp
@@ -760,6 +824,11 @@ function RankDB.StoreRecord(record, realm)
         if clean.firstSeen ~= nil then existing.firstSeen = clean.firstSeen end
         if clean.peakGs ~= nil then existing.peakGs = clean.peakGs end
         if clean.peakIlvl ~= nil then existing.peakIlvl = clean.peakIlvl end
+        if clean.honorLevel ~= nil then existing.honorLevel = clean.honorLevel end
+        if clean.honorKills ~= nil then existing.honorKills = clean.honorKills end
+        if clean.dishonorableKills ~= nil then existing.dishonorableKills = clean.dishonorableKills end
+        if clean.lastWeekStanding ~= nil then existing.lastWeekStanding = clean.lastWeekStanding end
+        if clean.pvpFlagged ~= nil then existing.pvpFlagged = clean.pvpFlagged end
         local lk = cachedLookups[realmKey]
         if not cachedIndices[realmKey]
                 or not (lk and lk.overall and lk.overall[clean.guid]) then

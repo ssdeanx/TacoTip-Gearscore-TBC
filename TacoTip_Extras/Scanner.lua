@@ -604,12 +604,25 @@ end
 -- path playerRating 7th return, teamless path rating 1st return) when honor
 -- data is present. Never stalls the scan on INSPECT_HONOR_UPDATE -- a
 -- follow-up scan fills it in.
+-- A plain, non-secret, non-negative count or nil. type() is safe to call on
+-- a secret and reports its real type, so the secrecy test must run before
+-- any comparison or arithmetic touches the value.
+local function plainCountNumber(value)
+    if type(value) ~= "number" or isSecretValue(value) then
+        return nil
+    end
+    if value ~= value or value < 0 then
+        return nil
+    end
+    return math.floor(value)
+end
+
 local function capturePvPFields(unit)
     if modernRatedSurfacePresent() then
-        return 0, 0
+        return 0, 0, nil
     end
     if type(unit) ~= "string" or unit == "" then
-        return 0, 0
+        return 0, 0, nil
     end
     local g = _G
     local hasHonor = rawget(g, "HasInspectHonorData")
@@ -621,12 +634,29 @@ local function capturePvPFields(unit)
         return 0, 0
     end
     local pvpRank, arena = 0, 0
+    local stats = nil
     local getHonor = rawget(g, "GetInspectHonorData")
     if type(getHonor) == "function" then
         local honorResults = { pcall(getHonor) }
         local lifetimeRank = honorResults[13]
         if honorResults[1] and type(lifetimeRank) == "number" and lifetimeRank > 0 then
             pvpRank = math.floor(lifetimeRank)
+        end
+        -- v1.4.2 local-only dataset fields from the same documented return
+        -- order (Blizzard InspectHonorFrame.lua): lastweekStanding is the
+        -- 9th return, lifetimeHK the 10th, lifetimeDK the 11th. pcall
+        -- results[1] is the ok flag, so they sit at indices 10/11/12.
+        if honorResults[1] then
+            local standing = plainCountNumber(honorResults[10])
+            local lifetimeHK = plainCountNumber(honorResults[11])
+            local lifetimeDK = plainCountNumber(honorResults[12])
+            if standing ~= nil or lifetimeHK ~= nil or lifetimeDK ~= nil then
+                stats = {
+                    lastWeekStanding = standing,
+                    honorKills = lifetimeHK,
+                    dishonorableKills = lifetimeDK,
+                }
+            end
         end
     end
     local getSeason = rawget(g, "GetCurrentArenaSeasonUsesTeams")
@@ -663,7 +693,50 @@ local function capturePvPFields(unit)
     if best > 0 then
         arena = math.floor(best)
     end
-    return pvpRank, arena
+    return pvpRank, arena, stats
+end
+
+-- v1.4.2: modern honor level (Forever/Retail UnitHonorLevel). The argument
+-- is AllowedWhenUntainted and the return may be secret
+-- (SecretWhenUnitIdentityRestricted), so both are secrecy-tested before the
+-- value is used; a secret answer reads as "unknown" and captures nothing.
+-- The API does not exist on the Classic family, where GetInspectHonorData
+-- above supplies the honor dataset instead.
+local function captureHonorLevel(unit)
+    if type(unit) ~= "string" or unit == "" or isSecretValue(unit) then
+        return nil
+    end
+    local fn = rawget(_G, "UnitHonorLevel")
+    if type(fn) ~= "function" then
+        return nil
+    end
+    local ok, value = pcall(fn, unit)
+    if not ok then
+        return nil
+    end
+    local level = plainCountNumber(value)
+    if level == nil or level <= 0 then
+        return nil
+    end
+    return level
+end
+
+-- The PvP-flag snapshot (UnitIsPVP) as 1/0, or nil when the client cannot
+-- answer plainly. Same secrecy shape as UnitHonorLevel: secret argument
+-- refused, secret boolean return rejected by the test before any use.
+local function capturePvPFlagged(unit)
+    if type(unit) ~= "string" or unit == "" or isSecretValue(unit) then
+        return nil
+    end
+    local fn = rawget(_G, "UnitIsPVP")
+    if type(fn) ~= "function" then
+        return nil
+    end
+    local ok, value = pcall(fn, unit)
+    if not ok or type(value) ~= "boolean" or isSecretValue(value) then
+        return nil
+    end
+    return value and 1 or 0
 end
 
 local function snapshotRemoteMeta(meta, unit, guid)
@@ -705,12 +778,31 @@ local function snapshotRemoteMeta(meta, unit, guid)
         if gName ~= "" then
             meta.guild = gName
         end
-        local pRank, pArena = capturePvPFields(liveUnit)
+        local pRank, pArena, pStats = capturePvPFields(liveUnit)
         if pRank > 0 or meta.pvpRank == nil then
             meta.pvpRank = pRank
         end
         if pArena > 0 or meta.arena == nil then
             meta.arena = pArena
+        end
+        if type(pStats) == "table" then
+            if (tonumber(pStats.honorKills) or 0) > 0 then
+                meta.honorKills = pStats.honorKills
+            end
+            if (tonumber(pStats.dishonorableKills) or 0) > 0 then
+                meta.dishonorableKills = pStats.dishonorableKills
+            end
+            if (tonumber(pStats.lastWeekStanding) or 0) > 0 then
+                meta.lastWeekStanding = pStats.lastWeekStanding
+            end
+        end
+        local honorLevel = captureHonorLevel(liveUnit)
+        if honorLevel ~= nil then
+            meta.honorLevel = honorLevel
+        end
+        local pvpFlagged = capturePvPFlagged(liveUnit)
+        if pvpFlagged ~= nil then
+            meta.pvpFlagged = pvpFlagged
         end
     end
 
@@ -933,11 +1025,25 @@ local function queueRankSync(guid, unit, classToken, result, sourceTag, levelCel
         level = math.floor(meta.level)
     end
     local pvpRank, arena = 0, 0
+    local honorLevel, honorKills, dishonorableKills, lastWeekStanding, pvpFlagged
     if liveUnit then
-        pvpRank, arena = capturePvPFields(liveUnit)
+        local pStats
+        pvpRank, arena, pStats = capturePvPFields(liveUnit)
+        if type(pStats) == "table" then
+            honorKills = tonumber(pStats.honorKills)
+            dishonorableKills = tonumber(pStats.dishonorableKills)
+            lastWeekStanding = tonumber(pStats.lastWeekStanding)
+        end
+        honorLevel = captureHonorLevel(liveUnit)
+        pvpFlagged = capturePvPFlagged(liveUnit)
     elseif type(meta) == "table" then
         pvpRank = tonumber(meta.pvpRank) or 0
         arena = tonumber(meta.arena) or 0
+        honorLevel = tonumber(meta.honorLevel)
+        honorKills = tonumber(meta.honorKills)
+        dishonorableKills = tonumber(meta.dishonorableKills)
+        lastWeekStanding = tonumber(meta.lastWeekStanding)
+        pvpFlagged = tonumber(meta.pvpFlagged)
     end
 
     if type(existing) == "table" then
@@ -1065,6 +1171,11 @@ local function queueRankSync(guid, unit, classToken, result, sourceTag, levelCel
         level = level,
         pvpRank = pvpRank,
         arena = arena,
+        honorLevel = honorLevel,
+        honorKills = honorKills,
+        dishonorableKills = dishonorableKills,
+        lastWeekStanding = lastWeekStanding,
+        pvpFlagged = pvpFlagged,
         gs = gs,
         ilvl = ilvl,
         timestamp = ts,

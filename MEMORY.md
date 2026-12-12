@@ -1,9 +1,9 @@
 # TacoTip — Project Memory
 
-> **Version:** `1.1.7` | **CurseForge ID:** `1555962` | **License:** MIT (`AcidBomb` & `kebabstorm`)  
+> **Version:** `1.1.9` | **CurseForge ID:** `1555962` | **License:** MIT (`AcidBomb` & `kebabstorm`)  
 > **Upstream Lineage:** Based on original TacoTip by `kebabstorm` (`https://www.curseforge.com/wow/addons/tacotip-gearscore-talents`) and `GearScoreLite` (`Mirrikat45 & others`)  
 > **Supported Interfaces:** `11509` (Classic Era / SoD), `20506` (TBC Anniversary), `38002` (WotLK Titanforge), `16001` (WoW Forever / Camelot), `120105` & `120107` (Retail)  
-> **Companion Addon:** `TacoTip_Extras/` (`v1.4.1`, separate package & CurseForge project — see [TacoTip_Extras/MEMORY.md](file:///home/sam/TacoTip-Gearscore-TBC/TacoTip_Extras/MEMORY.md))
+> **Companion Addon:** `TacoTip_Extras/` (`v1.4.2`, separate package & CurseForge project — see [TacoTip_Extras/MEMORY.md](file:///home/sam/TacoTip-Gearscore-TBC/TacoTip_Extras/MEMORY.md))
 
 ---
 
@@ -92,6 +92,6 @@ All WoW API verification references read-only `/home/sam/wow-ui-source` (`origin
 
 - **Compiler Ceilings:** Keep `main.lua` under 200 file-scope locals and `onTooltipSetUnit` under 60 upvalues (`do ... end` helper groups attached to `TT.*`); keep `createDashboard()` tabs inside `do ... end`.
 - **Verification Gates:**
-  - `wowlua_ls check .` — **0 errors**, no new warnings above the `README.md` baseline (`5 warnings / 0 errors` — 0 across main TacoTip + `LibForeverInspector`, 5 test-harness exports in `TacoTip_Extras/`; `luacheck` is retired).
+  - `wowlua_ls check .` — **0 errors**, no new warnings above the `README.md` baseline (`5 warnings / 0 errors` — 0 across main TacoTip + `LibForeverInspector`, 5 unused-function warnings in `TacoTip_Extras/` runtime files: `RankDB.PurgeDatabase`, `Scoring.ScoreFraction`, `RankBrowser.StartScan`/`GetTitleBandHeight`/`GetSlotRows`; `luacheck` is retired).
   - `bash Tests/harness/run_all.sh` — **81 / 81 passed, 0 failed** (`lua5.1` only; plus `TacoTip_Extras/Tests/harness/run_all.sh` **42 / 42**).
   - `bash Tools/verify_release.sh --worktree` & `bash Tools/verify_release_extras.sh --worktree` — both **PASS**. Never run state-changing git commands.

@@ -18,11 +18,12 @@ blizzard truth lives outside the repo at `/home/sam/wow-ui-source`, one
 api claims.
 
 current version state lives in `README.md`, `CHANGELOG.md`, both TOCs, the
-`main.lua`/`options.lua` fallbacks and the `load_test.lua` pins (`v1.1.4` /
-Extras `v1.3.8`), pending in-game verification. final offline gates: main
-81/81 (lua5.1 only — WoW is Lua 5.1), Extras 42/42, FOREVER 306/306, `wowlua_ls check .`
-5 warnings / 0 errors (0 warnings across main TacoTip + `LibForeverInspector`,
-5 test-harness exports in `TacoTip_Extras/`), both `--worktree` verifiers PASS.
+`main.lua`/`options.lua` fallbacks and the `load_test.lua` pins (`v1.1.9` /
+Extras `v1.4.2`), pending in-game verification. final offline gates: main
+81/81 (lua5.1 only — WoW is Lua 5.1), Extras 14/14 (`LUA=lua5.1`), FOREVER 306/306,
+`wowlua_ls check .` 5 warnings / 0 errors (0 warnings across main TacoTip +
+`LibForeverInspector`, 5 unused-function warnings in `TacoTip_Extras/` runtime
+files), both `--worktree` verifiers PASS. verified 2026-12-12.
 
 ## the invariants — do not touch
 
@@ -136,9 +137,9 @@ not style choices. each one has a release behind it.
   same engine). Run the repo-wide `wowlua_ls check .` only when the gate needs
   the whole-project baseline count; it is the slow path, not the edit loop.
 
-  observed 2026-12-08 baseline at
-  v1.1.4 / Extras v1.3.8: `run_all.sh` 81/81 (lua5.1), Extras 42/42, `wowlua_ls check .` 5 warnings /
-  0 errors (0 warnings in main TacoTip + `LibForeverInspector`), contract pins 78/78,
+  observed 2026-12-12 baseline at
+  v1.1.9 / Extras v1.4.2: `run_all.sh` 81/81 (lua5.1), Extras 14/14 (`LUA=lua5.1`), `wowlua_ls check .` 5 warnings /
+  0 errors (0 warnings in main TacoTip + `LibForeverInspector`), contract pins 79/79,
   progression 16/16, profiles 18/18 × 5 clients, both verifiers PASS, Forever pins 306/306,
   font and locale suites ALL PASS. `lua5.1 Tests/harness/load_test.lua` alone is NOT a
   gate: the script needs `<projectId> <interface> <layout> <expectFamily> <expectBracket>`

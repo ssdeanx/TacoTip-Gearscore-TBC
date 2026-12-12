@@ -2,9 +2,9 @@
 
 <p style="text-align:center;">![TacoTip Extras](https://media.forgecdn.net/attachments/2065/485/2-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Version](https://img.shields.io/badge/Release-v1.4.1-d4a84b?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Dependency](https://img.shields.io/badge/Requires-TacoTip%20v1.1.7-2ecc71?style=for-the-badge&logo=curseforge&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Version](https://img.shields.io/badge/Release-v1.4.2-d4a84b?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Dependency](https://img.shields.io/badge/Requires-TacoTip%20v1.1.7-2ecc71?style=for-the-badge&logo=curseforge&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
-<p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flaat-square&logo=battledotnet&logoColor=white>) ![Harness 42/42](<https://img.shields.io/badge/Verification-42/42 Multi--Lua Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
+<p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flaat-square&logo=battledotnet&logoColor=white>) ![Harness 14/14 Lua 5.1](<https://img.shields.io/badge/Verification-14/14 Lua-5.1 Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
 ***
 
@@ -62,7 +62,19 @@
 
 ***
 
-## 🆕 <span style="color:#d4a84b">What's New in v1.4.1</span>
+## 🆕 <span style="color:#d4a84b">What's New in v1.4.2</span>
+
+_Current build status: offline verification gates passed (Lua 5.1 harness 14/14, `wowlua_ls` 0 errors); in-game verification pending._
+
+📈 **<span style="color:#b4e634">50,000-Player Realm Capacity (`RankDB.lua`):</span>**
+
+* **Cap raised to 50,000 players / 5,000 gear rows:** Live realms reached ~28,000 tracked players against the old 30,000 ceiling, so `MAX_CAPACITY` is now `50000` and `GEAR_MAX_ENTRIES` is `5000`. The login prune and the `SAVED_VARIABLES_TOO_LARGE` emergency prune scale with the new caps automatically.
+
+⚔️ **<span style="color:#b4e634">Local-Only PvP Dataset Collection (`Scanner.lua`, `RankDB.lua`):</span>**
+
+* **More player stats, collected silently:** When a player is scanned, Extras now also records lifetime honorable/dishonorable kills and last-week honor standing (Classic clients), honor level (WoW Forever/Retail), and the PvP-flag state — stored only in your local `TacoTipExtrasDB`, never sent over the sync wire and never shown on the leaderboard. They exist so the dataset behind the leaderboard keeps getting richer for future features and external tools.
+
+### Included from v1.4.1
 
 _Current build status: offline verification gates passed (Lua 5.1/5.4/LuaJIT harness 42/42, `wowlua_ls` 0 errors); in-game verification pending._
 

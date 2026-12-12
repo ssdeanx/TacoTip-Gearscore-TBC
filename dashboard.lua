@@ -29,6 +29,37 @@ local function animateFrame(target, animName, opts)
     return ok and res or false
 end
 
+-- v1.1.9: stop any running LibAnimate tween, restoring the frame's original
+-- alpha/anchor/scale (lib:Stop semantics). Used when a drag or hide must
+-- take over from an in-flight entrance/exit animation so the frame can
+-- never strand at a mid-animation offset or alpha.
+local function animateFrameStop(target)
+    local stopFn = LibAnimate and rawget(LibAnimate, "Stop")
+    if (type(stopFn) == "function" and target) then
+        pcall(stopFn, LibAnimate, target)
+    end
+end
+
+-- Shared animated close for the dashboard (header X and /tt toggle-off):
+-- fade/slide down 0.16s, then hide and reset alpha for the next open.
+-- Falls back to an instant hide when LibAnimate cannot run.
+local function animateHideFrame(target)
+    if (not target or not target.IsShown or not target:IsShown()) then
+        return
+    end
+    local started = animateFrame(target, "fadeOutDown", {
+        duration = 0.16,
+        distance = 12,
+        onFinished = function(frm)
+            frm:Hide()
+            frm:SetAlpha(1)
+        end,
+    })
+    if (not started) then
+        target:Hide()
+    end
+end
+
 local UI = TT._ui or {}
 local DASH_THEME = UI.DASH_THEME
 local WHITE8X8 = UI.WHITE8X8
@@ -1482,6 +1513,13 @@ local function createDashboard()
     local DASH_WIN_H = 680
     local SIDEBAR_W = 178
     local DASH_CARD_W = 864
+    -- v1.1.9 two-column grid for toggle-only sections: two half-width pill
+    -- cards per row (428px cells, 8px gutter), descriptions wrap to a second
+    -- line inside the taller 54px grid card.
+    local GRID_GAP = 8
+    local GRID_W = math.floor((DASH_CARD_W - GRID_GAP) / 2)
+    local GRID_X2 = GRID_W + GRID_GAP
+    local GRID_H = 54
 
     local frame = CreateFrame("Frame", "TacoTipDashboard", UIParent)
     frame:SetSize(DASH_WIN_W, DASH_WIN_H)
@@ -1491,7 +1529,10 @@ local function createDashboard()
     frame:EnableMouse(true)
     frame:SetClampedToScreen(true)
     frame:RegisterForDrag("LeftButton")
-    frame:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    frame:SetScript("OnDragStart", function(self)
+        animateFrameStop(self)
+        self:StartMoving()
+    end)
     frame:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
         if (TT and TT.SnapToPixel and self.GetLeft and self.GetBottom and self.ClearAllPoints and self.SetPoint) then
@@ -1543,7 +1584,7 @@ local function createDashboard()
     title:SetText("|cffffffffTACO|cffffb81cT|cff7be046I|cff2ecc71P|r  |cffb4e634" ..
         addOnVersion .. "|r · |cff9ba3ae" .. getClientFamilyDisplayLabel() .. "|r")
 
-    local close = createFlatActionCard(header, 28, 24, "X", "danger", function() frame:Hide() end,
+    local close = createFlatActionCard(header, 28, 24, "X", "danger", function() animateHideFrame(frame) end,
         "Close", "Close the dashboard (ESC also works).")
     close:SetPoint("RIGHT", header, "RIGHT", -10, 0)
 
@@ -2224,9 +2265,13 @@ local function createDashboard()
     end
 
     -- Helper: Animated Pill Toggle Switch Card (with optional status badge)
-    local function createPillToggle(parent, titleText, descText, initialVal, onToggle)
+    local function createPillToggle(parent, titleText, descText, initialVal, onToggle, cardWidth)
+        local cardW = cardWidth or DASH_CARD_W
+        local isGridCard = cardW < DASH_CARD_W
         local card = CreateFrame("Frame", nil, parent) --[[@as TacoTipFlatFrame]]
-        card:SetSize(DASH_CARD_W, 42)
+        card:SetSize(cardW, isGridCard and GRID_H or 42)
+        card._grid = isGridCard or nil
+        card._gridWidth = isGridCard and cardW or nil
         card:EnableMouse(true)
         paintFlatBox(card, DASH_THEME.cardBg, DASH_THEME.borderSubtle)
 
@@ -2243,6 +2288,9 @@ local function createDashboard()
         d:SetPoint("TOPLEFT", t, "BOTTOMLEFT", 0, -2)
         d:SetPoint("RIGHT", card, "RIGHT", -68, 0)
         d:SetJustifyH("LEFT")
+        if (isGridCard and type(d.SetWordWrap) == "function") then
+            d:SetWordWrap(true)
+        end
         d:SetText(descText or "")
 
         local pill = CreateFrame("Frame", nil, card) --[[@as TacoTipFlatFrame]]
@@ -2360,6 +2408,13 @@ local function createDashboard()
         card._pill = pill
         card.searchText = strlower((titleText or "") .. " " .. (descText or ""))
         return card
+    end
+
+    -- v1.1.9: half-width pill toggle for two-column toggle grids. Same
+    -- card, callbacks, and search text as createPillToggle; registerRow
+    -- pairs grid cards two per row inside their section.
+    local function createGridPillToggle(parent, titleText, descText, initialVal, onToggle)
+        return createPillToggle(parent, titleText, descText, initialVal, onToggle, GRID_W)
     end
 
     -- Helper: Flat Progress-Bar Slider Card (click/drag track, wheel step, inline numeric edit, right-click default reset)
@@ -2891,6 +2946,18 @@ local function createDashboard()
     local tabs, tabButtons, tabLabels, tabScrollChildren, tabDefaultHeights = {}, {}, {}, {}, {}
     local tabLayoutEntries = {}
     local activeSectionByTab = {}
+    local gridColByTab = {}
+    -- v1.1.9: close a half-finished grid row (one cell placed, partner
+    -- pending) by advancing the cursor past it. Called before every
+    -- full-width row, static row, and section header so a grid section
+    -- never bleeds into the next full-width row.
+    local function flushGridRow(tabId, curY)
+        if (tabId and gridColByTab[tabId] == 1) then
+            gridColByTab[tabId] = 0
+            return curY - GRID_H - GRID_GAP
+        end
+        return curY
+    end
     local allSearchItems = {}
     local syncControls = {}
     local orderedCategoryIds = {
@@ -2917,6 +2984,13 @@ local function createDashboard()
                     btn._accentBar:SetShown(isActive)
                 end
             end
+        end
+        -- v1.1.9: alpha-only tab transition (fadeIn keyframes carry no
+        -- translate/scale, so LibAnimate never re-anchors the
+        -- SetAllPoints page mid-flight). Skipped while the dashboard is
+        -- hidden (initial build select) and restored by lib:Stop on hide.
+        if (frame:IsShown() and tabs[id]) then
+            animateFrame(tabs[id], "fadeIn", { duration = 0.15 })
         end
         frame.activeTab = id
         if (applySearch and not inSearchUpdate) then
@@ -2990,10 +3064,20 @@ local function createDashboard()
     end
 
     local function registerRow(scrollChild, card, tabId, rowY, height, gap)
-        local h = height or 42
+        local isGrid = card._grid == true
+        if (not isGrid) then
+            rowY = flushGridRow(tabId, rowY)
+        end
+        local h = height or (isGrid and GRID_H or 42)
         local g = gap or 8
+        local col = 0
+        local xOff = 0
+        if (isGrid) then
+            col = gridColByTab[tabId] or 0
+            xOff = (col == 1) and GRID_X2 or 0
+        end
         card:ClearAllPoints()
-        card:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, rowY)
+        card:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", xOff, rowY)
         card.tabId = tabId
         card.defaultY = rowY
         card._layoutHeight = h
@@ -3007,16 +3091,27 @@ local function createDashboard()
                 kind = "card",
                 frame = card,
                 defaultY = rowY,
+                defaultX = xOff,
+                grid = isGrid or nil,
                 height = h,
                 gap = g,
                 section =
                     activeSectionByTab[tabId]
             }
         end
+        if (isGrid) then
+            if (col == 1) then
+                gridColByTab[tabId] = 0
+                return rowY - h - g
+            end
+            gridColByTab[tabId] = 1
+            return rowY
+        end
         return rowY - h - g
     end
 
     local function registerStaticRow(scrollChild, card, tabId, rowY, height, gap)
+        rowY = flushGridRow(tabId, rowY)
         local h = height or 34
         local g = gap or 8
         card:ClearAllPoints()
@@ -3030,16 +3125,23 @@ local function createDashboard()
     end
 
     local function addSectionHeader(scrollChild, headerText, curY, tabId)
+        curY = flushGridRow(tabId, curY)
         local row = CreateFrame("Frame", nil, scrollChild)
         row:SetSize(DASH_CARD_W, 22)
         row:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, curY - 4)
 
+        -- v1.1.9: fuller-width presence band so section breaks read at a
+        -- glance while scrolling (same 22px row geometry as before).
+        local bg = row:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints(row)
+        setSolidColor(bg, 0.10, 0.15, 0.10, 0.55)
+
         local pill = row:CreateTexture(nil, "ARTWORK")
-        pill:SetSize(3, 13)
+        pill:SetSize(4, 16)
         pill:SetPoint("LEFT", row, "LEFT", 2, 0)
         setSolidColor(pill, DASH_THEME.lime[1], DASH_THEME.lime[2], DASH_THEME.lime[3], 0.95)
 
-        local h = row:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        local h = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
         h:SetPoint("LEFT", pill, "RIGHT", 7, 0)
         h:SetText("|cffa8ff28" .. headerText .. "|r")
 
@@ -3205,7 +3307,7 @@ local function createDashboard()
 
         gy = addSectionHeader(generalChild, "Core Behavior", gy, "general")
 
-        syncControls.show_separators = createPillToggle(generalChild, "Section Separators",
+        syncControls.show_separators = createGridPillToggle(generalChild, "Section Separators",
             "Draw thin divider lines between logical sections of the tooltip.", TacoTipConfig.show_separators,
             function(v)
                 TacoTipConfig.show_separators = v
@@ -3213,7 +3315,7 @@ local function createDashboard()
             end)
         gy = registerRow(generalChild, syncControls.show_separators, "general", gy)
 
-        syncControls.instant_fade = createPillToggle(generalChild, "Instant Fade",
+        syncControls.instant_fade = createGridPillToggle(generalChild, "Instant Fade",
             "Fade out unit tooltips immediately when cursor leaves a unit.", TacoTipConfig.instant_fade, function(v)
                 TacoTipConfig.instant_fade = v
                 if (updateInstantFadeState) then updateInstantFadeState(v) end
@@ -3221,7 +3323,7 @@ local function createDashboard()
             end)
         gy = registerRow(generalChild, syncControls.instant_fade, "general", gy)
 
-        syncControls.show_minimap = createPillToggle(generalChild, "Show Minimap Button",
+        syncControls.show_minimap = createGridPillToggle(generalChild, "Show Minimap Button",
             "Display the LibDBIcon TacoTip button on your minimap for one-click settings and diagnostics.",
             TacoTipConfig.show_minimap ~= false, function(v)
                 TacoTipConfig.show_minimap = v
@@ -3232,7 +3334,7 @@ local function createDashboard()
             end)
         gy = registerRow(generalChild, syncControls.show_minimap, "general", gy)
 
-        syncControls.show_whats_new = createPillToggle(generalChild, "Show What's New on Updates",
+        syncControls.show_whats_new = createGridPillToggle(generalChild, "Show What's New on Updates",
             "Automatically display the What's New changelog dialog once when a new version is installed.",
             TacoTipConfig.show_whats_new ~= false, function(v)
                 TacoTipConfig.show_whats_new = v
@@ -3275,7 +3377,7 @@ local function createDashboard()
             end)
         gy = registerRow(generalChild, syncControls.locale_override, "general", gy, 46)
 
-        syncControls.uber_tooltips = createPillToggle(generalChild, "Enhanced Spell & Item Tooltips",
+        syncControls.uber_tooltips = createGridPillToggle(generalChild, "Enhanced Spell & Item Tooltips",
             "Toggle Blizzard's UberTooltips CVar for detailed spell and ability descriptions.",
             (GetCVar and GetCVar("UberTooltips") == "1") or false, function(v)
                 if (SetCVar) then SetCVar("UberTooltips", v and "1" or "0") end
@@ -3283,7 +3385,7 @@ local function createDashboard()
             end)
         gy = registerRow(generalChild, syncControls.uber_tooltips, "general", gy)
 
-        syncControls.chat_class_colors = createPillToggle(generalChild, "Chat Class Colors",
+        syncControls.chat_class_colors = createGridPillToggle(generalChild, "Chat Class Colors",
             "Color player names by class inside Blizzard chat windows (chatClassColorOverride).",
             (GetCVar and GetCVar("chatClassColorOverride") == "0") or false, function(v)
                 if (SetCVar) then SetCVar("chatClassColorOverride", v and "0" or "1") end
@@ -3313,7 +3415,7 @@ local function createDashboard()
         local uy = 0
         uy = addSectionHeader(unitsChild, "Player & Guild Information", uy, "units")
 
-        syncControls.show_guild_name = createPillToggle(unitsChild, "Show Guild Name",
+        syncControls.show_guild_name = createGridPillToggle(unitsChild, "Show Guild Name",
             "Display guild name on player tooltips.", TacoTipConfig.show_guild_name, function(v)
                 TacoTipConfig.show_guild_name = v
                 if (frame.RefreshDependencyStates) then frame:RefreshDependencyStates() end
@@ -3321,7 +3423,7 @@ local function createDashboard()
             end)
         uy = registerRow(unitsChild, syncControls.show_guild_name, "units", uy)
 
-        syncControls.show_guild_rank = createPillToggle(unitsChild, "Show Guild Rank",
+        syncControls.show_guild_rank = createGridPillToggle(unitsChild, "Show Guild Rank",
             "Display guild rank title alongside the guild name.", TacoTipConfig.show_guild_rank, function(v)
                 TacoTipConfig.show_guild_rank = v
                 if (frame.RefreshDependencyStates) then frame:RefreshDependencyStates() end
@@ -3329,7 +3431,7 @@ local function createDashboard()
             end)
         uy = registerRow(unitsChild, syncControls.show_guild_rank, "units", uy)
 
-        syncControls.guild_rank_alt_style = createPillToggle(unitsChild, "Detailed Guild Rank Format",
+        syncControls.guild_rank_alt_style = createGridPillToggle(unitsChild, "Detailed Guild Rank Format",
             "Display rank format as '<Guild> (<Rank>)' instead of '<Rank> of <Guild>'.",
             TacoTipConfig.guild_rank_alt_style, function(v)
                 TacoTipConfig.guild_rank_alt_style = v
@@ -3337,14 +3439,14 @@ local function createDashboard()
             end)
         uy = registerRow(unitsChild, syncControls.guild_rank_alt_style, "units", uy)
 
-        syncControls.show_titles = createPillToggle(unitsChild, "Show Player Titles",
+        syncControls.show_titles = createGridPillToggle(unitsChild, "Show Player Titles",
             "Display earned player titles in the name line.", TacoTipConfig.show_titles, function(v)
                 TacoTipConfig.show_titles = v
                 onSettingChanged()
             end)
         uy = registerRow(unitsChild, syncControls.show_titles, "units", uy)
 
-        syncControls.show_realm = createPillToggle(unitsChild, "Show Realm Name",
+        syncControls.show_realm = createGridPillToggle(unitsChild, "Show Realm Name",
             "Display server realm name for players from other connected servers.", TacoTipConfig.show_realm, function(v)
                 TacoTipConfig.show_realm = v
                 onSettingChanged()
@@ -3353,7 +3455,7 @@ local function createDashboard()
 
         uy = addSectionHeader(unitsChild, "Targeting & Alignment", uy, "units")
 
-        syncControls.show_target = createPillToggle(unitsChild, "Show Target",
+        syncControls.show_target = createGridPillToggle(unitsChild, "Show Target",
             "Display who the inspected player or creature is currently targeting.", TacoTipConfig.show_target,
             function(v)
                 TacoTipConfig.show_target = v
@@ -3361,21 +3463,21 @@ local function createDashboard()
             end)
         uy = registerRow(unitsChild, syncControls.show_target, "units", uy)
 
-        syncControls.show_team = createPillToggle(unitsChild, "Show Faction Name & Crest",
+        syncControls.show_team = createGridPillToggle(unitsChild, "Show Faction Name & Crest",
             "Display Horde or Alliance faction name and crest icon.", TacoTipConfig.show_team, function(v)
                 TacoTipConfig.show_team = v
                 onSettingChanged()
             end)
         uy = registerRow(unitsChild, syncControls.show_team, "units", uy)
 
-        syncControls.show_pvp_icon = createPillToggle(unitsChild, "Show PvP Badge",
+        syncControls.show_pvp_icon = createGridPillToggle(unitsChild, "Show PvP Badge",
             "Display PvP rank or faction badge when flagged for PvP.", TacoTipConfig.show_pvp_icon, function(v)
                 TacoTipConfig.show_pvp_icon = v
                 onSettingChanged()
             end)
         uy = registerRow(unitsChild, syncControls.show_pvp_icon, "units", uy)
 
-        syncControls.show_honor_rank = createPillToggle(unitsChild, "Show Classic Honor Rank",
+        syncControls.show_honor_rank = createGridPillToggle(unitsChild, "Show Classic Honor Rank",
             "Display Classic PvP rank title (e.g. Private, Grand Marshal).", TacoTipConfig.show_honor_rank, function(v)
                 TacoTipConfig.show_honor_rank = v
                 onSettingChanged()
@@ -3384,7 +3486,7 @@ local function createDashboard()
 
         uy = addSectionHeader(unitsChild, "Class Colors", uy, "units")
 
-        syncControls.color_class = createPillToggle(unitsChild, "Class Colors",
+        syncControls.color_class = createGridPillToggle(unitsChild, "Class Colors",
             "Color player names, class names, and power bars by class color.", TacoTipConfig.color_class, function(v)
                 TacoTipConfig.color_class = v
                 onSettingChanged()
@@ -3393,7 +3495,7 @@ local function createDashboard()
 
         local isClassicEra = CI and CI.IsClassic and CI:IsClassic()
         if (isClassicEra) then
-            syncControls.shaman_blue = createPillToggle(unitsChild, "Shaman Blue",
+            syncControls.shaman_blue = createGridPillToggle(unitsChild, "Shaman Blue",
                 "Use Shaman blue instead of pink for Shaman class colors.", TacoTipConfig.shaman_blue, function(v)
                     TacoTipConfig.shaman_blue = v
                     onSettingChanged()
@@ -3739,18 +3841,19 @@ local function createDashboard()
             end
             prevPresetBtn = btn
         end
+        ay = addSectionHeader(appChild, "Theme Presets", ay, "appearance")
         ay = registerRow(appChild, presetRow, "appearance", ay, 52)
 
         ay = addSectionHeader(appChild, "Status Bars & Texture", ay, "appearance")
 
-        syncControls.show_hp_bar = createPillToggle(appChild, "Show Health Bar",
+        syncControls.show_hp_bar = createGridPillToggle(appChild, "Show Health Bar",
             "Display unit health status bar under the tooltip.", TacoTipConfig.show_hp_bar, function(v)
                 TacoTipConfig.show_hp_bar = v
                 onSettingChanged()
             end)
         ay = registerRow(appChild, syncControls.show_hp_bar, "appearance", ay)
 
-        syncControls.show_power_bar = createPillToggle(appChild, "Show Power Bar",
+        syncControls.show_power_bar = createGridPillToggle(appChild, "Show Power Bar",
             "Display mana, rage, energy, or focus bar under the health bar.", TacoTipConfig.show_power_bar, function(v)
                 TacoTipConfig.show_power_bar = v
                 onSettingChanged()
@@ -3769,7 +3872,7 @@ local function createDashboard()
 
         ay = addSectionHeader(appChild, "Borders, Backdrop & Colors", ay, "appearance")
 
-        syncControls.tooltip_border_use_class = createPillToggle(appChild, "Class-Colored Border",
+        syncControls.tooltip_border_use_class = createGridPillToggle(appChild, "Class-Colored Border",
             "Color the tooltip border according to the unit's class or NPC reaction.",
             TacoTipConfig.tooltip_border_use_class, function(v)
                 TacoTipConfig.tooltip_border_use_class = v
@@ -3777,7 +3880,7 @@ local function createDashboard()
             end)
         ay = registerRow(appChild, syncControls.tooltip_border_use_class, "appearance", ay)
 
-        syncControls.tooltip_border_item_quality = createPillToggle(appChild, "Item Quality Border Color",
+        syncControls.tooltip_border_item_quality = createGridPillToggle(appChild, "Item Quality Border Color",
             "Color item tooltip borders by rarity (Uncommon green, Rare blue, Epic purple, etc.).",
             TacoTipConfig.tooltip_border_item_quality ~= false, function(v)
                 TacoTipConfig.tooltip_border_item_quality = v
@@ -3785,7 +3888,7 @@ local function createDashboard()
             end)
         ay = registerRow(appChild, syncControls.tooltip_border_item_quality, "appearance", ay)
 
-        syncControls.tooltip_background_use_class = createPillToggle(appChild, "Class-Colored Background",
+        syncControls.tooltip_background_use_class = createGridPillToggle(appChild, "Class-Colored Background",
             "Tint the tooltip background according to the unit's class or NPC reaction.",
             TacoTipConfig.tooltip_background_use_class, function(v)
                 TacoTipConfig.tooltip_background_use_class = v
@@ -3935,7 +4038,7 @@ local function createDashboard()
         local py = 0
         py = addSectionHeader(portChild, "Unit Portrait", py, "portrait")
 
-        syncControls.tooltip_portrait = createPillToggle(portChild, "Show Unit Portrait",
+        syncControls.tooltip_portrait = createGridPillToggle(portChild, "Show Unit Portrait",
             "Display a portrait frame attached to the tooltip for players and NPCs.", TacoTipConfig.tooltip_portrait,
             function(v)
                 TacoTipConfig.tooltip_portrait = v
@@ -3944,7 +4047,7 @@ local function createDashboard()
             end)
         py = registerRow(portChild, syncControls.tooltip_portrait, "portrait", py)
 
-        syncControls.tooltip_portrait_3d = createPillToggle(portChild, "3D Animated Model",
+        syncControls.tooltip_portrait_3d = createGridPillToggle(portChild, "3D Animated Model",
             "Display an animated 3D character model instead of a flat 2D icon.", TacoTipConfig.tooltip_portrait_3d,
             function(v)
                 TacoTipConfig.tooltip_portrait_3d = v
@@ -3953,7 +4056,7 @@ local function createDashboard()
             end)
         py = registerRow(portChild, syncControls.tooltip_portrait_3d, "portrait", py)
 
-        syncControls.tooltip_portrait_invert_side = createPillToggle(portChild, "Flip Portrait Side",
+        syncControls.tooltip_portrait_invert_side = createGridPillToggle(portChild, "Flip Portrait Side",
             "Position the portrait frame on the left side instead of the right.",
             TacoTipConfig.tooltip_portrait_invert_side, function(v)
                 TacoTipConfig.tooltip_portrait_invert_side = v
@@ -3982,7 +4085,7 @@ local function createDashboard()
 
         py = addSectionHeader(portChild, "Badges & Icons", py, "portrait")
 
-        syncControls.show_class_icon = createPillToggle(portChild, "Show Class Icon",
+        syncControls.show_class_icon = createGridPillToggle(portChild, "Show Class Icon",
             "Display class badge next to player name.", TacoTipConfig.show_class_icon, function(v)
                 TacoTipConfig.show_class_icon = v
                 if (frame.RefreshDependencyStates) then frame:RefreshDependencyStates() end
@@ -3990,7 +4093,7 @@ local function createDashboard()
             end)
         py = registerRow(portChild, syncControls.show_class_icon, "portrait", py)
 
-        syncControls.show_role_icon = createPillToggle(portChild, "Show Dungeon Role Icon",
+        syncControls.show_role_icon = createGridPillToggle(portChild, "Show Dungeon Role Icon",
             "Display Tank, Healer, or Damage dungeon role badge.", TacoTipConfig.show_role_icon, function(v)
                 TacoTipConfig.show_role_icon = v
                 onSettingChanged()
@@ -4105,7 +4208,9 @@ local function createDashboard()
             end, 52)
         posy = registerRow(posChild, syncControls.custom_anchor, "positioning", posy, 48)
 
-        syncControls.anchor_mouse = createPillToggle(posChild, "Anchor to Mouse Cursor",
+        posy = addSectionHeader(posChild, "Mouse Cursor Anchoring", posy, "positioning")
+
+        syncControls.anchor_mouse = createGridPillToggle(posChild, "Anchor to Mouse Cursor",
             "Attach unit tooltips directly to your mouse pointer (clears custom position).",
             TacoTipConfig.anchor_mouse, function(v)
                 TacoTipConfig.anchor_mouse = v
@@ -4122,7 +4227,7 @@ local function createDashboard()
             end)
         posy = registerRow(posChild, syncControls.anchor_mouse, "positioning", posy)
 
-        syncControls.anchor_mouse_world = createPillToggle(posChild, "Mouse Anchor World Units Only",
+        syncControls.anchor_mouse_world = createGridPillToggle(posChild, "Mouse Anchor World Units Only",
             "Anchor mouse only for units in the 3D world (keeps default anchor for frames).",
             TacoTipConfig.anchor_mouse_world, function(v)
                 TacoTipConfig.anchor_mouse_world = v
@@ -4131,12 +4236,13 @@ local function createDashboard()
             end)
         posy = registerRow(posChild, syncControls.anchor_mouse_world, "positioning", posy)
 
-        syncControls.anchor_mouse_spells = createPillToggle(posChild, "Anchor Spells to Mouse",
+        syncControls.anchor_mouse_spells = createGridPillToggle(posChild, "Anchor Spells to Mouse",
             "Anchor action bar and spell tooltips to mouse cursor.", TacoTipConfig.anchor_mouse_spells, function(v)
                 TacoTipConfig.anchor_mouse_spells = v
                 onSettingChanged()
             end)
         posy = registerRow(posChild, syncControls.anchor_mouse_spells, "positioning", posy)
+        posy = flushGridRow("positioning", posy)
         tabDefaultHeights.positioning = math.abs(posy) + 20
         posChild:SetHeight(tabDefaultHeights.positioning)
     end
@@ -4155,7 +4261,7 @@ local function createDashboard()
 
         cy = addSectionHeader(charChild, "Unit Tooltip Gear & Talents", cy, "character")
 
-        syncControls.show_gs_player = createPillToggle(charChild, "Show Player GearScore",
+        syncControls.show_gs_player = createGridPillToggle(charChild, "Show Player GearScore",
             "Display GearScore on player tooltips (Wide/Mini layouts include average iLvl).",
             TacoTipConfig.show_gs_player, function(v)
                 TacoTipConfig.show_gs_player = v
@@ -4163,7 +4269,7 @@ local function createDashboard()
             end)
         cy = registerRow(charChild, syncControls.show_gs_player, "character", cy)
 
-        syncControls.show_ilvl_inline = createPillToggle(charChild, "Inline iLvl with GearScore",
+        syncControls.show_ilvl_inline = createGridPillToggle(charChild, "Inline iLvl with GearScore",
             "Display player average iLvl next to the name line instead of on a separate line.",
             TacoTipConfig.show_ilvl_inline, function(v)
                 TacoTipConfig.show_ilvl_inline = v
@@ -4171,14 +4277,14 @@ local function createDashboard()
             end)
         cy = registerRow(charChild, syncControls.show_ilvl_inline, "character", cy)
 
-        syncControls.show_talents = createPillToggle(charChild, "Show Talents & Specialization",
+        syncControls.show_talents = createGridPillToggle(charChild, "Show Talents & Specialization",
             "Display talent point distribution and active specialization.", TacoTipConfig.show_talents, function(v)
                 TacoTipConfig.show_talents = v
                 onSettingChanged()
             end)
         cy = registerRow(charChild, syncControls.show_talents, "character", cy)
 
-        syncControls.show_pawn_player = createPillToggle(charChild, "Show Pawn Stat Weights",
+        syncControls.show_pawn_player = createGridPillToggle(charChild, "Show Pawn Stat Weights",
             "Display Pawn scale scores on player tooltips (requires Pawn addon).", TacoTipConfig.show_pawn_player,
             function(v)
                 TacoTipConfig.show_pawn_player = v
@@ -4186,7 +4292,7 @@ local function createDashboard()
             end)
         cy = registerRow(charChild, syncControls.show_pawn_player, "character", cy)
 
-        syncControls.show_achievement_points = createPillToggle(charChild, "Show Achievement Points",
+        syncControls.show_achievement_points = createGridPillToggle(charChild, "Show Achievement Points",
             "Display total player achievement points (Retail clients only).", TacoTipConfig.show_achievement_points,
             function(v)
                 TacoTipConfig.show_achievement_points = v
@@ -4196,7 +4302,7 @@ local function createDashboard()
 
         cy = addSectionHeader(charChild, "Item Tooltip Scores", cy, "character")
 
-        syncControls.show_item_level = createPillToggle(charChild, "Show Item Level on Gear Tooltips",
+        syncControls.show_item_level = createGridPillToggle(charChild, "Show Item Level on Gear Tooltips",
             "Display individual item level (iLvl) on equipment item tooltips.", TacoTipConfig.show_item_level,
             function(v)
                 TacoTipConfig.show_item_level = v
@@ -4204,7 +4310,7 @@ local function createDashboard()
             end)
         cy = registerRow(charChild, syncControls.show_item_level, "character", cy)
 
-        syncControls.show_gs_items = createPillToggle(charChild, "Show Item GearScore",
+        syncControls.show_gs_items = createGridPillToggle(charChild, "Show Item GearScore",
             "Display calculated GearScore on item tooltips.", TacoTipConfig.show_gs_items, function(v)
                 TacoTipConfig.show_gs_items = v
                 if (frame.RefreshDependencyStates) then frame:RefreshDependencyStates() end
@@ -4212,7 +4318,7 @@ local function createDashboard()
             end)
         cy = registerRow(charChild, syncControls.show_gs_items, "character", cy)
 
-        syncControls.show_gs_items_hs = createPillToggle(charChild, "HunterScore on Ranged Weapons",
+        syncControls.show_gs_items_hs = createGridPillToggle(charChild, "HunterScore on Ranged Weapons",
             "Always display HunterScore formula weighting on ranged weapon tooltips.", TacoTipConfig.show_gs_items_hs,
             function(v)
                 TacoTipConfig.show_gs_items_hs = v
@@ -4222,7 +4328,7 @@ local function createDashboard()
 
         cy = addSectionHeader(charChild, "PaperDoll & Inspect Frame Overlays", cy, "character")
 
-        syncControls.show_gs_character = createPillToggle(charChild, "Show PaperDoll GearScore Overlays",
+        syncControls.show_gs_character = createGridPillToggle(charChild, "Show PaperDoll GearScore Overlays",
             "Display GearScore overlay text directly on Character and Inspect windows.", TacoTipConfig.show_gs_character,
             function(v)
                 TacoTipConfig.show_gs_character = v
@@ -4231,7 +4337,7 @@ local function createDashboard()
             end)
         cy = registerRow(charChild, syncControls.show_gs_character, "character", cy)
 
-        syncControls.show_avg_ilvl = createPillToggle(charChild, "Show PaperDoll Average iLvl Overlays",
+        syncControls.show_avg_ilvl = createGridPillToggle(charChild, "Show PaperDoll Average iLvl Overlays",
             "Display average item level overlay on Character and Inspect windows.", TacoTipConfig.show_avg_ilvl,
             function(v)
                 TacoTipConfig.show_avg_ilvl = v
@@ -4240,7 +4346,7 @@ local function createDashboard()
             end)
         cy = registerRow(charChild, syncControls.show_avg_ilvl, "character", cy)
 
-        syncControls.unlock_info_position = createPillToggle(charChild, "Enable Manual Overlay Movers",
+        syncControls.unlock_info_position = createGridPillToggle(charChild, "Enable Manual Overlay Movers",
             "Show drag handles on Character/Inspect frame overlays to position them manually.",
             TacoTipConfig.unlock_info_position, function(v)
                 TacoTipConfig.unlock_info_position = v
@@ -4750,7 +4856,7 @@ local function createDashboard()
     -- Progression Preferences & Actions
     progy = addSectionHeader(progChild, "Progression Settings & Actions", progy, "progression")
 
-    syncControls.progression_chat = createPillToggle(progChild, "Chat Level-Up & Trophy Alerts",
+    syncControls.progression_chat = createGridPillToggle(progChild, "Chat Level-Up & Trophy Alerts",
         "Print a private notification to your chat window whenever your gear rank levels up or you unlock a trophy.",
         TacoTipConfig.progression_chat ~= false, function(v)
             TacoTipConfig.progression_chat = v
@@ -4758,7 +4864,7 @@ local function createDashboard()
         end)
     progy = registerRow(progChild, syncControls.progression_chat, "progression", progy)
 
-    syncControls.progression_sound = createPillToggle(progChild, "Level-Up Sound Fanfare",
+    syncControls.progression_sound = createGridPillToggle(progChild, "Level-Up Sound Fanfare",
         "Play a triumphant fanfare sound effect upon gaining a gear level.",
         TacoTipConfig.progression_sound ~= false, function(v)
             TacoTipConfig.progression_sound = v
@@ -5727,7 +5833,8 @@ local function createDashboard()
                         if (child and entry.defaultY) then
                             entry.frame:ClearAllPoints()
                             entry.frame:SetPoint("TOPLEFT", child, "TOPLEFT",
-                                entry.kind == "header" and 6 or 0, entry.defaultY)
+                                entry.defaultX ~= nil and entry.defaultX or (entry.kind == "header" and 6 or 0),
+                                entry.defaultY)
                         end
                     end
                 end
@@ -5769,10 +5876,15 @@ local function createDashboard()
                         end
                     end
                     local curY = 0
+                    local gridCol = 0
                     for _, entry in ipairs(entries) do
                         local f = entry.frame
                         if (f) then
                             if (entry.kind == "header") then
+                                if (gridCol == 1) then
+                                    curY = curY - GRID_H - GRID_GAP
+                                    gridCol = 0
+                                end
                                 if (visibleHeaders[f]) then
                                     f:ClearAllPoints()
                                     f:SetPoint("TOPLEFT", child, "TOPLEFT", 6, curY - 4)
@@ -5781,7 +5893,27 @@ local function createDashboard()
                                 else
                                     f:Hide()
                                 end
+                            elseif (entry.kind == "card" and entry.grid) then
+                                -- v1.1.9: visible grid cards pack two per row
+                                -- in match order; hidden matches take no cell.
+                                if (matchSet[f]) then
+                                    f:ClearAllPoints()
+                                    f:SetPoint("TOPLEFT", child, "TOPLEFT",
+                                        gridCol == 1 and GRID_X2 or 0, curY)
+                                    f:Show()
+                                    gridCol = gridCol + 1
+                                    if (gridCol == 2) then
+                                        gridCol = 0
+                                        curY = curY - (entry.height or GRID_H) - (entry.gap or GRID_GAP)
+                                    end
+                                else
+                                    f:Hide()
+                                end
                             elseif (entry.kind == "card") then
+                                if (gridCol == 1) then
+                                    curY = curY - GRID_H - GRID_GAP
+                                    gridCol = 0
+                                end
                                 if (matchSet[f]) then
                                     f:ClearAllPoints()
                                     f:SetPoint("TOPLEFT", child, "TOPLEFT", 0, curY)
@@ -5791,9 +5923,16 @@ local function createDashboard()
                                     f:Hide()
                                 end
                             else
+                                if (gridCol == 1) then
+                                    curY = curY - GRID_H - GRID_GAP
+                                    gridCol = 0
+                                end
                                 f:Hide()
                             end
                         end
+                    end
+                    if (gridCol == 1) then
+                        curY = curY - GRID_H - GRID_GAP
                     end
                     if (child) then
                         child:SetHeight(math.max(120, math.abs(curY) + 20))
@@ -5860,6 +5999,7 @@ local function createDashboard()
     end)
     frame:SetScript("OnHide", function()
         if (pickerPopup and pickerPopup:IsShown()) then pickerPopup:Hide() end
+        animateFrameStop(frame)
     end)
 
     frame._syncControls = syncControls
@@ -5869,6 +6009,29 @@ end
 
 local whatsNewFrame
 local WHATS_NEW_RELEASES = {
+    {
+        version = "1.1.9",
+        date = "2026-12-12",
+        headline = "Two-Column Dashboard Toggle Grids & Clearer Section Headers",
+        summary = "Toggle-only sections now lay out in two columns so tabs are far shorter to scan, every scroll tab's sections carry prominent lime headers, and search packs grid matches two-per-row while filtering.",
+        items = {
+            {
+                tag = "UI/UX",
+                title = "Two-Column Toggle Grids",
+                desc = "Unit Content, Character & Inspect, and the toggle groups in General, Appearance & Bars, Portrait & Icons, Positioning, and Progression now use paired half-width pill toggles (43 toggles) instead of one full-width card per row. Settings, callbacks, and search behavior are unchanged.",
+            },
+            {
+                tag = "UI/UX",
+                title = "Prominent Section Headers Everywhere",
+                desc = "Section headers gained a full-width lime presence band and stronger type, plus the missing Theme Presets (Appearance & Bars) and Mouse Cursor Anchoring (Positioning) group headers, so each tab's groups read at a glance.",
+            },
+            {
+                tag = "FIX",
+                title = "Search Reflow Knows the Grid",
+                desc = "Dashboard search now packs matching grid toggles two per row and restores exact grid positions when the query clears; fixed a harness blind spot where the search pin never actually executed.",
+            },
+        },
+    },
     {
         version = "1.1.8",
         date = "2026-12-11",
@@ -5959,7 +6122,10 @@ local function createWhatsNewPopup()
     f:EnableMouse(true)
     f:SetClampedToScreen(true)
     f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    f:SetScript("OnDragStart", function(self)
+        animateFrameStop(self)
+        self:StartMoving()
+    end)
     f:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
         if (TT and TT.SnapToPixel and self.GetLeft and self.GetBottom and self.ClearAllPoints and self.SetPoint) then
@@ -6223,7 +6389,7 @@ end
 
 function TT:ToggleStandaloneDashboard()
     if (dashboard and dashboard:IsShown()) then
-        dashboard:Hide()
+        animateHideFrame(dashboard)
     else
         TT:ShowStandaloneDashboard()
     end

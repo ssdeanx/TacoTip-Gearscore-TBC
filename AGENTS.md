@@ -5,8 +5,8 @@ edit. this file is an index, not a second copy.
 
 ## what this repo is
 
-two addons, one repo: **TacoTip** (root, v1.1.4) and **TacoTip Extras**
-(`TacoTip_Extras/`, v1.3.8), for five client families (era 11509, tbc
+two addons, one repo: **TacoTip** (root, v1.1.9) and **TacoTip Extras**
+(`TacoTip_Extras/`, v1.4.2), for five client families (era 11509, tbc
 20506, titanforge 38002, forever 16001, retail 120105 / 120107).
 both READMEs carry a pending in-game verification status. the root doubles
 as the workshop — `desks/`, `bench/`, `Tools/`, `docs/`, `Tests/` are not
@@ -211,11 +211,15 @@ source at the pin and, for the mechanism, [warcraft wiki "it's secret"](https://
   arithmetic, then became a secret cache key). all fixed 2026-11-10. Extras also
   **delegates client identity** to `inspector:IsForever()`/`IsClassic()` etc. and
   must never re-derive it from `WOW_PROJECT_ID` — a MAINLINE test is false on
-  Forever. that rule is **not fully held**: `Scoring.lua:124` and `:157` still
+  Forever. that rule is **not fully held**: `Scoring.lua:124` and `:155` still
   define local `isRetailClient`/`isForeverClient` with `GetBuildInfo` band
-  fallbacks, and those fallbacks (`Scoring.lua:134,167`, `Scanner.lua:1051`)
-  still name the retired `LibClassicInspector`. Core delegation runs first, so
-  behavior is correct; the only `WOW_PROJECT_ID` reads in Extras are in Core.lua.
+  fallbacks (band reads at `Scoring.lua:142,173`, `Scanner.lua:1270`), and
+  `Scanner.lua:1252` keeps a local `isRetailClient` too. Core delegation runs
+  first in all three, so behavior is correct; the only `WOW_PROJECT_ID` reads
+  in Extras are in Core.lua. the retired `LibClassicInspector` name survives
+  only in `TacoTipAdapter.lua:266`'s probe list and the inspector's own alias
+  registration — the Scoring/Scanner fallbacks no longer name it (removed in
+  Extras 1.3.7). verified 2026-12-12.
 - **the boundary helpers are the pattern**: `safeUnitExists`,
   `safeUnitIsPlayer`, `safeUnitIsConnected`, `safeUnitIsDeadOrGhost`,
   `safeUnitGUID`, `safeUnitIsUnit` in `LibForeverInspector`, and the `TT.safe*`
@@ -268,7 +272,7 @@ split is the template), never delete a feature to make room.
 ## commands
 
     bash Tests/harness/run_all.sh                   # main, 81 invocations (lua5.1)
-    bash TacoTip_Extras/Tests/harness/run_all.sh    # extras, 42 invocations (lua5.1)
+    LUA=lua5.1 bash TacoTip_Extras/Tests/harness/run_all.sh    # extras, 14 invocations
     wowlua_ls check .                               # the linter gate: 0 errors, no new warnings
     bash Tools/verify_release.sh --worktree         # tacoTip package, must PASS
     bash Tools/verify_release_extras.sh --worktree  # extras package, must PASS

@@ -1455,7 +1455,19 @@ do
             dash:SelectTab("general")
             dash:RefreshAll()
             local sb = rawget(REALG, "TacoTipDashboardSearch")
+            if (not sb) then
+                for _, w in ipairs(created) do
+                    if (w.__name == "TacoTipDashboardSearch") then sb = w end
+                end
+            end
             if (sb and sb.SetText) then
+                -- Mock C_Timer.After is a no-op: run the debounce synchronously
+                -- so these checks exercise the real reflow instead of passing
+                -- vacuously (found 2026-12-12 while pinning the v1.1.9 grid).
+                local origAfter = REALG.C_Timer and REALG.C_Timer.After
+                if (REALG.C_Timer) then
+                    REALG.C_Timer.After = function(_, fn) fn() end
+                end
                 sb:SetText("profile")
                 local onChg = sb:GetScript("OnTextChanged")
                 if (onChg) then onChg(sb) end
@@ -1467,6 +1479,9 @@ do
                     dash._profileCard ~= nil and not dash._profileCard:IsShown())
                 sb:SetText("")
                 if (onChg) then onChg(sb) end
+                if (REALG.C_Timer and origAfter) then
+                    REALG.C_Timer.After = origAfter
+                end
                 check("clearing search restores profile card visibility",
                     dash._profileCard ~= nil and dash._profileCard:IsShown())
             end
@@ -1644,6 +1659,68 @@ do
             firstShow == true and wnFrame ~= nil and secondShow == false and forcedShow == true
             and REALG.TacoTipConfig.last_seen_changelog ~= nil,
             "first=" .. tostring(firstShow) .. " second=" .. tostring(secondShow) .. " forced=" .. tostring(forcedShow))
+
+        -- v1.1.9 — two-column toggle grids + section headers on every scroll tab
+        local okGrid, errGrid = pcall(function()
+            local gridCells, headerRows = 0, 0
+            for _, w in ipairs(created) do
+                if (w.__w == 428 and w.__h == 54) then gridCells = gridCells + 1 end
+                if (w.__w == 864 and w.__h == 22) then headerRows = headerRows + 1 end
+            end
+            check("v1.1.9 dashboard builds two-column 428x54 toggle grid cells",
+                gridCells >= 40, "gridCells=" .. tostring(gridCells))
+            check("v1.1.9 every scroll tab carries section headers (incl. Theme Presets, Mouse Cursor Anchoring)",
+                headerRows >= 26, "headerRows=" .. tostring(headerRows))
+            dash:SelectTab("units")
+            local sb2 = rawget(REALG, "TacoTipDashboardSearch")
+            if (not sb2) then
+                for _, w in ipairs(created) do
+                    if (w.__name == "TacoTipDashboardSearch") then sb2 = w end
+                end
+            end
+            local onChg2 = sb2 and sb2.GetScript and sb2:GetScript("OnTextChanged")
+            if (onChg2) then
+                -- The mock C_Timer.After is a no-op, so the 0.06s debounce
+                -- would never fire; run it synchronously inside this pin.
+                local origAfter = REALG.C_Timer and REALG.C_Timer.After
+                if (REALG.C_Timer) then
+                    REALG.C_Timer.After = function(_, fn) fn() end
+                end
+                sb2:SetText("guild")
+                onChg2(sb2)
+                if (REALG.C_Timer and origAfter) then
+                    REALG.C_Timer.After = origAfter
+                end
+                local shownGrid = 0
+                for _, w in ipairs(created) do
+                    if (w.__w == 428 and w.__h == 54 and w.IsShown and w:IsShown()) then
+                        shownGrid = shownGrid + 1
+                    end
+                end
+                check("v1.1.9 search reflow packs matching grid toggles and hides the rest",
+                    shownGrid >= 2 and shownGrid <= 5, "shownGrid=" .. tostring(shownGrid))
+                sb2:SetText("")
+                onChg2(sb2)
+                local restoredGrid = 0
+                for _, w in ipairs(created) do
+                    if (w.__w == 428 and w.__h == 54 and w.IsShown and w:IsShown()) then
+                        restoredGrid = restoredGrid + 1
+                    end
+                end
+                check("v1.1.9 clearing search restores all grid cells at their default positions",
+                    restoredGrid >= 40, "restoredGrid=" .. tostring(restoredGrid))
+            end
+            dash:SelectTab("general")
+            -- The mock LibAnimate driver never ticks, so an animated close
+            -- cannot complete in-harness (the real client ticks via
+            -- OnUpdate); assert the toggle path itself is clean and that
+            -- reopening always restores a shown dashboard.
+            local okToggle, errToggle = pcall(function() TT:ToggleStandaloneDashboard() end)
+            if (okToggle) then TT:ShowStandaloneDashboard("general") end
+            check("v1.1.9 toggle-off runs cleanly and reopening restores the dashboard",
+                okToggle and dash:IsShown(), "err=" .. tostring(errToggle))
+        end)
+        check("v1.1.9 grid/header layout block runs cleanly", okGrid, "err=" .. tostring(errGrid))
     end
     rawset(REALG, "TacoTipExtrasDB", savedExDB)
     rawset(REALG, "TacoTipExtrasRankDB", savedRankDB)
