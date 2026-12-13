@@ -5,8 +5,8 @@ edit. this file is an index, not a second copy.
 
 ## what this repo is
 
-two addons, one repo: **TacoTip** (root, v1.1.9) and **TacoTip Extras**
-(`TacoTip_Extras/`, v1.4.2), for five client families (era 11509, tbc
+two addons, one repo: **TacoTip** (root, v1.2.0) and **TacoTip Extras**
+(`TacoTip_Extras/`, v1.4.3), for five client families (era 11509, tbc
 20506, titanforge 38002, forever 16001, retail 120105 / 120107).
 both READMEs carry a pending in-game verification status. the root doubles
 as the workshop — `desks/`, `bench/`, `Tools/`, `docs/`, `Tests/` are not
@@ -271,7 +271,7 @@ split is the template), never delete a feature to make room.
 
 ## commands
 
-    bash Tests/harness/run_all.sh                   # main, 81 invocations (lua5.1)
+    bash Tests/harness/run_all.sh                   # main, 82 invocations (lua5.1)
     LUA=lua5.1 bash TacoTip_Extras/Tests/harness/run_all.sh    # extras, 14 invocations
     wowlua_ls check .                               # the linter gate: 0 errors, no new warnings
     bash Tools/verify_release.sh --worktree         # tacoTip package, must PASS

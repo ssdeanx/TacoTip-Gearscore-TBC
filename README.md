@@ -2,13 +2,13 @@
 
 <p style="text-align:center;">![tbc-ss1](https://media.forgecdn.net/attachments/2178/795/1-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-500,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.1.9-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-600,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.2.0-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
-<p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![wowlua_ls Clean](<https://img.shields.io/badge/Quality-0 Errors-success?style=flat-square&logo=checkmarx&logoColor=white>) ![Automated harness 81/81 (offline pins, not in-game verification)](<https://img.shields.io/badge/Verification-81/81 Automated Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
+<p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![wowlua_ls Clean](<https://img.shields.io/badge/Quality-0 Errors-success?style=flat-square&logo=checkmarx&logoColor=white>) ![Automated harness 82/82 (offline pins, not in-game verification)](<https://img.shields.io/badge/Verification-82/82 Automated Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
 ***
 
-<div><h2>🏆 500,000+ Downloads Milestone &amp; Community Celebration</h2><p><strong>A monumental thank you to over 500,000 World of Warcraft players and guild leaders worldwide!</strong> <em>Your passionate feedback, bug reports, and community support have powered TacoTip from a Classic tooltip tweak into the definitive cross-engine tooltip suite.</em> <strong><a href="https://discord.gg/JuVJBwXqv" target="_blank" rel="nofollow">Join our official Discord community</a></strong> to share your ideas, get instant support, and shape the next generation of features!</p></div>
+<div><h2>🏆 600,000+ Downloads Milestone &amp; Community Celebration</h2><p><strong>A monumental thank you to over 600,000 World of Warcraft players and guild leaders worldwide!</strong> <em>Your passionate feedback, bug reports, and community support have powered TacoTip from a Classic tooltip tweak into the definitive cross-engine tooltip suite.</em> <strong><a href="https://discord.gg/JuVJBwXqv" target="_blank" rel="nofollow">Join our official Discord community</a></strong> to share your ideas, get instant support, and shape the next generation of features!</p></div>
 
 ***
 
@@ -72,7 +72,16 @@
 
 ***
 
-## <span style="color:#a8ff28">What's New in v1.1.9</span>
+## <span style="color:#a8ff28">What's New in v1.2.0</span>
+
+_Current build status: offline verification gates passed (82/82 Lua 5.1 harness invocations, 0 warnings across main TacoTip + `LibForeverInspector.lua`); in-game verification pending._
+
+🎉 **<span style="color:#a8ff28">600,000+ Downloads &amp; Diagnostics Format v4 (`diagnostics.lua`):</span>**
+* **Inspect contention is visible in `/tt diag`:** The inspect section now surfaces **hover preemptions of scan inspects** and **retry-displaced requeues** (both counted by `LibForeverInspector` but previously read by no report surface), and queue-overflow drops now raise a warning problem naming the 25-request cap. The diagnostics report format bumps to **v4** so older pasted reports are never parsed with new assumptions.
+* **Leaner release package:** The vendored-but-unwired `Libs/RGX-Framework/` and source logo images are excluded from the release archive (`.gitattributes` export-ignore) and modelled as third-party library code for `wowlua_ls`, so the shipped addon stays lean while the framework is evaluated for a future integration.
+* **Companion update:** TacoTip Extras v1.4.3 persists inspected players' gear rows locally and captures additional local-only dataset fields (`baseGs`, `inspSpecID`, talent points) — the `R;2` sync wire and leaderboard are unchanged. See the Extras changelog.
+
+### Included from v1.1.9
 
 _Current build status: offline verification gates passed (81/81 Lua 5.1 harness invocations, 0 warnings across main TacoTip + `LibForeverInspector.lua`); in-game verification pending._
 
@@ -264,6 +273,6 @@ Full attribution and license notices are available in [THIRD\_PARTY\_NOTICES.md]
 
 <!--
 release-metadata (verified by Tools/verify_release.sh --worktree)
-version: 1.1.9
+version: 1.2.0
 linter: wowlua_ls check . — 0 errors, 5 warnings (0 in main TacoTip + LibForeverInspector; 5 unused-function warnings in TacoTip_Extras runtime files)
 -->

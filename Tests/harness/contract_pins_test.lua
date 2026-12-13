@@ -2086,7 +2086,7 @@ do
     check("diagnostics: JSON export is a schema-versioned object",
         okJson and type(json) == "string"
         and json:sub(1, 1) == "{" and json:sub(-1) == "}"
-        and json:find('"formatVersion":2', 1, true) ~= nil
+        and json:find('"formatVersion":4', 1, true) ~= nil
         and json:find('"sections":[', 1, true) ~= nil
         and json:find('"problems":[', 1, true) ~= nil,
         "ok=" .. describe(okJson) .. " head=" .. describe(type(json) == "string" and json:sub(1, 48)))

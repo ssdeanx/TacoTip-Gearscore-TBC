@@ -46,6 +46,8 @@
 # Screenshots and marketing images. `tt.tga` is referenced by `## IconTexture`
 # in TacoTip.toc and stays.
 /*.png export-ignore
+/logo.jpg export-ignore
+/logo.jpeg export-ignore
 
 # Dot files: editor, agent and tooling state.
 /.agents/** export-ignore
@@ -78,6 +80,11 @@
 /Libs/LibDBIcon-1.0/LibStub/** export-ignore
 /Libs/LibRangeCheck-2.0/** export-ignore
 /Libs/LibSharedMedia-3.0/** export-ignore
+# RGX-Framework was vendored ahead of a possible v1.2.0 integration but is not
+# loaded by TacoTip.toc; do not ship ~11 MB of unwired framework (its six
+# flavor .toc files also fail the exactly-one-.toc release check) until an
+# integration decision actually wires it.
+/Libs/RGX-Framework/** export-ignore
 /Libs/LibAnimate/LibAnimate.toc export-ignore
 /Libs/LibAnimate/LibAnimate_Camelot.toc export-ignore
 /Libs/LibAnimate/LibAnimate_Mists.toc export-ignore

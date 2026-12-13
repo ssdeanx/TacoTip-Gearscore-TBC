@@ -13,9 +13,16 @@ local projectId, iface, label = tonumber(arg[1]), tonumber(arg[2]), arg[3]
 local isModernClient = (projectId == 1)
 MOCKC.setFamily(MOCKC.normaliseFamily(label))
 local usePipeline  = (arg[4] == "pipeline")
-local noSettings   = (arg[5] == "nosettings")
-local noColor      = (arg[6] == "nocolor")
-local noSharedMedia = (arg[7] == "nosharedmedia")
+-- Flags are a SET scanned from arg[5..], not positions: a positional read
+-- silently misaligned once (the "no colour picker" matrix entry passed
+-- nocolor/nosharedmedia at arg[5]/arg[6] and tested neither).
+local flagSet = {}
+for i = 5, 9 do
+    if (arg[i]) then flagSet[arg[i]] = true end
+end
+local noSettings   = flagSet["nosettings"] == true
+local noColor      = flagSet["nocolor"] == true
+local noSharedMedia = flagSet["nosharedmedia"] == true
 -- nofadeout: model a client with NO GameTooltip.FadeOut. GameTooltip.FadeOut
 -- is an engine method with no Lua definition on any branch, so a mock that
 -- gives every widget every method cannot model its absence -- and "this
@@ -1740,6 +1747,10 @@ for _, r in ipairs(results) do
         STD.io.write(string.format("    FAIL %-42s %s\n", r[1], tostring(r[3])))
     end
 end
+
+-- Pin-count floor (measured: 111 with Settings, 98/96 without).
+check("pin-count floor", #results >= (noSettings and 94 or 109),
+    "results=" .. tostring(#results))
 
 -- The character/inspect overlays are created by the one-shot initialisers the
 -- refresh path triggers. Assert their effect rather than calling them directly.

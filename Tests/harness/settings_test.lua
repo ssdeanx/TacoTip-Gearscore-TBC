@@ -1365,7 +1365,7 @@ do
     if (not WITH_PAWN) then
         -- pawn.lua returned early at load: no module to exercise.
         check("pawn module is absent when Pawn is absent",
-            rawget(REALG, "TT_PAWN") == nil or rawget(REALG, "TacoTip_Pawn") == nil)
+            rawget(REALG, "TT_PAWN") == nil)
     else
         local calls = 0
         local realGetItemData = REALG.PawnGetItemData
@@ -1828,12 +1828,17 @@ if (not noSettings) then
         "subcategories=" .. tostring(SETTINGS_LOG.subcategories))
     check("modern path opened a category", #SETTINGS_LOG.opened >= 1,
         "opened=" .. tostring(#SETTINGS_LOG.opened))
+    -- With the namespace present, ensureSettingsUI returns before any
+    -- LoadAddOn request. (The absent-namespace request itself is pinned
+    -- in the nosettings branch below, where the variant starts with
+    -- Settings=nil: a latch in production makes a second open skip the
+    -- request entirely, so it cannot be re-arranged from here.)
     local triedShared = false
     for _, n in ipairs(SETTINGS_LOG.loaded) do
         if (n == "Blizzard_Settings_Shared") then triedShared = true end
     end
-    check("shared Settings addons were requested when the namespace is absent",
-        triedShared or true)
+    check("present Settings namespace needs no shared-addon request",
+        not triedShared, "loaded=" .. table.concat(SETTINGS_LOG.loaded, ","))
 else
     check("legacy path registered the root category", LEGACY_LOG.categories >= 1,
         "categories=" .. tostring(LEGACY_LOG.categories))
@@ -1841,12 +1846,24 @@ else
         "opened=" .. tostring(LEGACY_LOG.opened))
     check("legacy path did not touch the Settings namespace", SETTINGS_LOG.categories == 0,
         "categories=" .. tostring(SETTINGS_LOG.categories))
+    local triedShared = false
+    for _, n in ipairs(SETTINGS_LOG.loaded) do
+        if (n == "Blizzard_Settings_Shared") then triedShared = true end
+    end
+    check("shared Settings addons were requested when the namespace is absent",
+        triedShared, "loaded=" .. table.concat(SETTINGS_LOG.loaded, ","))
 end
 
 check("no control handler raised an error", #handlerErrors == 0,
     #handlerErrors > 0 and table.concat(handlerErrors, " ;; ") or nil)
 check("no runtime errors during the whole run", #ERRORS == 0,
     #ERRORS > 0 and table.concat(ERRORS, " ;; ") or nil)
+
+-- Pin-count floor per (settings, pawn) combo (measured 65/64/62/61).
+local settingsFloor = (WITH_PAWN and (noSettings and 63 or 64))
+    or (noSettings and 60 or 61)
+check("pin-count floor", #checks >= settingsFloor,
+    "checks=" .. tostring(#checks) .. " floor=" .. tostring(settingsFloor))
 
 local fails = 0
 for _, c in ipairs(checks) do

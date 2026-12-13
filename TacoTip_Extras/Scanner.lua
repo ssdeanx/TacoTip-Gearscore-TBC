@@ -165,6 +165,7 @@ local asyncCaptureQueued = {}
 local asyncCaptureScheduled = false
 local asyncQueuedCount = 0
 local asyncProcessedCount = 0
+local asyncHoverPromotions = 0
 local seedDirty = false
 local seedQueue = {}
 local seedCursor = 1
@@ -630,7 +631,8 @@ local function capturePvPFields(unit)
         return 0, 0
     end
     local okHas, present = pcall(hasHonor)
-    if not okHas or not present then
+    -- Boolean test only after the secrecy test: a secret boolean raises.
+    if not okHas or type(present) ~= "boolean" or isSecretValue(present) or not present then
         return 0, 0
     end
     local pvpRank, arena = 0, 0
@@ -638,9 +640,9 @@ local function capturePvPFields(unit)
     local getHonor = rawget(g, "GetInspectHonorData")
     if type(getHonor) == "function" then
         local honorResults = { pcall(getHonor) }
-        local lifetimeRank = honorResults[13]
-        if honorResults[1] and type(lifetimeRank) == "number" and lifetimeRank > 0 then
-            pvpRank = math.floor(lifetimeRank)
+        local lifetimeRank = plainCountNumber(honorResults[13])
+        if honorResults[1] and lifetimeRank and lifetimeRank > 0 then
+            pvpRank = lifetimeRank
         end
         -- v1.4.2 local-only dataset fields from the same documented return
         -- order (Blizzard InspectHonorFrame.lua): lastweekStanding is the
@@ -668,15 +670,16 @@ local function capturePvPFields(unit)
             useTeams = true
         else
             local okSeason, teams = pcall(getSeason)
-            useTeams = okSeason and teams == true
+            useTeams = okSeason and type(teams) == "boolean"
+                and not isSecretValue(teams) and teams == true
         end
     end
     local best = 0
     if useTeams then
         for i = 1, 3 do
             local teamResults = { pcall(getTeam, i) }
-            local playerRating = teamResults[8]
-            if teamResults[1] and type(playerRating) == "number" and playerRating > best then
+            local playerRating = plainCountNumber(teamResults[8])
+            if teamResults[1] and playerRating and playerRating > best then
                 best = playerRating
             end
         end
@@ -684,8 +687,8 @@ local function capturePvPFields(unit)
     if type(getSolo) == "function" then
         for i = 1, 3 do
             local soloResults = { pcall(getSolo, i) }
-            local rating = soloResults[2]
-            if soloResults[1] and type(rating) == "number" and rating > best then
+            local rating = plainCountNumber(soloResults[2])
+            if soloResults[1] and rating and rating > best then
                 best = rating
             end
         end
@@ -1091,7 +1094,7 @@ local function queueRankSync(guid, unit, classToken, result, sourceTag, levelCel
         end
     end
 
-    local potGs, comp, enchSummary, gemsSummary
+    local potGs, comp, enchSummary, gemsSummary, baseGs, inspSpecID, talentPoints, talentPointsComplete
     if type(result) == "table" and type(result.metrics) == "table" then
         local potMetric = result.metrics.potentialGS
         if type(potMetric) == "table" and potMetric.status == "complete"
@@ -1107,6 +1110,49 @@ local function queueRankSync(guid, unit, classToken, result, sourceTag, levelCel
                 and not isSecretValue(compMetric.value.displayPercent)
                 and type(compMetric.value.displayPercent) == "number" then
             comp = compMetric.value.displayPercent
+        end
+        local baseMetric = result.metrics.baseGS
+        if type(baseMetric) == "table" and baseMetric.status == "complete"
+                and not isSecretValue(baseMetric.value) and type(baseMetric.value) == "number" then
+            baseGs = math.floor(baseMetric.value + 0.5)
+        end
+        -- Local-only web-app dataset extras (never on the R;2 wire): the
+        -- inspected unit's SPEC_ID and its active-group talent points from the
+        -- inspector cache -- the same source the tooltip uses. Only for a live
+        -- inspected unit; reattribution from an already-published cache entry
+        -- (HANDOFF/TALENTS_READY) reuses it. Absent tree cells read as 0,
+        -- matching the library's own zero-filled talent tables.
+        if inspector and type(inspector.GetUnitData) == "function" then
+            -- Keyed on this record's GUID, the same key snapshotRemoteMeta
+            -- and captureSlot use for the inspector cache. (meta carries no
+            -- guid field, and there is no lookupUnit in this scope.)
+            local okCached, cached = pcall(inspector.GetUnitData, inspector, guid)
+            if okCached and type(cached) == "table" then
+                -- Secrecy/nil tested with type() first: `~= nil` on a secret
+                -- value raises before the secret test can run.
+                if inspSpecID == nil and type(cached.specID) ~= "nil" and not isSecretValue(cached.specID) then
+                    inspSpecID = cached.specID
+                end
+                if talentPoints == nil and type(cached.talentPoints) ~= "nil"
+                        and not isSecretValue(cached.talentPoints) then
+                    local group = type(cached.activeGroup) == "number" and cached.activeGroup or 1
+                    -- Forever caches group 1 only; fall back to it rather
+                    -- than dropping present points on a group mismatch.
+                    local cells = cached.talentPoints[group] or cached.talentPoints[1]
+                    -- Legacy flat-array shape {p1, p2, p3}: cells are numbers.
+                    if type(cells) ~= "table" and type(cached.talentPoints[1]) == "number" then
+                        cells = cached.talentPoints
+                    end
+                    if type(cells) == "table" then
+                        talentPoints = {}
+                        for idx = 1, 3 do
+                            local cell = cells[idx]
+                            talentPoints[idx] = (not isSecretValue(cell) and tonumber(cell)) or 0
+                        end
+                        talentPointsComplete = true
+                    end
+                end
+            end
         end
     end
     if type(result) == "table" and type(result.items) == "table" then
@@ -1183,6 +1229,9 @@ local function queueRankSync(guid, unit, classToken, result, sourceTag, levelCel
         sex = sex,
         guildRank = guildRank,
         potGs = potGs,
+        baseGs = baseGs,
+        inspSpecID = inspSpecID and inspSpecID ~= 0 and inspSpecID or nil,
+        talentPoints = talentPointsComplete and talentPoints or nil,
         comp = comp,
         ench = enchSummary,
         gems = gemsSummary,
@@ -1775,9 +1824,16 @@ local function captureSlot(
                 end
             end
         elseif effectiveItemID ~= nil or nativeLink ~= nil then
+            -- Reuse a prior component only when the other component also
+            -- matches the prior pair: mixing a fresh ID with the previous
+            -- attempt's link fails ParseEquippedLink as a fatal mismatch
+            -- instead of going pending for the link to arrive.
+            local keepPrior = type(priorSlot) == "table"
+                and (effectiveItemID == nil or effectiveItemID == priorSlot.rawItemID)
+                and (nativeLink == nil or nativeLink == priorSlot.nativeLink)
             slotCache[slotID] = {
-                rawItemID = effectiveItemID or (type(priorSlot) == "table" and priorSlot.rawItemID) or rawItemID,
-                nativeLink = nativeLink or (type(priorSlot) == "table" and priorSlot.nativeLink) or nil,
+                rawItemID = effectiveItemID or (keepPrior and priorSlot.rawItemID) or rawItemID,
+                nativeLink = nativeLink or (keepPrior and priorSlot.nativeLink) or nil,
             }
         end
     end
@@ -1825,6 +1881,45 @@ local function captureSlot(
         nextPending
     )
     return occupied, isPending, slotReason
+end
+
+-- Enchant/gem extras for a persisted gear row, in the sanitized string shape
+-- RankDB.StoreGear accepts. Shared by the self-scan persist block below and
+-- the remote capture persist (v1.4.3) so both paths encode slots identically.
+local function buildGearExtras(revision)
+    local enchPairs, gemPairs = {}, {}
+    if type(revision) == "table" and type(revision.slots) == "table" then
+        for _, sID in ipairs(REQUIRED_SLOTS) do
+            local sCell = revision.slots[sID]
+            if type(sCell) == "table" then
+                local pe = sCell.permanentEnchantID
+                if type(pe) == "table" and pe.status == "complete"
+                        and type(pe.value) == "number" and pe.value > 0 then
+                    enchPairs[#enchPairs + 1] = sID .. "=" .. math.floor(pe.value)
+                end
+                local sk = sCell.sockets
+                if type(sk) == "table" and sk.status == "complete"
+                        and type(sk.value) == "table" and type(sk.value.gemIDs) == "table" then
+                    local gList = {}
+                    for _, gid in ipairs(sk.value.gemIDs) do
+                        if type(gid) == "number" and gid > 0 then
+                            gList[#gList + 1] = tostring(math.floor(gid))
+                        end
+                    end
+                    if #gList > 0 then
+                        gemPairs[#gemPairs + 1] = sID .. "=" .. table.concat(gList, ":")
+                    end
+                end
+            end
+        end
+    end
+    if #enchPairs == 0 and #gemPairs == 0 then
+        return nil
+    end
+    return {
+        ench = (#enchPairs > 0) and table.concat(enchPairs, ",") or nil,
+        gems = (#gemPairs > 0) and table.concat(gemPairs, ",") or nil,
+    }
 end
 
 local function capture(targetGeneration)
@@ -1946,9 +2041,9 @@ local function capture(targetGeneration)
         -- gear table on every own scan, so the local row survives the
         -- count-eviction the age prune still applies to. Guarded end to end:
         -- a missing RankSync/RankDB, an unserializable revision, or a store
-        -- refusal never raises and never stalls the scan. Remote scans never
-        -- persist here -- peers answer from a fresh session entry only, and
-        -- their gear arrives via D ingest.
+        -- refusal never raises and never stalls the scan. Remote scans
+        -- persist from captureRemoteBody instead (v1.4.3); this block is the
+        -- self-scan copy carrying the write memo.
         if namespace.RankSync
             and type(namespace.RankSync.BuildGearBlob) == "function"
             and namespace.RankDB
@@ -1967,36 +2062,7 @@ local function capture(targetGeneration)
                     and lastLocalGearWrite.guid == playerGUID
                     and lastLocalGearWrite.blob == blob
                     and lastLocalGearWrite.t == gearT) then
-                    local enchPairs, gemPairs = {}, {}
-                    if type(revision) == "table" and type(revision.slots) == "table" then
-                        for _, sID in ipairs(REQUIRED_SLOTS) do
-                            local sCell = revision.slots[sID]
-                            if type(sCell) == "table" then
-                                local pe = sCell.permanentEnchantID
-                                if type(pe) == "table" and pe.status == "complete"
-                                        and type(pe.value) == "number" and pe.value > 0 then
-                                    enchPairs[#enchPairs + 1] = sID .. "=" .. math.floor(pe.value)
-                                end
-                                local sk = sCell.sockets
-                                if type(sk) == "table" and sk.status == "complete"
-                                        and type(sk.value) == "table" and type(sk.value.gemIDs) == "table" then
-                                    local gList = {}
-                                    for _, gid in ipairs(sk.value.gemIDs) do
-                                        if type(gid) == "number" and gid > 0 then
-                                            gList[#gList + 1] = tostring(math.floor(gid))
-                                        end
-                                    end
-                                    if #gList > 0 then
-                                        gemPairs[#gemPairs + 1] = sID .. "=" .. table.concat(gList, ":")
-                                    end
-                                end
-                            end
-                        end
-                    end
-                    local gearExtras = (#enchPairs > 0 or #gemPairs > 0) and {
-                        ench = (#enchPairs > 0) and table.concat(enchPairs, ",") or nil,
-                        gems = (#gemPairs > 0) and table.concat(gemPairs, ",") or nil,
-                    } or nil
+                    local gearExtras = buildGearExtras(revision)
                     local okGear = pcall(namespace.RankDB.StoreGear, playerGUID, gearT, blob, nil, gearExtras)
                     if okGear then
                         lastLocalGearWrite = { guid = playerGUID, blob = blob, t = gearT }
@@ -2107,6 +2173,56 @@ local function failRemote(context, reason)
     Cache.PublishUnavailable(context.guid, context.generation, reason)
     remoteContexts[context.guid] = nil
     return true
+end
+
+-- Persist an inspected player's gear row (item ids + ench/gems) into the
+-- bounded RankDB gear table. Shared by captureRemoteBody and the same-rev
+-- cache-skip upgrade path, which re-queues the RankDB record without a
+-- recapture. Guardrails: a non-positive or secret stamp never writes (a
+-- t=0 row is refused as stale against any stamped row and pruned as aged),
+-- every client call is pcall-swallowed, and StoreGear itself enforces the
+-- per-realm cap, the stale-stamp refusal, and the future-t clamp.
+local function persistRemoteGear(guid, revision, stamp)
+    if type(stamp) ~= "number" or isSecretValue(stamp) or stamp <= 0 then
+        return false
+    end
+    if type(revision) ~= "table" or type(revision.slots) ~= "table" then
+        return false
+    end
+    if not (namespace.RankSync
+        and type(namespace.RankSync.BuildGearBlob) == "function"
+        and namespace.RankDB
+        and type(namespace.RankDB.StoreGear) == "function") then
+        return false
+    end
+    local okBlob, blob = pcall(namespace.RankSync.BuildGearBlob, revision.slots)
+    if not okBlob or type(blob) ~= "string" then
+        return false
+    end
+    local okStore, stored = pcall(namespace.RankDB.StoreGear, guid, stamp, blob, nil,
+        buildGearExtras(revision))
+    return okStore and stored == true
+end
+
+-- Stamp for a remote gear write: a recent-restore seed carries the
+-- snapshot's original savedAt, so restored gear persists (surviving the
+-- next /reload) without being re-stamped as freshly seen; live captures
+-- stamp at server time. Returns 0 when no clock answers, which
+-- persistRemoteGear refuses to write.
+local function remoteGearStamp(context)
+    if type(context) == "table" and context.sourceTag == "recent-restore"
+            and type(context.meta) == "table"
+            and type(context.meta.savedAt) == "number" then
+        return context.meta.savedAt
+    end
+    local serverClock = rawget(_G, "GetServerTime")
+    if type(serverClock) == "function" then
+        local okClock, nowValue = pcall(serverClock)
+        if okClock and type(nowValue) == "number" then
+            return nowValue
+        end
+    end
+    return 0
 end
 
 -- The remote capture, guarded.
@@ -2296,6 +2412,15 @@ captureRemoteBody = function(context)
         revision
     )
 
+    -- Persist the inspected player's gear row (item ids + enchants/gems)
+    -- into the bounded RankDB gear table, mirroring the self-scan block:
+    -- remote captures previously lived only in the session Cache, so a
+    -- /reload lost every inspected player's gear unless a peer broadcast it
+    -- over D ingest. Recent-restore seeds stamp at the snapshot's original
+    -- savedAt (remoteGearStamp) so restored gear persists across the next
+    -- /reload without being re-stamped as freshly seen.
+    persistRemoteGear(context.guid, revision, remoteGearStamp(context))
+
     local published = Cache.PublishComplete(
         context.guid,
         context.generation,
@@ -2433,7 +2558,11 @@ local function drainAsyncCaptureQueue()
     local processed = 0
     while processed < ASYNC_CAPTURE_SLICE and asyncQueueHead <= #asyncCaptureQueue do
         local guid = asyncCaptureQueue[asyncQueueHead]
-        asyncCaptureQueue[asyncQueueHead] = nil
+        -- Deliberately no nil here: processed slots stay in the array so
+        -- #asyncCaptureQueue remains a defined sequence for the depth
+        -- reads below (a holey border can report short and the reset
+        -- branch would discard still-queued captures). The queue resets
+        -- wholesale when the head passes the tail.
         asyncQueueHead = asyncQueueHead + 1
         if guid and asyncCaptureQueued[guid] then
             asyncCaptureQueued[guid] = nil
@@ -2520,6 +2649,7 @@ function Scanner.HandleInventoryReady(event, guid, isInspect, unit)
         end
         if asyncCaptureQueued[guid] and isInteractiveGUID(guid) then
             clearQueuedAsync(guid)
+            asyncHoverPromotions = asyncHoverPromotions + 1
             captureRemote(activeContext)
         end
         return true
@@ -2543,6 +2673,22 @@ function Scanner.HandleInventoryReady(event, guid, isInspect, unit)
                 local existingRec = namespace.RankDB
                     and type(namespace.RankDB.GetRecord) == "function"
                     and namespace.RankDB.GetRecord(guid) or nil
+                -- Talent/spec enrichment is only "missing" when the
+                -- inspector cache can actually supply it (Classic caches
+                -- never carry specID; requiring it there would re-queue
+                -- on every event forever).
+                local cachedForGate = nil
+                if inspector and type(inspector.GetUnitData) == "function" then
+                    local okGate, cachedGate = pcall(inspector.GetUnitData, inspector, guid)
+                    if okGate and type(cachedGate) == "table" then
+                        cachedForGate = cachedGate
+                    end
+                end
+                local talentPending = existingRec ~= nil and existingRec.talentPoints == nil
+                    and cachedForGate ~= nil and type(cachedForGate.talentPoints) == "table"
+                local specPending = existingRec ~= nil and existingRec.inspSpecID == nil
+                    and cachedForGate ~= nil and type(cachedForGate.specID) ~= "nil"
+                    and not isSecretValue(cachedForGate.specID)
                 local needsUpgrade = (existingRec == nil)
                     or (seededRecordGUIDs[guid] == true)
                     or ((tonumber(existingRec.ilvl) or 0) <= 0)
@@ -2551,11 +2697,17 @@ function Scanner.HandleInventoryReady(event, guid, isInspect, unit)
                     or (type(skipMeta.level) == "number" and skipMeta.level > 0 and (tonumber(existingRec.level) or 0) == 0)
                     or (type(skipMeta.pvpRank) == "number" and skipMeta.pvpRank > 0 and (tonumber(existingRec.pvpRank) or 0) == 0)
                     or (type(skipMeta.arena) == "number" and skipMeta.arena > 0 and (tonumber(existingRec.arena) or 0) == 0)
+                    or talentPending
+                    or specPending
                 if needsUpgrade then
                     clearSeededGUID(guid)
                     skipMeta.deferTooltipRefresh = true
                     queueRankSync(guid, resolved, freshEntry.revision.classToken, freshEntry.result, "inspect",
                         freshEntry.revision.level, skipMeta, freshEntry.revision)
+                    -- The upgrade path re-queues the record from the cached
+                    -- revision; persist its gear row too, or a record
+                    -- restored into a fresh session keeps no gear row.
+                    persistRemoteGear(guid, freshEntry.revision, remoteGearStamp(nil))
                     if namespace.Tooltips and type(namespace.Tooltips.RefreshIfBound) == "function" then
                         pcall(namespace.Tooltips.RefreshIfBound, guid)
                     end
@@ -2636,9 +2788,30 @@ function Scanner.HandleTalentsReady(_, guid, unit)
     snapshotRemoteMeta(meta, resolved, guid)
     local db = namespace.RankDB
     local existing = type(db) == "table" and type(db.GetRecord) == "function" and db.GetRecord(guid) or nil
+    -- Talent/spec enrichment counts as missing only when the inspector
+    -- cache can supply it right now (see the same-rev gate in
+    -- HandleInventoryReady for why the supply check matters).
+    local cachedForGate = nil
+    if inspector and type(inspector.GetUnitData) == "function" then
+        local okGate, cachedGate = pcall(inspector.GetUnitData, inspector, guid)
+        if okGate and type(cachedGate) == "table" then
+            cachedForGate = cachedGate
+        end
+    end
+    local talentPending = existing ~= nil and existing.talentPoints == nil
+        and cachedForGate ~= nil and type(cachedForGate.talentPoints) == "table"
+    local specPending = existing ~= nil and existing.inspSpecID == nil
+        and cachedForGate ~= nil and type(cachedForGate.specID) ~= "nil"
+        and not isSecretValue(cachedForGate.specID)
     if not existing or seededRecordGUIDs[guid] == true
             or (tonumber(existing.ilvl) or 0) <= 0
-            or (tonumber(existing.classID) or 0) == 0 then
+            or (tonumber(existing.classID) or 0) == 0
+            or (type(meta.guild) == "string" and meta.guild ~= ""
+                and (existing.guild or "") == "")
+            -- Talents/spec may settle after INVENTORY_READY stored the row;
+            -- re-queue while the cache supplies fields the row lacks.
+            or talentPending
+            or specPending then
         clearSeededGUID(guid)
         meta.deferTooltipRefresh = true
         queueRankSync(guid, resolved, revision.classToken, result, "inspect", revision.level, meta, revision)
@@ -2879,6 +3052,7 @@ function Scanner.GetDebugState()
         asyncQueueDepth = math.max(0, #asyncCaptureQueue - asyncQueueHead + 1),
         asyncQueuedCount = asyncQueuedCount,
         asyncProcessedCount = asyncProcessedCount,
+        asyncHoverPromotions = asyncHoverPromotions,
     }
 end
 
@@ -2986,7 +3160,10 @@ function Scanner.SeedFromInspectorCache(maxSlice)
     local seeded = 0
     while processed < limit and seedCursor <= #queue do
         local entry = queue[seedCursor]
-        queue[seedCursor] = nil
+        -- Deliberately no queue[seedCursor] = nil: the sweep's remaining
+        -- count and cursor guards read #queue, which is undefined once the
+        -- array has nil holes (and can hit 0 with live entries behind the
+        -- hole, discarding the rest of the sweep).
         seedCursor = seedCursor + 1
         processed = processed + 1
 
@@ -3111,6 +3288,7 @@ function Scanner.PromotePendingRemote(guid, unit)
         end
     end
     clearQueuedAsync(guid)
+    asyncHoverPromotions = asyncHoverPromotions + 1
     captureRemote(context)
     return true
 end

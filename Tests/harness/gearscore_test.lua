@@ -637,6 +637,9 @@ end
 
 -- ---- report -----------------------------------------------------------------
 
+check("pin-count floor (38 measured per family)", #checks >= 36,
+    "checks=" .. tostring(#checks))
+
 local fails = 0
 for _, c in STD.ipairs(checks) do
     if (not c[2]) then

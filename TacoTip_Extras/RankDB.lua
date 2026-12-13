@@ -465,6 +465,33 @@ local function sanitizeRatioString(val)
     return a .. "/" .. b
 end
 
+-- Validates a strict 3-entry non-negative integer triple, nil otherwise.
+-- Returns a NEW table so callers can't mutate the caller's list.
+local function nonNegativeTriple(rawPoints)
+    -- Secrecy tested before ANY index or comparison: a secret table raises
+    -- on index, a secret number raises on comparison (same ordering as
+    -- sanitizeNumber/sanitizeID above).
+    if type(rawPoints) ~= "table" or Core.IsSecretValue(rawPoints) then
+        return nil
+    end
+    local points = {}
+    for idx = 1, 3 do
+        local cell = rawPoints[idx]
+        if Core.IsSecretValue(cell) then
+            return nil
+        end
+        if type(cell) ~= "number" or cell ~= cell or cell == math.huge or cell == -math.huge then
+            return nil
+        end
+        local floored = math.floor(cell)
+        if floored < 0 or floored > 9999 then
+            return nil
+        end
+        points[idx] = floored
+    end
+    return points
+end
+
 function RankDB.ValidateRecord(record)
     if type(record) ~= "table" then
         return nil, "record must be a table"
@@ -563,6 +590,13 @@ function RankDB.ValidateRecord(record)
             potGs = nil
         end
     end
+    -- baseGs (unenhanced GearScore, before enchant/gem adjustments) rides
+    -- the same local-only enrichment rules: never on the R;2 wire, preserved
+    -- across minimal peer updates by the merge paths below.
+    local baseGs = sanitizeNumber(record.baseGs, 1, MAX_GEARSCORE)
+    if baseGs then
+        baseGs = math.floor(baseGs + 0.5)
+    end
     local comp = sanitizeNumber(record.comp, 0, 100)
     if comp then
         comp = math.floor(comp + 0.5)
@@ -583,6 +617,17 @@ function RankDB.ValidateRecord(record)
     if peakIlvl then
         peakIlvl = math.floor(peakIlvl * 10 + 0.5) / 10
     end
+    -- v1.4.3 local-only web-app dataset extras (never on the R;2 wire):
+    -- the inspected unit's spec ID and its active-group talent points from
+    -- the inspector cache. specID is capped far above every assigned ID and
+    -- talentPoints is a strict 3-entry non-negative integer triple, nil when
+    -- unknown, so minimal peer rows stay byte-cheap.
+    local inspSpecID = sanitizeID(record.inspSpecID, 9999)
+    if inspSpecID == 0 then
+        inspSpecID = nil
+    end
+    local rawPoints = type(record.talentPoints) == "table" and record.talentPoints or nil
+    local talentPoints = nonNegativeTriple(rawPoints)
 
     -- v1.4.2 local-only PvP dataset fields for external export. They are
     -- never serialized onto the R;2 wire and never rendered by the
@@ -639,6 +684,9 @@ function RankDB.ValidateRecord(record)
         sex = sex,
         guildRank = guildRank,
         potGs = potGs,
+        baseGs = baseGs,
+        inspSpecID = inspSpecID,
+        talentPoints = talentPoints,
         comp = comp,
         ench = ench,
         gems = gems,
@@ -675,6 +723,9 @@ local function mergeEnrichmentOnExisting(existing, clean)
     if existing.sex == nil and clean.sex ~= nil then existing.sex = clean.sex end
     if existing.guildRank == nil and clean.guildRank ~= nil then existing.guildRank = clean.guildRank end
     if existing.potGs == nil and clean.potGs ~= nil then existing.potGs = clean.potGs end
+    if existing.baseGs == nil and clean.baseGs ~= nil then existing.baseGs = clean.baseGs end
+    if existing.inspSpecID == nil and clean.inspSpecID ~= nil then existing.inspSpecID = clean.inspSpecID end
+    if existing.talentPoints == nil and clean.talentPoints ~= nil then existing.talentPoints = clean.talentPoints end
     if existing.comp == nil and clean.comp ~= nil then existing.comp = clean.comp end
     if existing.ench == nil and clean.ench ~= nil then existing.ench = clean.ench end
     if existing.gems == nil and clean.gems ~= nil then existing.gems = clean.gems end
@@ -777,6 +828,9 @@ function RankDB.StoreRecord(record, realm)
         if clean.sex == nil and (existing.sex == 2 or existing.sex == 3) then clean.sex = existing.sex end
         if clean.guildRank == nil and type(existing.guildRank) == "string" and existing.guildRank ~= "" then clean.guildRank = existing.guildRank end
         if clean.potGs == nil and type(existing.potGs) == "number" and existing.potGs > clean.gs then clean.potGs = existing.potGs end
+        if clean.baseGs == nil and type(existing.baseGs) == "number" then clean.baseGs = existing.baseGs end
+        if clean.inspSpecID == nil and type(existing.inspSpecID) == "number" then clean.inspSpecID = existing.inspSpecID end
+        if clean.talentPoints == nil and type(existing.talentPoints) == "table" then clean.talentPoints = existing.talentPoints end
         if clean.comp == nil and type(existing.comp) == "number" then clean.comp = existing.comp end
         if clean.ench == nil and type(existing.ench) == "string" and existing.ench ~= "" then clean.ench = existing.ench end
         if clean.gems == nil and type(existing.gems) == "string" and existing.gems ~= "" then clean.gems = existing.gems end
@@ -818,6 +872,9 @@ function RankDB.StoreRecord(record, realm)
         if clean.sex ~= nil then existing.sex = clean.sex end
         if clean.guildRank ~= nil then existing.guildRank = clean.guildRank end
         if clean.potGs ~= nil then existing.potGs = clean.potGs end
+        if clean.baseGs ~= nil then existing.baseGs = clean.baseGs end
+        if clean.inspSpecID ~= nil then existing.inspSpecID = clean.inspSpecID end
+        if clean.talentPoints ~= nil then existing.talentPoints = clean.talentPoints end
         if clean.comp ~= nil then existing.comp = clean.comp end
         if clean.ench ~= nil then existing.ench = clean.ench end
         if clean.gems ~= nil then existing.gems = clean.gems end
@@ -1462,6 +1519,8 @@ function RankDB.StoreGear(guid, t, ids, realm, extras)
     if not ordered then
         return false, "empty"
     end
+    local cleanEnch = type(extras) == "table" and sanitizeGearEnchants(extras.ench) or nil
+    local cleanGems = type(extras) == "table" and sanitizeGearGems(extras.gems) or nil
     local db, realmKey = getGearDB(realm)
     local existing = db[clean]
     if type(existing) == "table" and type(existing.t) == "number" then
@@ -1469,6 +1528,10 @@ function RankDB.StoreGear(guid, t, ids, realm, extras)
             return false, "stale"
         end
         if stamp == existing.t and type(existing.ids) == "string" then
+            -- Equal-stamp rewrites still carry ench/gems: apply them here,
+            -- or a same-second recapture silently loses fresh extras.
+            if cleanEnch then existing.ench = cleanEnch end
+            if cleanGems then existing.gems = cleanGems end
             local slotMap = mapGearRun(existing.ids) or {}
             local changed = false
             for _, pair in ipairs(ordered) do
@@ -1499,8 +1562,6 @@ function RankDB.StoreGear(guid, t, ids, realm, extras)
             slotMap[slot] = itemID
         end
     end
-    local cleanEnch = type(extras) == "table" and sanitizeGearEnchants(extras.ench) or nil
-    local cleanGems = type(extras) == "table" and sanitizeGearGems(extras.gems) or nil
     local newIds = rebuildGearRun(slotMap)
     if type(existing) == "table" and existing.ids == newIds then
         existing.t = stamp

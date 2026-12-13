@@ -1200,7 +1200,17 @@ local function baseEnv()
     }
     REALG.SlashCmdList = {}
     REALG.C_Timer = {
-        After = function() return true end,
+        -- Record dropped callbacks so a later block that needs the timer
+        -- queue drained (the Forever async-capture slices) can fire them
+        -- the way the real client eventually would. Blocks that install
+        -- their own C_Timer.After are unaffected.
+        After = function(_, cb)
+            if type(cb) == "function" then
+                REALG.__harnessTimers = REALG.__harnessTimers or {}
+                REALG.__harnessTimers[#REALG.__harnessTimers + 1] = cb
+            end
+            return true
+        end,
         NewTicker = function() return { Cancel = noop } end,
     }
     REALG.hooksecurefunc = function(target, method)
@@ -1463,11 +1473,14 @@ local function baseEnv()
     -- stat-table key names are engine-side, so the mirror can neither confirm
     -- them nor say whether they count slots or empties.
     if ITEM_STATS then
-        REALG.GetItemStats = function(link, stat)
-            if type(link) ~= "string" or type(stat) ~= "table" then
+        -- Documented one-argument shape (returns a stat table). No
+        -- EMPTY_SOCKET* keys: those names are engine-side (see the socket
+        -- block below); the fallback pin installs its own table.
+        REALG.GetItemStats = function(link)
+            if type(link) ~= "string" then
                 return nil
             end
-            return stat
+            return {}
         end
     else
         REALG.GetItemStats = nil
@@ -1852,6 +1865,9 @@ local function installLibStubAndInspector()
         GetLastCacheTime = function() return 0, 0 end,
         CanInspect = function() return false end,
         GetTalentPoints = function() return 0 end,
+        -- The real library ships a live `cache` table; the stub must too, or
+        -- the v1.3.0 seeding block returns at its guard and its pins never run.
+        cache = {},
     }
     -- Deliberately NO Version(): that is the real library's shape.
     local dropped = VARIANT_PROFILE.dropInspector
@@ -1914,8 +1930,8 @@ end
 check(REALG.io.open(ROOT .. "/" .. ADDON_NAME .. ".toc", "r") ~= nil,
     "TOC filename equals add-on folder name",
     "WoW requires it; a mismatch means the add-on never loads at all")
-check(tocMeta.Version == "1.4.2",
-    "TOC ## Version is 1.4.2", "got " .. tostring(tocMeta.Version))
+check(tocMeta.Version == "1.4.3",
+    "TOC ## Version is 1.4.3", "got " .. tostring(tocMeta.Version))
 check(tocMeta.Dependencies == "TacoTip",
     "TOC ## Dependencies is TacoTip", "got " .. tostring(tocMeta.Dependencies))
 check(tocMeta.SavedVariables == "TacoTipExtrasDB",
@@ -3677,6 +3693,33 @@ do
     REALG.GetInventoryItemID = origItemID
     REALG.GetInventoryItemLink = origItemLink
     driveLocalScan("socket-capacity-restore")
+
+    -- The GetItemStats fallback arm of readSocketCapacity: with
+    -- C_Item.GetItemNumSockets absent, capacity is the EMPTY_SOCKET* sum
+    -- of the one-argument stat table. Previously zero pins reached it
+    -- (the mock installed GetItemNumSockets unconditionally).
+    if CLIENT_PROFILE.hasSockets then
+        local savedNumSockets = REALG.C_Item and REALG.C_Item.GetItemNumSockets or nil
+        local savedStatsFn = REALG.GetItemStats
+        if REALG.C_Item then REALG.C_Item.GetItemNumSockets = nil end
+        REALG.GetItemStats = function(link)
+            if type(link) ~= "string" then return nil end
+            return { EMPTY_SOCKET_RED = 1, EMPTY_SOCKET_YELLOW = 1, HIT_RATING = 100 }
+        end
+        local fbState = driveLocalScan("socket-fallback-pin")
+        local fbRevision = fbState and fbState.revision or nil
+        local fbSlot = fbRevision and fbRevision.slots and fbRevision.slots[1] or nil
+        local fbCell = fbSlot and fbSlot.sockets or nil
+        check(type(fbCell) == "table" and fbCell.status == "complete"
+            and type(fbCell.value) == "table" and fbCell.value.capacity == 2,
+            "without C_Item.GetItemNumSockets, socket capacity falls back to the GetItemStats EMPTY_SOCKET* sum",
+            "cell=" .. tostring(fbCell and fbCell.status)
+            .. " reason=" .. tostring(fbCell and fbCell.reason)
+            .. " capacity=" .. tostring(fbCell and fbCell.value and fbCell.value.capacity))
+        if REALG.C_Item then REALG.C_Item.GetItemNumSockets = savedNumSockets end
+        REALG.GetItemStats = savedStatsFn
+        driveLocalScan("socket-fallback-restore")
+    end
 end
 
 -- ---------------------------------------------------------------------------
@@ -8695,7 +8738,15 @@ do
         GameTooltipFrame:Hide()
         fireScript(GameTooltipFrame, "OnHide")
     else
-        check(true, "Tooltips:ServerRankLine skipped when tooltip surface inactive (gated by adapter)")
+        -- Surface inactive in this variant: pin the gate itself, freshly
+        -- evaluated (the fixture above cannot drive a released surface).
+        -- A production change that activates the surface here, or removes
+        -- the rank entry point (GetRankExtraLines), fails this.
+        check(type(namespace.Tooltips.GetRankExtraLines) == "function"
+            and Adapter.IsTooltipSurfaceActive() == false,
+            "Tooltips rank surface remains inactive in this variant (gated by adapter)",
+            "fn=" .. tostring(type(namespace.Tooltips.GetRankExtraLines))
+            .. " active=" .. tostring(Adapter.IsTooltipSurfaceActive()))
     end
 end
 
@@ -11191,6 +11242,11 @@ do
             return
         end
 
+        -- Start from a clean inspector cache: the stub is shared across blocks
+        -- in one run and earlier blocks leave their seeded entries behind.
+        -- The real library's cache is per-run state, so this mirrors that.
+        for k in pairs(insp.cache) do insp.cache[k] = nil end
+
         local savedGetUnitData = insp.GetUnitData
         local savedGetInvID = REALG.GetInventoryItemID
         local savedGetInvLink = REALG.GetInventoryItemLink
@@ -11284,6 +11340,21 @@ do
         end
 
         local queueDepthBefore = (RankSyncV130.GetDebugState and RankSyncV130.GetDebugState().queueDepth) or 0
+        -- The stub's GUIDIsPlayer only recognises the local player; the seeded
+        -- entries are remote player GUIDs, so admit them for this block.
+        local savedGUIDIsPlayer = REALG.GUIDIsPlayer
+        REALG.GUIDIsPlayer = function(guid)
+            if type(guid) == "string" and guid:find("^Player%-1300%-") then
+                return true
+            end
+            return type(savedGUIDIsPlayer) == "function"
+                and savedGUIDIsPlayer(guid) or false
+        end
+        -- Wire the stub into the Scanner so SeedFromInspectorCache reads it
+        -- (the real addon calls Scanner.Initialize in Core on login).
+        if type(ScannerV130.Initialize) == "function" then
+            ScannerV130.Initialize(insp)
+        end
         local seeded1, rem1 = ScannerV130.SeedFromInspectorCache(2)
         local seeded2, rem2 = ScannerV130.SeedFromInspectorCache(2)
         local queueDepthAfter = (RankSyncV130.GetDebugState and RankSyncV130.GetDebugState().queueDepth) or 0
@@ -11297,6 +11368,7 @@ do
             ("s1=%s r1=%s s2=%s r2=%s"):format(tostring(seeded1), tostring(rem1), tostring(seeded2), tostring(rem2)))
         check(type(fresh1) == "table" and fresh1.state == "complete"
             and type(rec1) == "table" and rec1.name == "SeededOne" and rec1.gs > 0
+            and rec1.inspSpecID == 70
             and type(rec2) == "table" and rec2.name == "SeededTwo" and rec2.gs > 0
             and type(rec3) == "table" and rec3.gs == 5500,
             "v1.3.0 SeedFromInspectorCache populates Cache + RankDB while keeping newer RankDB records intact",
@@ -11365,7 +11437,9 @@ do
             "v1.3.0 Scanner.SubscribeRemote receives seeded remote updates",
             ("sub=%s hits=%d"):format(tostring(subscribedRemote), remoteSubHits))
 
-        if CLIENT_PROFILE.isForever then
+        -- CLIENT_PROFILE has no isForever field; identity is the client key.
+        -- (This block previously gated on the nil field and never ran.)
+        if CLIENT == "forever" then
             local savedUnitExists = REALG.UnitExists
             local savedUnitIsPlayer = REALG.UnitIsPlayer
             local savedUnitGUID = REALG.UnitGUID
@@ -11373,12 +11447,18 @@ do
             local savedUnitClass = REALG.UnitClass
             local savedUnitLevel = REALG.UnitLevel
             local savedAfterBg = REALG.C_Timer and REALG.C_Timer.After
+            -- Stable clock for the slice scenario: the async drain prunes
+            -- contexts by TTL against GetTime, so a frozen/jumped harness
+            -- clock from an earlier block would prune these mid-scenario.
+            local savedGetTimeBg = REALG.GetTime
+            REALG.GetTime = function() return 5000 end
 
             local bgGuids = {
                 nameplate1 = "Player-1300-0000B001",
                 nameplate2 = "Player-1300-0000B002",
                 nameplate3 = "Player-1300-0000B003",
                 mouseover = "Player-1300-0000B004",
+                nameplate4 = "Player-1300-0000B005",
             }
             for u, bg in pairs(bgGuids) do
                 insp.cache[bg] = {
@@ -11435,6 +11515,21 @@ do
                 return true
             end
 
+            -- Fire timers the default mock dropped earlier in the run:
+            -- the first background enqueue scheduled a drain whose callback
+            -- was dropped, leaving asyncCaptureScheduled stuck and the
+            -- queue polluted. Flushing (FIFO, contained) until the queue
+            -- drains models the real client, where the timer does fire.
+            do
+                local dropped = REALG.__harnessTimers or {}
+                REALG.__harnessTimers = {}
+                for _, cb in ipairs(dropped) do
+                    if ((ScannerV130.GetDebugState() or {}).asyncQueueDepth or 0) <= 0 then
+                        break
+                    end
+                    pcall(cb)
+                end
+            end
             local q1 = ScannerV130.HandleInventoryReady("INVENTORY_READY", bgGuids.nameplate1, true, "nameplate1")
             local q2 = ScannerV130.HandleInventoryReady("INVENTORY_READY", bgGuids.nameplate2, true, "nameplate2")
             local q3 = ScannerV130.HandleInventoryReady("INVENTORY_READY", bgGuids.nameplate3, true, "nameplate3")
@@ -11470,16 +11565,146 @@ do
                 and bg3After1 and bg3After1.state == "pending"
                 and bg3After2 and bg3After2.state == "complete"
                 and RankDBV130.GetRecord(bgGuids.nameplate3) ~= nil
-                and dbgAfter and dbgAfter.asyncQueueDepth == 0 and dbgAfter.asyncProcessedCount >= 3,
+                and dbgAfter and dbgAfter.asyncQueueDepth == 0 and dbgAfter.asyncProcessedCount >= 3
+                and type(dbgAfter.asyncHoverPromotions) == "number",
                 "v1.3.0 WoW Forever: background nameplate captures run in 2-unit async C_Timer slices while mouseover stays immediate",
-                ("depth0=%s bg1pre=%s mo=%s bg1s1=%s bg3s1=%s bg3s2=%s proc=%s"):format(
+                ("depth0=%s bg1pre=%s mo=%s bg1s1=%s bg3s1=%s bg3s2=%s proc=%s promo=%s"):format(
                     tostring(dbgBefore and dbgBefore.asyncQueueDepth),
                     tostring(bg1Before and bg1Before.state),
                     tostring(moBefore and moBefore.state),
                     tostring(bg1After1 and bg1After1.state),
                     tostring(bg3After1 and bg3After1.state),
                     tostring(bg3After2 and bg3After2.state),
-                    tostring(dbgAfter and dbgAfter.asyncProcessedCount)))
+                    tostring(dbgAfter and dbgAfter.asyncProcessedCount),
+                    tostring(dbgAfter and dbgAfter.asyncHoverPromotions)))
+
+            -- Genuine hover promotion: a queued background capture promoted
+            -- by PromotePendingRemote (the tooltip-hover path) runs
+            -- synchronously and bumps the counter by exactly one.
+            local promoQueued = ScannerV130.HandleInventoryReady(
+                "INVENTORY_READY", bgGuids.nameplate4, true, "nameplate4")
+            local promoPendingEntry = CacheV130.Get(bgGuids.nameplate4)
+            local promoBeforeCount = (ScannerV130.GetDebugState() or {}).asyncHoverPromotions
+            local promoResult = type(ScannerV130.PromotePendingRemote) == "function"
+                and ScannerV130.PromotePendingRemote(bgGuids.nameplate4, bgGuids.nameplate4)
+            local promoAfterEntry = CacheV130.Get(bgGuids.nameplate4)
+            local promoAfterCount = (ScannerV130.GetDebugState() or {}).asyncHoverPromotions
+            check(promoQueued == true
+                and promoPendingEntry ~= nil and promoPendingEntry.state == "pending"
+                and promoResult == true
+                and promoAfterEntry ~= nil and promoAfterEntry.state == "complete"
+                and type(promoBeforeCount) == "number"
+                and promoAfterCount == promoBeforeCount + 1,
+                "v1.4.3 Scanner.PromotePendingRemote completes a queued background capture and counts the hover promotion",
+                ("queued=%s pre=%s promoted=%s post=%s promo=%s->%s"):format(
+                    tostring(promoQueued),
+                    tostring(promoPendingEntry and promoPendingEntry.state),
+                    tostring(promoResult),
+                    tostring(promoAfterEntry and promoAfterEntry.state),
+                    tostring(promoBeforeCount), tostring(promoAfterCount)))
+
+            check(RankDBV130.GetGear(bgGuids.nameplate1) ~= nil
+                and type(RankDBV130.GetGear(bgGuids.nameplate1).ids) == "string"
+                and (RankDBV130.GetGear(bgGuids.nameplate1).t or 0) > 0
+                and type(RankDBV130.GetGear(bgGuids.nameplate3)) == "table",
+                "v1.2.0: remote background captures persist gear rows to RankDB (web-app dataset)",
+                "np1=" .. tostring(type(RankDBV130.GetGear(bgGuids.nameplate1)))
+                    .. " np3=" .. tostring(type(RankDBV130.GetGear(bgGuids.nameplate3))))
+
+            -- v1.2.0 local-only talent dataset pins: spec ID + the active-group
+            -- talent triple persist through every merge path and never appear
+            -- on the R;2 wire.
+            local talGuid = "Player-41-TAL1"
+            local talRealm = "TalentRealm"
+            local talStored = RankDBV130.StoreRecord({
+                guid = talGuid, name = "TalentHero", class = "MAGE", classID = 4,
+                gs = 2500, ilvl = 130, timestamp = 1700004000,
+                inspSpecID = 64, talentPoints = { 51, 13, 4 },
+            }, talRealm)
+            local talRow = RankDBV130.GetRecord(talGuid, talRealm)
+            check(talStored and type(talRow) == "table"
+                and talRow.inspSpecID == 64
+                and talRow.talentPoints[1] == 51 and talRow.talentPoints[2] == 13
+                and talRow.talentPoints[3] == 4,
+                "v1.2.0 RankDB persists inspSpecID and the 3-entry talentPoints triple")
+            -- Minimal sync update (no talent fields) must preserve them.
+            RankDBV130.StoreRecord({
+                guid = talGuid, name = "TalentHero", class = "MAGE",
+                gs = 2510, ilvl = 131, timestamp = 1700005000,
+            }, talRealm)
+            local talMerged = RankDBV130.GetRecord(talGuid, talRealm)
+            check(talMerged ~= nil and talMerged.inspSpecID == 64
+                and talMerged.talentPoints[2] == 13 and talMerged.talentPoints[3] == 4,
+                "v1.2.0 minimal sync update preserves inspSpecID/talentPoints")
+            -- Same-ranking-state refresh (identical gs/ilvl/class, newer ts)
+            -- takes the in-place overwrite path; fields must survive it too.
+            RankDBV130.StoreRecord({
+                guid = talGuid, name = "TalentHero", class = "MAGE",
+                gs = 2510, ilvl = 131, timestamp = 1700009000,
+            }, talRealm)
+            local talSameState = RankDBV130.GetRecord(talGuid, talRealm)
+            check(talSameState ~= nil and talSameState.inspSpecID == 64
+                and talSameState.talentPoints[1] == 51 and talSameState.talentPoints[3] == 4,
+                "v1.4.3 same-ranking-state refresh preserves inspSpecID/talentPoints")
+            -- The R;2 wire selects exactly its 13 fields: local-only dataset
+            -- fields on a record must never serialize.
+            local wireRecord = {
+                guid = talGuid, name = "TalentHero", class = "MAGE", classID = 4,
+                gs = 2510, ilvl = 131, timestamp = 1700009000,
+                baseGs = 987650, inspSpecID = 987654, talentPoints = { 987, 986, 985 },
+            }
+            local wirePayload = namespace.RankSync
+                and type(namespace.RankSync.SerializeRecord) == "function"
+                and namespace.RankSync.SerializeRecord(wireRecord)
+            local wireFieldCount = 0
+            if type(wirePayload) == "string" then
+                -- Fields = semicolons + 1 (gmatch("[^;]*") also matches the
+                -- empty string at every position, so it overcounts).
+                local _, separators = wirePayload:gsub(";", "")
+                wireFieldCount = separators + 1
+            end
+            check(type(wirePayload) == "string"
+                and wirePayload:sub(1, 4) == "R;2;"
+                and wireFieldCount == 13
+                and wirePayload:find("987650", 1, true) == nil
+                and wirePayload:find("987654", 1, true) == nil
+                and wirePayload:find("987", 1, true) == nil,
+                "v1.4.3 SerializeRecord emits exactly 13 R;2 fields and no local-only dataset values",
+                "fields=" .. tostring(wireFieldCount) .. " wire=" .. tostring(wirePayload))
+            -- Rejected shapes must not raise and must not store junk.
+            local badShapes = {
+                { inspSpecID = 0 },
+                { inspSpecID = -3 },
+                { talentPoints = { 5, "x", 3 } },
+                { talentPoints = { 5, 13 } },
+                { talentPoints = { 5, 13, -1 } },
+                { talentPoints = { 5, 13, math.huge } },
+                { talentPoints = "nope" },
+            }
+            local raised = false
+            for idx, bad in ipairs(badShapes) do
+                local payload = {
+                    guid = "Player-41-BAD" .. tostring(idx),
+                    name = "Bad", class = "MAGE", gs = 2400, ilvl = 130,
+                    timestamp = 1700006000,
+                }
+                for k, v in pairs(bad) do payload[k] = v end
+                local okBad = pcall(RankDBV130.StoreRecord, payload, talRealm)
+                if not okBad then raised = true end
+            end
+            check(not raised, "v1.2.0 invalid talent/spec payloads are rejected, not raised")
+            -- Like every other enrichment field, an invalid talent/spec
+            -- value degrades to nil; the otherwise-valid core record stores.
+            local badDegraded = true
+            for idx = 1, #badShapes do
+                local badRow = RankDBV130.GetRecord("Player-41-BAD" .. tostring(idx), talRealm)
+                if type(badRow) ~= "table" or badRow.gs ~= 2400
+                        or badRow.inspSpecID ~= nil or badRow.talentPoints ~= nil then
+                    badDegraded = false
+                end
+            end
+            check(badDegraded,
+                "v1.4.3 invalid talent/spec values degrade to nil while the core record stores")
 
             for _, bg in pairs(bgGuids) do
                 insp.cache[bg] = nil
@@ -11493,6 +11718,7 @@ do
             if REALG.C_Timer then
                 REALG.C_Timer.After = savedAfterBg
             end
+            if savedGetTimeBg == nil then REALG.GetTime = nil else REALG.GetTime = savedGetTimeBg end
         end
 
         -- Clean up mocks and test rows
@@ -11507,6 +11733,7 @@ do
             REALG.C_Item.GetDetailedItemLevelInfo = savedGetDetailedIlvl
         end
         REALG.GetPlayerInfoByGUID = savedGetPlayerInfoByGUID
+        REALG.GUIDIsPlayer = savedGUIDIsPlayer
     end
     runV130Pins()
 
@@ -11549,8 +11776,14 @@ do
             local savedUnitExists = REALG.UnitExists
             local savedUnitIsPlayer = REALG.UnitIsPlayer
             local savedUnitGUID = REALG.UnitGUID
+            local savedGUIDIsPlayer132 = REALG.GUIDIsPlayer
+            -- RetryUnavailableRemote's cooldown is clock-driven and fails
+            -- open when GetTime is unavailable (now <= 0). Give this block a
+            -- real positive clock, as the client does, and restore it below.
+            local savedGetTime132 = REALG.GetTime
+            REALG.GetTime = function() return 5000 end
 
-            local recGuid = "Player-1320-0000R001"
+            local recGuid = "Player-1320-0000E001"
             local RETRY_LINK = "|cffa335ee|Hitem:28773::::::::70|h[Gorehowl]|h|r"
             insp132.cache[recGuid] = {
                 items = { [1] = RETRY_LINK, [16] = RETRY_LINK },
@@ -11570,13 +11803,28 @@ do
             REALG.GetPlayerInfoByGUID = function(g)
                 if g == recGuid then return "WARRIOR", "WARRIOR", nil, nil, nil, "Recovered" end
             end
+            REALG.GUIDIsPlayer = function(g)
+                return g == recGuid
+                    or (type(savedGUIDIsPlayer132) == "function"
+                        and savedGUIDIsPlayer132(g) or false)
+            end
             if REALG.C_Item then
-                REALG.C_Item.GetItemInfo = function() return "Gorehowl", RETRY_LINK, 4, 115, 70 end
+                -- Full documented C_Item.GetItemInfo tuple (Scanner.readMetadata
+                -- indexes into return 9 = equipLoc; a 5-value mock reads as
+                -- perpetually pending item data, which is not what a loaded
+                -- item answers in game).
+                REALG.C_Item.GetItemInfo = function()
+                    return "Gorehowl", RETRY_LINK, 4, 115, 70,
+                        "Weapon", "Axe", 1, "INVTYPE_2HWEAPON", nil, 0, 2, 0
+                end
                 REALG.C_Item.GetDetailedItemLevelInfo = function() return 115 end
             end
 
-            CacheV132.Begin(recGuid, 9500, "v132-timeout-seed")
-            CacheV132.PublishUnavailable(recGuid, 9500, "item-data-timeout")
+            -- Generation 1: the unavailable entry must have been begun by an earlier
+            -- generation than the Scanner's live counter, exactly as in a real
+            -- session (Cache.Begin rejects generation <= the existing entry's).
+            CacheV132.Begin(recGuid, 1, "v132-timeout-seed")
+            CacheV132.PublishUnavailable(recGuid, 1, "item-data-timeout")
             local retried = type(ScannerV132.RetryUnavailableRemote) == "function"
                 and ScannerV132.RetryUnavailableRemote(recGuid, recGuid)
             local recovered = CacheV132.Get(recGuid)
@@ -11598,11 +11846,14 @@ do
                 and ScannerV132.HandleTalentsReady("TALENTS_READY", recGuid, recGuid)
             local recAfterSpec = RankDBV132 and RankDBV132.GetRecord(recGuid)
             check(type(recBeforeSpec) == "table" and talentsHandled == true
-                and type(recAfterSpec) == "table" and recAfterSpec.specName == "Arms"
-                and recAfterSpec.specID == 71 and recAfterSpec.guild == "Ironforge",
-                "v1.3.2 Scanner.HandleTalentsReady updates RankDB spec/guild metadata automatically",
-                ("handled=%s spec=%s guild=%s"):format(tostring(talentsHandled),
-                    tostring(recAfterSpec and recAfterSpec.specName), tostring(recAfterSpec and recAfterSpec.guild)))
+                and type(recAfterSpec) == "table"
+                -- Records are class-only by design (specName/specID cleared);
+                -- the inspector spec lands in the local-only inspSpecID field.
+                and recAfterSpec.specName == "" and recAfterSpec.specID == 0
+                and recAfterSpec.inspSpecID == 71 and recAfterSpec.guild == "Ironforge",
+                "v1.3.2 Scanner.HandleTalentsReady updates RankDB guild + inspSpecID metadata automatically",
+                ("handled=%s insp=%s guild=%s"):format(tostring(talentsHandled),
+                    tostring(recAfterSpec and recAfterSpec.inspSpecID), tostring(recAfterSpec and recAfterSpec.guild)))
 
             check(type(namespace.RankBrowser and namespace.RankBrowser.IsShown) == "function",
                 "v1.3.2 RankBrowser.IsShown helper is exposed for debounced live leaderboard refreshes",
@@ -11625,6 +11876,8 @@ do
             REALG.UnitExists = savedUnitExists
             REALG.UnitIsPlayer = savedUnitIsPlayer
             REALG.UnitGUID = savedUnitGUID
+            REALG.GUIDIsPlayer = savedGUIDIsPlayer132
+            if savedGetTime132 == nil then REALG.GetTime = nil else REALG.GetTime = savedGetTime132 end
         end
     end
     runV132Pins()
@@ -13239,6 +13492,11 @@ do
         if REALG.C_Timer then REALG.C_Timer.After = savedAfterR end
         REALG.C_RestrictedActions = savedRestrictedR
         REALG.Enum = savedEnumsR
+        -- savedEnumsR is mutated in place above (same reference), so the
+        -- synthetic field must be removed from it explicitly.
+        if type(savedEnumsR) == "table" then
+            savedEnumsR.AddOnRestrictionType = savedRestrictionTypes
+        end
 
         -- -------------------------------------------------------------------
         -- v1.3.6 — faction for peer-synced rows.
@@ -14006,6 +14264,7 @@ do
                 sex = 2,
                 guildRank = "Officer",
                 potGs = 2650,
+                baseGs = 2350,
                 comp = 88,
                 ench = "8/9",
                 gems = "10/12",
@@ -14013,7 +14272,7 @@ do
             local webRow = RankDB.GetRecord(webGuid, webRealm)
             check(okStoreWeb and type(webRow) == "table"
                 and webRow.race == "Human" and webRow.sex == 2
-                and webRow.guildRank == "Officer" and webRow.potGs == 2650
+                and webRow.guildRank == "Officer" and webRow.potGs == 2650 and webRow.baseGs == 2350
                 and webRow.comp == 88 and webRow.ench == "8/9" and webRow.gems == "10/12"
                 and webRow.firstSeen == 1700001000 and webRow.peakGs == 2400,
                 "v1.4.1 RankDB.StoreRecord persists additive website-ready fields")
@@ -14039,7 +14298,7 @@ do
             check(mergedWebRow ~= nil and mergedWebRow.race == "Human"
                 and mergedWebRow.guildRank == "Officer" and mergedWebRow.ench == "8/9"
                 and mergedWebRow.firstSeen == 1700001000 and mergedWebRow.peakGs == 2400
-                and mergedWebRow.peakIlvl == 128.5,
+                and mergedWebRow.peakIlvl == 128.5 and mergedWebRow.baseGs == 2350,
                 "v1.4.1 minimal sync update preserves website enrichment and monotonic peaks")
 
             local okGearWeb = RankDB.StoreGear(webGuid, 1700001000, "1=29011,5=29012", webRealm,
@@ -14113,6 +14372,25 @@ do
                 "v1.4.2 secret PvP values are never stored")
         end
 end
+
+-- Pin-count floor: a silently dead block shrinks this count with no
+-- failure (the historical CLIENT_PROFILE.isForever gate hid a whole
+-- block). Measured counts minus tolerance, per client/variant; update
+-- deliberately when pins are added or removed.
+local EXPECTED_MIN_CHECKS = {
+    ["classic_era/ok"] = 797, ["classic_era/devname"] = 779,
+    ["classic_era/older"] = 678, ["classic_era/nocaps"] = 679,
+    ["classic_era/nostats"] = 778, ["classic_era/nosettings"] = 785,
+    ["tbc/ok"] = 816, ["titanforge/ok"] = 816,
+    ["forever/ok"] = 860, ["forever/nostats"] = 834,
+    ["retail/ok"] = 867, ["retail/nostats"] = 826,
+}
+local floorN = EXPECTED_MIN_CHECKS[CLIENT .. "/" .. VARIANT]
+check(floorN ~= nil and checks >= floorN,
+    "pin-count floor for " .. CLIENT .. "/" .. VARIANT,
+    "checks=" .. tostring(checks) .. " floor=" .. tostring(floorN))
+check(type(Adapter.AcquireEquipmentContext) == "function",
+    "Adapter.AcquireEquipmentContext exists (unconditional pin)")
 
 out(("\n-------------------------------------------------------------\n"))
 if #failures == 0 then

@@ -1566,6 +1566,13 @@ local function collectDebugSnapshotLines(emit)
             .. " version-rejected=" .. outcomeCount(counts, "versionReject")
             .. " foreign-realm=" .. outcomeCount(counts, "scanForeignRealm")
             .. " inbound-rate-limited=" .. outcomeCount(counts, "inboundRateLimited"))
+        emit("gear-sync stored=" .. outcomeCount(counts, "gearStored")
+            .. " stale=" .. outcomeCount(counts, "gearStale")
+            .. " refused=" .. outcomeCount(counts, "gearRefused")
+            .. " bad-guid=" .. outcomeCount(counts, "gearBadGuid")
+            .. " no-data=" .. outcomeCount(counts, "gearNoData")
+            .. " coalesced=" .. outcomeCount(counts, "gearCoalesced")
+            .. " query-self-skipped=" .. outcomeCount(counts, "querySelfSkipped"))
     end
 
     -- The surfaces block (final hunter H-3).
@@ -1668,7 +1675,10 @@ local function collectDebugSnapshotLines(emit)
         .. " remote-seeded=" .. tostring(scannerDebug and scannerDebug.remoteSeededCount)
         .. " stale-contexts-pruned=" .. tostring(scannerDebug and scannerDebug.staleContextsPruned)
         .. " async-queue=" .. tostring(scannerDebug and scannerDebug.asyncQueueDepth)
-        .. " async-processed=" .. tostring(scannerDebug and scannerDebug.asyncProcessedCount))
+        .. " async-processed=" .. tostring(scannerDebug and scannerDebug.asyncProcessedCount)
+        .. " async-hover-promotions=" .. tostring(scannerDebug and scannerDebug.asyncHoverPromotions)
+        .. " remote-cache-skips=" .. tostring(scannerDebug and scannerDebug.remoteCacheSkips)
+        .. " async-queued=" .. tostring(scannerDebug and scannerDebug.asyncQueuedCount))
     emit("records-rejected=" .. outcomeCount(counts, "recordRejected")
         .. " last-record-rejected-reason="
         .. tostring(syncState and syncState.lastRecordRejectedReason))
@@ -1721,7 +1731,7 @@ local function buildExtrasDiagnosticsReport()
         end
     end
 
-    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.4.2") .. ") ===")
+    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.4.3") .. ") ===")
 
     local adapter = namespace.TacoTipAdapter
     if type(adapter) == "table" and type(adapter.GetCapabilityReport) == "function" then
@@ -1996,7 +2006,7 @@ local function initialize(self)
         ) == true
     end
     if adapter and type(adapter.RegisterTalentsReady) == "function" then
-        pcall(adapter.RegisterTalentsReady, onTalentsReady)
+        guarded("TalentsCallback", adapter.RegisterTalentsReady, onTalentsReady)
     end
     guarded("DebugSnapshot", publishDebugSnapshot)
     guarded("EventRegistration", function()

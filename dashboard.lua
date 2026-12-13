@@ -1104,6 +1104,16 @@ local function buildDashboardLeaderboard(parent, frame, cardWidth, helpers)
     end
 
     local function updateRows()
+        -- Overall GS rank comes from RankDB's lookups (never stamped onto
+        -- the live records, which are SavedVariables tables).
+        local rankDBForRows = rawget(_G, "TacoTipExtrasRankDB")
+        local function overallRankOf(guid)
+            if (guid and rankDBForRows and type(rankDBForRows.GetPlayerRank) == "function") then
+                local okR, ov = pcall(rankDBForRows.GetPlayerRank, guid)
+                if (okR and type(ov) == "number" and ov > 0) then return ov end
+            end
+            return nil
+        end
         local total = #cachedLeaderboardList
         local maxScroll = math.max(0, total - visibleRowsCount)
         if (currentOffset > maxScroll) then currentOffset = maxScroll end
@@ -1129,7 +1139,7 @@ local function buildDashboardLeaderboard(parent, frame, cardWidth, helpers)
             local row = rows[r]
             if (entry) then
                 row.entry = entry
-                local rank = entry._gsRank or entry.rank or entryIdx
+                local rank = overallRankOf(entry.guid) or entryIdx
                 row._gsRank = rank
                 local rr, rg, rb = getRankRangeColor(rank, total)
                 row.rankTxt:SetText("#" .. tostring(rank))
@@ -1234,7 +1244,8 @@ local function buildDashboardLeaderboard(parent, frame, cardWidth, helpers)
             lbEmptyText:Hide()
             statusStrip:SetText(string.format("|cffb4e634Standing:|r View #%s · GS #%s on %s",
                 lbFormatComma(myListIndex),
-                lbFormatComma((cachedLeaderboardList[myListIndex] and cachedLeaderboardList[myListIndex]._gsRank) or myListIndex),
+                lbFormatComma(overallRankOf(cachedLeaderboardList[myListIndex]
+                    and cachedLeaderboardList[myListIndex].guid) or myListIndex),
                 realmName))
         else
             lbEmptyText:Hide()
@@ -1313,17 +1324,29 @@ local function buildDashboardLeaderboard(parent, frame, cardWidth, helpers)
             return
         end
 
-        local rawList, realmTotal = rankDB.GetLeaderboard(nil, currentTab, currentClassFilter, searchQuery, nil)
-        cachedLeaderboardList = rawList or {}
+        local rawList = rankDB.GetLeaderboard(nil, currentTab, currentClassFilter, searchQuery, nil)
+        -- GetLeaderboard returns RankDB's live cached GS-ordered list of
+        -- live records: copy the list before sorting so the DB's order is
+        -- never mutated (RankBrowser copies the same way). Records
+        -- themselves stay untouched -- ranks are computed at render time.
+        cachedLeaderboardList = {}
+        if (type(rawList) == "table") then
+            for i = 1, #rawList do cachedLeaderboardList[i] = rawList[i] end
+        end
         local viewTotal = #cachedLeaderboardList
-        local totalAll = tonumber(realmTotal) or viewTotal
+        -- GetLeaderboard's second return is the FILTERED count on filtered
+        -- paths, so the KPI total needs an unfiltered call when filtered.
+        local totalAll = viewTotal
+        if (currentTab ~= "all" or currentClassFilter ~= "ALL" or searchQuery ~= "") then
+            local _, unfilteredTotal = rankDB.GetLeaderboard(nil, "all", "ALL", "", nil)
+            totalAll = tonumber(unfilteredTotal) or viewTotal
+        end
 
         viewBestGS = 1
         local topEntry = nil
         local myGUID = playerGUID()
         for idx = 1, viewTotal do
             local entry = cachedLeaderboardList[idx]
-            entry._gsRank = entry.rank or idx
             local gsV = tonumber(entry.gs) or 0
             if (gsV > viewBestGS) then
                 viewBestGS = gsV
@@ -5528,7 +5551,7 @@ local function createDashboard()
         ch:SetText("|cffffd100Community Hub & Credits|r")
 
         local cd = createWrappedText(community, "GameFontHighlightSmall", DASH_CARD_W,
-            "|cffffd100500,000+ downloads|r - thank you for helping TacoTip grow! Click |cffffd100Select|r beside any link and press |cffffd100Ctrl+C|r to copy.")
+            "|cffffd100600,000+ downloads|r - thank you for helping TacoTip grow! Click |cffffd100Select|r beside any link and press |cffffd100Ctrl+C|r to copy.")
         cd:SetPoint("TOPLEFT", ch, "BOTTOMLEFT", 0, -6)
 
         local function createCommunityLinkCard(anchor, offsetY, badgeText, titleText, url)
@@ -6009,6 +6032,29 @@ end
 
 local whatsNewFrame
 local WHATS_NEW_RELEASES = {
+    {
+        version = "1.2.0",
+        date = "2026-12-13",
+        headline = "600,000+ Downloads & Diagnostics Format v4",
+        summary = "Diagnostics now surface hover preemptions, retry-displaced requeues, and queue-overflow drops, and the release package is trimmed of vendored-but-unwired libraries.",
+        items = {
+            {
+                tag = "NEW",
+                title = "Diagnostics Surface Inspect Contention",
+                desc = "The /tt diag inspect section now reports hover preemptions of scan inspects and retry-displaced requeues, and queue-overflow drops raise a warning problem (cap 25). Report format bumped to v4; no settings or saved data changed.",
+            },
+            {
+                tag = "UI/UX",
+                title = "600,000+ Downloads Milestone",
+                desc = "Thank you to over 600,000 players — the milestone is now reflected across the dashboard, options, and project pages.",
+            },
+            {
+                tag = "FIX",
+                title = "Leaner Release Package",
+                desc = "The vendored RGX-Framework library and source logo images are excluded from the release archive until they are wired in, keeping the shipped package lean and the linter model accurate.",
+            },
+        },
+    },
     {
         version = "1.1.9",
         date = "2026-12-12",

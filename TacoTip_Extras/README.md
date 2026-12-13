@@ -2,13 +2,13 @@
 
 <p style="text-align:center;">![TacoTip Extras](https://media.forgecdn.net/attachments/2065/485/2-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Version](https://img.shields.io/badge/Release-v1.4.2-d4a84b?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Dependency](https://img.shields.io/badge/Requires-TacoTip%20v1.1.7-2ecc71?style=for-the-badge&logo=curseforge&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-20,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Version](https://img.shields.io/badge/Release-v1.4.3-d4a84b?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Dependency](https://img.shields.io/badge/Requires-TacoTip-2ecc71?style=for-the-badge&logo=curseforge&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
 <p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flaat-square&logo=battledotnet&logoColor=white>) ![Harness 14/14 Lua 5.1](<https://img.shields.io/badge/Verification-14/14 Lua-5.1 Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
 ***
 
-<div><h2>🏆 Built for 12,000+ Player Realms &amp; Full Enhancement Transparency</h2><p><strong>TacoTip Extras</strong> extends <strong>TacoTip</strong> with enhancement-aware GearScore breakdowns (<code>Current GS</code>, <code>Potential GS</code>, <code>Delta</code>, <code>Completion</code>, <code>Average iLvl</code>), Character &amp; Inspect equipment summaries, and a decentralized <strong>30,000-player Realm Leaderboard</strong> with silent peer-to-peer sync. <strong><a href="https://discord.gg/JuVJBwXqv" target="_blank" rel="nofollow">Join our official Discord community</a></strong> for support, feedback, and updates!</p></div>
+<div><h2>🏆 Built for 100,000+ Player Realms &amp; Full Enhancement Transparency</h2><p><strong>TacoTip Extras</strong> extends <strong>TacoTip</strong> with enhancement-aware GearScore breakdowns (<code>Current GS</code>, <code>Potential GS</code>, <code>Delta</code>, <code>Completion</code>, <code>Average iLvl</code>), Character &amp; Inspect equipment summaries, and a decentralized <strong>100,000-player Realm Leaderboard</strong> with silent peer-to-peer sync. <strong><a href="https://discord.gg/JuVJBwXqv" target="_blank" rel="nofollow">Join our official Discord community</a></strong> for support, feedback, and updates!</p></div>
 
 ***
 
@@ -40,7 +40,7 @@
 | :--- | :--- | :--- | :--- |
 | <strong>Current GS &amp; Average iLvl</strong> | ✅ Base GS + Enchants + iLvl | ✅ Full Enchant &amp; Gem Scoring | ✅ Full Enchant &amp; Gem Scoring |
 | <strong>Potential GS, Delta &amp; Completion</strong> | ⚠️ Gems counted; sockets omitted (no <code>GetItemStats</code>) | ✅ All-Level Tracking (no Lv70 gate) | ✅ Full Socket &amp; Enchant Audit |
-| <strong>30,000-Player Realm Leaderboard</strong> | ✅ Class-Only + P2P Sync | ✅ Class-Only (12k+ tuned) + P2P Sync | ✅ Class-Only + P2P Sync |
+| <strong>50,000-Player Realm Leaderboard</strong> | ✅ Class-Only + P2P Sync | ✅ Class-Only (12k+ tuned) + P2P Sync | ✅ Class-Only + P2P Sync |
 | <strong>TacoTip <code>/tt</code> Dashboard Tab</strong> | ✅ KPI Strip, Class Filter, Sorts &amp; Bars | ✅ KPI Strip, Class Filter, Sorts &amp; Bars | ✅ KPI Strip, Class Filter, Sorts &amp; Bars |
 | <strong>17-Slot Gear Inspector Panel</strong> | ✅ Click Any Row to Inspect | ✅ Click Any Row to Inspect | ✅ Click Any Row to Inspect |
 | <strong>Tooltip Rank Line (<code>GS Rank: #14 [#2 Warrior]</code>)</strong> | ✅ Percentile-Colored + <code>RankDB</code> Fallback | ✅ Percentile-Colored + <code>RankDB</code> Fallback | ✅ Percentile-Colored + <code>RankDB</code> Fallback |
@@ -62,7 +62,17 @@
 
 ***
 
-## 🆕 <span style="color:#d4a84b">What's New in v1.4.2</span>
+## 🆕 <span style="color:#d4a84b">What's New in v1.4.3</span>
+
+_Current build status: offline verification gates passed (Lua 5.1 harness 14/14, `wowlua_ls` 0 errors); in-game verification pending._
+
+🎒 **<span style="color:#b4e634">Inspected Players' Gear Now Persists Locally (`Scanner.lua`, `RankDB.lua`):</span>**
+
+* **Remote gear survives `/reload`:** Background and hovered inspects of other players now write their gear row (item IDs plus enchant/gem extras) into the bounded local gear table — previously only your own character's gear persisted, and inspected players' gear lived only for the session unless a peer broadcast it. Restore-seeded entries are not re-stamped as freshly seen.
+* **Richer local dataset, same wire:** Records now also carry `baseGs` (unenhanced GearScore), the inspected unit's `inspSpecID`, and active-group talent points as local-only SavedVariables fields for external tooling. They are never sent over the `R;2` sync wire, never change ranking, and are preserved across minimal peer updates. The guild-enrichment path in `HandleTalentsReady` now also fires when a record's guild arrives after the initial capture.
+* **Diagnostics:** `/ex debug` now reports async hover promotions (`async-hover-promotions=`), so hover-driven capture contention is visible alongside queue depth.
+
+### Included from v1.4.2
 
 _Current build status: offline verification gates passed (Lua 5.1 harness 14/14, `wowlua_ls` 0 errors); in-game verification pending._
 
@@ -160,7 +170,7 @@ A fresh install starts in **Detailed** mode so every enabled metric is immediate
 
 ## 🏆 <span style="color:#d4a84b">Server-Wide GearScore Leaderboard &amp; P2P Sync</span>
 
-TacoTip Extras runs a decentralized, HonorSpy-style peer-to-peer sync engine that continuously builds a realm-wide leaderboard of up to **30,000 players**:
+TacoTip Extras runs a decentralized, HonorSpy-style peer-to-peer sync engine that continuously builds a realm-wide leaderboard of up to **50,000 players**:
 
 ### Interactive Leaderboard Window (`/ex ranks`)
 
@@ -176,7 +186,7 @@ TacoTip Extras runs a decentralized, HonorSpy-style peer-to-peer sync engine tha
 * 🤫 **Zero Chat Clutter:** Exchanges compact 13-field `R;2` records over a passworded private channel (`ttgssync`, hidden from chat frames and numbered channel lists) with automatic `GUILD`, `PARTY`, `RAID`, and `INSTANCE_CHAT` fallbacks.
 * ⚡ **Active Querying & Token-Bucket Protection:** Sends a jittered `Q` query on login/zone transitions so fresh installs populate quickly (`S` own record + `T` top-record digest), while enforcing 20s query cooldowns, 240-byte packet bounds, and a 1 msg / 1.5s (burst 3) token bucket to prevent disconnects.
 * 🛡️ **PvP / Restricted-Chat Safe:** Automatically pauses channel joins during addon chat restrictions (`chat_restricted`) without tripping protected-function alarms, and resumes automatically once restrictions lift.
-* 🧹 **60-Day Auto-Prune:** Caps realm standings at **30,000 players** (~7.9 MB SavedVariables) and synced gear at **3,000 rows per realm** with automatic 60-day stale pruning.
+* 🧹 **60-Day Auto-Prune:** Caps realm standings at **50,000 players** (~13.2 MB SavedVariables) and synced gear at **5,000 rows per realm** with automatic 60-day stale pruning.
 
 ### 🔒 What Other Players Can See (Sync Privacy)
 
@@ -212,9 +222,9 @@ Character and Inspect windows share one summary mode (`Disabled`, `Basic`, `Deta
 ## 💾 <span style="color:#d4a84b">Saved Variables &amp; Storage</span>
 
 * All preferences, realm standings (`TacoTipExtrasDB.ranks[<realm>]`), synced gear (`TacoTipExtrasDB.gear`), and export/realm metadata (`TacoTipExtrasDB.meta`) live in **`TacoTipExtrasDB`**.
-* Website-ready enrichment fields (`race`, `sex`, `guildRank`, `potGs`, `comp`, `ench`, `gems`, `firstSeen`, `peakGs`, `peakIlvl` on `ranks`, plus `ench`/`gems` on `gear`) are stored additively when captured and preserved across minimal P2P sync updates.
+* Website-ready enrichment fields (`race`, `sex`, `guildRank`, `potGs`, `baseGs`, `inspSpecID`, `talentPoints`, `comp`, `ench`, `gems`, `firstSeen`, `peakGs`, `peakIlvl` on `ranks`, plus `ench`/`gems` on `gear`) are stored additively when captured and preserved across minimal P2P sync updates.
 * Legacy pre-1.0.0 `TacoTipGearScoreEnhancerDB` tables are ignored cleanly without errors or migration.
-* Each compact record averages ~276 bytes; at the 30,000-player cap SavedVariables remains ~7.9 MB.
+* Each compact record averages ~276 bytes; at the 50,000-player cap SavedVariables remains ~13.2 MB.
 
 ***
 
@@ -267,7 +277,7 @@ TacoTip Extras is released under the **MIT License** — see [LICENSE](LICENSE) 
 ### Provenance Summary
 
 * **From TacoTip GearScore Enhancer (`Copyright (c) 2026 NS`):** Companion add-on dependency architecture, enhancement scoring model (`Current GS`, `Potential GS`, `Delta`, `Completion`, `Average iLvl`, `Unenhanced GS`, `x1.05` enchant / `+5` gem rules, slot policies, level-70 gate), session inspect cache & async item-load scanning, tooltip display modes, Character/Inspect overlays, Options layout, and minimap toggle concept.
-* **Added & Redesigned in TacoTip Extras (`Copyright (c) 2026 AcidBomb`):** Isolated `TacoTipExtrasDB`, `TT_GS`-delegated base GearScore (fixing ilvl 120+ drift) & capability-probed `TacoTipAdapter`, the 30,000-player Class-only **Realm Leaderboard & `ttgssync` P2P Sync Engine** (`RankDB`, `RankSync`, `RankBrowser`, `/tt` dashboard tab, 17-slot Gear Inspector, website-ready SavedVariables enrichment), full 5-client support including WoW Forever (`16001`) & Retail (`120105`/`120107`) secret-value/taint hardening, 11-language localization, and the 42-invocation multi-Lua automated test suite.
+* **Added & Redesigned in TacoTip Extras (`Copyright (c) 2026 AcidBomb`):** Isolated `TacoTipExtrasDB`, `TT_GS`-delegated base GearScore (fixing ilvl 120+ drift) & capability-probed `TacoTipAdapter`, the 50,000-player Class-only **Realm Leaderboard & `ttgssync` P2P Sync Engine** (`RankDB`, `RankSync`, `RankBrowser`, `/tt` dashboard tab, 17-slot Gear Inspector, website-ready SavedVariables enrichment), full 5-client support including WoW Forever (`16001`) & Retail (`120105`/`120107`) secret-value/taint hardening, 11-language localization, and the 42-invocation multi-Lua automated test suite.
 
 > _TacoTip is a required external dependency; it is not bundled, modified, redistributed, or forked, and this project does not imply endorsement by TacoTip or its author._
 

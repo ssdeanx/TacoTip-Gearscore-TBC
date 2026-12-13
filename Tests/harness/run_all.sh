@@ -82,7 +82,7 @@ run "options_test TITANFORGE"         Tests/harness/options_test.lua 11 38002 TI
 run "options_test FOREVER"            Tests/harness/options_test.lua 1  16001 FOREVER   pipeline
 run "options_test RETAIL"             Tests/harness/options_test.lua 1  120105 RETAIL    pipeline
 run "options_test legacy path"        Tests/harness/options_test.lua 2  11509 CLASSIC_ERA legacy nosettings
-run "options_test no colour picker"   Tests/harness/options_test.lua 11 38002 TITANFORGE legacy nocolor nosharedmedia
+run "options_test no colour picker"   Tests/harness/options_test.lua 11 38002 TITANFORGE legacy present nocolor nosharedmedia
 # A client with NO GameTooltip.FadeOut: the instant-fade option must be
 # offered DISABLED and explained, not settable and silently inert (N2).
 run "options_test no instant-fade API" Tests/harness/options_test.lua 2  11509 CLASSIC_ERA legacy nosettings nocolor nosharedmedia nofadeout
@@ -140,6 +140,9 @@ echo "== gearscore values, not smoke tests =="
 run "gearscore_test CLASSIC_ERA"  Tests/harness/gearscore_test.lua 2  11509 CLASSIC_ERA classicEra
 run "gearscore_test TBC_ANNIV"    Tests/harness/gearscore_test.lua 5  20506 TBC_ANNIV   tbc
 run "gearscore_test TITANFORGE"   Tests/harness/gearscore_test.lua 11 38002 TITANFORGE  titanforge
+# Forever pins its own bracket (200) explicitly in gearscore.lua; without
+# this invocation that branch had zero executing pins.
+run "gearscore_test FOREVER"      Tests/harness/gearscore_test.lua 1  16001 FOREVER   forever
 # Retail runs the same hand-derived score literals (scores are bracket-
 # independent) but pins the shared 1000 band labels above -- Retail holds at
 # the 1000 default per operator decision (Batch 5), pending live data.
@@ -210,6 +213,10 @@ done
 echo
 echo "-------------------------------------------------------------"
 printf 'TOTAL %d invocations: %d passed, %d failed\n' "$((pass + fail))" "$pass" "$fail"
+if [ $((pass + fail)) -ne 82 ]; then
+    printf '  FAIL matrix size: expected 82 invocations, ran %d (an invocation was added/removed without updating counts)\n' "$((pass + fail))"
+    exit 1
+fi
 if [ "$fail" -ne 0 ]; then
     for f in "${failed_invocations[@]}"; do
         printf '  failed: %s\n' "$f"

@@ -50,7 +50,12 @@ local function characterUsesTacoTipForeverDisplay()
         return false
     end
     local ok, isForever = pcall(core.IsForeverClient)
-    return ok and isForever == true
+    if not ok then
+        -- Fail closed: an identity probe that RAISES must not proceed to
+        -- lease/hide on Forever (the native footer is TacoTip's there).
+        return true
+    end
+    return isForever == true
 end
 
 local BRAND_RED, BRAND_GREEN, BRAND_BLUE = 0.60, 0.46, 0.82
@@ -1496,7 +1501,19 @@ local function bindCharacter()
     end
     context.host = host
     context.model = model
-    createContextFrames(context)
+    if not context.block then
+        local okCreate = pcall(createContextFrames, context)
+        if not okCreate then
+            if context.block then
+                hideRegion(context.block)
+                context.block = nil
+                context.rows = nil
+                context.handle = nil
+            end
+            context.state = "frame-create-failed"
+            return false
+        end
+    end
     -- The LIVE trigger is the character PANE, not the paper doll.
     --
     -- The paper doll carries NO `hidden` attribute, so it is shown from the
@@ -1506,19 +1523,32 @@ local function bindCharacter()
     -- creation on every client, so ITS OnShow fires once per pane open, which
     -- is the refresh the equipment window needs.
     local characterFrame = _G.CharacterFrame
-    hookIfDeclared(characterFrame, "OnShow",
-        boundedCallback("characterFrame.OnShow", onCharacterShow), "characterFrame.OnShow")
-    hookIfDeclared(characterFrame, "OnHide", boundedCallback("characterFrame.OnHide", function()
-        hideContext(context, "character-hidden")
-    end), "characterFrame.OnHide")
+    -- Per-hook installed flags: bound latches only once the LIVE OnShow
+    -- trigger is actually hooked; a failed hook retries on the next bind
+    -- instead of leaving a permanently dead summary surface.
+    if not context.hookOnShow then
+        context.hookOnShow = hookIfDeclared(characterFrame, "OnShow",
+            boundedCallback("characterFrame.OnShow", onCharacterShow), "characterFrame.OnShow") == true
+    end
+    if not context.hookOnHide then
+        context.hookOnHide = hookIfDeclared(characterFrame, "OnHide", boundedCallback("characterFrame.OnHide", function()
+            hideContext(context, "character-hidden")
+        end), "characterFrame.OnHide") == true
+    end
     -- The paper doll's OnSizeChanged is a POSITION refresh. It is hooked only
     -- when the frame declares it -- it declares none on any client, and an
     -- unguarded HookScript raises.
-    hookIfDeclared(host, "OnSizeChanged", boundedCallback("character.OnSizeChanged", function()
-        if context.block then
-            applyPosition(context, context.currentX, context.currentY)
-        end
-    end), "character.OnSizeChanged")
+    if not context.hookOnSize then
+        context.hookOnSize = hookIfDeclared(host, "OnSizeChanged", boundedCallback("character.OnSizeChanged", function()
+            if context.block then
+                applyPosition(context, context.currentX, context.currentY)
+            end
+        end), "character.OnSizeChanged") == true
+    end
+    if not context.hookOnShow then
+        context.state = "onshow-hook-missing"
+        return false
+    end
     context.bound = true
     context.state = "bound"
     if frameVisible(host) then
@@ -1558,26 +1588,49 @@ local function bindInspect()
     context.host = host
     context.model = model
     context.inspectFrame = inspectFrame
-    createContextFrames(context)
+    if not context.block then
+        local okCreate = pcall(createContextFrames, context)
+        if not okCreate then
+            if context.block then
+                hideRegion(context.block)
+                context.block = nil
+                context.rows = nil
+                context.handle = nil
+            end
+            context.state = "frame-create-failed"
+            return false
+        end
+    end
     -- The LIVE trigger is the inspect PANE (it is hidden at creation on every
     -- client, so its OnShow fires once per inspect). The inspect paper doll's
     -- own OnShow fired before this add-on loaded -- it carries no `hidden`
-    -- attribute -- so a hook on it could never fire.
-    hookIfDeclared(inspectFrame, "OnShow", boundedCallback("inspectFrame.OnShow", function()
-        if inspectPaperDollActive(context) then
-            onInspectShow()
-        end
-    end), "inspectFrame.OnShow")
-    hookIfDeclared(inspectFrame, "OnHide", boundedCallback("inspectFrame.OnHide", function()
-        hideContext(context, "inspect-hidden")
-    end), "inspectFrame.OnHide")
+    -- attribute -- so a hook on it could never fire. Bound latches only
+    -- once that OnShow hook is actually installed (see bindCharacter).
+    if not context.hookOnShow then
+        context.hookOnShow = hookIfDeclared(inspectFrame, "OnShow", boundedCallback("inspectFrame.OnShow", function()
+            if inspectPaperDollActive(context) then
+                onInspectShow()
+            end
+        end), "inspectFrame.OnShow") == true
+    end
+    if not context.hookOnHide then
+        context.hookOnHide = hookIfDeclared(inspectFrame, "OnHide", boundedCallback("inspectFrame.OnHide", function()
+            hideContext(context, "inspect-hidden")
+        end), "inspectFrame.OnHide") == true
+    end
     -- The paper doll's OnSizeChanged is a POSITION refresh, hooked only when
     -- the frame declares it -- it declares none on any client.
-    hookIfDeclared(host, "OnSizeChanged", boundedCallback("inspect.OnSizeChanged", function()
-        if context.block then
-            applyPosition(context, context.currentX, context.currentY)
-        end
-    end), "inspect.OnSizeChanged")
+    if not context.hookOnSize then
+        context.hookOnSize = hookIfDeclared(host, "OnSizeChanged", boundedCallback("inspect.OnSizeChanged", function()
+            if context.block then
+                applyPosition(context, context.currentX, context.currentY)
+            end
+        end), "inspect.OnSizeChanged") == true
+    end
+    if not context.hookOnShow then
+        context.state = "onshow-hook-missing"
+        return false
+    end
     safeSecureHook(nil, "InspectFrame_Show", boundedCallback("InspectFrame_Show", function()
         bindInspectUnit(true)
     end), "InspectFrame_Show")

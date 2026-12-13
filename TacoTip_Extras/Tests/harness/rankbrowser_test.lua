@@ -3922,6 +3922,9 @@ do
             .. " notPassed=" .. tostring(wasNotPassed) .. " loud=" .. tostring(loud))
 end
 
+check(PASS + FAIL >= 345, "pin-count floor (347 measured per scenario)",
+    "count=" .. tostring(PASS + FAIL))
+
 out(("%d checks, %d failed"):format(PASS + FAIL, FAIL))
 for _, f in ipairs(failures) do
     out("  failed: " .. f)

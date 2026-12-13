@@ -85,7 +85,7 @@ local DIAG_ZERO_RENDER_WARN_SECONDS = 120
 -- Bumped whenever the shape of the report changes (sections, row semantics,
 -- export format). A pasted report carries it, so a report from an older build
 -- is never parsed with this build's assumptions.
-local DIAG_FORMAT_VERSION = 2
+local DIAG_FORMAT_VERSION = 4
 
 local function diagValue(value)
     if (value == nil) then return "unknown" end
@@ -277,6 +277,12 @@ local function collectProblems()
                 local timeoutSev = (readyCount == 0 and timeouts >= 3) and "error" or "warn"
                 add(timeoutSev, string.format("Inspect requests timed out %d time(s) without server response",
                     timeouts))
+            end
+            local overflowDrops = tonumber(st.queueOverflowDrops) or 0
+            if (overflowDrops > 0) then
+                add("warn", string.format(
+                    "Inspect queue dropped %d request(s) on overflow (cap 25; oldest queued request is dropped)",
+                    overflowDrops))
             end
             local rejected = tonumber(st.rejected) or 0
             if (rejected > 0) then
@@ -505,13 +511,15 @@ local function collectActiveUnitSection()
             local okDuel, inDuel = pcall(fnCheckInteractDistance, activeUnit, 3)
             local okTrade, inTrade = pcall(fnCheckInteractDistance, activeUnit, 2)
             local okInspect, inInspect = pcall(fnCheckInteractDistance, activeUnit, 1)
-            if (okDuel and inDuel and not isSecretValue(inDuel)) then
+            -- Secrecy tested before any boolean test/equality: a secret
+            -- boolean raises on both.
+            if (okDuel and type(inDuel) == "boolean" and not isSecretValue(inDuel) and inDuel) then
                 distStr = "<= 10yd (close/duel range)"
-            elseif (okTrade and inTrade and not isSecretValue(inTrade)) then
+            elseif (okTrade and type(inTrade) == "boolean" and not isSecretValue(inTrade) and inTrade) then
                 distStr = "<= 11yd (trade range)"
-            elseif (okInspect and inInspect and not isSecretValue(inInspect)) then
+            elseif (okInspect and type(inInspect) == "boolean" and not isSecretValue(inInspect) and inInspect) then
                 distStr = "<= 28yd (inspect range)"
-            elseif (okInspect and inInspect == false and not isSecretValue(inInspect)) then
+            elseif (okInspect and type(inInspect) == "boolean" and not isSecretValue(inInspect) and inInspect == false) then
                 distStr = "> 28yd (out of inspect range)"
             end
         end
@@ -896,6 +904,8 @@ local function collectInspectSection()
         tostring(st.rejected or 0)), timeouts > 0 and "warn" or "info")
     diagRow(s, "queue overflow drops", st.queueOverflowDrops or 0, "info")
     diagRow(s, "queue drain drops", st.queueDrainedDrops or 0, "info")
+    diagRow(s, "hover preemptions of scan inspects", st.hoverPreemptedScan or 0, "info")
+    diagRow(s, "retry-displaced requeues", st.retryDisplacedRequeued or 0, "info")
     if (st.lastRejectedUnit) then
         diagRow(s, "last refusal", string.format("unit='%s', yards=%s, reason='%s'",
             tostring(st.lastRejectedUnit),
@@ -912,10 +922,15 @@ local function collectInspectSection()
     -- "it ran and had nothing to enqueue", which the enqueued counter alone
     -- cannot do.
     diagRow(s, "proximity scan", string.format(
-        "enqueued=%s, fallback=%s, skipped_dist=%s | ticks=%s, guarded=%s, with_plates=%s",
+        "enqueued=%s, fallback=%s, skipped_dist=%s, errors=%s | ticks=%s, guarded=%s, with_plates=%s",
         tostring(st.scanEnqueued or 0), tostring(st.scanFallback or 0),
-        tostring(st.scanSkippedDistance or 0), tostring(st.scanTicks or 0),
+        tostring(st.scanSkippedDistance or 0), tostring(st.scanErrors or 0),
+        tostring(st.scanTicks or 0),
         tostring(st.scanGuarded or 0), tostring(st.scanTicksWithPlates or 0)), "info")
+    if ((tonumber(st.tickErrors) or 0) > 0) then
+        diagRow(s, "queue tick errors", string.format("%s (last: '%s')",
+            tostring(st.tickErrors), tostring(st.lastTickError or "unknown")), "warn")
+    end
     return s
 end
 

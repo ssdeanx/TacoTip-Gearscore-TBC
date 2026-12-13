@@ -14,7 +14,8 @@
         "Libs/LibDBIcon-1.0/",
         "Libs/LibDataBroker-1.1/",
         "Libs/LibSharedMedia-3.0/",
-        "Libs/LibAnimate/"
+        "Libs/LibAnimate/",
+        "Libs/RGX-Framework/"
     ],
     "ignore": [
         "docs/",

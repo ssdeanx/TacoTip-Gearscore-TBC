@@ -1166,8 +1166,8 @@ do
         tocFile:close()
         tocVer = content:match("## Version: ([^\r\n]+)")
     end
-    checks[#checks + 1] = { tocVer == "1.1.9",
-        "1.1.9: TacoTip.toc declares version 1.1.9 (got " .. tostring(tocVer) .. ")" }
+    checks[#checks + 1] = { tocVer == "1.2.0",
+        "1.2.0: TacoTip.toc declares version 1.2.0 (got " .. tostring(tocVer) .. ")" }
 
     -- Pin 5: LibDataBroker-1.1 + LibDBIcon-1.0 minimap launcher wiring
     local LDB = REALG.LibStub and REALG.LibStub("LibDataBroker-1.1", true) or nil
@@ -1658,7 +1658,7 @@ do
         local text7 = table.concat(lines7, "\n")
         check("0.8.8: collection failure still prints the minimal facts",
             okPrint7 and text7:find("diagnostics collection failed", 1, true) ~= nil
-            and text7:find("version: 1.1.9", 1, true) ~= nil
+            and text7:find("version: 1.2.0", 1, true) ~= nil
             and text7:find("load OK:", 1, true) ~= nil
             and text7:find("client family:", 1, true) ~= nil
             and text7:find("interface:", 1, true) ~= nil,
@@ -1883,6 +1883,38 @@ do
         "0.8.8: InspectFrame.unit reports the unit string (got "
             .. tostring(unitValue) .. ")" }
     REALG.InspectFrame = savedInspectFrame
+end
+
+-- ---------------------------------------------------------------------------
+-- v1.2.0: the inspect section surfaces hover-preemption and retry-requeue
+-- counters. Both are incremented in LibForeverInspector but were read by no
+-- report surface, so hover contention and displaced-retry churn were
+-- invisible in /tt diag output.
+-- ---------------------------------------------------------------------------
+do
+    local okD, diagD = pcall(TT.CollectDiagnostics, TT)
+    local inspSection = nil
+    local sectionsD = (okD and type(diagD) == "table" and diagD.sections) or {}
+    for i = 1, #sectionsD do
+        if (sectionsD[i].id == "inspect") then inspSection = sectionsD[i] end
+    end
+    local function inspectRowValue(rowLabel)
+        local rows = (inspSection and inspSection.rows) or {}
+        for i = 1, #rows do
+            if (rows[i].label == rowLabel) then return rows[i].value end
+        end
+        return nil
+    end
+    local liveStats = (ci and type(ci.GetInspectStats) == "function"
+        and ci:GetInspectStats()) or {}
+    checks[#checks + 1] = { inspectRowValue("hover preemptions of scan inspects")
+            == tostring(liveStats.hoverPreemptedScan or 0),
+        "v1.2.0: diagnostics inspect section surfaces hover preemptions (got "
+            .. tostring(inspectRowValue("hover preemptions of scan inspects")) .. ")" }
+    checks[#checks + 1] = { inspectRowValue("retry-displaced requeues")
+            == tostring(liveStats.retryDisplacedRequeued or 0),
+        "v1.2.0: diagnostics inspect section surfaces retry-displaced requeues (got "
+            .. tostring(inspectRowValue("retry-displaced requeues")) .. ")" }
 end
 
 -- ---------------------------------------------------------------------------

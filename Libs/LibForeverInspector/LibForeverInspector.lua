@@ -570,6 +570,8 @@ lib.inspectStats = lib.inspectStats or {
     timeouts = 0,
     scanEnqueued = 0,
     scanSkippedDistance = 0,
+    scanErrors = 0,
+    tickErrors = 0,
     -- Liveness of the ambient scan. Without these, "enqueued=0" cannot be told
     -- apart from "the ticker never ran" or "there were no nameplates to scan".
     scanTicks = 0,
@@ -586,6 +588,10 @@ lib.inspectStats = lib.inspectStats or {
     queueOverflowDrops = 0,
     queueDrainedDrops = 0,
     hoverPreemptedScan = 0,
+    retryDisplacedRequeued = 0,
+    -- cacheUnitData raises contained at its three call sites (see
+    -- safeCacheUnitData): counted here, last message kept for /ex debug.
+    inspectReadyErrors = 0,
 }
 
 function lib:GetInspectStats()
@@ -3306,7 +3312,7 @@ local hasDualSpec = isClassic or isTBC or isWotlk
 local function getNumTalents(tabIndex, isInspect, isPet)
     if (_G.GetNumTalents) then
         local ok, n = pcall(_G.GetNumTalents, tabIndex, isInspect, isPet)
-        if (ok and type(n) == "number" and n > 0) then
+        if (ok and type(n) == "number" and not isSecretValue(n) and n > 0) then
             return n
         end
     end
@@ -3324,7 +3330,7 @@ local function getTalentTabPoints(tabIndex, isInspect, isPet, groupIndex)
     end
     for j = 1, numTalents do
         local _, _, _, _, rank = GetTalentInfo(tabIndex, j, isInspect, isPet, groupIndex)
-        if (type(rank) == "number") then
+        if (type(rank) == "number" and not isSecretValue(rank)) then
             total = total + rank
         end
     end
@@ -3506,7 +3512,7 @@ local function getModernSpecData(unit, groupIndex)
     local specCount = 3
     if (classID and C_SpecializationInfo.GetNumSpecializationsForClassID) then
         local ok, n = pcall(C_SpecializationInfo.GetNumSpecializationsForClassID, classID)
-        if (ok and type(n) == "number" and n > 0) then
+        if (ok and type(n) == "number" and not isSecretValue(n) and n > 0) then
             specCount = n
         end
     end
@@ -3619,7 +3625,7 @@ end
 -- One trait config -> the three trees with their names, icons and point
 -- totals. Returns nil when the config does not answer.
 local function readForeverConfig(configID)
-    if (type(configID) ~= "number" or configID == 0 or not foreverTraitsAvailable()) then return nil end
+    if (type(configID) ~= "number" or isSecretValue(configID) or configID == 0 or not foreverTraitsAvailable()) then return nil end
     local ok, info = pcall(C_Traits.GetConfigInfo, configID)
     if (not ok or type(info) ~= "table") then return nil end
     local treeIDs = info.treeIDs
@@ -3627,7 +3633,7 @@ local function readForeverConfig(configID)
     if (type(treeID) ~= "number" or isSecretValue(treeID)) then return nil end
 
     local dOk, displayInfos = pcall(C_Traits.GetGroupDisplayInfoByTreeID, treeID)
-    if (not dOk or type(displayInfos) ~= "table") then return nil end
+    if (not dOk or type(displayInfos) ~= "table" or isSecretValue(displayInfos)) then return nil end
 
     local ordered = {}
     for i = 1, #displayInfos do
@@ -3763,9 +3769,12 @@ local function readInspectGroupPoints(unit, groupIndex, treeCount)
                     groupIndex = groupIndex,
                     target = unit,
                 })
-                if (not info) then break end
+                if (not info or isSecretValue(info)) then break end
                 seen = true
-                total = total + (tonumber(info.rank) or 0)
+                local rankN = tonumber(info.rank)
+                if (rankN and not isSecretValue(rankN)) then
+                    total = total + rankN
+                end
             end
         else
             for tier = 1, MAX_FOREVER_TALENT_TIERS do
@@ -3779,9 +3788,12 @@ local function readInspectGroupPoints(unit, groupIndex, treeCount)
                         groupIndex = groupIndex,
                         target = unit,
                     })
-                    if (info) then
+                    if (info and not isSecretValue(info)) then
                         seen = true
-                        total = total + (tonumber(info.rank) or 0)
+                        local rankN = tonumber(info.rank)
+                        if (rankN and not isSecretValue(rankN)) then
+                            total = total + rankN
+                        end
                     end
                 end
             end
@@ -4021,7 +4033,8 @@ local function queryTalentIcon(specIndex, groupIndex, isInspect, target)
     local bestIcon, bestTier = nil, -1
 
     local function consider(info)
-        if (not info or type(info) ~= "table" or type(info.icon) == "nil") then
+        if (not info or type(info) ~= "table" or isSecretValue(info)
+                or type(info.icon) == "nil" or isSecretValue(info.icon)) then
             return
         end
         if (info.icon == 0 or info.icon == "") then
@@ -4029,10 +4042,12 @@ local function queryTalentIcon(specIndex, groupIndex, isInspect, target)
         end
         -- Signature/exceptional talent is the most recognisable stand-in for a
         -- specialization, so it wins outright; otherwise prefer the deepest tier.
-        if (info.isExceptional) then
+        local exceptional = info.isExceptional
+        local tierN = tonumber(info.tier)
+        if (type(exceptional) == "boolean" and not isSecretValue(exceptional) and exceptional) then
             bestIcon, bestTier = info.icon, math.huge
-        elseif ((tonumber(info.tier) or 0) > bestTier) then
-            bestIcon, bestTier = info.icon, tonumber(info.tier) or 0
+        elseif (tierN and not isSecretValue(tierN) and tierN > bestTier) then
+            bestIcon, bestTier = info.icon, tierN
         end
     end
 
@@ -4050,7 +4065,7 @@ local function queryTalentIcon(specIndex, groupIndex, isInspect, target)
         local count = MAX_LINEAR_TALENTS
         if (_G.GetNumTalents) then
             local ok, n = pcall(_G.GetNumTalents, specIndex, isInspect, false)
-            if (ok and type(n) == "number" and n > 0 and n < count) then
+            if (ok and type(n) == "number" and not isSecretValue(n) and n > 0 and n < count) then
                 count = n
             end
         end
@@ -4521,13 +4536,25 @@ local function scheduleQueueWakeup(targetTime)
     if (queueWakeupAt > now and queueWakeupAt <= targetTime + 0.01) then return end
     queueWakeupAt = targetTime
     local delay = math.max(0.05, targetTime - now)
+    local scheduledFor = targetTime
     timer.After(delay, function()
+        -- Superseded by an earlier wakeup: this timer must not tick again.
+        if (queueWakeupAt ~= scheduledFor) then return end
         if (queueWakeupAt <= uptimeSeconds() + 0.01) then
             queueWakeupAt = 0
         end
         inspectQueueTick()
     end)
 end
+
+-- Forward declarations: the INSPECT_READY handler below uses
+-- noteInspectTimeout/isPendingUnitDead (defined further down), and the
+-- cache retry closure inside cacheUnitData uses safeCacheUnitData
+-- (assigned right after cacheUnitData). Without these, those references
+-- resolve to nil globals at runtime.
+local noteInspectTimeout
+local isPendingUnitDead
+local safeCacheUnitData
 
 local function cacheUnitData(unit, guid, isRetry)
     if (not unit or not guid or isSecretValue(guid)) then return end
@@ -4648,7 +4675,9 @@ local function cacheUnitData(unit, guid, isRetry)
             anyMissingEquipped = true
         end
     end
+    local committedComplete = false
     if (not anyMissingEquipped) then
+        committedComplete = true
         data.items = staged
         data._itemsRev = (data._itemsRev or 0) + 1
         data.time = now
@@ -4735,7 +4764,7 @@ local function cacheUnitData(unit, guid, isRetry)
                     inspectBufferHoldUntil = 0
                 end
                 if (safeUnitExists(targetUnit)) then
-                    cacheUnitData(targetUnit, guid, true)
+                    safeCacheUnitData(targetUnit, guid, true)
                 end
             end)
         else
@@ -4823,9 +4852,29 @@ local function cacheUnitData(unit, guid, isRetry)
             evictCacheEntries(guid, now)
         end
     end
-    if (lib.inspectStats) then lib.inspectStats.ready = (lib.inspectStats.ready or 0) + 1 end
+    -- `ready` counts committed complete snapshots only: incomplete
+    -- retries also reach here and fire the callbacks (consumers guard
+    -- .incomplete themselves), but they are not completed inspects.
+    if (committedComplete and lib.inspectStats) then
+        lib.inspectStats.ready = (lib.inspectStats.ready or 0) + 1
+    end
     lib.callbacks:Fire("INVENTORY_READY", guid, true, unit)
     lib.callbacks:Fire("TALENTS_READY", guid, unit)
+end
+
+-- Every cacheUnitData call site goes through here: a raise in the cache
+-- step must never strand the pending slot or escape into a frame handler
+-- or Blizzard hook. The failure is counted and its message kept.
+safeCacheUnitData = function(unit, guid, isRetry)
+    local ok, err = pcall(cacheUnitData, unit, guid, isRetry)
+    if (not ok) then
+        if (lib.inspectStats) then
+            lib.inspectStats.inspectReadyErrors = (lib.inspectStats.inspectReadyErrors or 0) + 1
+            lib.inspectStats.lastInspectReadyError = tostring(err)
+        end
+        return false
+    end
+    return true
 end
 
 inspectPendingSince = 0
@@ -4894,7 +4943,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
             end
         end
         if (unit and guid and not isSecretValue(guid)) then
-            cacheUnitData(unit, guid)
+            safeCacheUnitData(unit, guid)
         end
         -- Release the pending slot only when THIS event is its answer.
         --
@@ -4949,10 +4998,22 @@ frame:SetScript("OnEvent", function(_, event, ...)
     elseif (event == "PLAYER_REGEN_ENABLED") then
         local now = type(GetTime) == "function" and GetTime() or 0
         if (inspectPendingUnit and inspectPendingSince > 0 and (now - inspectPendingSince) > INSPECT_PENDING_TIMEOUT) then
+            -- Same accounting as the tick watchdog: an expired pending is
+            -- a timeout (counted, backed off) unless the unit is simply
+            -- gone. Without this the diagnostics tally undercounts and
+            -- the tick below re-requests the timed-out GUID at once.
+            local timedOutGUID = inspectPendingGUID
+            local deadPending = isPendingUnitDead()
             inspectPendingUnit = nil
             inspectPendingGUID = nil
             inspectPendingSince = 0
             pendingRefusal = nil
+            if (not deadPending) then
+                noteInspectTimeout(timedOutGUID)
+                if (lib.inspectStats) then
+                    lib.inspectStats.timeouts = (lib.inspectStats.timeouts or 0) + 1
+                end
+            end
         end
         if (inspectQueueTick) then
             if (now >= nextInspectTime) then
@@ -5081,7 +5142,7 @@ local function onBlizzardInspectTrigger(unit)
                 inspectPendingGUID = nil
                 inspectPendingSince = 0
                 pendingRefusal = nil
-                cacheUnitData(targetUnit, guid)
+                safeCacheUnitData(targetUnit, guid)
                 return
             end
         end
@@ -5586,7 +5647,7 @@ end
 --                               cost one server error every 10s, forever.
 local INSPECT_TIMEOUT_PRUNE_AGE = 60
 
-local function noteInspectTimeout(guid)
+noteInspectTimeout = function(guid)
     if (not guid or isSecretValue(guid)) then return end
     local now = uptimeSeconds()
     if (now <= 0) then return end
@@ -6310,7 +6371,7 @@ enqueueInspectUnit = function(guid, unit)
     return true
 end
 
-local function isPendingUnitDead()
+isPendingUnitDead = function()
     if (not inspectPendingUnit) then return false end
     if (inspectPendingUnit == "mouseover") then
         if (inspectPendingGUID) then
@@ -6643,7 +6704,15 @@ inspectQueueTick = function()
     -- a stuck flag would make later non-tick callers read a stale distance.
     local ok, err = pcall(inspectQueueTickImpl)
     tickActive = false
-    if (not ok) then error(err, 0) end
+    if (not ok) then
+        -- Counted and swallowed: the tick runs inside frame event handlers
+        -- and timers, where a re-raise escapes to the client error path
+        -- with no counter. The flags above are already reset.
+        if (lib.inspectStats) then
+            lib.inspectStats.tickErrors = (lib.inspectStats.tickErrors or 0) + 1
+            lib.inspectStats.lastTickError = tostring(err)
+        end
+    end
 end
 
 -- Proactive proximity scan: discover players in view via nameplates and enqueue
@@ -6756,7 +6825,10 @@ local function runScanSlice(plates, startIndex, maxSteps, budget)
                 scanned = scanned + 1
             end
         elseif (lib.inspectStats) then
-            lib.inspectStats.scanSkippedDistance = (lib.inspectStats.scanSkippedDistance or 0) + 1
+            -- A raise is an ERROR, not a distance skip: count it apart so
+            -- diagnostics never reports scan failures as range skips.
+            lib.inspectStats.scanErrors = (lib.inspectStats.scanErrors or 0) + 1
+            lib.inspectStats.lastScanError = tostring(resolved)
         end
         idx = (idx % totalPlates) + 1
     end

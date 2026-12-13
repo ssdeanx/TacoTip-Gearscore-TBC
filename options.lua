@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.1.9"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.2.0"
 local addOnTitle = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Title")) or
     (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Title")) or addOnName
 local LoadAddOn = _G.LoadAddOn
@@ -2257,7 +2257,7 @@ local function buildRootPage()
         addOnTitle .. " v" .. addOnVersion .. "|r")
 
     local description = createWrappedText(panel, "GameFontHighlightSmall", 540,
-        "|cffffd100500,000+ Downloads Milestone!|r Thank you to our community! " ..
+        "|cffffd100600,000+ Downloads Milestone!|r Thank you to our community! " ..
         (L["OPTIONS_ROOT_DESCRIPTION"] or L["TEXT_OPT_DESC"] or ""))
     description:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
 

@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.1.9"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.2.0"
 
 
 
@@ -953,7 +953,6 @@ function TT:ClearDiagnosticLogs()
         TT.ev.portraitOnHideRan = 0
         TT.ev.portraitOnHideSkipped = 0
         TT.ev.portraitOnClearSkipped = 0
-        TT.ev.portraitStateMismatch = 0
     end
 end
 
@@ -1674,7 +1673,7 @@ do
         local needsSet = (line._tacoTipFont ~= wantFont or line._tacoTipFontSize ~= lineSize)
         if (not needsSet and type(line.GetFont) == "function") then
             local okCur, curFont, curSize = pcall(line.GetFont, line)
-            if (okCur and type(curFont) == "string" and curFont ~= "" and not isSecretValue(curFont)) then
+            if (okCur and type(curFont) == "string" and not isSecretValue(curFont) and curFont ~= "") then
                 -- Exact equality short-circuits the normalized compare: equal
                 -- strings always normalize equal. This is the common case for
                 -- pooled lines and avoids two transient strings per check.
@@ -1815,10 +1814,10 @@ local function applyRememberedLineFonts(tooltip, guid)
     applyTooltipFonts(tooltip, masks)
     return true
 end
--- Reached through TT, never as a captured upvalue: onTooltipSetUnit sits on
--- Lua 5.1's 60-upvalue ceiling (the realm-row comment inside it records the
--- same constraint), and a 61st upvalue makes main.lua fail to LOAD on 5.1 and
--- luajit. TT is already captured there.
+-- Reached through TT, never as a captured upvalue: onTooltipSetUnit's
+-- upvalue count is a guarded budget (60 per function on Lua 5.1), and TT
+-- is already captured there, so routing through the table costs nothing.
+-- The main-chunk local budget is pinned in contract_pins_test.
 TT.ApplyTooltipFonts = applyTooltipFonts
 TT.ApplyRememberedLineFonts = applyRememberedLineFonts
 
@@ -3482,7 +3481,6 @@ do
         if (not okP) then return end
         if (type(pScore) == "number" and pScore > 0) then
             TT.setPawnScoreMemo(guid, data.items, activeGroup, pScore, pSpec, pColor)
-            TT.ev.pawnBackgroundWarm = (TT.ev.pawnBackgroundWarm or 0) + 1
         elseif (pReady == true) then
             TT.setPawnScoreMemo(guid, data.items, activeGroup, 0, pSpec or "", pColor or "|cffffffff")
         elseif (pReady == false) then
@@ -5234,18 +5232,27 @@ local function onTooltipSetUnit(tooltip, data)
     local n = 0
     local maxTextLines = math.max(numLines, #text)
     for i = 1, maxTextLines do
-        if (text[i] and text[i] ~= "") then
-            n = n + 1
-            if (n <= numLines) then
-                local line = getTooltipLeftLine(tooltip, n)
-                if (line) then
-                    line:SetText(text[i])
-                    if (line.Show and line.IsShown and not line:IsShown()) then
-                        line:Show()
+        if (text[i]) then
+            if (isSecretValue(text[i])) then
+                -- The client's own secret line (an NPC's level line can
+                -- arrive secret): count it so later plain lines keep
+                -- their original rows, but never compare, SetText or
+                -- AddLine it -- the text[i] ~= "" comparison itself raises
+                -- on a secret value and would abort the whole render.
+                n = n + 1
+            elseif (text[i] ~= "") then
+                n = n + 1
+                if (n <= numLines) then
+                    local line = getTooltipLeftLine(tooltip, n)
+                    if (line) then
+                        line:SetText(text[i])
+                        if (line.Show and line.IsShown and not line:IsShown()) then
+                            line:Show()
+                        end
                     end
+                else
+                    if (tooltip) then tooltip:AddLine(text[i], 1, 1, 1) end
                 end
-            else
-                if (tooltip) then tooltip:AddLine(text[i], 1, 1, 1) end
             end
         end
     end
@@ -6392,7 +6399,7 @@ do
         end
         if (not line._tacoTipOrigFont and type(line.GetFont) == "function") then
             local okOrig, origFont, origSize, origFlags = pcall(line.GetFont, line)
-            if (okOrig and type(origFont) == "string" and origFont ~= "" and not isSecretValue(origFont)) then
+            if (okOrig and type(origFont) == "string" and not isSecretValue(origFont) and origFont ~= "") then
                 line._tacoTipOrigFont = origFont
                 line._tacoTipOrigSize = (type(origSize) == "number" and not isSecretValue(origSize)) and origSize or 12
                 line._tacoTipOrigFlags = (type(origFlags) == "string" and not isSecretValue(origFlags)) and origFlags or
@@ -6862,7 +6869,7 @@ do
         for slot = 1, 18 do
             if (slot ~= 4) then
                 local okL, link = pcall(_G.GetInventoryItemLink, "player", slot)
-                if (okL and type(link) == "string" and link ~= "" and not isSecretValue(link)) then
+                if (okL and type(link) == "string" and not isSecretValue(link) and link ~= "") then
                     count = count + 1
                 end
             end
@@ -7052,7 +7059,6 @@ function TT:RefreshForeverCharacterStatsFooter(myGearScore, myAverageScore, r, g
         local okF, header = pcall(_G.CreateFrame, "Frame", nil, statsBox)
         if (okF and header) then
             TT.foreverStatsFooter = header
-            TT.foreverStatsHeader = header
             if (header.SetHeight) then header:SetHeight(44) end
             if (header.ClearAllPoints) then header:ClearAllPoints() end
             if (header.SetPoint) then
@@ -8008,7 +8014,7 @@ do
                     end
                     local clientTag = (CI and CI.GetClientLabel and CI:GetClientLabel()) or "WoW"
                     tooltip:AddLine(string.format("|cff59f0dcTacoTip|r |cffffb81cv%s|r",
-                        tostring(addOnVersion or "1.1.9")))
+                        tostring(addOnVersion or "1.2.0")))
                     tooltip:AddLine("|cff9ca3af" .. tostring(clientTag) .. "|r", 0.7, 0.72, 0.75)
                     if (TT.GetPlayerProgression) then
                         local okProg, rec = pcall(TT.GetPlayerProgression, TT)

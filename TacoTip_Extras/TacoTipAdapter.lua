@@ -1110,22 +1110,26 @@ local function rollbackVisibility(records, states)
     return restored
 end
 
+-- Returns (hidden, states, rolledBack). On failure `states` holds the
+-- pre-attempt visibility whenever the read phase completed, and
+-- rolledBack says whether visibility was fully restored -- callers must
+-- NOT abandon a lease believing the rollback worked when it did not.
 local function hideRecordsAtomic(records)
     local states = {}
     for index = 1, #records do
         local read, shown = objectIsShown(records[index].object)
         if not read then
-            return false, nil
+            return false, nil, true
         end
         states[index] = shown
     end
     for index = 1, #records do
         if not setObjectShown(records[index].object, false) then
-            rollbackVisibility(records, states)
-            return false, nil
+            local rolledBack = rollbackVisibility(records, states)
+            return false, states, rolledBack
         end
     end
-    return true, states
+    return true, states, true
 end
 
 local function restoreRecordsAtomic(records)
@@ -1504,8 +1508,17 @@ acquireEquipmentLease = function(contextKey, allowRefresh)
         return false
     end
 
-    local hidden, originalStates = hideRecordsAtomic(snapshot.records)
+    local hidden, originalStates, rolledBack = hideRecordsAtomic(snapshot.records)
     if not hidden or not originalStates then
+        if not rolledBack and originalStates then
+            -- Rollback could not restore visibility: make a full-restore
+            -- attempt from the captured states before abandoning, or the
+            -- records stay hidden with no lease left to restore them.
+            for index = 1, #snapshot.records do
+                snapshot.records[index].restoreShown = originalStates[index]
+            end
+            restoreRecordsAtomic(snapshot.records)
+        end
         invalidateEquipmentContext(
             contextKey,
             contextKey .. "-visibility-acquire-failed",
@@ -1579,10 +1592,14 @@ handleEquipmentLifecycle = function(contextKey)
     end
     local hidden, latestStates = hideRecordsAtomic(records)
     if not hidden or not latestStates then
+        -- NOT abandon: the existing lease's records are hidden BY the
+        -- lease and rollback restored exactly that hidden state.
+        -- Abandoning would discard restoreShown and leave TacoTip's
+        -- leased objects hidden for the session. Release properly.
         invalidateEquipmentContext(
             contextKey,
             contextKey .. "-visibility-refresh-failed",
-            true
+            false
         )
         return
     end
@@ -2425,6 +2442,10 @@ function Adapter.GetEquipmentScoreColor(score)
         return nil
     end
     local gearScore = _G.TT_GS
+    if type(gearScore) ~= "table" or type(gearScore.GetQuality) ~= "function" then
+        noteScoreColorFallback("equipment-no-quality")
+        return nil
+    end
     local ok, red, green, blue = pcall(
         gearScore.GetQuality,
         gearScore,

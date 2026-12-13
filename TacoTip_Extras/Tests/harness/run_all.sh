@@ -6,13 +6,14 @@
 #
 #   bash TacoTip_Extras/Tests/harness/run_all.sh
 #
-# EVERY interpreter in this list must pass. An interpreter counts as covered
-# only once measured, so a script that tries one and reports "green" has not
-# verified anything about the other two:
+# The GATE is lua5.1 only (AGENTS.md: WoW ships Lua 5.1; other interpreters
+# accept code the client rejects). An interpreter counts as covered only
+# once measured, so a script that tries one and reports "green" has not
+# verified anything about the others:
 #
-#   for i in lua5.1 lua5.4 luajit; do ... done
+#   for i in lua5.1 lua5.4 luajit; do ... done   (exploratory, not the gate)
 #
-# Set LUA=<interp> to run exactly one.
+# Set LUA=<interp> to run exactly one. Default is the lua5.1 gate.
 #
 # Exits non-zero if any invocation fails, and names the failing invocation.
 
@@ -55,7 +56,7 @@ run() {
 if [ -n "${LUA:-}" ]; then
     INTERPRETERS="$LUA"
 else
-    INTERPRETERS="lua5.1 lua5.4 luajit"
+    INTERPRETERS="lua5.1"
 fi
 
 # The matrix, as "<client> <variant> <label>".
@@ -128,6 +129,12 @@ done
 
 echo "-------------------------------------------------------------"
 printf 'TOTAL %d invocations: %d passed, %d failed\n' "$((pass + fail))" "$pass" "$fail"
+# Matrix-size assert only applies to the default single-interpreter gate
+# (14). Multi-interpreter exploratory runs scale by interpreter count.
+if [ -z "${LUA:-}" ] && [ $((pass + fail)) -ne 14 ]; then
+    printf '  FAIL matrix size: expected 14 invocations, ran %d\n' "$((pass + fail))"
+    exit 1
+fi
 
 # Optional lint pass, off by default so the load matrix above is the one thing
 # this script guarantees. LINT=1 adds luacheck, which needs the add-on's own
