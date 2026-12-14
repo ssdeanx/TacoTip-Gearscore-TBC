@@ -6033,16 +6033,29 @@ end
 local whatsNewFrame
 local WHATS_NEW_RELEASES = {
     {
-        version = "1.2.1",
+        version = "1.2.2",
         date = "2026-12-14",
-        headline = "Tooltip Smoothing: No More Height Jumps",
-        summary = "Tooltips hold their height steady while GearScore, Pawn, and talent data is still loading, and bursts of late completions now rebuild once instead of on every arrival.",
+        headline = "Clean Hover Height & Hardened Refresh Debounce",
+        summary = "Removed the blank bottom-padding reserve introduced in v1.2.1 so tooltips fit tightly from the first frame while keeping late item/inspect coalescing smooth and race-free.",
         items = {
             {
-                tag = "NEW",
-                title = "Pending Height Reserve",
-                desc = "While score or talent rows are still in flight, the tooltip reserves space for them (per player, expiring after 4 seconds) so the border stays put when they land. Rows already on screen are never double-counted, and a genuine zero score reserves nothing.",
+                tag = "FIX",
+                title = "No Blank Bottom Gap While Loading",
+                desc = "Dropped the pending-row bottom padding reserve so hovering a player no longer shows an empty gap inside the tooltip border while inspect or item data is in flight.",
             },
+            {
+                tag = "OPT",
+                title = "Hardened Coalesced Late Refreshes",
+                desc = "Active burst timers are reused for the same player instead of cancelled and reallocated per item, cross-GUID timers stay isolated, and hide/fadeout/recycle clears pending refresh state immediately.",
+            },
+        },
+    },
+    {
+        version = "1.2.1",
+        date = "2026-12-14",
+        headline = "Tooltip Smoothing: Coalesced Late Refreshes",
+        summary = "Bursts of late item-load and inspect completions rebuild once instead of on every arrival (the experimental pending height reserve from this build was removed in v1.2.2).",
+        items = {
             {
                 tag = "FIX",
                 title = "Coalesced Late Refreshes",

@@ -2,7 +2,7 @@
 
 <p style="text-align:center;">![tbc-ss1](https://media.forgecdn.net/attachments/2178/795/1-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-600,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.2.1-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-600,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.2.2-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
 <p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![wowlua_ls Clean](<https://img.shields.io/badge/Quality-0 Errors-success?style=flat-square&logo=checkmarx&logoColor=white>) ![Automated harness 82/82 (offline pins, not in-game verification)](<https://img.shields.io/badge/Verification-82/82 Automated Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
@@ -72,13 +72,18 @@
 
 ***
 
-## <span style="color:#a8ff28">What's New in v1.2.1</span>
+## <span style="color:#a8ff28">What's New in v1.2.2</span>
 
-_Current build status: in-game verification pending._
+_Current build status: offline verification gates passed (82/82 Lua 5.1 harness invocations, 0 warnings across main TacoTip + `LibForeverInspector.lua`); in-game verification pending._
+
+✨ **<span style="color:#a8ff28">Clean Hover Height &amp; Hardened Refresh Debounce (`main.lua`):</span>**
+* **Removed blank pending padding:** dropped the `pendingReserveRows` bottom-padding reserve added in `v1.2.1` so hovering a player no longer displays an empty gap inside the bottom tooltip border while inspect or item data is in flight.
+* **Hardened coalesced late refreshes:** `TT.schedulePendingUnitRefresh` now reuses an already-armed `0.25s` burst timer for the same player (eliminating per-item timer reallocation and burst starvation), isolates timers by GUID, validates timer identity at fire time, and cancels/clears pending refresh state cleanly on tooltip fade-out, hide, or recycle.
+
+### Included from v1.2.1
 
 ✨ **<span style="color:#a8ff28">Tooltip Smoothing (`main.lua`):</span>**
-* **Steadier tooltip height while data loads:** while GearScore/Pawn/talent rows are still in flight, the tooltip reserves blank space for the expected rows (anchored per player, expiring after 4 seconds) so the border does not jump when they land. Rows already present are never double-counted.
-* **Coalesced late refreshes:** item-load and inspect completions landing in a burst now render once after a short trailing pause instead of rebuilding the tooltip on every arrival; an isolated completion still renders immediately.
+* **Coalesced late refreshes:** item-load and inspect completions landing in a burst render once after a short trailing pause instead of rebuilding the tooltip on every arrival; an isolated completion still renders immediately.
 * **Companion update:** TacoTip Extras v1.4.4 ships alongside. See the Extras changelog.
 
 ## <span style="color:#a8ff28">What's New in v1.2.0</span>
@@ -282,6 +287,6 @@ Full attribution and license notices are available in [THIRD\_PARTY\_NOTICES.md]
 
 <!--
 release-metadata (verified by Tools/verify_release.sh --worktree)
-version: 1.2.1
+version: 1.2.2
 linter: wowlua_ls check . — 0 errors, 6 warnings (0 in main TacoTip + LibForeverInspector; 6 unused-function warnings in TacoTip_Extras runtime files, the sixth being the unused RankDB.GetSelfProfile public accessor)
 -->

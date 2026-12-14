@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.2.1"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.2.2"
 local addOnTitle = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Title")) or
     (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Title")) or addOnName
 local LoadAddOn = _G.LoadAddOn
@@ -3137,10 +3137,10 @@ local function buildTooltipsPage()
         "Background fill mode",
         "Stretch smooth textures or tile repeating patterns at a chosen pixel size.",
         {
-            { value = 0, text = "Stretch" },
-            { value = 16, text = "Tile (16 px)" },
-            { value = 32, text = "Tile (32 px)" },
-            { value = 64, text = "Tile (64 px)" },
+            { value = 0,   text = "Stretch" },
+            { value = 16,  text = "Tile (16 px)" },
+            { value = 32,  text = "Tile (32 px)" },
+            { value = 64,  text = "Tile (64 px)" },
             { value = 128, text = "Tile (128 px)" },
         }, function(value)
             TacoTipConfig.tooltip_background_tile_size = value

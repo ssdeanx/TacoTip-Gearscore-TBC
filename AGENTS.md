@@ -5,7 +5,7 @@ edit. this file is an index, not a second copy.
 
 ## what this repo is
 
-two addons, one repo: **TacoTip** (root, v1.2.1) and **TacoTip Extras**
+two addons, one repo: **TacoTip** (root, v1.2.2) and **TacoTip Extras**
 (`TacoTip_Extras/`, v1.4.4), for five client families (era 11509, tbc
 20506, titanforge 38002, forever 16001, retail 120105 / 120107).
 both READMEs carry a pending in-game verification status. the root doubles
