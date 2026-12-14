@@ -1095,6 +1095,7 @@ local function queueRankSync(guid, unit, classToken, result, sourceTag, levelCel
     end
 
     local potGs, comp, enchSummary, gemsSummary, baseGs, inspSpecID, talentPoints, talentPointsComplete
+    local achievements, talentPoints2, activeGroup, foreverTrees
     if type(result) == "table" and type(result.metrics) == "table" then
         local potMetric = result.metrics.potentialGS
         if type(potMetric) == "table" and potMetric.status == "complete"
@@ -1150,6 +1151,100 @@ local function queueRankSync(guid, unit, classToken, result, sourceTag, levelCel
                             talentPoints[idx] = (not isSecretValue(cell) and tonumber(cell)) or 0
                         end
                         talentPointsComplete = true
+                    end
+                end
+                -- v1.4.4 Tier-1 local-only dataset (never on the R;2 wire):
+                -- lifetime achievement points, the INACTIVE group's talent
+                -- triple with its active group, and the Forever tree summary,
+                -- all from the same inspector cache record above. Every scalar
+                -- is plain-tested (secrecy first, then the finite-number check
+                -- the slot cells use) before any comparison, floor or store;
+                -- RankDB.ValidateRecord re-sanitizes at the storage door.
+                if type(cached.achievements) == "number" and not isSecretValue(cached.achievements)
+                        and isFiniteNumber(cached.achievements) and cached.achievements > 0 then
+                    achievements = math.floor(cached.achievements)
+                end
+                local plainActiveGroup = 1
+                if type(cached.activeGroup) == "number" and not isSecretValue(cached.activeGroup)
+                        and isFiniteNumber(cached.activeGroup) then
+                    local agFloored = math.floor(cached.activeGroup)
+                    if agFloored == 1 or agFloored == 2 then
+                        plainActiveGroup = agFloored
+                    end
+                end
+                if talentPointsComplete then
+                    activeGroup = plainActiveGroup
+                end
+                if type(cached.talentPoints) == "table" and not isSecretValue(cached.talentPoints) then
+                    local inactiveGroup = (plainActiveGroup == 2) and 1 or 2
+                    local cells2 = cached.talentPoints[inactiveGroup]
+                    if type(cells2) == "table" and not isSecretValue(cells2) then
+                        talentPoints2 = {}
+                        for idx = 1, 3 do
+                            local cell = cells2[idx]
+                            talentPoints2[idx] = (not isSecretValue(cell) and tonumber(cell)) or 0
+                        end
+                    end
+                end
+                if type(cached.foreverTalents) == "table" and not isSecretValue(cached.foreverTalents) then
+                    local ftEntries = cached.foreverTalents.entries
+                    if type(ftEntries) == "table" and not isSecretValue(ftEntries) then
+                        local cleanEntries = {}
+                        for idx = 1, #ftEntries do
+                            if #cleanEntries >= 2 then
+                                break
+                            end
+                            local entry = ftEntries[idx]
+                            if type(entry) == "table" and not isSecretValue(entry) then
+                                local eIndex, p1, p2, p3 = entry.index, entry.p1, entry.p2, entry.p3
+                                if type(eIndex) == "number" and not isSecretValue(eIndex)
+                                        and isFiniteNumber(eIndex) and eIndex == math.floor(eIndex)
+                                        and (math.floor(eIndex) == 1 or math.floor(eIndex) == 2)
+                                        and type(p1) == "number" and not isSecretValue(p1)
+                                        and isFiniteNumber(p1) and p1 >= 0 and math.floor(p1) <= 9999
+                                        and type(p2) == "number" and not isSecretValue(p2)
+                                        and isFiniteNumber(p2) and p2 >= 0 and math.floor(p2) <= 9999
+                                        and type(p3) == "number" and not isSecretValue(p3)
+                                        and isFiniteNumber(p3) and p3 >= 0 and math.floor(p3) <= 9999 then
+                                    local cleanEntry = {
+                                        index = math.floor(eIndex),
+                                        p1 = math.floor(p1),
+                                        p2 = math.floor(p2),
+                                        p3 = math.floor(p3),
+                                    }
+                                    local eName = entry.name
+                                    if type(eName) == "string" and not isSecretValue(eName) then
+                                        eName = eName:gsub("[%c;]", ""):match("^%s*(.-)%s*$")
+                                        if eName ~= "" then
+                                            cleanEntry.name = eName:sub(1, 32)
+                                        end
+                                    end
+                                    local eIcon = entry.icon
+                                    if type(eIcon) == "number" and not isSecretValue(eIcon)
+                                            and isFiniteNumber(eIcon) and eIcon >= 0 then
+                                        eIcon = tostring(math.floor(eIcon))
+                                    end
+                                    if type(eIcon) == "string" and not isSecretValue(eIcon) then
+                                        local trimmedIcon =
+                                            eIcon:gsub("[%c;]", ""):match("^%s*(.-)%s*$")
+                                        if type(trimmedIcon) == "string" and trimmedIcon ~= "" then
+                                            cleanEntry.icon = trimmedIcon:sub(1, 64)
+                                        end
+                                    end
+                                    cleanEntries[#cleanEntries + 1] = cleanEntry
+                                end
+                            end
+                        end
+                        if #cleanEntries > 0 then
+                            local ftActive = cached.foreverTalents.active
+                            local cleanActive = cleanEntries[1].index
+                            if type(ftActive) == "number" and not isSecretValue(ftActive)
+                                    and isFiniteNumber(ftActive) and ftActive == math.floor(ftActive)
+                                    and (math.floor(ftActive) == 1 or math.floor(ftActive) == 2) then
+                                cleanActive = math.floor(ftActive)
+                            end
+                            foreverTrees = { active = cleanActive, entries = cleanEntries }
+                        end
                     end
                 end
             end
@@ -1232,6 +1327,10 @@ local function queueRankSync(guid, unit, classToken, result, sourceTag, levelCel
         baseGs = baseGs,
         inspSpecID = inspSpecID and inspSpecID ~= 0 and inspSpecID or nil,
         talentPoints = talentPointsComplete and talentPoints or nil,
+        achievements = achievements,
+        talentPoints2 = talentPoints2,
+        activeGroup = activeGroup,
+        foreverTrees = foreverTrees,
         comp = comp,
         ench = enchSummary,
         gems = gemsSummary,
@@ -1345,6 +1444,500 @@ local function capturePlayerCells(unit, guid, meta)
         levelCell = complete(level)
     end
     return classCell, levelCell
+end
+
+-- Forever-gated SELF statistics + derived snapshot (v1.4.4, unreleased).
+-- Statistics enumeration mirrors Camelot's StatisticsFrame
+-- (Blizzard_Statistics/Camelot/StatisticsFrame.lua:112-131): categories
+-- from GetStatisticsCategoryList(), per-category count from
+-- GetCategoryNumAchievements(), rows from GetStatistic(category,
+-- index) returning (value string, skip, statID), names from the 2nd
+-- return of GetAchievementInfo(statID). Self-only by construction:
+-- these legacy globals take no unit/other-character argument, so no
+-- comparison API is ever touched. Derived reads mirror Camelot's
+-- PaperDollFrameStats calls on the literal "player" token, each return
+-- secret-tested BEFORE any compare/arithmetic/store (the
+-- capturePlayerCells pattern above; type() is not a secrecy test).
+-- Health/power are never read here.
+local SELF_STAT_MAX_CATEGORIES = 64
+local SELF_STAT_MAX_PER_CATEGORY = 512
+local SELF_STAT_MAX_TOTAL = 600
+local SELF_CAPTURE_INTERVAL_SECONDS = 10
+
+local function selfPlainFiniteNumber(v)
+    if type(v) ~= "number" or isSecretValue(v) then
+        return false
+    end
+    return v == v and v ~= math.huge and v ~= -math.huge
+end
+
+-- Indexable-table guard for client-returned lists, same shape as
+-- Tooltips.tooltipDataReadable (canaccesstable when present):
+-- indexing a secret-flagged table raises before any test on the
+-- result could run.
+local function selfTableReadable(t)
+    if type(t) ~= "table" or isSecretValue(t) then
+        return false
+    end
+    local canAccessTbl = rawget(_G, "canaccesstable")
+    if type(canAccessTbl) == "function" then
+        local ok, accessible = pcall(canAccessTbl, t)
+        if not ok or accessible == false then
+            return false
+        end
+    end
+    return true
+end
+
+-- Scanner-side name clean (controls/semicolon/markup stripped, trimmed,
+-- 64-char cap with a UTF-8 tail repair); RankDB's display sanitizer
+-- re-checks every name again at the store door.
+local function cleanSelfStatName(val)
+    if isSecretValue(val) or type(val) ~= "string" then
+        return nil
+    end
+    local s = val:gsub("[%c;]", ""):gsub("|", ""):gsub("%%", "")
+    s = s:match("^%s*(.-)%s*$")
+    if not s or s == "" then
+        return nil
+    end
+    if #s > 64 then
+        s = s:sub(1, 64)
+        while #s > 0 do
+            local b = s:byte(#s)
+            if b >= 0x80 and b < 0xC0 then
+                s = s:sub(1, #s - 1)
+            else
+                break
+            end
+        end
+    end
+    if s == "" then
+        return nil
+    end
+    return s
+end
+
+local function captureSelfStatistics()
+    local g = _G
+    local getCategoryList = rawget(g, "GetStatisticsCategoryList")
+    local getCategoryNum = rawget(g, "GetCategoryNumAchievements")
+    local getStatistic = rawget(g, "GetStatistic")
+    local getAchievementInfo = rawget(g, "GetAchievementInfo")
+    if type(getCategoryList) ~= "function"
+        or type(getCategoryNum) ~= "function"
+        or type(getStatistic) ~= "function"
+        or type(getAchievementInfo) ~= "function" then
+        return nil, nil
+    end
+    local okList, categoryList = pcall(getCategoryList)
+    if not okList or not selfTableReadable(categoryList) then
+        return nil, nil
+    end
+    -- GetStatisticsCategoryList returns an index -> categoryID table
+    -- (StatisticsFrame's BuildOrderedCategoryIDs walks it with next());
+    -- collect under a pcall so a hostile list shape degrades to absent
+    -- instead of raising, then walk in index order like Blizzard does.
+    local ordered = {}
+    local okCollect = pcall(function()
+        for index, categoryID in pairs(categoryList) do
+            if type(index) == "number" and not isSecretValue(index)
+                    and type(categoryID) == "number" and not isSecretValue(categoryID)
+                    and categoryID == math.floor(categoryID) then
+                ordered[#ordered + 1] = { index = index, id = categoryID }
+            end
+        end
+    end)
+    if not okCollect then
+        return nil, nil
+    end
+    table.sort(ordered, function(a, b) return a.index < b.index end)
+
+    local stats = {}
+    local statNames = {}
+    local totalSeen = 0
+    for ci = 1, math.min(#ordered, SELF_STAT_MAX_CATEGORIES) do
+        if totalSeen >= SELF_STAT_MAX_TOTAL then
+            break
+        end
+        local categoryID = ordered[ci].id
+        local okNum, numStats = pcall(getCategoryNum, categoryID)
+        if okNum and selfPlainFiniteNumber(numStats) and numStats > 0 then
+            local perCategory = math.min(math.floor(numStats), SELF_STAT_MAX_PER_CATEGORY)
+            for statIndex = 1, perCategory do
+                if totalSeen >= SELF_STAT_MAX_TOTAL then
+                    break
+                end
+                local okStat, quantity, skipFlag, statID =
+                    pcall(getStatistic, categoryID, statIndex)
+                if okStat then
+                    -- A secret skip boolean cannot be compared (== on a
+                    -- secret raises); the secret test comes first and a
+                    -- secret skip drops the entry untouched.
+                    if not isSecretValue(skipFlag) and skipFlag ~= true then
+                        -- Stat id: secret-test before tonumber/compare.
+                        local idNum
+                        if not isSecretValue(statID) then
+                            if type(statID) == "number" and selfPlainFiniteNumber(statID) then
+                                idNum = math.floor(statID)
+                            elseif type(statID) == "string" then
+                                local parsed = tonumber(statID)
+                                if parsed and parsed == parsed
+                                        and parsed ~= math.huge and parsed ~= -math.huge then
+                                    idNum = math.floor(parsed)
+                                end
+                            end
+                        end
+                        if idNum and idNum >= 1 and idNum <= 999999 then
+                            totalSeen = totalSeen + 1
+                            -- Name first: kept even for text-valued stats.
+                            if statNames[idNum] == nil then
+                                local okInfo, _, statName =
+                                    pcall(getAchievementInfo, idNum)
+                                if okInfo then
+                                    local cleanName = cleanSelfStatName(statName)
+                                    if cleanName then
+                                        statNames[idNum] = cleanName
+                                    end
+                                end
+                            end
+                            -- Secret quantity is dropped, never stored
+                            -- as 0; text values (non-numeric once commas
+                            -- and spaces are stripped) keep the name but
+                            -- get no numeric entry.
+                            if not isSecretValue(quantity) then
+                                local qn
+                                if selfPlainFiniteNumber(quantity) then
+                                    qn = quantity
+                                elseif type(quantity) == "string" then
+                                    -- Separate local: gsub's substitution
+                                    -- count must not expand into tonumber's
+                                    -- base argument.
+                                    local stripped = quantity:gsub("[,%s]", "")
+                                    qn = tonumber(stripped)
+                                end
+                                if qn and qn == qn and qn ~= math.huge
+                                        and qn ~= -math.huge and qn >= 0 then
+                                    stats[idNum] = math.floor(qn)
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if next(stats) == nil and next(statNames) == nil then
+        return nil, nil
+    end
+    return stats, statNames
+end
+
+local function captureSelfDerived()
+    local g = _G
+    -- Pre-check only, never the sole guard: when the client says unit
+    -- stats must be secret, the whole derived snapshot is withheld
+    -- (statistics capture above is unaffected -- its applicability to
+    -- the legacy GetStatistic globals is unknown, hence belt and
+    -- braces there). Every return below is still secret-tested.
+    local secrets = rawget(g, "C_Secrets")
+    if type(secrets) == "table"
+        and type(secrets.ShouldUnitStatsBeSecret) == "function" then
+        local okSecret, statsSecret = pcall(secrets.ShouldUnitStatsBeSecret)
+        if okSecret and type(statsSecret) == "boolean"
+                and not isSecretValue(statsSecret) and statsSecret then
+            return nil
+        end
+    end
+
+    local derived = {}
+
+    -- Attributes: UnitStat("player", 1..5), effective = 2nd return
+    -- (strength, agility, stamina, intellect, spirit).
+    local unitStat = rawget(g, "UnitStat")
+    if type(unitStat) == "function" then
+        local attrFields = { "str", "agi", "sta", "int", "spi" }
+        for i = 1, 5 do
+            local ok, _, effective = pcall(unitStat, "player", i)
+            if ok and selfPlainFiniteNumber(effective) then
+                derived[attrFields[i]] = effective
+            end
+        end
+    end
+
+    -- Attack power: UnitAttackPower/UnitRangedAttackPower return
+    -- (base, posBuff, negBuff); the stored snapshot is base + posBuff,
+    -- both plain-tested before the addition.
+    local function captureAttackPower(field, fnName)
+        local fn = rawget(g, fnName)
+        if type(fn) ~= "function" then
+            return
+        end
+        local ok, base, posBuff = pcall(fn, "player")
+        if ok and selfPlainFiniteNumber(base) and selfPlainFiniteNumber(posBuff) then
+            derived[field] = base + posBuff
+        end
+    end
+    captureAttackPower("attackPower", "UnitAttackPower")
+    captureAttackPower("rangedAttackPower", "UnitRangedAttackPower")
+
+    -- Armor: UnitArmor("player") 2nd return is the effective armor
+    -- (PaperDollFrameStats.lua:487 baseline, effective, armor, bonus).
+    local unitArmor = rawget(g, "UnitArmor")
+    if type(unitArmor) == "function" then
+        local ok, _, effectiveArmor = pcall(unitArmor, "player")
+        if ok and selfPlainFiniteNumber(effectiveArmor) then
+            derived.armor = effectiveArmor
+        end
+    end
+
+    -- Defense: UnitDefenseSkill("player") returns (base, modifier);
+    -- stored as base + modifier (PaperDollFrameStats.lua:53).
+    local unitDefenseSkill = rawget(g, "UnitDefenseSkill")
+    if type(unitDefenseSkill) == "function" then
+        local ok, baseSkill, modifier = pcall(unitDefenseSkill, "player")
+        if ok and selfPlainFiniteNumber(baseSkill)
+                and selfPlainFiniteNumber(modifier) then
+            derived.defense = baseSkill + modifier
+        end
+    end
+
+    -- Spell damage/healing/penetration.
+    local getSpellBonusDamage = rawget(g, "GetSpellBonusDamage")
+    if type(getSpellBonusDamage) == "function" then
+        local ok, minValue, maxValue = pcall(getSpellBonusDamage, 2)
+        if ok then
+            if selfPlainFiniteNumber(minValue) then
+                derived.spellPowerMin = minValue
+            end
+            if selfPlainFiniteNumber(maxValue) then
+                derived.spellPowerMax = maxValue
+            end
+        end
+    end
+    local getSpellBonusHealing = rawget(g, "GetSpellBonusHealing")
+    if type(getSpellBonusHealing) == "function" then
+        local ok, healing = pcall(getSpellBonusHealing)
+        if ok and selfPlainFiniteNumber(healing) then
+            derived.spellHealing = healing
+        end
+    end
+    local getSpellPenetration = rawget(g, "GetSpellPenetration")
+    if type(getSpellPenetration) == "function" then
+        local ok, pen = pcall(getSpellPenetration)
+        if ok and selfPlainFiniteNumber(pen) then
+            derived.spellPen = pen
+        end
+    end
+
+    -- Resistances: effective = 2nd return of UnitResistance. School
+    -- order follows Camelot CharacterFrame.lua:76-82
+    -- RESISTANCE_STAT_ENTRIES (Arcane, Fire, Frost, Nature, Shadow);
+    -- the damageClass argument is the Enum.Damageclass value
+    -- (DamageConstantsDocumentation.lua:47-53: Fire 2, Nature 3,
+    -- Frost 4, Shadow 5, Arcane 6), resolved from _G.Enum at call
+    -- time with those literals as the fallback.
+    local unitResistance = rawget(g, "UnitResistance")
+    if type(unitResistance) == "function" then
+        local enumDamageclass = rawget(g, "Enum")
+        if type(enumDamageclass) == "table" then
+            enumDamageclass = enumDamageclass.Damageclass
+        end
+        if type(enumDamageclass) ~= "table" then
+            enumDamageclass = nil
+        end
+        local resistanceSchools = {
+            { field = "resArcane", enumName = "Arcane", fallback = 6 },
+            { field = "resFire", enumName = "Fire", fallback = 2 },
+            { field = "resFrost", enumName = "Frost", fallback = 4 },
+            { field = "resNature", enumName = "Nature", fallback = 3 },
+            { field = "resShadow", enumName = "Shadow", fallback = 5 },
+        }
+        for _, school in ipairs(resistanceSchools) do
+            local damageClass = school.fallback
+            if enumDamageclass then
+                local enumValue = enumDamageclass[school.enumName]
+                if type(enumValue) == "number" and not isSecretValue(enumValue) then
+                    damageClass = enumValue
+                end
+            end
+            local ok, _, effectiveResistance =
+                pcall(unitResistance, "player", damageClass)
+            if ok and selfPlainFiniteNumber(effectiveResistance) then
+                derived[school.field] = effectiveResistance
+            end
+        end
+    end
+
+    local getUnitSpeed = rawget(g, "GetUnitSpeed")
+    if type(getUnitSpeed) == "function" then
+        local ok, speed = pcall(getUnitSpeed, "player")
+        if ok and selfPlainFiniteNumber(speed) then
+            derived.moveSpeed = speed
+        end
+    end
+
+    -- Combat ratings: player-only GetCombatRatingBonus(_G CR_*
+    -- constant), constants read at call time; a missing constant or
+    -- API skips only that rating. Stored rounded to 2dp (RankDB
+    -- re-rounds and bounds at the store door).
+    local getCombatRatingBonus = rawget(g, "GetCombatRatingBonus")
+    if type(getCombatRatingBonus) == "function" then
+        local ratingFields = {
+            { field = "hitMelee", constant = "CR_HIT_MELEE" },
+            { field = "hitSpell", constant = "CR_HIT_SPELL" },
+            { field = "critMelee", constant = "CR_CRIT_MELEE" },
+            { field = "critRanged", constant = "CR_CRIT_RANGED" },
+            { field = "critSpell", constant = "CR_CRIT_SPELL" },
+            { field = "hasteMelee", constant = "CR_HASTE_MELEE" },
+            { field = "hasteRanged", constant = "CR_HASTE_RANGED" },
+            { field = "hasteSpell", constant = "CR_HASTE_SPELL" },
+            { field = "expertise", constant = "CR_EXPERTISE" },
+            { field = "armorPen", constant = "CR_ARMOR_PENETRATION" },
+        }
+        for _, rating in ipairs(ratingFields) do
+            local ratingConstant = rawget(g, rating.constant)
+            if type(ratingConstant) == "number"
+                    and not isSecretValue(ratingConstant) then
+                local ok, bonus = pcall(getCombatRatingBonus, ratingConstant)
+                if ok and selfPlainFiniteNumber(bonus) then
+                    derived[rating.field] = math.floor(bonus * 100 + 0.5) / 100
+                end
+            end
+        end
+    end
+
+    if next(derived) == nil then
+        return nil
+    end
+    return derived
+end
+
+local function selfServerTime()
+    local getServerTime = rawget(_G, "GetServerTime")
+    if type(getServerTime) == "function" then
+        local ok, t = pcall(getServerTime)
+        if ok and selfPlainFiniteNumber(t) and t > 0 then
+            return math.floor(t)
+        end
+    end
+    return 0
+end
+
+local function captureSelfProfile()
+    if not Core.IsForeverClient() then
+        return false
+    end
+    -- Same self-identity path the local scan uses: UnitExists/
+    -- UnitIsPlayer/UnitGUID on "player", secret-rejected to a plain
+    -- string before any comparison.
+    local guid = capturePlayerIdentity()
+    if not guid then
+        return false
+    end
+    local stats, statNames = captureSelfStatistics()
+    local derived = captureSelfDerived()
+    if stats == nil and statNames == nil and derived == nil then
+        return false
+    end
+    local rankDB = namespace.RankDB
+    if type(rankDB) ~= "table"
+        or type(rankDB.StoreSelfProfile) ~= "function" then
+        return false
+    end
+    -- A nil realm resolves through RankDB's getRealmKey (the
+    -- TouchRealmMeta helper), so the realm key has exactly one
+    -- derivation.
+    local ok, stored = pcall(rankDB.StoreSelfProfile, nil, guid, {
+        t = selfServerTime(),
+        stats = stats,
+        statNames = statNames,
+        derived = derived,
+    })
+    return ok and stored == true
+end
+
+function Scanner.CaptureSelfProfile()
+    local ok, result = pcall(captureSelfProfile)
+    return ok and result == true
+end
+
+-- Throttled self-capture flush (10s floor, trailing): statistics and
+-- derived events can arrive in bursts, and a full enumeration costs
+-- hundreds of client calls. Shape mirrors Tooltips' binding-refresh
+-- debounce (v1.4.4): capture immediately once the window has passed,
+-- otherwise mark dirty and schedule ONE C_Timer.After for the
+-- remaining window, generation-token invalidated so a stale fire can
+-- never capture twice. GetTime is plain-guarded; without a usable
+-- clock or timer the capture runs immediately, as the debounce does.
+local lastSelfCaptureAt = nil
+local selfCaptureDirty = false
+local selfCapturePending = false
+local selfCaptureGeneration = 0
+
+local function selfProfileClock()
+    local getTime = rawget(_G, "GetTime")
+    if type(getTime) ~= "function" then
+        return nil
+    end
+    local ok, t = pcall(getTime)
+    if not ok or not selfPlainFiniteNumber(t) then
+        return nil
+    end
+    return t
+end
+
+local function flushSelfCapture()
+    selfCapturePending = false
+    selfCaptureDirty = false
+    local captured = Scanner.CaptureSelfProfile()
+    local now = selfProfileClock()
+    if now ~= nil then
+        lastSelfCaptureAt = now
+    end
+    return captured
+end
+
+function Scanner.RequestSelfProfileCapture()
+    if not Core.IsForeverClient() then
+        return false
+    end
+    local now = selfProfileClock()
+    if now == nil then
+        return flushSelfCapture()
+    end
+    if lastSelfCaptureAt == nil
+        or now - lastSelfCaptureAt >= SELF_CAPTURE_INTERVAL_SECONDS then
+        selfCaptureGeneration = selfCaptureGeneration + 1
+        return flushSelfCapture()
+    end
+    selfCaptureDirty = true
+    if selfCapturePending then
+        return true
+    end
+    local timers = rawget(_G, "C_Timer")
+    if type(timers) ~= "table" or type(timers.After) ~= "function" then
+        return flushSelfCapture()
+    end
+    local remaining = SELF_CAPTURE_INTERVAL_SECONDS - (now - lastSelfCaptureAt)
+    if remaining < 0 then
+        remaining = 0
+    end
+    selfCaptureGeneration = selfCaptureGeneration + 1
+    local generation = selfCaptureGeneration
+    selfCapturePending = true
+    local ok = pcall(timers.After, remaining, function()
+        if generation ~= selfCaptureGeneration
+            or not selfCapturePending or not selfCaptureDirty then
+            return
+        end
+        flushSelfCapture()
+    end)
+    if not ok then
+        selfCapturePending = false
+        return flushSelfCapture()
+    end
+    return true
 end
 
 local function captureTemporaryEffects()
@@ -1887,7 +2480,7 @@ end
 -- RankDB.StoreGear accepts. Shared by the self-scan persist block below and
 -- the remote capture persist (v1.4.3) so both paths encode slots identically.
 local function buildGearExtras(revision)
-    local enchPairs, gemPairs = {}, {}
+    local enchPairs, gemPairs, ilsPairs = {}, {}, {}
     if type(revision) == "table" and type(revision.slots) == "table" then
         for _, sID in ipairs(REQUIRED_SLOTS) do
             local sCell = revision.slots[sID]
@@ -1896,6 +2489,16 @@ local function buildGearExtras(revision)
                 if type(pe) == "table" and pe.status == "complete"
                         and type(pe.value) == "number" and pe.value > 0 then
                     enchPairs[#enchPairs + 1] = sID .. "=" .. math.floor(pe.value)
+                end
+                -- v1.4.4 Tier-1 local-only per-slot effective item level run,
+                -- beside ench/gems: only a complete, plain, finite, positive
+                -- effectiveItemLevel cell contributes (floored); RankDB
+                -- re-validates the run at the storage door.
+                local ilCell = sCell.effectiveItemLevel
+                if type(ilCell) == "table" and ilCell.status == "complete"
+                        and type(ilCell.value) == "number" and not isSecretValue(ilCell.value)
+                        and isFiniteNumber(ilCell.value) and ilCell.value > 0 then
+                    ilsPairs[#ilsPairs + 1] = sID .. "=" .. math.floor(ilCell.value)
                 end
                 local sk = sCell.sockets
                 if type(sk) == "table" and sk.status == "complete"
@@ -1913,12 +2516,13 @@ local function buildGearExtras(revision)
             end
         end
     end
-    if #enchPairs == 0 and #gemPairs == 0 then
+    if #enchPairs == 0 and #gemPairs == 0 and #ilsPairs == 0 then
         return nil
     end
     return {
         ench = (#enchPairs > 0) and table.concat(enchPairs, ",") or nil,
         gems = (#gemPairs > 0) and table.concat(gemPairs, ",") or nil,
+        ils = (#ilsPairs > 0) and table.concat(ilsPairs, ",") or nil,
     }
 end
 

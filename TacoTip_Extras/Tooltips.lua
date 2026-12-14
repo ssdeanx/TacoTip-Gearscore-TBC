@@ -47,6 +47,16 @@ local remoteListener
 local isFadingOut = false
 local hookedFadeTooltip = nil
 
+-- Trailing debounce state for binding refreshes (v1.4.4; see
+-- scheduleBindingRefresh below). refreshTimerPending is the source of
+-- truth; the C_Timer handle is best-effort cancellation only, because a
+-- returned handle's shape is not part of the contract used here.
+local REFRESH_DEBOUNCE_SECONDS = 0.25
+local refreshTimerHandle = nil
+local refreshTimerPending = false
+local refreshTimerGeneration = 0
+local lastBindingRefreshAt = nil
+
 -- ---------------------------------------------------------------------------
 -- Tooltip driver state
 -- ---------------------------------------------------------------------------
@@ -280,7 +290,22 @@ local function fieldEnabled(name)
     return type(fields) == "table" and fields[name] == true
 end
 
+-- Cancels a pending trailing binding refresh. The generation bump is
+-- the invalidation that matters: handle Cancel() covers the real client,
+-- and a superseded callback (mock handles, already-queued fires) also
+-- recognises itself by generation mismatch and returns untouched.
+local function cancelPendingBindingRefresh()
+    refreshTimerGeneration = refreshTimerGeneration + 1
+    refreshTimerPending = false
+    local handle = refreshTimerHandle
+    refreshTimerHandle = nil
+    if type(handle) == "table" and type(handle.Cancel) == "function" then
+        pcall(handle.Cancel, handle)
+    end
+end
+
 local function clearBinding()
+    cancelPendingBindingRefresh()
     binding = nil
     -- Disarm the poll along with the binding. A tick with no binding must not
     -- build a new one for a tooltip nobody is looking at: that per-frame cost
@@ -1941,6 +1966,85 @@ local function refreshBinding()
     return ok
 end
 
+-- Monotonic refresh clock. GetTime is a plain number on every client;
+-- anything else (absent, raising, NaN) reads as "no clock" and the
+-- scheduler falls back to refreshing immediately.
+local function bindingRefreshClock()
+    local clock = rawget(_G, "GetTime")
+    if type(clock) ~= "function" then
+        return nil
+    end
+    local ok, now = pcall(clock)
+    if not ok or type(now) ~= "number" or now ~= now then
+        return nil
+    end
+    return now
+end
+
+local function stampBindingRefresh()
+    local now = bindingRefreshClock()
+    if now ~= nil then
+        lastBindingRefreshAt = now
+    end
+end
+
+-- Funnel for every arrival-driven binding refresh (v1.4.4): local and
+-- remote publishes, RefreshIfBound, RefreshVisible and the Shift-change
+-- path. Bursts (inspect landing, sync record arriving, publish fan-out)
+-- collapse into ONE trailing refreshBinding 0.25s after the last arrival
+-- instead of a RefreshData per arrival; an isolated call after a quiet
+-- window still refreshes immediately. Ships alongside TacoTip v1.2.1's
+-- root-side pending-height reserve + debounce; no root hook is used.
+--
+-- Returns refreshBinding's result on the immediate path, and true
+-- ("accepted") when scheduled. Every in-repo caller ignores the return
+-- (Scanner/RankSync pcall RefreshIfBound, Options/Core discard theirs),
+-- so true-on-schedule changes no caller behaviour. The timer fire routes
+-- through refreshBinding's own IsShown/GUID/fading revalidation -- this
+-- scheduler adds no parallel checks -- so a binding that changed or hid
+-- during the window makes the fire a no-op, never a stale refresh.
+-- First-show renders (onTooltipSetUnit / post-call) never come through
+-- here and stay immediate.
+local function scheduleBindingRefresh()
+    if not binding or refreshing or rendering or isFadingOut then
+        return false
+    end
+    local now = bindingRefreshClock()
+    local withinWindow = refreshTimerPending
+        or (now ~= nil and type(lastBindingRefreshAt) == "number"
+            and now - lastBindingRefreshAt < REFRESH_DEBOUNCE_SECONDS)
+    if not withinWindow then
+        stampBindingRefresh()
+        return refreshBinding()
+    end
+    local timers = rawget(_G, "C_Timer")
+    if type(timers) ~= "table" or type(timers.After) ~= "function" then
+        stampBindingRefresh()
+        return refreshBinding()
+    end
+    cancelPendingBindingRefresh()
+    refreshTimerGeneration = refreshTimerGeneration + 1
+    local generation = refreshTimerGeneration
+    refreshTimerPending = true
+    local ok, handle = pcall(timers.After, REFRESH_DEBOUNCE_SECONDS, function()
+        if generation ~= refreshTimerGeneration or not refreshTimerPending then
+            return
+        end
+        refreshTimerPending = false
+        refreshTimerHandle = nil
+        stampBindingRefresh()
+        refreshBinding()
+    end)
+    if not ok then
+        refreshTimerPending = false
+        refreshTimerHandle = nil
+        stampBindingRefresh()
+        return refreshBinding()
+    end
+    refreshTimerHandle = handle
+    return true
+end
+
 local function localPublished(state)
     if not binding or binding.source ~= "local" or type(state) ~= "table" then
         return
@@ -1955,7 +2059,7 @@ local function localPublished(state)
         and revisionID == binding.revisionID then
         return
     end
-    refreshBinding()
+    scheduleBindingRefresh()
 end
 
 local function remotePublished(guid, state)
@@ -1980,7 +2084,7 @@ local function remotePublished(guid, state)
         and state.revisionID == binding.revisionID then
         return
     end
-    refreshBinding()
+    scheduleBindingRefresh()
 end
 
 local function onTooltipSetUnit(target)
@@ -2039,6 +2143,12 @@ local function onTooltipUpdatePoll(target)
     end
     local unit = tooltipUnit(target)
     if not unit then
+        return
+    end
+    -- A trailing debounce refresh is pending: staged generations render
+    -- once, at that fire, not per poll tick ahead of it. A first-show
+    -- poll has no binding yet and is never gated.
+    if refreshTimerPending and binding then
         return
     end
     renderPlayerTooltip(target)
@@ -2311,11 +2421,11 @@ function Tooltips.HandleModifierStateChanged(key)
     if binding.shiftDown == nowDown and binding.wideLayout == nowWide then
         return false
     end
-    return refreshBinding()
+    return scheduleBindingRefresh()
 end
 
 function Tooltips.RefreshVisible()
-    return refreshBinding()
+    return scheduleBindingRefresh()
 end
 
 function Tooltips.RefreshIfBound(guid)
@@ -2325,7 +2435,7 @@ function Tooltips.RefreshIfBound(guid)
     if not Core.SafeEquals(binding.guid, guid) then
         return false
     end
-    return refreshBinding()
+    return scheduleBindingRefresh()
 end
 
 function Tooltips.GetEnhancementStatus()

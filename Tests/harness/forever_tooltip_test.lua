@@ -1400,6 +1400,7 @@ do
     check("pawn: GSCallback present", type(cb) == "function")
     if (type(cb) == "function") then
         cb(UNITS.mouseover.guid)
+        pumpTimers() -- v1.2.1: trailing-flush the late-refresh debounce (frozen harness clock)
         local ptxt = allText()
         check("pawn: Pawn line present after item data",
             STD.string.find(ptxt, "Pawn:", 1, true) ~= nil, STD.string.gsub(ptxt, "\n", " | "))
@@ -1410,6 +1411,7 @@ do
         -- render, proving the line persists across re-drives.
         seedPlayer()
         cb(UNITS.mouseover.guid)
+        pumpTimers() -- v1.2.1: trailing-flush the late-refresh debounce (frozen harness clock)
         local ptxt2 = allText()
         check("pawn: Pawn line persists across completions",
             STD.string.find(ptxt2, "Pawn:", 1, true) ~= nil,
@@ -1521,6 +1523,7 @@ do
     seedPlayer()
     local cb = REALG.TacoTip_GSCallback
     if (type(cb) == "function") then cb(UNITS.mouseover.guid) end
+    pumpTimers() -- v1.2.1: trailing-flush the late-refresh debounce (frozen harness clock)
     local fullTxt = allText()
     check("recovery: GearScore returns after a full re-inspect",
         STD.string.find(fullTxt, "GearScore:", 1, true) ~= nil,

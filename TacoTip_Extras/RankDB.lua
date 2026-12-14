@@ -492,6 +492,92 @@ local function nonNegativeTriple(rawPoints)
     return points
 end
 
+-- v1.4.4 Tier-1 local-only Forever tree summary (never on the R;2 wire).
+-- Rebuilds { active = 1|2, entries = { {index, p1, p2, p3, name?, icon?} } }
+-- from individually plain-tested scalars: secrecy is tested before ANY index
+-- into the incoming tables and before ANY comparison/arithmetic on a value,
+-- and nothing is assigned wholesale from the caller's table. At most two
+-- entries survive, in incoming (lib) order; an entry with an invalid index or
+-- point cell is dropped, never zero-invented. icon arrives as a numeric
+-- fileID from the inspector lib and is stored as its decimal string.
+local function sanitizeForeverTrees(rawTrees)
+    if type(rawTrees) ~= "table" or Core.IsSecretValue(rawTrees) then
+        return nil
+    end
+    local rawEntries = rawTrees.entries
+    if type(rawEntries) ~= "table" or Core.IsSecretValue(rawEntries) then
+        return nil
+    end
+    local entries = {}
+    for idx = 1, #rawEntries do
+        if #entries >= 2 then
+            break
+        end
+        local entry = rawEntries[idx]
+        if type(entry) == "table" and not Core.IsSecretValue(entry) then
+            local eIndex, p1, p2, p3 = entry.index, entry.p1, entry.p2, entry.p3
+            local function plainPoints(v)
+                if type(v) ~= "number" or Core.IsSecretValue(v) then
+                    return nil
+                end
+                if v ~= v or v == math.huge or v == -math.huge then
+                    return nil
+                end
+                local floored = math.floor(v)
+                if floored < 0 or floored > 9999 then
+                    return nil
+                end
+                return floored
+            end
+            local cp1, cp2, cp3 = plainPoints(p1), plainPoints(p2), plainPoints(p3)
+            local cIndex = nil
+            if type(eIndex) == "number" and not Core.IsSecretValue(eIndex)
+                    and eIndex == eIndex and eIndex ~= math.huge and eIndex ~= -math.huge
+                    and eIndex == math.floor(eIndex) then
+                local flooredIndex = math.floor(eIndex)
+                if flooredIndex == 1 or flooredIndex == 2 then
+                    cIndex = flooredIndex
+                end
+            end
+            if cIndex ~= nil and cp1 ~= nil and cp2 ~= nil and cp3 ~= nil then
+                local cleanEntry = { index = cIndex, p1 = cp1, p2 = cp2, p3 = cp3 }
+                local cleanName = sanitizeDisplayString(entry.name, 32)
+                if cleanName then
+                    cleanEntry.name = cleanName
+                end
+                local iconRaw = entry.icon
+                if type(iconRaw) == "number" and not Core.IsSecretValue(iconRaw)
+                        and iconRaw >= 0 and iconRaw == iconRaw
+                        and iconRaw ~= math.huge and iconRaw ~= -math.huge then
+                    iconRaw = tostring(math.floor(iconRaw))
+                end
+                local cleanIcon = sanitizeString(iconRaw, 64)
+                if cleanIcon then
+                    cleanEntry.icon = cleanIcon
+                end
+                entries[#entries + 1] = cleanEntry
+            end
+        end
+    end
+    if #entries == 0 then
+        return nil
+    end
+    local rawActive = rawTrees.active
+    local active = nil
+    if type(rawActive) == "number" and not Core.IsSecretValue(rawActive)
+            and rawActive == rawActive and rawActive ~= math.huge and rawActive ~= -math.huge
+            and rawActive == math.floor(rawActive) then
+        local flooredActive = math.floor(rawActive)
+        if flooredActive == 1 or flooredActive == 2 then
+            active = flooredActive
+        end
+    end
+    if active == nil then
+        active = entries[1].index
+    end
+    return { active = active, entries = entries }
+end
+
 function RankDB.ValidateRecord(record)
     if type(record) ~= "table" then
         return nil, "record must be a table"
@@ -629,6 +715,34 @@ function RankDB.ValidateRecord(record)
     local rawPoints = type(record.talentPoints) == "table" and record.talentPoints or nil
     local talentPoints = nonNegativeTriple(rawPoints)
 
+    -- v1.4.4 Tier-1 local-only dataset extras (never on the R;2 wire, never
+    -- ranked or rendered), additive and nil-tolerant like the v1.4.2/v1.4.3
+    -- fields above: achievements is a lifetime counter merged as a monotonic
+    -- max; talentPoints2 is the INACTIVE group's triple (talentPoints stays
+    -- the active group's) and activeGroup is kept only alongside a stored
+    -- talentPoints, so a lone inactive triple never claims a group it cannot
+    -- be read against; foreverTrees is the sanitized Camelot tree summary.
+    local achievements = sanitizeNumber(record.achievements, 1, 9999999)
+    if achievements then
+        achievements = math.floor(achievements)
+    end
+    local rawPoints2 = type(record.talentPoints2) == "table" and record.talentPoints2 or nil
+    local talentPoints2 = nonNegativeTriple(rawPoints2)
+    local activeGroup = nil
+    if talentPoints ~= nil then
+        local agRaw = record.activeGroup
+        if type(agRaw) == "number" and not Core.IsSecretValue(agRaw)
+                and agRaw == agRaw and agRaw ~= math.huge and agRaw ~= -math.huge
+                and agRaw == math.floor(agRaw) then
+            local agFloored = math.floor(agRaw)
+            if agFloored == 1 or agFloored == 2 then
+                activeGroup = agFloored
+            end
+        end
+    end
+    local foreverTrees = sanitizeForeverTrees(record.foreverTrees)
+
+
     -- v1.4.2 local-only PvP dataset fields for external export. They are
     -- never serialized onto the R;2 wire and never rendered by the
     -- leaderboard UI; a peer record simply arrives without them and the
@@ -687,6 +801,10 @@ function RankDB.ValidateRecord(record)
         baseGs = baseGs,
         inspSpecID = inspSpecID,
         talentPoints = talentPoints,
+        achievements = achievements,
+        talentPoints2 = talentPoints2,
+        activeGroup = activeGroup,
+        foreverTrees = foreverTrees,
         comp = comp,
         ench = ench,
         gems = gems,
@@ -726,6 +844,14 @@ local function mergeEnrichmentOnExisting(existing, clean)
     if existing.baseGs == nil and clean.baseGs ~= nil then existing.baseGs = clean.baseGs end
     if existing.inspSpecID == nil and clean.inspSpecID ~= nil then existing.inspSpecID = clean.inspSpecID end
     if existing.talentPoints == nil and clean.talentPoints ~= nil then existing.talentPoints = clean.talentPoints end
+    -- v1.4.4 Tier-1: talentPoints2/activeGroup/foreverTrees mirror the
+    -- talentPoints fill-if-nil line above; achievements is a lifetime counter
+    -- and merges as a monotonic max like peakGs/honor counters below.
+    if existing.talentPoints2 == nil and clean.talentPoints2 ~= nil then existing.talentPoints2 = clean.talentPoints2 end
+    if existing.activeGroup == nil and clean.activeGroup ~= nil then existing.activeGroup = clean.activeGroup end
+    if existing.foreverTrees == nil and clean.foreverTrees ~= nil then existing.foreverTrees = clean.foreverTrees end
+    local curAchievements = math.max(tonumber(existing.achievements) or 0, tonumber(clean.achievements) or 0)
+    if curAchievements > 0 then existing.achievements = curAchievements end
     if existing.comp == nil and clean.comp ~= nil then existing.comp = clean.comp end
     if existing.ench == nil and clean.ench ~= nil then existing.ench = clean.ench end
     if existing.gems == nil and clean.gems ~= nil then existing.gems = clean.gems end
@@ -831,6 +957,11 @@ function RankDB.StoreRecord(record, realm)
         if clean.baseGs == nil and type(existing.baseGs) == "number" then clean.baseGs = existing.baseGs end
         if clean.inspSpecID == nil and type(existing.inspSpecID) == "number" then clean.inspSpecID = existing.inspSpecID end
         if clean.talentPoints == nil and type(existing.talentPoints) == "table" then clean.talentPoints = existing.talentPoints end
+        if clean.talentPoints2 == nil and type(existing.talentPoints2) == "table" then clean.talentPoints2 = existing.talentPoints2 end
+        if clean.activeGroup == nil and (existing.activeGroup == 1 or existing.activeGroup == 2) then clean.activeGroup = existing.activeGroup end
+        if clean.foreverTrees == nil and type(existing.foreverTrees) == "table" then clean.foreverTrees = existing.foreverTrees end
+        local mergedAchievements = math.max(tonumber(existing.achievements) or 0, tonumber(clean.achievements) or 0)
+        clean.achievements = mergedAchievements > 0 and mergedAchievements or nil
         if clean.comp == nil and type(existing.comp) == "number" then clean.comp = existing.comp end
         if clean.ench == nil and type(existing.ench) == "string" and existing.ench ~= "" then clean.ench = existing.ench end
         if clean.gems == nil and type(existing.gems) == "string" and existing.gems ~= "" then clean.gems = existing.gems end
@@ -875,6 +1006,10 @@ function RankDB.StoreRecord(record, realm)
         if clean.baseGs ~= nil then existing.baseGs = clean.baseGs end
         if clean.inspSpecID ~= nil then existing.inspSpecID = clean.inspSpecID end
         if clean.talentPoints ~= nil then existing.talentPoints = clean.talentPoints end
+        if clean.talentPoints2 ~= nil then existing.talentPoints2 = clean.talentPoints2 end
+        if clean.activeGroup ~= nil then existing.activeGroup = clean.activeGroup end
+        if clean.foreverTrees ~= nil then existing.foreverTrees = clean.foreverTrees end
+        if clean.achievements ~= nil then existing.achievements = clean.achievements end
         if clean.comp ~= nil then existing.comp = clean.comp end
         if clean.ench ~= nil then existing.ench = clean.ench end
         if clean.gems ~= nil then existing.gems = clean.gems end
@@ -1404,6 +1539,268 @@ function RankDB.GetGear(guid, realm)
     local out = { t = tonumber(row.t) or 0, ids = row.ids }
     if type(row.ench) == "string" and row.ench ~= "" then out.ench = row.ench end
     if type(row.gems) == "string" and row.gems ~= "" then out.gems = row.gems end
+    if type(row.ils) == "string" and row.ils ~= "" then out.ils = row.ils end
+    return out
+end
+
+-- Forever-gated SELF profile (v1.4.4, unreleased): lifetime Statistics
+-- snapshot + derived PaperDoll stats for the logged-in character only.
+-- TacoTipExtrasDB.selfProfile = { [realmKey] = { [guid] = {
+--   t = <server time>, stats = { [statID] = number },
+--   statNames = { [statID] = name }, derived = { ... } } } }
+-- Local-only SavedVariables: never on the R;2/D wire (SerializeRecord
+-- selects its 13 fields explicitly), never ranked or rendered, and no
+-- pruning -- rows exist only for characters actually logged into.
+-- Every field is rebuilt scalar-by-scalar from the caller's profile
+-- (defense in depth: the stored tables are never the caller's tables),
+-- secret-first: IsSecretValue is tested before any tonumber/compare/
+-- arithmetic/store, per the AGENTS.md secret rules.
+local SELF_PROFILE_MAX_STATS = 600
+local SELF_PROFILE_MAX_STAT_ID = 999999
+local SELF_PROFILE_MAX_STAT_VALUE = 1000000000000000 -- 1e15
+
+RankDB.SELF_PROFILE_MAX_STATS = SELF_PROFILE_MAX_STATS
+
+-- Derived field bounds: kind "big" -9999..9999999, "resistance"
+-- -9999..99999, "rating" rounded to 2dp, -9999..9999.
+local SELF_DERIVED_FIELDS = {
+    { name = "str", kind = "big" },
+    { name = "agi", kind = "big" },
+    { name = "sta", kind = "big" },
+    { name = "int", kind = "big" },
+    { name = "spi", kind = "big" },
+    { name = "attackPower", kind = "big" },
+    { name = "rangedAttackPower", kind = "big" },
+    { name = "armor", kind = "big" },
+    { name = "defense", kind = "big" },
+    { name = "spellPowerMin", kind = "big" },
+    { name = "spellPowerMax", kind = "big" },
+    { name = "spellHealing", kind = "big" },
+    { name = "spellPen", kind = "big" },
+    { name = "moveSpeed", kind = "big" },
+    { name = "resArcane", kind = "resistance" },
+    { name = "resFire", kind = "resistance" },
+    { name = "resFrost", kind = "resistance" },
+    { name = "resNature", kind = "resistance" },
+    { name = "resShadow", kind = "resistance" },
+    { name = "hitMelee", kind = "rating" },
+    { name = "hitSpell", kind = "rating" },
+    { name = "critMelee", kind = "rating" },
+    { name = "critRanged", kind = "rating" },
+    { name = "critSpell", kind = "rating" },
+    { name = "hasteMelee", kind = "rating" },
+    { name = "hasteRanged", kind = "rating" },
+    { name = "hasteSpell", kind = "rating" },
+    { name = "expertise", kind = "rating" },
+    { name = "armorPen", kind = "rating" },
+}
+
+local function selfProfileTableReadable(t)
+    if type(t) ~= "table" or Core.IsSecretValue(t) then
+        return false
+    end
+    local canAccessTbl = rawget(_G, "canaccesstable")
+    if type(canAccessTbl) == "function" then
+        local ok, accessible = pcall(canAccessTbl, t)
+        if not ok or accessible == false then
+            return false
+        end
+    end
+    return true
+end
+
+-- A plain stat id: secret-test BEFORE tonumber/compare (a secret string
+-- reports type "string", and ==/arithmetic on a secret raises). Numeric
+-- strings normalise to their integer id, matching the scanner's
+-- GetStatistic id handling.
+local function sanitizeSelfStatID(key)
+    if Core.IsSecretValue(key) then
+        return nil
+    end
+    local n = tonumber(key)
+    if not n or n ~= n or n == math.huge or n == -math.huge then
+        return nil
+    end
+    local id = math.floor(n)
+    if id < 1 or id > SELF_PROFILE_MAX_STAT_ID then
+        return nil
+    end
+    return id
+end
+
+-- Rebuild the three self-profile parts scalar-by-scalar. Returns nil
+-- parts when nothing survives, so minimal profiles pay no empty tables.
+local function rebuildSelfProfileFields(profile)
+    local cleanStats, cleanNames, cleanDerived
+    if type(profile) ~= "table" or not selfProfileTableReadable(profile) then
+        return nil, nil, nil
+    end
+
+    if selfProfileTableReadable(profile.stats) then
+        local collected = {}
+        local okIter = pcall(function()
+            for key, value in pairs(profile.stats) do
+                local id = sanitizeSelfStatID(key)
+                if id and collected[id] == nil then
+                    local n = sanitizeNumber(value, 0, SELF_PROFILE_MAX_STAT_VALUE)
+                    if n then
+                        collected[id] = math.floor(n)
+                    end
+                end
+            end
+        end)
+        if okIter and next(collected) ~= nil then
+            local ids = {}
+            for id in pairs(collected) do ids[#ids + 1] = id end
+            table.sort(ids)
+            cleanStats = {}
+            for i = 1, math.min(#ids, SELF_PROFILE_MAX_STATS) do
+                cleanStats[ids[i]] = collected[ids[i]]
+            end
+        end
+    end
+
+    if selfProfileTableReadable(profile.statNames) then
+        local collected = {}
+        local okIter = pcall(function()
+            for key, value in pairs(profile.statNames) do
+                local id = sanitizeSelfStatID(key)
+                if id and collected[id] == nil then
+                    -- A bad name drops the NAME only, never the numeric
+                    -- value: names are optional annotations (text-valued
+                    -- statistics stay identifiable through them), the same
+                    -- nil-omit precedent as faction/guildRank above.
+                    collected[id] = sanitizeDisplayString(value, 64)
+                end
+            end
+        end)
+        if okIter then
+            local ids = {}
+            for id, name in pairs(collected) do
+                if name then ids[#ids + 1] = id end
+            end
+            if #ids > 0 then
+                table.sort(ids)
+                cleanNames = {}
+                for i = 1, math.min(#ids, SELF_PROFILE_MAX_STATS) do
+                    cleanNames[ids[i]] = collected[ids[i]]
+                end
+            end
+        end
+    end
+
+    if selfProfileTableReadable(profile.derived) then
+        local raw = profile.derived
+        for _, field in ipairs(SELF_DERIVED_FIELDS) do
+            local minVal, maxVal = -9999, 9999999
+            if field.kind == "resistance" then
+                maxVal = 99999
+            elseif field.kind == "rating" then
+                maxVal = 9999
+            end
+            local n = sanitizeNumber(raw[field.name], -9999, 9999999)
+            if n then
+                if field.kind == "rating" then
+                    n = math.floor(n * 100 + 0.5) / 100
+                end
+                if n >= minVal and n <= maxVal then
+                    if not cleanDerived then cleanDerived = {} end
+                    cleanDerived[field.name] = n
+                end
+            end
+        end
+    end
+
+    return cleanStats, cleanNames, cleanDerived
+end
+
+local function getSelfProfileDB(realm)
+    local realmKey = getRealmKey(realm)
+    local g = _G
+    if type(g["TacoTipExtrasDB"]) ~= "table" then
+        g["TacoTipExtrasDB"] = {}
+    end
+    local root = g["TacoTipExtrasDB"]
+    if type(root["selfProfile"]) ~= "table" then
+        root["selfProfile"] = {}
+    end
+    if type(root["selfProfile"][realmKey]) ~= "table" then
+        root["selfProfile"][realmKey] = {}
+    end
+    return root["selfProfile"][realmKey], realmKey
+end
+
+function RankDB.StoreSelfProfile(realmKey, guid, profile)
+    if Core.IsSecretValue(guid) or type(guid) ~= "string" then
+        return false, "bad-guid"
+    end
+    local cleanGuid = guid:gsub("[%c;]", ""):match("^%s*(.-)%s*$") or ""
+    if cleanGuid == "" or #cleanGuid > 128 then
+        return false, "bad-guid"
+    end
+    if type(profile) ~= "table" then
+        return false, "bad-profile"
+    end
+    local cleanStats, cleanNames, cleanDerived = rebuildSelfProfileFields(profile)
+    if not cleanStats and not cleanNames and not cleanDerived then
+        return false, "empty"
+    end
+    local now = 0
+    local getServerTime = rawget(_G, "GetServerTime")
+    if type(getServerTime) == "function" then
+        local okNow, tNow = pcall(getServerTime)
+        if okNow and not Core.IsSecretValue(tNow) and type(tNow) == "number" then
+            now = math.floor(tNow)
+        end
+    end
+    local stamp = sanitizeNumber(profile.t, 0, now > 0 and (now + 300) or nil)
+    if type(stamp) == "number" and stamp > 0 then
+        stamp = math.floor(stamp)
+    else
+        stamp = now
+    end
+    local record = { t = stamp }
+    if cleanStats then record.stats = cleanStats end
+    if cleanNames then record.statNames = cleanNames end
+    if cleanDerived then record.derived = cleanDerived end
+    local db = getSelfProfileDB(realmKey)
+    db[cleanGuid] = record
+    return true
+end
+
+function RankDB.GetSelfProfile(realmKey, guid)
+    if Core.IsSecretValue(guid) or type(guid) ~= "string" or guid == "" then
+        return nil
+    end
+    local g = _G
+    if type(g["TacoTipExtrasDB"]) ~= "table" then
+        return nil
+    end
+    local selfProfile = g["TacoTipExtrasDB"].selfProfile
+    if type(selfProfile) ~= "table" then
+        return nil
+    end
+    local db = selfProfile[getRealmKey(realmKey)]
+    if type(db) ~= "table" then
+        return nil
+    end
+    local row = db[guid]
+    if type(row) ~= "table" then
+        return nil
+    end
+    local cleanStats, cleanNames, cleanDerived = rebuildSelfProfileFields(row)
+    if not cleanStats and not cleanNames and not cleanDerived then
+        return nil
+    end
+    local stamp = 0
+    if type(row.t) == "number" and not Core.IsSecretValue(row.t)
+            and row.t == row.t and row.t ~= math.huge and row.t ~= -math.huge and row.t > 0 then
+        stamp = math.floor(row.t)
+    end
+    local out = { t = stamp }
+    if cleanStats then out.stats = cleanStats end
+    if cleanNames then out.statNames = cleanNames end
+    if cleanDerived then out.derived = cleanDerived end
     return out
 end
 
@@ -1492,6 +1889,32 @@ local function sanitizeGearGems(raw)
     return table.concat(out, ",")
 end
 
+-- v1.4.4 Tier-1 local-only per-slot effective item level run, same strict
+-- per-pair discipline as sanitizeGearEnchants above: decimal slot a
+-- REQUIRED_SLOTS member, integer level 1..MAX_ILVL, first pair per slot wins,
+-- canonical ascending rebuild, nil when no pair survives. Never on the D wire.
+local function sanitizeGearIls(raw)
+    if type(raw) ~= "string" or raw == "" then return nil end
+    local allowed = gearSlotAllowed()
+    local seen = {}
+    for pair in raw:gmatch("[^,]+") do
+        local slotText, ilText = pair:match("^(%d+)=(%d+)$")
+        local slot, ilvl = tonumber(slotText), tonumber(ilText)
+        if slot and ilvl and allowed[slot] and ilvl >= 1 and ilvl <= MAX_ILVL
+                and ilvl == math.floor(ilvl) and seen[slot] == nil then
+            seen[slot] = ilvl
+        end
+    end
+    local out = {}
+    for _, slot in ipairs(RankDB.GEAR_SLOTS) do
+        if seen[slot] then
+            out[#out + 1] = slot .. "=" .. seen[slot]
+        end
+    end
+    if #out == 0 then return nil end
+    return table.concat(out, ",")
+end
+
 function RankDB.StoreGear(guid, t, ids, realm, extras)
     if Core.IsSecretValue(guid) or type(guid) ~= "string" then
         return false, "bad-guid"
@@ -1521,6 +1944,7 @@ function RankDB.StoreGear(guid, t, ids, realm, extras)
     end
     local cleanEnch = type(extras) == "table" and sanitizeGearEnchants(extras.ench) or nil
     local cleanGems = type(extras) == "table" and sanitizeGearGems(extras.gems) or nil
+    local cleanIls = type(extras) == "table" and sanitizeGearIls(extras.ils) or nil
     local db, realmKey = getGearDB(realm)
     local existing = db[clean]
     if type(existing) == "table" and type(existing.t) == "number" then
@@ -1528,10 +1952,11 @@ function RankDB.StoreGear(guid, t, ids, realm, extras)
             return false, "stale"
         end
         if stamp == existing.t and type(existing.ids) == "string" then
-            -- Equal-stamp rewrites still carry ench/gems: apply them here,
+            -- Equal-stamp rewrites still carry ench/gems/ils: apply them here,
             -- or a same-second recapture silently loses fresh extras.
             if cleanEnch then existing.ench = cleanEnch end
             if cleanGems then existing.gems = cleanGems end
+            if cleanIls then existing.ils = cleanIls end
             local slotMap = mapGearRun(existing.ids) or {}
             local changed = false
             for _, pair in ipairs(ordered) do
@@ -1567,6 +1992,7 @@ function RankDB.StoreGear(guid, t, ids, realm, extras)
         existing.t = stamp
         if cleanEnch then existing.ench = cleanEnch end
         if cleanGems then existing.gems = cleanGems end
+        if cleanIls then existing.ils = cleanIls end
         return true, "stored"
     end
     -- Enforce the documented capacity AT INSERT, not only at the next prune.
@@ -1604,6 +2030,11 @@ function RankDB.StoreGear(guid, t, ids, realm, extras)
         rowObj.gems = cleanGems
     elseif type(existing) == "table" and type(existing.gems) == "string" and existing.gems ~= "" then
         rowObj.gems = existing.gems
+    end
+    if cleanIls then
+        rowObj.ils = cleanIls
+    elseif type(existing) == "table" and type(existing.ils) == "string" and existing.ils ~= "" then
+        rowObj.ils = existing.ils
     end
     db[clean] = rowObj
 

@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.2.0"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.2.1"
 
 
 
@@ -492,6 +492,14 @@ local safeUnitIsPVP = TT.safeUnitIsPVP
 ---@field ownerUnitGUID string|nil     -- GUID of the tooltip owner's unit frame token
 ---@field ownerUnitToken string|nil    -- Unit token of the tooltip owner's frame (e.g. "party1")
 ---@field wideBottomPadding number|nil -- desired bottom padding (px) for active wide_style unit tooltip
+---@field pendingReserveRows number|nil -- rows reserved while GearScore/Pawn/talent data is in flight (v1.2.1)
+---@field pendingReserveGUID string|nil -- GUID the pending reserve belongs to
+---@field pendingReserveAnchorGUID string|nil -- GUID the pending-reserve TTL anchor was set for
+---@field pendingReserveSince number|nil -- GetTime() when the pending reserve anchored for AnchorGUID
+---@field lateRefreshTimer table|nil    -- cancellable NewTimer handle (trailing late-refresh debounce)
+---@field lateRefreshAt number|nil      -- GetTime() of the last late refresh (burst-window stamp)
+---@field lateRefreshGUID string|nil    -- GUID of the last late refresh (burst-window stamp)
+---@field lateRefreshUseUpdater boolean|nil -- refresh path of the pending/immediate late refresh
 ---@field inTooltipRefreshShow boolean|nil -- re-entrancy guard around layout refresh Show()
 ---@field itemTooltip boolean|nil        -- Forever: tooltip currently holds item content from post-call
 ---@field itemStyledForShow boolean|nil  -- Forever: item post-call already styled fonts and border for pending Show()
@@ -3426,6 +3434,92 @@ local function refreshUnitTooltip(ttUnit, useTooltipUpdater)
     return GameTooltip:SetUnit(ttUnit)
 end
 
+-- Trailing debounce for late refreshes (GearScore item-load completions and
+-- library inspect events). An isolated late event renders immediately, as
+-- before; a burst landing inside REFRESH_WINDOW of the last late refresh is
+-- coalesced into ONE trailing render, so a hover does not rebuild the whole
+-- tooltip once per arriving item. guid arguments are plain, secret-guarded
+-- GUIDs from the callers and are revalidated against the live tooltip at
+-- fire time.
+do
+    local REFRESH_WINDOW = 0.25
+
+    local function firePendingRefresh()
+        local state = getTooltipState(GameTooltip)
+        state.lateRefreshTimer = nil
+        if (not TT.IsTooltipActiveForRefresh(GameTooltip)) then
+            state.lateRefreshGUID = nil
+            return
+        end
+        local u = resolveTooltipUnit(GameTooltip)
+        if (not u) then
+            state.lateRefreshGUID = nil
+            return
+        end
+        local g = state.lateRefreshGUID
+        if (type(g) == "nil" or not safeEquals(safeUnitGUID(u), g)) then
+            state.lateRefreshGUID = nil
+            return
+        end
+        local now = (type(GetTime) == "function") and GetTime() or 0
+        state.lateRefreshAt = (type(now) == "number" and now > 0) and now or nil
+        state.lateRefreshGUID = g
+        local ok, err = pcall(refreshUnitTooltip, u, state.lateRefreshUseUpdater == true)
+        if (not ok and err) then
+            TT:RecordError("LateRefresh", err)
+        end
+    end
+
+    function TT.schedulePendingUnitRefresh(ttUnit, guid, useUpdater)
+        -- useUpdater preserves each caller's original refresh path: the
+        -- GearScore callback re-drives UpdateTooltip, the inspect event goes
+        -- through RefreshData/SetUnit. Only the timing is coalesced.
+        local state = getTooltipState(GameTooltip)
+        local now = (type(GetTime) == "function") and GetTime() or 0
+        local plainGUID = (type(guid) ~= "nil" and not TT.isSecretValue(guid)) and guid or nil
+        if (plainGUID ~= nil and type(NewTimer) == "function") then
+            local busy = (state.lateRefreshTimer ~= nil)
+            local recent = (type(now) == "number" and now > 0 and type(state.lateRefreshAt) == "number"
+                and state.lateRefreshGUID == plainGUID and (now - state.lateRefreshAt) >= 0
+                and (now - state.lateRefreshAt) < REFRESH_WINDOW)
+            if (busy or recent) then
+                if (state.lateRefreshTimer) then
+                    pcall(function() state.lateRefreshTimer:Cancel() end)
+                    state.lateRefreshTimer = nil
+                end
+                state.lateRefreshGUID = plainGUID
+                state.lateRefreshUseUpdater = (useUpdater == true) and true or nil
+                local timer
+                timer = NewTimer(REFRESH_WINDOW, function()
+                    firePendingRefresh()
+                end)
+                state.lateRefreshTimer = timer
+                return
+            end
+        end
+        state.lateRefreshAt = (type(now) == "number" and now > 0) and now or nil
+        state.lateRefreshGUID = plainGUID
+        state.lateRefreshUseUpdater = (useUpdater == true) and true or nil
+        local ok, err = pcall(refreshUnitTooltip, ttUnit, useUpdater == true)
+        if (not ok and err) then
+            TT:RecordError("LateRefresh", err)
+        end
+    end
+
+    function TT.cancelPendingUnitRefresh()
+        local state = getTooltipState(GameTooltip)
+        if (state.lateRefreshTimer) then
+            pcall(function() state.lateRefreshTimer:Cancel() end)
+            state.lateRefreshTimer = nil
+        end
+        -- The stamp pair (lateRefreshAt/lateRefreshGUID) deliberately survives:
+        -- handleTooltipSetUnit runs at the head of EVERY render, including the
+        -- render a late refresh itself drives, so clearing it there would erase
+        -- the stamp that render just set and no burst could ever coalesce.
+        -- A GUID mismatch or window expiry makes a stale stamp inert.
+    end
+end
+
 -- Re-entrancy guard for the GearScore completion callback.
 --
 -- itemcacheCB (gearscore.lua) and its Pawn twin fire this once an item load
@@ -3532,14 +3626,14 @@ do
             warmPawnScoreMemoForGUID(guid, false)
             return
         end
-        -- pcall both branches and clear the guard unconditionally: this is a global
+        -- The scheduling call pcall's the refresh itself: this is a global
         -- callback reached from the item-load path, and a throw here would either
         -- leave the guard latched (silently killing every later callback) or
-        -- surface as an unrelated error from deep inside a load handler.
-        local ok, err = pcall(refreshUnitTooltip, ttUnit, true)
-        if (not ok and err) then
-            TT:RecordError("GSCallback", err)
-        end
+        -- surface as an unrelated error from deep inside a load handler. The
+        -- scheduler coalesces GearScore/Pawn/inspect arrivals landing in the
+        -- same burst into one trailing render; an isolated completion renders
+        -- immediately (warming branches above are unchanged).
+        TT.schedulePendingUnitRefresh(ttUnit, ttGUID, true)
     end
 
     function TacoTip_GSCallback(guid)
@@ -4420,6 +4514,7 @@ do
     end
 
     function TT._appendUnitTalentLines(tooltip, tooltipUnit, guid, class, wide_style)
+        local talentPending = 0
         if (TacoTipConfig.show_talents and not isForever) then
             applySpecializationIcon(tooltip, nil)
             local x1, x2, x3 = 0, 0, 0
@@ -4440,6 +4535,7 @@ do
             local active = CI:GetActiveTalentGroup(guid) or 1
 
             if (active == 2) then
+                if (not spec2) then talentPending = 1 end
                 if (spec2) then
                     local specText = formatSpecializationText(class, spec2, y1, y2, y3, nil, name2, icon2)
                     if (wide_style) then
@@ -4459,6 +4555,7 @@ do
                     end
                 end
             elseif (active == 1) then
+                if (not spec1) then talentPending = 1 end
                 if (spec1) then
                     local specText = formatSpecializationText(class, spec1, x1, x2, x3, nil, name1, icon1)
                     if (wide_style) then
@@ -4516,8 +4613,17 @@ do
                         end
                     end
                 end
+            else
+                -- Self needs no reserve: its trait config is local, and a
+                -- client/harness without a Camelot trait model is permanently
+                -- entry-less for it, which would otherwise reserve on every
+                -- self render.
+                if (not TT.safeEquals(guid, TT.safeUnitGUID("player"))) then
+                    talentPending = 1
+                end
             end
         end
+        return talentPending
     end
 
     function TT._appendUnitZoneRow(tooltip, tooltipUnit, wide_style)
@@ -5050,7 +5156,7 @@ local function onTooltipSetUnit(tooltip, data)
                         GRAY_FONT_COLOR.b)
                 end
             end
-            TT._appendUnitTalentLines(tooltip, tooltipUnit, guid, class, wide_style)
+            local talentPendingRows = TT._appendUnitTalentLines(tooltip, tooltipUnit, guid, class, wide_style) or 0
             if (TacoTipConfig.show_separators) then
                 if (wide_style) then
                     addLineDouble(" ", " ", GRAY_FONT_COLOR.r, GRAY_FONT_COLOR.g, GRAY_FONT_COLOR.b, GRAY_FONT_COLOR.r,
@@ -5065,6 +5171,8 @@ local function onTooltipSetUnit(tooltip, data)
             local needPawnScore = (isPawnLoaded and TT_PAWN and TT_PAWN.GetScore and TacoTipConfig.show_pawn_player)
                 and true or false
             local scoreData, items, scoreNow, retryDue, pawnDue
+            local gsPending = false
+            local pawnPending = false
             local warmedThisRender = false
             if ((needGsScore or needPawnScore) and guid) then
                 scoreData = (CI and type(CI.GetUnitData) == "function") and CI:GetUnitData(guid) or nil
@@ -5103,6 +5211,28 @@ local function onTooltipSetUnit(tooltip, data)
                             TT:WarmGearItemData(guid)
                             warmedThisRender = true
                         end
+                    end
+                end
+                if (gearscore == 0 and type(guid) ~= "nil") then
+                    if (isSelf) then
+                        if (warmedThisRender) then gsPending = true end
+                    elseif (type(scoreData) == "nil") then
+                        local inspectPendingForGuid = warmedThisRender == true
+                        if (not inspectPendingForGuid and CI and type(CI.GetInspectStats) == "function") then
+                            local okStats, stats = pcall(CI.GetInspectStats, CI)
+                            if (okStats and type(stats) == "table" and type(stats.pendingGUID) ~= "nil"
+                                    and not TT.isSecretValue(stats.pendingGUID)
+                                    and TT.safeEquals(stats.pendingGUID, guid)) then
+                                inspectPendingForGuid = true
+                            end
+                        end
+                        if (inspectPendingForGuid) then gsPending = true end
+                    elseif (scoreData.incomplete == true) then
+                        local exhausted = (scoreData.retryPending == false
+                            and type(scoreData.failedUntil) == "number"
+                            and not TT.isSecretValue(scoreData.failedUntil)
+                            and type(scoreNow) == "number" and scoreData.failedUntil > scoreNow)
+                        if (not exhausted) then gsPending = true end
                     end
                 end
                 if (gearscore > 0) then
@@ -5166,6 +5296,7 @@ local function onTooltipSetUnit(tooltip, data)
                             end
                         elseif (pReady == false) then
                             if (not skipUnpopulatedCache) then
+                                pawnPending = true
                                 TT.notePawnRetry(guid, scoreNow)
                                 if (not warmedThisRender) then
                                     TT:WarmGearItemData(guid)
@@ -5190,6 +5321,24 @@ local function onTooltipSetUnit(tooltip, data)
                         addLineSingle(string.format("Pawn: %s%.2f (%s)|r", specColor, pawnScore, specName), 1, 1, 1)
                     end
                 end
+            end
+            local pendingReserveRows = talentPendingRows
+            if (gsPending) then
+                pendingReserveRows = pendingReserveRows
+                    + ((wide_style and 1) or (mini_style and 0) or (TacoTipConfig.show_ilvl_inline and 1 or 2))
+            end
+            if (pawnPending) then
+                pendingReserveRows = pendingReserveRows + (mini_style and 0 or 1)
+            end
+            if (mini_style and (gsPending or pawnPending)) then
+                pendingReserveRows = pendingReserveRows + 1
+            end
+            if (pendingReserveRows > 0 and type(guid) ~= "nil" and not TT.isSecretValue(guid)) then
+                state.pendingReserveRows = pendingReserveRows
+                state.pendingReserveGUID = guid
+            else
+                state.pendingReserveRows = nil
+                state.pendingReserveGUID = nil
             end
             if (miniText ~= "") then
                 addLineSingle(miniText, 1, 1, 1)
@@ -5412,23 +5561,39 @@ local function onTooltipSetUnit(tooltip, data)
         tipState.unitFontsAppliedForShow = nil
     end
 
-    local wideBottomPad = 0
-    if (wide_style) then
-        local fontSize = (TacoTipConfig and TacoTipConfig.tooltip_font_size) or 12
-        wideBottomPad = 4 + math.max(0, math.floor((fontSize - 12) * 0.5))
-        -- No per-appended-row reserve belongs here. v1.0.7 first shipped
-        -- wideBottomPad + linesToAddCount * (fontSize + 2) for Forever, on the
-        -- theory that the client measured the box from the C_TooltipInfo lines
-        -- before our post-call appended the Pawn/iLvl rows. Operator-confirmed
-        -- in game (2026-11-17): that reserve rendered as a blank band exactly
-        -- as tall as the appended rows inside the border. The rows ARE in the
-        -- measured height by layout time -- on Forever the pipeline is
-        -- ProcessLines -> post-calls -> Show (TooltipDataHandler.lua:292-300),
-        -- and every already-shown re-render ends with the guarded Show() refit
-        -- below -- so a count-driven pad double-counts them. The base pad alone
-        -- is what keeps the border off the last row; it is identical on every
-        -- client family (see TT:ApplyTooltipBottomPadding).
+    -- Bottom pad: the base pad (wide only) plus a reserve for rows that are
+    -- ABSENT but expected (GearScore/Pawn/talents still in flight), so the
+    -- border does not jump when they land. v1.0.7 reserved for PRESENT rows
+    -- (wideBottomPad + linesToAddCount * (fontSize + 2), Forever only): those
+    -- rows are already in the measured height by layout time -- ProcessLines
+    -- -> post-calls -> Show on Forever (TooltipDataHandler.lua:292-300), plus
+    -- the guarded Show() refit below -- so a count-driven pad double-counts
+    -- them and draws a blank band (operator-confirmed 2026-11-17; the harness
+    -- pins pad == base with rows present). The reserve therefore applies only
+    -- to absent-but-expected rows, is anchored per GUID, and carries a 4s TTL
+    -- (classic inspect timeout is 3s, plus item loads) after which the pad
+    -- returns to base even if the data is still pending.
+    local fontSize = (TacoTipConfig and TacoTipConfig.tooltip_font_size) or 12
+    local basePad = wide_style and (4 + math.max(0, math.floor((fontSize - 12) * 0.5))) or 0
+    local reserveRows = 0
+    local pendingRows = tipState.pendingReserveRows
+    if (type(pendingRows) == "number" and pendingRows > 0 and type(guid) ~= "nil"
+            and not TT.isSecretValue(guid) and TT.safeEquals(tipState.pendingReserveGUID, guid)) then
+        local now = (type(GetTime) == "function") and GetTime() or 0
+        if (tipState.pendingReserveAnchorGUID ~= guid) then
+            tipState.pendingReserveAnchorGUID = guid
+            tipState.pendingReserveSince = now
+        end
+        if (type(now) ~= "number" or now <= 0 or (now - (tipState.pendingReserveSince or now)) <= 4) then
+            reserveRows = pendingRows
+        end
+    else
+        tipState.pendingReserveAnchorGUID = nil
+        tipState.pendingReserveSince = nil
+        tipState.pendingReserveGUID = nil
+        tipState.pendingReserveRows = nil
     end
+    local wideBottomPad = basePad + reserveRows * (fontSize + 2)
     tipState.wideBottomPadding = (wideBottomPad > 0) and wideBottomPad or nil
     TT:ApplyTooltipBottomPadding(tooltip, wideBottomPad)
 
@@ -5466,6 +5631,7 @@ end
 
 local function handleTooltipSetUnit(tooltip, data)
     cancelDelayedTooltip(tooltip)
+    TT.cancelPendingUnitRefresh()
     if (not tooltip) then
         return
     end
@@ -7908,7 +8074,7 @@ local function onEvent(self, event, ...)
                     st.inspectRenderTime = now
                     st.inspectRenderRev = rev
                     st.inspectRenderComplete = isCompleteSnapshot
-                    refreshUnitTooltip(ttUnit)
+                    TT.schedulePendingUnitRefresh(ttUnit, guid)
                 end
             elseif (event == "INVENTORY_READY" and invData and not invData.incomplete and invData.items
                     and type(TT.warmBackgroundScoresForGUID) == "function") then
@@ -8014,7 +8180,7 @@ do
                     end
                     local clientTag = (CI and CI.GetClientLabel and CI:GetClientLabel()) or "WoW"
                     tooltip:AddLine(string.format("|cff59f0dcTacoTip|r |cffffb81cv%s|r",
-                        tostring(addOnVersion or "1.2.0")))
+                        tostring(addOnVersion or "1.2.1")))
                     tooltip:AddLine("|cff9ca3af" .. tostring(clientTag) .. "|r", 0.7, 0.72, 0.75)
                     if (TT.GetPlayerProgression) then
                         local okProg, rec = pcall(TT.GetPlayerProgression, TT)

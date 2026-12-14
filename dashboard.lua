@@ -6033,6 +6033,24 @@ end
 local whatsNewFrame
 local WHATS_NEW_RELEASES = {
     {
+        version = "1.2.1",
+        date = "2026-12-14",
+        headline = "Tooltip Smoothing: No More Height Jumps",
+        summary = "Tooltips hold their height steady while GearScore, Pawn, and talent data is still loading, and bursts of late completions now rebuild once instead of on every arrival.",
+        items = {
+            {
+                tag = "NEW",
+                title = "Pending Height Reserve",
+                desc = "While score or talent rows are still in flight, the tooltip reserves space for them (per player, expiring after 4 seconds) so the border stays put when they land. Rows already on screen are never double-counted, and a genuine zero score reserves nothing.",
+            },
+            {
+                tag = "FIX",
+                title = "Coalesced Late Refreshes",
+                desc = "Item-load and inspect completions landing in a burst rebuild the tooltip once after a short trailing pause instead of once per arrival. A single completion still renders immediately, exactly as before.",
+            },
+        },
+    },
+    {
         version = "1.2.0",
         date = "2026-12-13",
         headline = "600,000+ Downloads & Diagnostics Format v4",

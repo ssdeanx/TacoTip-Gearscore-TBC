@@ -1930,8 +1930,8 @@ end
 check(REALG.io.open(ROOT .. "/" .. ADDON_NAME .. ".toc", "r") ~= nil,
     "TOC filename equals add-on folder name",
     "WoW requires it; a mismatch means the add-on never loads at all")
-check(tocMeta.Version == "1.4.3",
-    "TOC ## Version is 1.4.3", "got " .. tostring(tocMeta.Version))
+check(tocMeta.Version == "1.4.4",
+    "TOC ## Version is 1.4.4", "got " .. tostring(tocMeta.Version))
 check(tocMeta.Dependencies == "TacoTip",
     "TOC ## Dependencies is TacoTip", "got " .. tostring(tocMeta.Dependencies))
 check(tocMeta.SavedVariables == "TacoTipExtrasDB",
@@ -13200,35 +13200,150 @@ do
                 fireScript(GameTooltipFrame, drive134)
             end
 
-            -- 4a. RefreshIfBound prefers RefreshData() over SetUnit() when GetPrimaryTooltipInfo returns a table
-            setUnitCalls, refreshCalls = 0, 0
-            local didRefresh = Tooltips134.RefreshIfBound(rfGuid)
+            -- v1.4.4 trailing debounce: capture C_Timer.After so scheduled
+            -- refreshes flush deterministically. The mock returns a boolean
+            -- handle on purpose -- superseded callbacks must invalidate by
+            -- the production generation token, not by handle identity.
+            local debounceTimers = {}
+            local savedAfterDebounce = REALG.C_Timer and REALG.C_Timer.After
+            REALG.C_Timer = REALG.C_Timer or {}
+            REALG.C_Timer.After = function(delay, cb)
+                if type(cb) == "function" then
+                    debounceTimers[#debounceTimers + 1] = { delay = delay, cb = cb }
+                end
+                return true
+            end
+            local function flushDebounceTimers()
+                local pending = debounceTimers
+                debounceTimers = {}
+                for _, t in ipairs(pending) do
+                    if t.delay == 0.25 then t.cb() end
+                end
+            end
 
-            -- 4a2. Inbound "R" sync for the currently bound player triggers RefreshIfBound
-            local rCallsBefore = refreshCalls
+            -- 4a. Isolated RefreshIfBound after a quiet window refreshes
+            -- immediately and prefers RefreshData() over SetUnit() when
+            -- GetPrimaryTooltipInfo returns a table. Settle first: earlier
+            -- fixture activity may have left a trailing timer pending (the
+            -- base mock swallows its callback), so flush one refresh, then
+            -- step the clock past the window before measuring.
+            Tooltips134.RefreshIfBound(rfGuid)
+            flushDebounceTimers()
+            setUnitCalls, refreshCalls = 0, 0
+            tClock = tClock + 1
+            local didRefresh = Tooltips134.RefreshIfBound(rfGuid)
+            check(didRefresh == true and refreshCalls == 1 and setUnitCalls == 0,
+                "v1.4.4 isolated RefreshIfBound refreshes immediately when idle via RefreshData() instead of SetUnit()",
+                ("did=%s refresh=%s setUnit=%s"):format(
+                    tostring(didRefresh), tostring(refreshCalls), tostring(setUnitCalls)))
+
+            -- 4a2. Idle refresh still bails on nil GetPrimaryTooltipInfo()
+            -- (the v1.3.4 pin, now taken on the immediate path again by
+            -- advancing the clock past the debounce window first).
+            primaryInfoVal = nil
+            tClock = tClock + 1
+            local skippedNilInfo = Tooltips134.RefreshIfBound(rfGuid)
+            primaryInfoVal = { getterName = "GetUnit" }
+            check(skippedNilInfo == false and refreshCalls == 1,
+                "v1.3.4 Tooltips.refreshBinding bails on nil GetPrimaryTooltipInfo()",
+                ("nilSkip=%s refresh=%s"):format(
+                    tostring(skippedNilInfo), tostring(refreshCalls)))
+
+            -- Re-bind tooltip before FadeOut check (since skippedNilInfo cleared the stale binding)
+            fireScript(GameTooltipFrame, "OnHide")
+            fireScript(GameTooltipFrame, "OnTooltipCleared")
+            prevSetUnitRF(GameTooltipFrame, "target")
+            GameTooltipFrame:AddLine("RefreshTarget")
+            GameTooltipFrame:AddLine("Level 60")
+            GameTooltipFrame:Show()
+            fireScript(GameTooltipFrame, "OnShow")
+            if TOOLTIP_SHAPE == "mainline" and type(REALG.__ttUnitPostCalls) == "table" and #REALG.__ttUnitPostCalls > 0 then
+                REALG.__ttUnitPostCalls[#REALG.__ttUnitPostCalls](GameTooltipFrame, { guid = rfGuid })
+            else
+                fireScript(GameTooltipFrame, drive134)
+            end
+
+            -- 4a3. Poll gate (poll driver only): bind through the poll itself
+            -- so pollArmed is live, stage a new rank record (which schedules
+            -- a trailing refresh via RefreshIfBound), then prove the next
+            -- poll tick does not render the staged generation ahead of the
+            -- trailing fire.
+            if EXPECTED_DRIVER == "poll" then
+                fireScript(GameTooltipFrame, "OnHide")
+                fireScript(GameTooltipFrame, "OnTooltipCleared")
+                prevSetUnitRF(GameTooltipFrame, "target")
+                GameTooltipFrame:AddLine("RefreshTarget")
+                GameTooltipFrame:AddLine("Level 60")
+                GameTooltipFrame:Show()
+                fireScript(GameTooltipFrame, "OnShow")
+                fireScript(GameTooltipFrame, "OnUpdate")
+                local pollRendersBefore = Tooltips134.GetDriverState().renders
+                local pollLinesBefore = #GAME_TOOLTIP_ADDED
+                local pWire = RankSync134.SerializeRecord({
+                    guid = rfGuid,
+                    name = "RefreshTarget",
+                    classID = 7,
+                    specID = 0,
+                    gs = 2960,
+                    ilvl = 124,
+                    timestamp = tEpoch + 9,
+                })
+                RankSync134.HandlePayload(pWire or "", "GUILD", "WirePeer")
+                fireScript(GameTooltipFrame, "OnUpdate")
+                check(Tooltips134.GetDriverState().renders == pollRendersBefore
+                        and #GAME_TOOLTIP_ADDED == pollLinesBefore,
+                    "v1.4.4 poll tick defers staged generations while a debounce refresh is pending",
+                    ("rendersBefore=%s rendersNow=%s linesBefore=%s linesNow=%s pollArmed=%s"):format(
+                        tostring(pollRendersBefore), tostring(Tooltips134.GetDriverState().renders),
+                        tostring(pollLinesBefore), tostring(#GAME_TOOLTIP_ADDED),
+                        tostring(Tooltips134.GetDriverState().pollArmed)))
+                flushDebounceTimers()
+            end
+
+            -- 4a4. Burst within the debounce window (RefreshIfBound x2 plus
+            -- an inbound "R" sync notification) collapses to exactly one
+            -- trailing RefreshData() on timer flush.
+            local burstBefore = refreshCalls
+            Tooltips134.RefreshIfBound(rfGuid)
+            Tooltips134.RefreshIfBound(rfGuid)
             local rWire = RankSync134.SerializeRecord({
                 guid = rfGuid,
                 name = "RefreshTarget",
                 classID = 7,
                 specID = 0,
-                gs = 2950,
-                ilvl = 123,
-                timestamp = tEpoch + 5,
+                gs = 2970,
+                ilvl = 125,
+                timestamp = tEpoch + 12,
             })
             RankSync134.HandlePayload(rWire or "", "GUILD", "WirePeer")
-            check(refreshCalls == rCallsBefore + 1,
-                "v1.3.4 RankSync inbound R record notifies bound tooltip via RefreshIfBound",
-                ("before=%s after=%s"):format(tostring(rCallsBefore), tostring(refreshCalls)))
+            check(refreshCalls == burstBefore,
+                "v1.4.4 RefreshIfBound/RankSync burst defers RefreshData while the trailing timer is pending",
+                ("before=%s after=%s"):format(tostring(burstBefore), tostring(refreshCalls)))
+            flushDebounceTimers()
+            check(refreshCalls == burstBefore + 1,
+                "v1.4.4 burst collapses to exactly one trailing RefreshData() on timer flush",
+                ("before=%s after=%s"):format(tostring(burstBefore), tostring(refreshCalls)))
 
-            primaryInfoVal = nil
-            local skippedNilInfo = Tooltips134.RefreshIfBound(rfGuid)
-            primaryInfoVal = { getterName = "GetUnit" }
-            check(didRefresh == true and setUnitCalls == 0 and skippedNilInfo == false,
-                "v1.3.4 Tooltips.refreshBinding uses RefreshData() instead of SetUnit() and bails on nil GetPrimaryTooltipInfo()",
-                ("did=%s refresh=%s setUnit=%s nilSkip=%s"):format(
-                    tostring(didRefresh), tostring(refreshCalls), tostring(setUnitCalls), tostring(skippedNilInfo)))
+            -- 4a5. GUID change during the window: the trailing fire routes
+            -- through refreshBinding's GUID revalidation and must not
+            -- refresh. Restores UnitGUID afterwards; the binding is gone,
+            -- so 4b re-binds below.
+            local guidBefore = refreshCalls
+            Tooltips134.RefreshIfBound(rfGuid)
+            local savedUnitGUIDRF = REALG.UnitGUID
+            REALG.UnitGUID = function(u)
+                if u == "player" then return "Player-1407-00000001" end
+                if u == "target" then return "Player-1407-00009999" end
+                return nil
+            end
+            flushDebounceTimers()
+            REALG.UnitGUID = savedUnitGUIDRF
+            check(refreshCalls == guidBefore,
+                "v1.4.4 GUID change during debounce window makes trailing fire a no-stale-refresh no-op",
+                ("before=%s after=%s"):format(tostring(guidBefore), tostring(refreshCalls)))
 
-            -- Re-bind tooltip before FadeOut check (since skippedNilInfo cleared the stale binding)
+            -- Re-bind tooltip before FadeOut check (the GUID-change pin's
+            -- trailing fire cleared the stale binding)
             fireScript(GameTooltipFrame, "OnHide")
             fireScript(GameTooltipFrame, "OnTooltipCleared")
             prevSetUnitRF(GameTooltipFrame, "target")
@@ -13335,6 +13450,7 @@ do
             GameTooltipFrame.RefreshData = prevRefreshRF
             GameTooltipFrame.GetPrimaryTooltipInfo = prevPrimaryRF
             GameTooltipFrame.FadeOut = prevFadeRF
+            if REALG.C_Timer then REALG.C_Timer.After = savedAfterDebounce end
             REALG.hooksecurefunc = savedHookSecure
             Tooltips134.Shutdown()
             Tooltips134.Initialize(Core134.GetSettings())
@@ -14371,7 +14487,589 @@ do
                 and secretRow.pvpFlagged == nil,
                 "v1.4.2 secret PvP values are never stored")
         end
+
+        -- v1.4.4 — Tier-1 local-only per-character storage pins:
+        -- achievements, talentPoints2 + activeGroup, foreverTrees, gear ils.
+        -- All local-only (never on the R;2 or D wire, never rendered);
+        -- absent on legacy/minimal rows and preserved across peer updates.
+        do
+            local RankDB = namespace.RankDB
+            local t1Realm = "Tier1Realm"
+            local t1Guid = "Player-44-T1A"
+            RankDB.StoreRecord({
+                guid = t1Guid, name = "TierHero", class = "SHAMAN", classID = 7,
+                gs = 3000, ilvl = 150.0, timestamp = 1700010000,
+                achievements = 15250,
+                talentPoints = { 5, 40, 0 }, talentPoints2 = { 45, 0, 0 },
+                activeGroup = 2,
+                foreverTrees = {
+                    active = 2,
+                    entries = {
+                        { index = 2, name = "Enhancement", icon = 136052, p1 = 40, p2 = 5, p3 = 0 },
+                        { index = 1, name = "Elemental", icon = "136075", p1 = 0, p2 = 10, p3 = 35 },
+                        { index = 1, name = "ExtraTree", p1 = 1, p2 = 1, p3 = 1 },
+                    },
+                },
+            }, t1Realm)
+            local t1Row = RankDB.GetRecord(t1Guid, t1Realm)
+            check(type(t1Row) == "table"
+                and t1Row.achievements == 15250
+                and t1Row.talentPoints[1] == 5 and t1Row.talentPoints[2] == 40
+                and t1Row.talentPoints2[1] == 45 and t1Row.talentPoints2[2] == 0
+                and t1Row.talentPoints2[3] == 0
+                and t1Row.activeGroup == 2
+                and type(t1Row.foreverTrees) == "table"
+                and t1Row.foreverTrees.active == 2
+                and #t1Row.foreverTrees.entries == 2
+                and t1Row.foreverTrees.entries[1].index == 2
+                and t1Row.foreverTrees.entries[1].name == "Enhancement"
+                and t1Row.foreverTrees.entries[1].icon == "136052"
+                and t1Row.foreverTrees.entries[1].p1 == 40
+                and t1Row.foreverTrees.entries[2].name == "Elemental"
+                and t1Row.foreverTrees.entries[2].p3 == 35,
+                "v1.4.4 RankDB persists Tier-1 achievements/talentPoints2/activeGroup/foreverTrees (icon stored as string, entries capped at 2)",
+                "ach=" .. tostring(t1Row and t1Row.achievements))
+
+            -- Minimal peer update (no Tier-1 fields) preserves them all.
+            RankDB.StoreRecord({
+                guid = t1Guid, name = "TierHero", class = "SHAMAN", classID = 7,
+                gs = 3100, ilvl = 152.0, timestamp = 1700011000,
+            }, t1Realm)
+            local t1Merged = RankDB.GetRecord(t1Guid, t1Realm)
+            check(t1Merged ~= nil and t1Merged.achievements == 15250
+                and t1Merged.talentPoints2[1] == 45 and t1Merged.activeGroup == 2
+                and type(t1Merged.foreverTrees) == "table"
+                and t1Merged.foreverTrees.entries[1].name == "Enhancement",
+                "v1.4.4 minimal peer update preserves Tier-1 fields")
+
+            -- Older packet: achievements monotonic max holds, stored triples
+            -- and tree summary are not rolled back (fill-if-nil on this path).
+            RankDB.StoreRecord({
+                guid = t1Guid, name = "TierHero", class = "SHAMAN", classID = 7,
+                gs = 3200, ilvl = 154.0, timestamp = 1700009000,
+                achievements = 100, talentPoints2 = { 1, 1, 1 }, activeGroup = 1,
+                foreverTrees = { active = 1, entries = {
+                    { index = 1, name = "OldTree", p1 = 9, p2 = 9, p3 = 9 } } },
+            }, t1Realm)
+            local t1Older = RankDB.GetRecord(t1Guid, t1Realm)
+            check(t1Older ~= nil and t1Older.achievements == 15250
+                and t1Older.talentPoints2[1] == 45 and t1Older.activeGroup == 2
+                and t1Older.foreverTrees.entries[1].name == "Enhancement",
+                "v1.4.4 older packet cannot roll back achievements or Tier-1 fields")
+
+            -- Newer packet carrying fresh values: achievements grows and the
+            -- talent/tree fields take the newer reading, mirroring
+            -- talentPoints exactly (preserve-when-absent, newer-wins).
+            RankDB.StoreRecord({
+                guid = t1Guid, name = "TierHero", class = "SHAMAN", classID = 7,
+                gs = 3300, ilvl = 156.0, timestamp = 1700012000,
+                achievements = 16000, talentPoints = { 0, 45, 0 },
+                talentPoints2 = { 0, 41, 4 }, activeGroup = 1,
+                foreverTrees = { active = 1, entries = {
+                    { index = 1, name = "Restoration", icon = 136052, p1 = 5, p2 = 0, p3 = 46 } } },
+            }, t1Realm)
+            local t1Newer = RankDB.GetRecord(t1Guid, t1Realm)
+            check(t1Newer ~= nil and t1Newer.achievements == 16000
+                and t1Newer.talentPoints2[2] == 41 and t1Newer.activeGroup == 1
+                and t1Newer.foreverTrees.entries[1].name == "Restoration"
+                and t1Newer.foreverTrees.entries[1].p3 == 46,
+                "v1.4.4 newer packet grows achievements and refreshes talentPoints2/foreverTrees")
+
+            -- Same-ranking-state refresh (identical gs/ilvl/class, newer ts)
+            -- takes the in-place overwrite path; Tier-1 fields survive a
+            -- minimal refresh and take a fresh summary when one arrives.
+            RankDB.StoreRecord({
+                guid = t1Guid, name = "TierHero", class = "SHAMAN", classID = 7,
+                gs = 3300, ilvl = 156.0, timestamp = 1700013000,
+            }, t1Realm)
+            local t1SameState = RankDB.GetRecord(t1Guid, t1Realm)
+            check(t1SameState ~= nil and t1SameState.achievements == 16000
+                and t1SameState.talentPoints2[2] == 41
+                and t1SameState.foreverTrees.entries[1].name == "Restoration",
+                "v1.4.4 same-ranking-state minimal refresh preserves Tier-1 fields")
+            RankDB.StoreRecord({
+                guid = t1Guid, name = "TierHero", class = "SHAMAN", classID = 7,
+                gs = 3300, ilvl = 156.0, timestamp = 1700014000,
+                foreverTrees = { active = 1, entries = {
+                    { index = 1, name = "Guardian", p1 = 12, p2 = 12, p3 = 21 } } },
+            }, t1Realm)
+            local t1SameState2 = RankDB.GetRecord(t1Guid, t1Realm)
+            check(t1SameState2 ~= nil
+                and t1SameState2.foreverTrees.entries[1].name == "Guardian",
+                "v1.4.4 same-ranking-state refresh takes a fresh foreverTrees summary")
+
+            -- Legacy/minimal rows: absent Tier-1 fields read nil and the
+            -- record still stores.
+            RankDB.StoreRecord({
+                guid = "Player-44-T1B", name = "LegacyHero", class = "MAGE",
+                gs = 1000, ilvl = 60.0, timestamp = 1700015000,
+            }, t1Realm)
+            local t1Legacy = RankDB.GetRecord("Player-44-T1B", t1Realm)
+            check(type(t1Legacy) == "table" and t1Legacy.gs == 1000
+                and t1Legacy.achievements == nil and t1Legacy.talentPoints2 == nil
+                and t1Legacy.activeGroup == nil and t1Legacy.foreverTrees == nil,
+                "v1.4.4 legacy rows without Tier-1 fields validate with nil fields")
+
+            -- Invalid shapes degrade to nil (core record still stores), never
+            -- raise: out-of-bound achievements, short triple, activeGroup
+            -- outside 1|2, and a foreverTrees entry with an invalid index.
+            local t1BadOK = pcall(RankDB.StoreRecord, {
+                guid = "Player-44-T1C", name = "BadTier", class = "MAGE",
+                gs = 1100, ilvl = 62.0, timestamp = 1700016000,
+                achievements = 10000000, talentPoints = { 10, 10, 10 },
+                talentPoints2 = { 1, 2 }, activeGroup = 3,
+                foreverTrees = { active = 9, entries = {
+                    { index = 7, name = "Nope", p1 = 1, p2 = 2, p3 = 3 } } },
+            }, t1Realm)
+            local t1Bad = RankDB.GetRecord("Player-44-T1C", t1Realm)
+            check(t1BadOK and type(t1Bad) == "table" and t1Bad.gs == 1100
+                and t1Bad.achievements == nil and t1Bad.talentPoints2 == nil
+                and t1Bad.activeGroup == nil and t1Bad.foreverTrees == nil,
+                "v1.4.4 invalid Tier-1 values degrade to nil without raising")
+
+            -- activeGroup is kept only alongside a stored talentPoints.
+            RankDB.StoreRecord({
+                guid = "Player-44-T1D", name = "NoGroup", class = "MAGE",
+                gs = 1200, ilvl = 64.0, timestamp = 1700017000,
+                activeGroup = 2,
+            }, t1Realm)
+            local t1NoGroup = RankDB.GetRecord("Player-44-T1D", t1Realm)
+            check(type(t1NoGroup) == "table" and t1NoGroup.activeGroup == nil,
+                "v1.4.4 activeGroup without talentPoints is dropped")
+
+            -- A missing/invalid foreverTrees active defaults to the first
+            -- surviving entry's index (the lib's active entry leads).
+            RankDB.StoreRecord({
+                guid = "Player-44-T1E", name = "TreeDefault", class = "SHAMAN",
+                gs = 1300, ilvl = 66.0, timestamp = 1700018000,
+                foreverTrees = { entries = {
+                    { index = 2, name = "Enhancement", p1 = 40, p2 = 5, p3 = 0 } } },
+            }, t1Realm)
+            local t1Def = RankDB.GetRecord("Player-44-T1E", t1Realm)
+            check(type(t1Def) == "table" and type(t1Def.foreverTrees) == "table"
+                and t1Def.foreverTrees.active == 2,
+                "v1.4.4 foreverTrees with no valid active defaults to first entry index")
+
+            -- Secret values are dropped at the validator door (same stub
+            -- pattern as the v1.4.2 PvP pin): achievements, a talentPoints2
+            -- cell, activeGroup and a foreverTrees points cell all read nil.
+            local savedSecretT1 = rawget(REALG, "issecretvalue")
+            local SECRET_T1 = 777777
+            rawset(REALG, "issecretvalue", function(v) return v == SECRET_T1 end)
+            local t1SecretOK = pcall(RankDB.StoreRecord, {
+                guid = "Player-44-T1F", name = "SecretTier", class = "MAGE",
+                gs = 1400, ilvl = 68.0, timestamp = 1700019000,
+                achievements = SECRET_T1, talentPoints = { 10, 10, 10 },
+                talentPoints2 = { SECRET_T1, 1, 2 }, activeGroup = SECRET_T1,
+                foreverTrees = { active = 1, entries = {
+                    { index = 1, name = "SecretTree", p1 = SECRET_T1, p2 = 1, p3 = 2 } } },
+            }, t1Realm)
+            rawset(REALG, "issecretvalue", savedSecretT1)
+            local t1Secret = RankDB.GetRecord("Player-44-T1F", t1Realm)
+            check(t1SecretOK and type(t1Secret) == "table" and t1Secret.gs == 1400
+                and t1Secret.talentPoints[1] == 10
+                and t1Secret.achievements == nil and t1Secret.talentPoints2 == nil
+                and t1Secret.activeGroup == nil and t1Secret.foreverTrees == nil,
+                "v1.4.4 secret Tier-1 values are never stored")
+
+            -- The R;2 wire selects exactly its 13 fields: Tier-1 values on a
+            -- record must never serialize.
+            local t1Wire = {
+                guid = t1Guid, name = "TierHero", class = "SHAMAN", classID = 7,
+                gs = 3300, ilvl = 156.0, timestamp = 1700014000,
+                achievements = 24680, talentPoints2 = { 88, 77, 66 },
+                activeGroup = 1,
+                foreverTrees = { active = 1, entries = {
+                    { index = 1, name = "ZzWxTreeName", p1 = 1, p2 = 2, p3 = 3 } } },
+            }
+            local t1Payload = namespace.RankSync
+                and type(namespace.RankSync.SerializeRecord) == "function"
+                and namespace.RankSync.SerializeRecord(t1Wire)
+            local t1WireFields = 0
+            if type(t1Payload) == "string" then
+                local _, separators = t1Payload:gsub(";", "")
+                t1WireFields = separators + 1
+            end
+            check(type(t1Payload) == "string" and t1WireFields == 13
+                and t1Payload:find("24680", 1, true) == nil
+                and t1Payload:find("ZzWxTreeName", 1, true) == nil,
+                "v1.4.4 SerializeRecord emits exactly 13 R;2 fields and no Tier-1 values",
+                "fields=" .. tostring(t1WireFields) .. " wire=" .. tostring(t1Payload))
+
+            -- Gear ils run: strict per-pair sanitize mirrors ench (bad slot,
+            -- zero/over-max level and malformed pairs drop per-pair; valid
+            -- pairs rebuild canonical ascending), round-trips through
+            -- StoreGear/GetGear, and never costs the ids.
+            local t1GearOK = RankDB.StoreGear("Player-44-G1", 1700010000,
+                "1=111,5=555", t1Realm, { ils = "5=219,1=200,4=999,2=0,3=1501,6=abc" })
+            local t1Gear = RankDB.GetGear("Player-44-G1", t1Realm)
+            check(t1GearOK and type(t1Gear) == "table"
+                and t1Gear.ids == "1=111,5=555" and t1Gear.ils == "1=200,5=219",
+                "v1.4.4 StoreGear persists the ils run with per-pair strict sanitize",
+                "ils=" .. tostring(t1Gear and t1Gear.ils))
+            RankDB.StoreGear("Player-44-G2", 1700010000, "1=111", t1Realm,
+                { ils = "x=y,4=100" })
+            local t1GearBad = RankDB.GetGear("Player-44-G2", t1Realm)
+            check(type(t1GearBad) == "table" and t1GearBad.ids == "1=111"
+                and t1GearBad.ils == nil,
+                "v1.4.4 malformed-only ils drops without losing gear ids")
+            -- Equal-t rewrite takes the fresh ils (ench/gems precedent);
+            -- an older stamp is refused and leaves the run untouched.
+            RankDB.StoreGear("Player-44-G1", 1700010000, "1=111,5=555", t1Realm,
+                { ils = "1=210,5=220" })
+            local t1GearEq = RankDB.GetGear("Player-44-G1", t1Realm)
+            RankDB.StoreGear("Player-44-G1", 1700009000, "1=111,5=555", t1Realm,
+                { ils = "1=100" })
+            local t1GearStale = RankDB.GetGear("Player-44-G1", t1Realm)
+            check(t1GearEq ~= nil and t1GearEq.ils == "1=210,5=220"
+                and t1GearStale ~= nil and t1GearStale.ils == "1=210,5=220",
+                "v1.4.4 equal-t StoreGear refreshes ils and older-t is refused")
+        end
 end
+
+-- v1.4.4 — Forever-gated SELF statistics + derived snapshot pins:
+-- RankDB selfProfile storage (additive, scalar-rebuilt, secret-first),
+-- Scanner enumeration/derived capture on stubbed legacy globals, the
+-- Forever gate (classic drivers capture nothing), the 10s request
+-- throttle, and the additive initializeDatabase key. The R;2 wire
+-- exclusion is already pinned by the 13-field pins above (selfProfile
+-- is a separate DB key no record field can reach).
+-- Wrapped in an anonymous function: this chunk is near Lua 5.1's
+-- 200-local main-function ceiling, and the block's locals must not
+-- be charged to it.
+(function()
+    local RankDB = namespace.RankDB
+    local Scanner = namespace.Scanner
+    local spRealm = "SelfProfileRealm"
+    local spGuid = "Player-44-SELF1"
+    local spNow = math.floor(os.time())
+
+    check(type(Scanner) == "table" and type(Scanner.CaptureSelfProfile) == "function"
+        and type(Scanner.RequestSelfProfileCapture) == "function"
+        and type(RankDB) == "table" and type(RankDB.StoreSelfProfile) == "function"
+        and type(RankDB.GetSelfProfile) == "function",
+        "v1.4.4 self-profile surface exists (Scanner capture/request, RankDB store/get)")
+
+    local spRoot = rawget(REALG, "TacoTipExtrasDB")
+    check(type(spRoot) == "table" and type(spRoot.selfProfile) == "table"
+        and spRoot.schema == 2,
+        "v1.4.4 initializeDatabase creates additive selfProfile table (schema stays 2)")
+
+    -- Direct store: scalar rebuild floors stats, drops out-of-range
+    -- ids/values, keeps numeric values whose names sanitize away,
+    -- bounds derived kinds, rounds ratings to 2dp, never stores health.
+    local spStoreOK = RankDB.StoreSelfProfile(spRealm, spGuid, {
+        t = spNow,
+        stats = { [101] = 1234.9, [102] = "5678", [0] = 50, [1000000] = 50,
+            [103] = -5, [104] = 2000000000000000, [105] = "abc" },
+        statNames = { [101] = "Gold Earned", [102] = 12345, [106] = string.rep("N", 80) },
+        derived = { str = 111, agi = "88", attackPower = 99999999,
+            resFire = 100000, hitMelee = 12.3456, spellPen = 25, health = 5000 },
+    })
+    local spStored = RankDB.GetSelfProfile(spRealm, spGuid)
+    check(spStoreOK == true and type(spStored) == "table" and spStored.t == spNow
+        and spStored.stats[101] == 1234 and spStored.stats[102] == 5678
+        and spStored.stats[103] == nil and spStored.stats[104] == nil
+        and spStored.stats[105] == nil
+        and spStored.statNames[101] == "Gold Earned"
+        and spStored.statNames[102] == nil
+        and type(spStored.statNames[106]) == "string" and #spStored.statNames[106] == 64
+        and spStored.derived.str == 111 and spStored.derived.agi == 88
+        and spStored.derived.attackPower == nil and spStored.derived.resFire == nil
+        and spStored.derived.hitMelee == 12.35 and spStored.derived.spellPen == 25
+        and spStored.derived.health == nil,
+        "v1.4.4 StoreSelfProfile rebuilds scalar-by-scalar (floors, bounds, rating 2dp, no health)")
+
+    -- Copy isolation: mutating a returned profile never touches storage.
+    if type(spStored) == "table" and type(spStored.stats) == "table" then
+        spStored.stats[101] = -999
+    end
+    local spStoredAgain = RankDB.GetSelfProfile(spRealm, spGuid)
+    check(type(spStoredAgain) == "table" and spStoredAgain.stats[101] == 1234,
+        "v1.4.4 GetSelfProfile returns an isolated copy")
+
+    check(RankDB.StoreSelfProfile(spRealm, string.rep("x", 129),
+            { stats = { [1] = 1 } }) == false
+        and RankDB.StoreSelfProfile(spRealm, "Player-44-SELFEMPTY", {}) == false
+        and RankDB.GetSelfProfile(spRealm, "Player-44-SELFMISSING") == nil,
+        "v1.4.4 StoreSelfProfile rejects oversized guid and empty profile")
+
+    -- Secret values drop at the store door; plain neighbours survive.
+    local spSavedSecret = rawget(REALG, "issecretvalue")
+    local SP_SECRET = 313131
+    rawset(REALG, "issecretvalue", function(v) return v == SP_SECRET end)
+    local spSecretOK = pcall(RankDB.StoreSelfProfile, spRealm, "Player-44-SELFSEC", {
+        t = spNow,
+        stats = { [201] = SP_SECRET, [202] = 42 },
+        statNames = { [201] = "SecretGC", [203] = SP_SECRET },
+        derived = { str = SP_SECRET, spi = 33 },
+    })
+    rawset(REALG, "issecretvalue", spSavedSecret)
+    local spSecret = RankDB.GetSelfProfile(spRealm, "Player-44-SELFSEC")
+    check(spSecretOK and type(spSecret) == "table"
+        and spSecret.stats[201] == nil and spSecret.stats[202] == 42
+        and spSecret.statNames[201] == "SecretGC" and spSecret.statNames[203] == nil
+        and spSecret.derived.str == nil and spSecret.derived.spi == 33,
+        "v1.4.4 secret self-profile values are never stored")
+
+    -- Stats cap: 605 entries truncate deterministically to the lowest 600 ids.
+    local spBigStats = {}
+    for spID = 1, 605 do spBigStats[spID] = spID end
+    RankDB.StoreSelfProfile(spRealm, "Player-44-SELFCAP", { t = spNow, stats = spBigStats })
+    local spCap = RankDB.GetSelfProfile(spRealm, "Player-44-SELFCAP")
+    local spCapCount = 0
+    if type(spCap) == "table" and type(spCap.stats) == "table" then
+        for _ in pairs(spCap.stats) do spCapCount = spCapCount + 1 end
+    end
+    check(spCapCount == 600 and spCap.stats[600] == 600 and spCap.stats[601] == nil,
+        "v1.4.4 StoreSelfProfile truncates stats to 600 entries by ascending id")
+
+    -- Stubbed client globals for the capture phases (save/restore).
+    local spSaved = {}
+    local spStubNames = { "GetStatisticsCategoryList", "GetCategoryNumAchievements",
+        "GetStatistic", "GetAchievementInfo", "UnitExists", "UnitIsPlayer", "UnitGUID",
+        "UnitStat", "UnitAttackPower", "UnitRangedAttackPower", "UnitArmor",
+        "UnitDefenseSkill", "GetSpellBonusDamage", "GetSpellBonusHealing",
+        "GetSpellPenetration", "UnitResistance", "GetUnitSpeed", "GetCombatRatingBonus",
+        "C_Secrets", "GetTime", "C_Timer", "CR_HIT_MELEE", "CR_HIT_SPELL",
+        "CR_CRIT_MELEE", "CR_CRIT_RANGED", "CR_CRIT_SPELL", "CR_HASTE_MELEE",
+        "CR_HASTE_RANGED", "CR_HASTE_SPELL", "CR_EXPERTISE", "CR_ARMOR_PENETRATION" }
+    for _, spName in ipairs(spStubNames) do
+        spSaved[spName] = rawget(REALG, spName)
+    end
+    local function spRestore()
+        for _, spName in ipairs(spStubNames) do
+            rawset(REALG, spName, spSaved[spName])
+        end
+    end
+
+    local SP_QSECRET = 424242
+    local spResistCalls = 0
+    local spStatNamesByID = {
+        [101] = "Gold Earned", [102] = "Enemies Killed", [104] = "Secret Stat",
+        [201] = "Dungeon Completions", [202] = "Raid Bosses Killed",
+    }
+    REALG.GetStatisticsCategoryList = function() return { [1] = 10, [2] = 20 } end
+    REALG.GetCategoryNumAchievements = function(cat) return cat == 10 and 4 or 3 end
+    REALG.GetStatistic = function(cat, i)
+        if cat == 10 then
+            if i == 1 then return "9,999", false, 101 end
+            if i == 2 then return 987.9, false, 102 end
+            if i == 3 then return "888", true, 103 end
+            return SP_QSECRET, false, 104
+        end
+        if i == 1 then return "Completed on Heroic", false, 201 end
+        if i == 2 then return "77", false, "202" end
+        return "50", false, "bogus"
+    end
+    REALG.GetAchievementInfo = function(id) return nil, spStatNamesByID[id] end
+    REALG.UnitExists = function(unit) return unit == "player" end
+    REALG.UnitIsPlayer = function(unit) return unit == "player" end
+    REALG.UnitGUID = function(unit) if unit == "player" then return spGuid end end
+    REALG.UnitStat = function(unit, i)
+        if unit == "player" then return i * 10, i * 10 + 10 end
+    end
+    REALG.UnitAttackPower = function() return 500, 120, -30 end
+    REALG.UnitRangedAttackPower = function() return 300, 50, -10 end
+    REALG.UnitArmor = function() return 1000, 2500, 2500, 1500 end
+    REALG.UnitDefenseSkill = function() return 300, 25 end
+    REALG.GetSpellBonusDamage = function(school)
+        if school == 2 then return 800, 950 end
+    end
+    REALG.GetSpellBonusHealing = function() return 700 end
+    REALG.GetSpellPenetration = function() return 20 end
+    REALG.UnitResistance = function(unit, damageClass)
+        spResistCalls = spResistCalls + 1
+        return 0, spResistCalls * 10
+    end
+    REALG.GetUnitSpeed = function() return 7.5 end
+    REALG.CR_HIT_MELEE = 101
+    REALG.CR_HIT_SPELL = 102
+    REALG.CR_CRIT_MELEE = 103
+    REALG.CR_CRIT_RANGED = 104
+    REALG.CR_CRIT_SPELL = 105
+    REALG.CR_HASTE_MELEE = 106
+    REALG.CR_HASTE_RANGED = 107
+    REALG.CR_HASTE_SPELL = 108
+    REALG.CR_EXPERTISE = 109
+    REALG.CR_ARMOR_PENETRATION = 110
+    REALG.GetCombatRatingBonus = function(c) return (c - 100) + 0.3456 end
+    REALG.C_Secrets = nil
+
+    if CLIENT == "forever" then
+        local spSavedISS2 = rawget(REALG, "issecretvalue")
+        rawset(REALG, "issecretvalue", function(v) return v == SP_QSECRET end)
+        spResistCalls = 0
+        local spCaptured = Scanner.CaptureSelfProfile()
+        -- Capture-phase reads pass a nil realm: Scanner resolves the
+        -- realm through RankDB.getRealmKey (GetNormalizedRealmName/
+        -- GetRealmName), and the nil read resolves identically.
+        local spProf = RankDB.GetSelfProfile(nil, spGuid)
+        local spStatCount = 0
+        if type(spProf) == "table" and type(spProf.stats) == "table" then
+            for _ in pairs(spProf.stats) do spStatCount = spStatCount + 1 end
+        end
+        check(spCaptured == true and type(spProf) == "table"
+            and spProf.stats[101] == 9999 and spProf.stats[102] == 987
+            and spProf.stats[103] == nil and spProf.stats[104] == nil
+            and spProf.stats[201] == nil and spProf.stats[202] == 77
+            and spStatCount == 3,
+            "v1.4.4 Forever capture enumerates statistics (commas stripped, floored, skip/secret/text/bad-id dropped)",
+            "count=" .. tostring(spStatCount))
+        check(type(spProf) == "table" and type(spProf.statNames) == "table"
+            and spProf.statNames[101] == "Gold Earned"
+            and spProf.statNames[103] == nil
+            and spProf.statNames[104] == "Secret Stat"
+            and spProf.statNames[201] == "Dungeon Completions"
+            and spProf.statNames[202] == "Raid Bosses Killed",
+            "v1.4.4 Forever capture keeps stat names (incl. text-valued and secret-quantity stats)")
+        check(type(spProf) == "table" and type(spProf.derived) == "table"
+            and spProf.derived.str == 20 and spProf.derived.spi == 60
+            and spProf.derived.attackPower == 620
+            and spProf.derived.rangedAttackPower == 350
+            and spProf.derived.armor == 2500 and spProf.derived.defense == 325
+            and spProf.derived.spellPowerMin == 800 and spProf.derived.spellPowerMax == 950
+            and spProf.derived.spellHealing == 700 and spProf.derived.spellPen == 20
+            and spProf.derived.resArcane == 10 and spProf.derived.resFire == 20
+            and spProf.derived.resFrost == 30 and spProf.derived.resNature == 40
+            and spProf.derived.resShadow == 50
+            and spProf.derived.moveSpeed == 7.5
+            and spProf.derived.hitMelee == 1.35 and spProf.derived.armorPen == 10.35
+            and spProf.derived.health == nil,
+            "v1.4.4 Forever capture stores derived snapshot (attributes/AP sums/armor/defense/resistances in mirror order/ratings 2dp)")
+
+        -- Secret derived returns drop only their own fields.
+        REALG.UnitStat = function(unit, i)
+            if unit == "player" then
+                if i == 2 then return 20, SP_QSECRET end
+                return i * 10, i * 10 + 10
+            end
+        end
+        REALG.UnitAttackPower = function() return 500, SP_QSECRET, -30 end
+        Scanner.CaptureSelfProfile()
+        local spSecretDerived = RankDB.GetSelfProfile(nil, spGuid)
+        check(type(spSecretDerived) == "table" and type(spSecretDerived.derived) == "table"
+            and spSecretDerived.derived.agi == nil
+            and spSecretDerived.derived.attackPower == nil
+            and spSecretDerived.derived.str == 20
+            and spSecretDerived.stats[101] == 9999,
+            "v1.4.4 secret derived returns drop only their fields (statistics unaffected)")
+
+        -- ShouldUnitStatsBeSecret withholds derived only.
+        REALG.UnitStat = function(unit, i)
+            if unit == "player" then return i * 10, i * 10 + 10 end
+        end
+        REALG.UnitAttackPower = function() return 500, 120, -30 end
+        REALG.C_Secrets = { ShouldUnitStatsBeSecret = function() return true end }
+        Scanner.CaptureSelfProfile()
+        local spNoDerived = RankDB.GetSelfProfile(nil, spGuid)
+        check(type(spNoDerived) == "table" and spNoDerived.derived == nil
+            and spNoDerived.stats[101] == 9999,
+            "v1.4.4 ShouldUnitStatsBeSecret=true withholds derived snapshot but statistics still capture")
+        REALG.C_Secrets = nil
+
+        -- A missing CR_* constant skips only that rating.
+        REALG.CR_EXPERTISE = nil
+        Scanner.CaptureSelfProfile()
+        local spNoExpertise = RankDB.GetSelfProfile(nil, spGuid)
+        check(type(spNoExpertise) == "table" and type(spNoExpertise.derived) == "table"
+            and spNoExpertise.derived.expertise == nil
+            and spNoExpertise.derived.hitMelee == 1.35,
+            "v1.4.4 missing CR_EXPERTISE constant skips only the expertise rating")
+        REALG.CR_EXPERTISE = 109
+
+        -- Enumeration caps: per-category 512 + total 600, categories 64.
+        REALG.GetCategoryNumAchievements = function() return 700 end
+        REALG.GetStatistic = function(cat, i) return tostring(i), false, cat * 1000 + i end
+        REALG.GetAchievementInfo = function(id) return nil, "S" .. id end
+        Scanner.CaptureSelfProfile()
+        local spCapped = RankDB.GetSelfProfile(nil, spGuid)
+        local spCappedCount = 0
+        if type(spCapped) == "table" and type(spCapped.stats) == "table" then
+            for _ in pairs(spCapped.stats) do spCappedCount = spCappedCount + 1 end
+        end
+        check(spCappedCount == 600 and spCapped.stats[10512] == 512
+            and spCapped.stats[10513] == nil and spCapped.stats[20088] == 88
+            and spCapped.stats[20089] == nil,
+            "v1.4.4 enumeration caps hold (per-category 512 and total 600)")
+        REALG.GetStatisticsCategoryList = function()
+            local cats = {}
+            for i = 1, 100 do cats[i] = i end
+            return cats
+        end
+        REALG.GetCategoryNumAchievements = function() return 1 end
+        REALG.GetStatistic = function(cat, i) return "5", false, cat * 10 end
+        Scanner.CaptureSelfProfile()
+        local spCatCapped = RankDB.GetSelfProfile(nil, spGuid)
+        local spCatCount = 0
+        if type(spCatCapped) == "table" and type(spCatCapped.stats) == "table" then
+            for _ in pairs(spCatCapped.stats) do spCatCount = spCatCount + 1 end
+        end
+        check(spCatCount == 64 and spCatCapped.stats[640] == 5
+            and spCatCapped.stats[650] == nil,
+            "v1.4.4 enumeration caps categories at 64")
+
+        rawset(REALG, "issecretvalue", spSavedISS2)
+
+        -- Request throttle: immediate, one trailing timer, stale fire no-op.
+        local spThrottleQty = 1111
+        REALG.GetStatistic = function(cat, i)
+            if cat == 10 and i == 1 then return tostring(spThrottleQty), false, 101 end
+            return "1", false, 9000 + i
+        end
+        REALG.GetStatisticsCategoryList = function() return { [1] = 10 } end
+        REALG.GetCategoryNumAchievements = function() return 1 end
+        local spNowT = 1000
+        REALG.GetTime = function() return spNowT end
+        local spTimers = {}
+        REALG.C_Timer = { After = function(delay, cb)
+            spTimers[#spTimers + 1] = { delay = delay, cb = cb }
+            return true
+        end }
+        local spReq1 = Scanner.RequestSelfProfileCapture()
+        local spT1 = RankDB.GetSelfProfile(nil, spGuid)
+        check(spReq1 == true and type(spT1) == "table"
+            and spT1.stats[101] == 1111,
+            "v1.4.4 first self-capture request captures immediately")
+        spThrottleQty = 2222
+        spNowT = 1003
+        local spReq2 = Scanner.RequestSelfProfileCapture()
+        local spT2 = RankDB.GetSelfProfile(nil, spGuid)
+        check(spReq2 == true and #spTimers == 1 and spTimers[1].delay == 7
+            and spT2.stats[101] == 1111,
+            "v1.4.4 in-window self-capture requests schedule one trailing capture")
+        local spReq3 = Scanner.RequestSelfProfileCapture()
+        check(spReq3 == true and #spTimers == 1,
+            "v1.4.4 repeated in-window request schedules no second timer")
+        spTimers[1].cb()
+        local spT3 = RankDB.GetSelfProfile(nil, spGuid)
+        check(spT3.stats[101] == 2222,
+            "v1.4.4 trailing timer fire captures the dirty self profile")
+        spNowT = 1005
+        Scanner.RequestSelfProfileCapture()
+        spThrottleQty = 3333
+        spNowT = 1020
+        local spReqImm = Scanner.RequestSelfProfileCapture()
+        spThrottleQty = 4444
+        if spTimers[2] then spTimers[2].cb() end
+        local spT4 = RankDB.GetSelfProfile(nil, spGuid)
+        check(spReqImm == true and #spTimers == 2 and spT4.stats[101] == 3333,
+            "v1.4.4 immediate capture after the window invalidates the stale trailing fire")
+    else
+        -- Classic gate: even with every Forever API stubbed present,
+        -- capture is a no-op and the stored row is untouched.
+        local spBefore = RankDB.GetSelfProfile(spRealm, spGuid)
+        local spClassicResult = Scanner.CaptureSelfProfile()
+        local spAfter = RankDB.GetSelfProfile(spRealm, spGuid)
+        check(spClassicResult == false
+            and type(spBefore) == "table" and type(spAfter) == "table"
+            and spAfter.stats[101] == 1234 and spAfter.derived.str == 111,
+            "v1.4.4 classic drivers: CaptureSelfProfile is a gated no-op (no DB write)")
+        check(Scanner.RequestSelfProfileCapture() == false,
+            "v1.4.4 classic drivers: RequestSelfProfileCapture is a gated no-op")
+    end
+    spRestore()
+end)()
 
 -- Pin-count floor: a silently dead block shrinks this count with no
 -- failure (the historical CLIENT_PROFILE.isForever gate hid a whole

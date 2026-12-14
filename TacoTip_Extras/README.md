@@ -2,7 +2,7 @@
 
 <p style="text-align:center;">![TacoTip Extras](https://media.forgecdn.net/attachments/2065/485/2-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-20,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Version](https://img.shields.io/badge/Release-v1.4.3-d4a84b?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Dependency](https://img.shields.io/badge/Requires-TacoTip-2ecc71?style=for-the-badge&logo=curseforge&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-20,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Version](https://img.shields.io/badge/Release-v1.4.4-d4a84b?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Dependency](https://img.shields.io/badge/Requires-TacoTip-2ecc71?style=for-the-badge&logo=curseforge&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
 <p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flaat-square&logo=battledotnet&logoColor=white>) ![Harness 14/14 Lua 5.1](<https://img.shields.io/badge/Verification-14/14 Lua-5.1 Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
@@ -61,6 +61,18 @@
 | 🖱️ **<span style="color:#d4a84b">Minimap Right-Click</span>** | Toggle the **TacoTip Extras** Settings category |
 
 ***
+
+## 🆕 <span style="color:#d4a84b">What's New in v1.4.4</span>
+
+_Current build status: offline verification gates passed (Lua 5.1 harness 14/14, `wowlua_ls` 0 errors); in-game verification pending._
+
+⏱️ **<span style="color:#b4e634">Tooltip Refresh Debounce (`Tooltips.lua`):</span>**
+
+* **Bursts collapse to one trailing refresh:** Arrival-driven binding refreshes (local/remote publishes, inbound sync records, `RefreshIfBound`/`RefreshVisible`, Shift changes) now funnel through a self-contained 0.25s trailing debounce inside Extras instead of forcing a `RefreshData()` per arrival. An isolated refresh after a quiet window still renders immediately; first-show tooltips are untouched. The trailing fire revalidates through the existing binding checks (shown state, GUID match, fade-out), so a tooltip that hid or changed unit during the window is never refreshed stale. Ships alongside TacoTip v1.2.1, which carries the matching root-side pending-height reserve and debounce.
+* **Richer local dataset (Tier 1):** Each scanned character now also stores lifetime achievement points, the inactive talent group's points with the active group, a Forever tree summary, and per-slot effective item levels locally in `TacoTipExtrasDB` for future features and external tools — never sent over the sync wire, never shown in the leaderboard, and preserved across peer updates.
+* **Forever self profile (Tier 1, local-only):** On WoW Forever, Extras also snapshots your own lifetime statistics (gold earned, enemies killed, raid bosses and dungeons completed, by stat ID with names) and derived character stats (attributes, attack power, resistances, combat ratings) into `TacoTipExtrasDB.selfProfile`, refreshed under a 10-second throttle — never sent over the sync wire and never rendered.
+
+### Included from v1.4.3
 
 ## 🆕 <span style="color:#d4a84b">What's New in v1.4.3</span>
 
@@ -283,5 +295,5 @@ TacoTip Extras is released under the **MIT License** — see [LICENSE](LICENSE) 
 
 <!--
 release-metadata (verified by Tools/verify_release_extras.sh --worktree)
-version: 1.4.1
+version: 1.4.4
 -->

@@ -883,6 +883,9 @@ local function initializeDatabase()
         if type(runtimeRoot.settings) ~= "table" then
             runtimeRoot.settings = {}
         end
+        if type(runtimeRoot.selfProfile) ~= "table" then
+            runtimeRoot.selfProfile = {}
+        end
         normalizeSettings(runtimeRoot.settings)
         runtimeRoot.settings.equipmentDisplay.mode = "Disabled"
         database = runtimeRoot
@@ -908,6 +911,12 @@ local function initializeDatabase()
     end
 
     root.schema = 2
+    -- Additive Forever SELF profile table (v1.4.4, unreleased): created
+    -- when absent, never migrated away. Schema stays 2 -- an absent
+    -- selfProfile is the legacy shape and reads as "no profiles".
+    if type(root.selfProfile) ~= "table" then
+        root.selfProfile = {}
+    end
     normalizeSettings(root.settings)
     database = root
     return root
@@ -1731,7 +1740,7 @@ local function buildExtrasDiagnosticsReport()
         end
     end
 
-    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.4.3") .. ") ===")
+    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.4.4") .. ") ===")
 
     local adapter = namespace.TacoTipAdapter
     if type(adapter) == "table" and type(adapter.GetCapabilityReport) == "function" then
@@ -2028,6 +2037,25 @@ local function initialize(self)
         pcall(function()
             self:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")
         end)
+        -- Forever-gated SELF profile triggers (Scanner owns the gated
+        -- capture + 10s throttle; registration itself is gated here so
+        -- classic clients never carry the events at all). Each
+        -- registration stands alone: a build refusing one event loses
+        -- only that trigger, like SAVED_VARIABLES_TOO_LARGE below.
+        if Core.IsForeverClient() then
+            pcall(function()
+                self:RegisterEvent("RECEIVED_ACHIEVEMENT_LIST")
+            end)
+            pcall(function()
+                self:RegisterEvent("CRITERIA_UPDATE")
+            end)
+            pcall(function()
+                self:RegisterEvent("PLAYER_MONEY")
+            end)
+            pcall(function()
+                self:RegisterEvent("UNIT_STATS")
+            end)
+        end
         self:RegisterEvent("MODIFIER_STATE_CHANGED")
         self:RegisterEvent("PLAYER_LOGOUT")
         -- SAVED_VARIABLES_TOO_LARGE carries the failing add-on's name as its
@@ -2108,6 +2136,12 @@ local function onEvent(self, event, ...)
         Core.RequestInspectorSeed(0.15)
     elseif event == "PLAYER_EQUIPMENT_CHANGED" then
         scheduleLocalScan("equipment-changed")
+        -- Derived self stats ride the same equipment change; the
+        -- Scanner-side request is Forever-gated and throttled.
+        if namespace.Scanner
+            and type(namespace.Scanner.RequestSelfProfileCapture) == "function" then
+            pcall(namespace.Scanner.RequestSelfProfileCapture)
+        end
     elseif event == "UNIT_INVENTORY_CHANGED" then
         local unit = ...
         if unit == "player" then
@@ -2121,6 +2155,26 @@ local function onEvent(self, event, ...)
         local unit = ...
         if unit == "player" or unit == nil then
             scheduleLocalScan("spec-changed")
+        end
+    elseif event == "RECEIVED_ACHIEVEMENT_LIST"
+        or event == "CRITERIA_UPDATE"
+        or event == "PLAYER_MONEY" then
+        -- Forever-gated SELF profile triggers; Scanner owns the gate
+        -- and the 10s throttle, this handler only forwards (pcall at
+        -- the handler boundary, like the SAVED_VARIABLES_TOO_LARGE
+        -- prune above).
+        if namespace.Scanner
+            and type(namespace.Scanner.RequestSelfProfileCapture) == "function" then
+            pcall(namespace.Scanner.RequestSelfProfileCapture)
+        end
+    elseif event == "UNIT_STATS" then
+        local unit = ...
+        -- Plain-guard the payload before comparing: a secret unit
+        -- token must never reach the == test.
+        if type(unit) == "string" and not Core.IsSecretValue(unit) and unit == "player"
+            and namespace.Scanner
+            and type(namespace.Scanner.RequestSelfProfileCapture) == "function" then
+            pcall(namespace.Scanner.RequestSelfProfileCapture)
         end
     elseif (event == "ITEM_DATA_LOAD_RESULT" or event == "GET_ITEM_INFO_RECEIVED") and namespace.Scanner then
         namespace.Scanner.HandleItemDataLoad(...)

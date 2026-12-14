@@ -3119,6 +3119,101 @@ do
                         geoAppended, geoBottom))
             end
 
+            -- v1.2.1 pending-only reserve: absent-but-expected rows reserve
+            -- bottom pad; arrival (rows present) returns to the base pad.
+            do
+                local savedFontPR = CFG.tooltip_font_size
+                local savedTalentsPR = CFG.show_talents
+                local savedGsPR = CFG.show_gs_player
+                local savedPawnPR = CFG.show_pawn_player
+                local savedClockPR = REALG.__testClock
+                local savedGetScorePR = REALG.TT_GS and REALG.TT_GS.GetScore
+                local playerGuidPR = (UNITS.player and UNITS.player.guid) or "Player-1-00000001"
+                CFG.tooltip_font_size = 12
+                CFG.show_talents = false
+                CFG.show_gs_player = true
+                CFG.show_pawn_player = false
+                REALG.__testClock = 5000
+
+                local savedSelfMemoPR = TT._selfGSMemo
+                TT._selfGSMemo = nil -- Forever self memo is not cleared by clearGearScoreMemo
+                TT.clearGearScoreMemo(playerGuidPR)
+                TT.clearGearScoreRetry(playerGuidPR)
+                if (REALG.TT_GS) then REALG.TT_GS.GetScore = function() return 0, 0 end end
+                renderWideStock(4)
+                local pendingBottomPR = (GT.__padding and GT.__padding[2]) or 0
+                check("v1.2.1 pending reserve: warming GearScore reserves one row",
+                    pendingBottomPR == 18 and string.find(allText(), "GearScore:", 1, true) == nil,
+                    "bottom=" .. tostring(pendingBottomPR) .. " text=" .. string.gsub(allText(), "\n", " | "))
+
+                if (REALG.TT_GS) then REALG.TT_GS.GetScore = savedGetScorePR end
+                TT.clearGearScoreMemo(playerGuidPR)
+                TT.clearGearScoreRetry(playerGuidPR)
+                renderWideStock(4)
+                local arrivedBottomPR = (GT.__padding and GT.__padding[2]) or 0
+                check("v1.2.1 pending reserve: arrived GearScore returns pad to base",
+                    arrivedBottomPR == 4,
+                    "bottom=" .. tostring(arrivedBottomPR))
+
+                -- Non-self predicates: complete-zero and exhausted retries
+                -- reserve nothing; retry-pending incomplete data reserves.
+                local okCIPR, ciPR = pcall(REALG.LibStub, "LibForeverInspector", true)
+                local moGuidPR = UNITS.mouseover.guid
+                local function renderWideUnitPR(unitName)
+                    GT.__shown = true
+                    currentUnit = unitName
+                    installUnitResolver()
+                    GT:ClearLines()
+                    for i = 1, 4 do GT:AddLine(i <= 2 and ("stock line " .. i) or "PvP") end
+                    local u = UNITS[currentUnit]
+                    local guid = (u and u.guid) or "Player-1-00000001"
+                    if (POSTCALLS and POSTCALLS[1]) then
+                        POSTCALLS[1].fn(GT, { guid = guid })
+                    elseif (GT.__hooks and GT.__hooks.OnTooltipSetUnit) then
+                        GT.__hooks.OnTooltipSetUnit(GT, guid)
+                    end
+                end
+                if (okCIPR and ciPR and ciPR.cache) then
+                    local prevRecPR = ciPR.cache[moGuidPR]
+                    if (REALG.TT_GS) then REALG.TT_GS.GetScore = function() return 0, 0 end end
+
+                    ciPR.cache[moGuidPR] = { items = { [1] = "item:19019" }, time = 5000 }
+                    TT.clearGearScoreMemo(moGuidPR)
+                    TT.clearGearScoreRetry(moGuidPR)
+                    renderWideUnitPR("mouseover")
+                    local zeroBottomPR = (GT.__padding and GT.__padding[2]) or 0
+                    check("v1.2.1 pending reserve: complete data scoring zero reserves nothing",
+                        zeroBottomPR == 4, "bottom=" .. tostring(zeroBottomPR))
+
+                    ciPR.cache[moGuidPR] = { items = {}, time = 4990, incomplete = true,
+                        retryPending = false, failedUntil = 5100 }
+                    TT.clearGearScoreMemo(moGuidPR)
+                    TT.clearGearScoreRetry(moGuidPR)
+                    renderWideUnitPR("mouseover")
+                    local exhBottomPR = (GT.__padding and GT.__padding[2]) or 0
+                    check("v1.2.1 pending reserve: exhausted retry in backoff reserves nothing",
+                        exhBottomPR == 4, "bottom=" .. tostring(exhBottomPR))
+
+                    ciPR.cache[moGuidPR] = { items = {}, time = 4990, incomplete = true, retryPending = true }
+                    TT.clearGearScoreMemo(moGuidPR)
+                    TT.clearGearScoreRetry(moGuidPR)
+                    renderWideUnitPR("mouseover")
+                    local pendBottomPR = (GT.__padding and GT.__padding[2]) or 0
+                    check("v1.2.1 pending reserve: retry-pending incomplete data reserves one wide row",
+                        pendBottomPR == 18, "bottom=" .. tostring(pendBottomPR))
+
+                    ciPR.cache[moGuidPR] = prevRecPR
+                end
+
+                if (REALG.TT_GS) then REALG.TT_GS.GetScore = savedGetScorePR end
+                TT._selfGSMemo = savedSelfMemoPR
+                CFG.tooltip_font_size = savedFontPR
+                CFG.show_talents = savedTalentsPR
+                CFG.show_gs_player = savedGsPR
+                CFG.show_pawn_player = savedPawnPR
+                REALG.__testClock = savedClockPR
+            end
+
             local savedGetPad = GT.GetPadding
             GT.GetPadding = function() return "secR", "secB", "secL", "secT" end
             REALG.issecretvalue = function(v) return v == "secR" or v == "secB" or v == "secL" or v == "secT" end
@@ -5790,6 +5885,13 @@ do
                 if (realUpdate) then return realUpdate(...) end
             end
             local okAgain = pcall(cb, UNITS.player.guid)
+            -- v1.2.1: a callback landing inside the debounce window of the last
+            -- late refresh is coalesced to its trailing render; flush it so
+            -- the drive is counted here.
+            if (GT._tacoTipState and GT._tacoTipState.lateRefreshTimer
+                    and type(GT._tacoTipState.lateRefreshTimer.func) == "function") then
+                GT._tacoTipState.lateRefreshTimer.func()
+            end
             GT.UpdateTooltip = realUpdate
             check("...and the guard unlatches for the next callback",
                 okAgain and drivesAfter == 1,
@@ -7700,6 +7802,14 @@ do
             bgCI2.callbacks:Fire("INVENTORY_READY", gA, true, "mouseover")
             REALG.__testClock = 6000.06
             bgCI2.callbacks:Fire("TALENTS_READY", gA, "mouseover")
+            -- v1.2.1: the complete-transition render is now the trailing render
+            -- of the late-refresh debounce (it landed 0.04s after the first
+            -- event), so flush that timer before counting. The TALENTS_READY
+            -- pair-mate is still dropped by INSPECT_RENDER_COALESCE above.
+            if (GT._tacoTipState and GT._tacoTipState.lateRefreshTimer
+                    and type(GT._tacoTipState.lateRefreshTimer.func) == "function") then
+                GT._tacoTipState.lateRefreshTimer.func()
+            end
             check("1.0.6 INSPECT_RENDER_COALESCE renders incomplete->complete transition and still coalesces TALENTS_READY",
                 coalCalls == 2,
                 "calls=" .. tostring(coalCalls))
@@ -7715,6 +7825,54 @@ do
             GT.GetOwner, GT.UpdateTooltip = savedGetOwner, savedUpdateTooltip
             if (REALG.TooltipUtil) then REALG.TooltipUtil.GetDisplayedUnit = savedDisp end
         end
+
+    -- v1.2.1 trailing debounce: a burst of late completions coalesces to
+    -- one trailing render; an isolated completion renders immediately.
+    do
+        local savedUnitDB, savedShownDB = GT.__unit, GT.__shown
+        local savedGetUnitDB, savedGetOwnerDB = GT.GetUnit, GT.GetOwner
+        local savedUpdateDB = GT.UpdateTooltip
+        local savedDispDB = REALG.TooltipUtil and REALG.TooltipUtil.GetDisplayedUnit or nil
+        local savedClockDB = REALG.__testClock
+        local gMoDB = UNITS.mouseover.guid
+        local drivesDB = 0
+        GT.__unit = "mouseover"
+        GT.__shown = true
+        GT.GetUnit = mockGetUnit("mouseover")
+        GT.GetOwner = function() return nil end
+        if (REALG.TooltipUtil) then
+            REALG.TooltipUtil.GetDisplayedUnit = function() return "n", "mouseover", gMoDB end
+        end
+        GT.UpdateTooltip = function() drivesDB = drivesDB + 1 end
+        if (GT._tacoTipState) then
+            GT._tacoTipState.lateRefreshTimer = nil
+            GT._tacoTipState.lateRefreshAt = nil
+            GT._tacoTipState.lateRefreshGUID = nil
+        end
+        if (type(_G.TacoTip_GSCallback) == "function") then
+            REALG.__testClock = 7000.0
+            _G.TacoTip_GSCallback(gMoDB)
+            local afterFirstDB = drivesDB
+            REALG.__testClock = 7000.10
+            _G.TacoTip_GSCallback(gMoDB)
+            REALG.__testClock = 7000.15
+            _G.TacoTip_GSCallback(gMoDB)
+            local beforeFlushDB = drivesDB
+            local timerDB = GT._tacoTipState and GT._tacoTipState.lateRefreshTimer
+            if (timerDB and type(timerDB.func) == "function") then timerDB.func() end
+            local afterFlushDB = drivesDB
+            REALG.__testClock = 7001.0
+            _G.TacoTip_GSCallback(gMoDB)
+            check("v1.2.1 debounce: burst coalesces to one trailing render, isolated renders immediately",
+                afterFirstDB == 1 and beforeFlushDB == 1 and afterFlushDB == 2 and drivesDB == 3,
+                string.format("first=%d burst=%d flushed=%d isolated=%d", afterFirstDB, beforeFlushDB, afterFlushDB, drivesDB))
+        end
+        if (TT.cancelPendingUnitRefresh) then TT.cancelPendingUnitRefresh() end
+        GT.GetUnit, GT.GetOwner, GT.UpdateTooltip = savedGetUnitDB, savedGetOwnerDB, savedUpdateDB
+        GT.__unit, GT.__shown = savedUnitDB, savedShownDB
+        if (REALG.TooltipUtil) then REALG.TooltipUtil.GetDisplayedUnit = savedDispDB end
+        REALG.__testClock = savedClockDB
+    end
     end
 
     CFG.tooltip_max_width = prevMaxW
@@ -7829,6 +7987,13 @@ do
 
         GT.__shown = true
         pcall(_G.TacoTip_GSCallback, gMo)
+        -- v1.2.1: a GSCallback inside the debounce window trailing-coalesces;
+        -- flush the pending timer (the previous callback in this block left
+        -- one at the same frozen harness clock) before counting the resume.
+        if (GT._tacoTipState and GT._tacoTipState.lateRefreshTimer
+                and type(GT._tacoTipState.lateRefreshTimer.func) == "function") then
+            GT._tacoTipState.lateRefreshTimer.func()
+        end
         check("1.0.9 active tooltip resumes RefreshData after hide/re-show",
             refreshCalls == 2 and setUnitCalls == 0,
             "refresh=" .. tostring(refreshCalls) .. " setUnit=" .. tostring(setUnitCalls))
@@ -7942,7 +8107,18 @@ do
                     break
                 end
             end
-            return isWide or (GT._tacoTipState and GT._tacoTipState.wideBottomPadding ~= nil)
+            if (isWide) then return true end
+            -- v1.2.1: wideBottomPadding is no longer wide-only -- a pending
+            -- reserve pads compact/mini renders too. Wide iff the pad carries
+            -- the wide base on top of any reserve rows.
+            local stWide = GT._tacoTipState
+            local padWide = stWide and stWide.wideBottomPadding
+            if (type(padWide) ~= "number") then return false end
+            local fsWide = CFG.tooltip_font_size or 12
+            local baseWide = 4 + math.max(0, math.floor((fsWide - 12) * 0.5))
+            local reserveWide = (stWide and type(stWide.pendingReserveRows) == "number")
+                and stWide.pendingReserveRows or 0
+            return padWide == baseWide + reserveWide * (fsWide + 2)
         end
 
         CFG.hide_in_combat = true

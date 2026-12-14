@@ -66,6 +66,7 @@
 /.ruff_cache/** export-ignore
 /.dsh-progress/** export-ignore
 /luacheck_report.txt export-ignore
+/luac.out export-ignore
 
 # Vendored-but-unloaded libraries and upstream nested packaging files. Excluded
 # here so a future `git add Libs` cannot ship them silently. Only the single-file
