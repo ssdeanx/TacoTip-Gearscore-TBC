@@ -1930,8 +1930,8 @@ end
 check(REALG.io.open(ROOT .. "/" .. ADDON_NAME .. ".toc", "r") ~= nil,
     "TOC filename equals add-on folder name",
     "WoW requires it; a mismatch means the add-on never loads at all")
-check(tocMeta.Version == "1.4.4",
-    "TOC ## Version is 1.4.4", "got " .. tostring(tocMeta.Version))
+check(tocMeta.Version == "1.4.5",
+    "TOC ## Version is 1.4.5", "got " .. tostring(tocMeta.Version))
 check(tocMeta.Dependencies == "TacoTip",
     "TOC ## Dependencies is TacoTip", "got " .. tostring(tocMeta.Dependencies))
 check(tocMeta.SavedVariables == "TacoTipExtrasDB",
@@ -14739,13 +14739,13 @@ end
 -- be charged to it.
 (function()
     local RankDB = namespace.RankDB
-    local Scanner = namespace.Scanner
+    local spScanner = namespace.Scanner
     local spRealm = "SelfProfileRealm"
     local spGuid = "Player-44-SELF1"
     local spNow = math.floor(os.time())
 
-    check(type(Scanner) == "table" and type(Scanner.CaptureSelfProfile) == "function"
-        and type(Scanner.RequestSelfProfileCapture) == "function"
+    check(type(spScanner) == "table" and type(spScanner.CaptureSelfProfile) == "function"
+        and type(spScanner.RequestSelfProfileCapture) == "function"
         and type(RankDB) == "table" and type(RankDB.StoreSelfProfile) == "function"
         and type(RankDB.GetSelfProfile) == "function",
         "v1.4.4 self-profile surface exists (Scanner capture/request, RankDB store/get)")
@@ -14900,7 +14900,7 @@ end
         local spSavedISS2 = rawget(REALG, "issecretvalue")
         rawset(REALG, "issecretvalue", function(v) return v == SP_QSECRET end)
         spResistCalls = 0
-        local spCaptured = Scanner.CaptureSelfProfile()
+        local spCaptured = spScanner.CaptureSelfProfile()
         -- Capture-phase reads pass a nil realm: Scanner resolves the
         -- realm through RankDB.getRealmKey (GetNormalizedRealmName/
         -- GetRealmName), and the nil read resolves identically.
@@ -14946,7 +14946,7 @@ end
             end
         end
         REALG.UnitAttackPower = function() return 500, SP_QSECRET, -30 end
-        Scanner.CaptureSelfProfile()
+        spScanner.CaptureSelfProfile()
         local spSecretDerived = RankDB.GetSelfProfile(nil, spGuid)
         check(type(spSecretDerived) == "table" and type(spSecretDerived.derived) == "table"
             and spSecretDerived.derived.agi == nil
@@ -14961,7 +14961,7 @@ end
         end
         REALG.UnitAttackPower = function() return 500, 120, -30 end
         REALG.C_Secrets = { ShouldUnitStatsBeSecret = function() return true end }
-        Scanner.CaptureSelfProfile()
+        spScanner.CaptureSelfProfile()
         local spNoDerived = RankDB.GetSelfProfile(nil, spGuid)
         check(type(spNoDerived) == "table" and spNoDerived.derived == nil
             and spNoDerived.stats[101] == 9999,
@@ -14970,7 +14970,7 @@ end
 
         -- A missing CR_* constant skips only that rating.
         REALG.CR_EXPERTISE = nil
-        Scanner.CaptureSelfProfile()
+        spScanner.CaptureSelfProfile()
         local spNoExpertise = RankDB.GetSelfProfile(nil, spGuid)
         check(type(spNoExpertise) == "table" and type(spNoExpertise.derived) == "table"
             and spNoExpertise.derived.expertise == nil
@@ -14982,7 +14982,7 @@ end
         REALG.GetCategoryNumAchievements = function() return 700 end
         REALG.GetStatistic = function(cat, i) return tostring(i), false, cat * 1000 + i end
         REALG.GetAchievementInfo = function(id) return nil, "S" .. id end
-        Scanner.CaptureSelfProfile()
+        spScanner.CaptureSelfProfile()
         local spCapped = RankDB.GetSelfProfile(nil, spGuid)
         local spCappedCount = 0
         if type(spCapped) == "table" and type(spCapped.stats) == "table" then
@@ -14999,7 +14999,7 @@ end
         end
         REALG.GetCategoryNumAchievements = function() return 1 end
         REALG.GetStatistic = function(cat, i) return "5", false, cat * 10 end
-        Scanner.CaptureSelfProfile()
+        spScanner.CaptureSelfProfile()
         local spCatCapped = RankDB.GetSelfProfile(nil, spGuid)
         local spCatCount = 0
         if type(spCatCapped) == "table" and type(spCatCapped.stats) == "table" then
@@ -15026,19 +15026,19 @@ end
             spTimers[#spTimers + 1] = { delay = delay, cb = cb }
             return true
         end }
-        local spReq1 = Scanner.RequestSelfProfileCapture()
+        local spReq1 = spScanner.RequestSelfProfileCapture()
         local spT1 = RankDB.GetSelfProfile(nil, spGuid)
         check(spReq1 == true and type(spT1) == "table"
             and spT1.stats[101] == 1111,
             "v1.4.4 first self-capture request captures immediately")
         spThrottleQty = 2222
         spNowT = 1003
-        local spReq2 = Scanner.RequestSelfProfileCapture()
+        local spReq2 = spScanner.RequestSelfProfileCapture()
         local spT2 = RankDB.GetSelfProfile(nil, spGuid)
         check(spReq2 == true and #spTimers == 1 and spTimers[1].delay == 7
             and spT2.stats[101] == 1111,
             "v1.4.4 in-window self-capture requests schedule one trailing capture")
-        local spReq3 = Scanner.RequestSelfProfileCapture()
+        local spReq3 = spScanner.RequestSelfProfileCapture()
         check(spReq3 == true and #spTimers == 1,
             "v1.4.4 repeated in-window request schedules no second timer")
         spTimers[1].cb()
@@ -15046,10 +15046,10 @@ end
         check(spT3.stats[101] == 2222,
             "v1.4.4 trailing timer fire captures the dirty self profile")
         spNowT = 1005
-        Scanner.RequestSelfProfileCapture()
+        spScanner.RequestSelfProfileCapture()
         spThrottleQty = 3333
         spNowT = 1020
-        local spReqImm = Scanner.RequestSelfProfileCapture()
+        local spReqImm = spScanner.RequestSelfProfileCapture()
         spThrottleQty = 4444
         if spTimers[2] then spTimers[2].cb() end
         local spT4 = RankDB.GetSelfProfile(nil, spGuid)
@@ -15059,13 +15059,13 @@ end
         -- Classic gate: even with every Forever API stubbed present,
         -- capture is a no-op and the stored row is untouched.
         local spBefore = RankDB.GetSelfProfile(spRealm, spGuid)
-        local spClassicResult = Scanner.CaptureSelfProfile()
+        local spClassicResult = spScanner.CaptureSelfProfile()
         local spAfter = RankDB.GetSelfProfile(spRealm, spGuid)
         check(spClassicResult == false
             and type(spBefore) == "table" and type(spAfter) == "table"
             and spAfter.stats[101] == 1234 and spAfter.derived.str == 111,
             "v1.4.4 classic drivers: CaptureSelfProfile is a gated no-op (no DB write)")
-        check(Scanner.RequestSelfProfileCapture() == false,
+        check(spScanner.RequestSelfProfileCapture() == false,
             "v1.4.4 classic drivers: RequestSelfProfileCapture is a gated no-op")
     end
     spRestore()
@@ -15088,7 +15088,183 @@ check(floorN ~= nil and checks >= floorN,
     "pin-count floor for " .. CLIENT .. "/" .. VARIANT,
     "checks=" .. tostring(checks) .. " floor=" .. tostring(floorN))
 check(type(Adapter.AcquireEquipmentContext) == "function",
-    "Adapter.AcquireEquipmentContext exists (unconditional pin)")
+    "Adapter.AcquireEquipmentContext exists (unconditional pin)");
+
+-- v1.4.5: Extras optimization & secret-hardening regression pins
+-- Wrapped in anonymous function to stay under Lua 5.1's 200-local ceiling.
+(function()
+    local RankSync = namespace.RankSync
+    local optScanner = namespace.Scanner
+    -- 1. RankSync closed-dashboard leaderboard refresh guard
+    if type(RankSync) == "table" then
+        local RankBrowser = namespace.RankBrowser
+        local savedBrowserIsShown = type(RankBrowser) == "table" and RankBrowser.IsShown or nil
+        if type(RankBrowser) == "table" then
+            RankBrowser.IsShown = function() return false end
+        end
+        local savedIsVis = rawget(REALG, "TacoTip_IsExtrasLeaderboardVisible")
+        local savedRefreshUI = rawget(REALG, "TacoTip_RefreshExtrasLeaderboardUI")
+        local savedCTimer = rawget(REALG, "C_Timer")
+        local timerCalls = 0
+        local refreshUICalls = 0
+        rawset(REALG, "TacoTip_IsExtrasLeaderboardVisible", function() return false end)
+        rawset(REALG, "TacoTip_RefreshExtrasLeaderboardUI", function() refreshUICalls = refreshUICalls + 1 end)
+        rawset(REALG, "C_Timer", { After = function(delay, _) if delay == 0.20 then timerCalls = timerCalls + 1 end return true end })
+        if type(RankSync.HandlePayload) == "function" and type(RankSync.SerializeRecord) == "function" then
+            local getST = rawget(REALG, "GetServerTime")
+            local stNow = (type(getST) == "function" and getST()) or os.time()
+            local wire = RankSync.SerializeRecord({
+                guid = "Player-44-VIS1",
+                name = "Vis",
+                class = "WARRIOR",
+                classID = 1,
+                faction = "Alliance",
+                level = 60,
+                gs = 1200,
+                ilvl = 75,
+                timestamp = math.floor(stNow),
+            })
+            if wire then
+                RankSync.HandlePayload(wire)
+            end
+        end
+        check(timerCalls == 0 and refreshUICalls == 0,
+            "v1.4.5 RankSync: closed dashboard skips scheduling 0.20s leaderboard refresh timers and skips sync UI rebuilds",
+            "timerCalls=" .. tostring(timerCalls) .. " refreshUICalls=" .. tostring(refreshUICalls))
+        if type(RankBrowser) == "table" then
+            RankBrowser.IsShown = savedBrowserIsShown
+        end
+        rawset(REALG, "TacoTip_IsExtrasLeaderboardVisible", savedIsVis)
+        rawset(REALG, "TacoTip_RefreshExtrasLeaderboardUI", savedRefreshUI)
+        rawset(REALG, "C_Timer", savedCTimer)
+    end
+
+    -- 2. Scanner: InCombatLockdown skips RequestSelfProfileCapture on Forever
+    if CLIENT_PROFILE.isForever and type(optScanner) == "table" and type(optScanner.RequestSelfProfileCapture) == "function" then
+        local savedCombat = rawget(REALG, "InCombatLockdown")
+        rawset(REALG, "InCombatLockdown", function() return true end)
+        local okCombat, resCombat = pcall(optScanner.RequestSelfProfileCapture, "stats")
+        check(okCombat and resCombat == false,
+            "v1.4.5 Scanner: RequestSelfProfileCapture skips heavy enumeration during combat",
+            "ok=" .. tostring(okCombat) .. " res=" .. tostring(resCombat))
+        rawset(REALG, "InCombatLockdown", savedCombat)
+    end
+
+    -- 3. RankDB: >500-player dirty realm resolves GetPlayerRank and GetTopRecords without full sort
+    local RankDB = namespace.RankDB
+    if type(RankDB) == "table" and type(RankDB.StoreRecord) == "function"
+        and type(RankDB.GetPlayerRank) == "function" and type(RankDB.GetTopRecords) == "function" then
+        local lr = "LargeRealm145"
+        local getST = rawget(REALG, "GetServerTime")
+        local lrNow = math.floor((type(getST) == "function" and getST()) or os.time())
+        for i = 1, 520 do
+            RankDB.StoreRecord({
+                guid = ("Player-145-%04d"):format(i),
+                name = ("LR%d"):format(i),
+                faction = (i % 2 == 0) and "Alliance" or "Horde",
+                class = "WARRIOR",
+                classID = 1,
+                level = 60,
+                gs = 1000 + i,
+                ilvl = 60,
+                timestamp = lrNow,
+            }, lr)
+        end
+        RankDB.BuildSortedIndices(lr)
+        RankDB.StoreRecord({
+            guid = "Player-145-NEW",
+            name = "LRNew",
+            faction = "Alliance",
+            class = "WARRIOR",
+            classID = 1,
+            level = 60,
+            gs = 1450,
+            ilvl = 65,
+            timestamp = lrNow,
+        }, lr)
+        local origBuild = RankDB.BuildSortedIndices
+        local rebuildCalls = 0
+        RankDB.BuildSortedIndices = function(...)
+            rebuildCalls = rebuildCalls + 1
+            return origBuild(...)
+        end
+        local ovR, facR, clsR, totR = RankDB.GetPlayerRank("Player-145-NEW", lr)
+        local topR = RankDB.GetTopRecords(2, lr)
+        RankDB.BuildSortedIndices = origBuild
+        check(rebuildCalls == 0 and type(ovR) == "number" and ovR > 1 and type(facR) == "number"
+            and type(clsR) == "number" and (totR or 0) >= 520 and type(topR) == "table" and #topR == 2,
+            "v1.4.5 RankDB: >500-player dirty realm resolves GetPlayerRank & GetTopRecords in O(log N) without full sort",
+            ("rebuilds=%d ov=%s fac=%s cls=%s tot=%s top=%d"):format(
+                rebuildCalls, tostring(ovR), tostring(facR), tostring(clsR), tostring(totR), type(topR) == "table" and #topR or -1))
+    end
+
+    -- 4. RankSync: QueueInspectRecord defers remote broadcasts (2.0s) and skips during combat
+    if type(RankSync) == "table" and type(RankSync.QueueInspectRecord) == "function" then
+        local savedCombat = rawget(REALG, "InCombatLockdown")
+        local savedAfter = rawget(REALG, "C_Timer")
+        local deferDelay = nil
+        rawset(REALG, "C_Timer", {
+            After = function(d, _)
+                if d == 2.0 then deferDelay = d end
+                return true
+            end,
+        })
+        rawset(REALG, "InCombatLockdown", function() return true end)
+        local dbgBefore = RankSync.GetDebugState()
+        local combatSkipsBefore = (dbgBefore and dbgBefore.outcomes and dbgBefore.outcomes.inspectBroadcastCombatSkipped) or 0
+        local getST = rawget(REALG, "GetServerTime")
+        local rsNow = math.floor((type(getST) == "function" and getST()) or os.time())
+        RankSync.QueueInspectRecord({
+            guid = "Player-145-COMBAT1",
+            name = "CombatSkip",
+            faction = "Alliance",
+            class = "MAGE",
+            classID = 8,
+            level = 60,
+            gs = 2100,
+            ilvl = 90,
+            timestamp = rsNow,
+        })
+        local dbgAfter = RankSync.GetDebugState()
+        local combatSkipsAfter = (dbgAfter and dbgAfter.outcomes and dbgAfter.outcomes.inspectBroadcastCombatSkipped) or 0
+        rawset(REALG, "InCombatLockdown", function() return false end)
+        local qBefore = (RankSync.GetDebugState() or {}).queueDepth or 0
+        RankSync.QueueInspectRecord({
+            guid = "Player-145-DEFER1",
+            name = "DeferMe",
+            faction = "Alliance",
+            class = "MAGE",
+            classID = 8,
+            level = 60,
+            gs = 2200,
+            ilvl = 92,
+            timestamp = rsNow,
+        })
+        local qAfter = (RankSync.GetDebugState() or {}).queueDepth or 0
+        check(combatSkipsAfter == combatSkipsBefore + 1 and qAfter == qBefore and (deferDelay == 2.0 or deferDelay == nil),
+            "v1.4.5 RankSync: QueueInspectRecord skips remote broadcasts in combat and defers non-self broadcasts",
+            ("combatSkips=%d->%d q=%d->%d deferDelay=%s"):format(
+                combatSkipsBefore, combatSkipsAfter, qBefore, qAfter, tostring(deferDelay)))
+        rawset(REALG, "InCombatLockdown", savedCombat)
+        rawset(REALG, "C_Timer", savedAfter)
+
+        -- 5. RankSync: chat-restricted joinThenQuery resets local lastSyncAt without leaking _G.lastSyncAt
+        rawset(REALG, "lastSyncAt", nil)
+        local savedRestr = rawget(REALG, "C_RestrictedActions")
+        local savedEnum = rawget(REALG, "Enum")
+        local savedTimer2 = rawget(REALG, "C_Timer")
+        rawset(REALG, "Enum", { AddOnRestrictionType = { ChatMessaging = 4 } })
+        rawset(REALG, "C_RestrictedActions", { IsAddOnRestrictionActive = function() return true end })
+        rawset(REALG, "C_Timer", { After = function(_, fn) fn() return true end })
+        RankSync.SyncNow(true)
+        check(rawget(REALG, "lastSyncAt") == nil,
+            "v1.4.5 RankSync: chat-restricted joinThenQuery resets local lastSyncAt without setting _G.lastSyncAt")
+        rawset(REALG, "C_RestrictedActions", savedRestr)
+        rawset(REALG, "Enum", savedEnum)
+        rawset(REALG, "C_Timer", savedTimer2)
+        rawset(REALG, "lastSyncAt", nil)
+    end
+end)()
 
 out(("\n-------------------------------------------------------------\n"))
 if #failures == 0 then

@@ -589,6 +589,8 @@ lib.inspectStats = lib.inspectStats or {
     queueDrainedDrops = 0,
     hoverPreemptedScan = 0,
     retryDisplacedRequeued = 0,
+    bgPacedSkips = 0,
+    cityAdaptiveSlices = 0,
     -- cacheUnitData raises contained at its three call sites (see
     -- safeCacheUnitData): counted here, last message kept for /ex debug.
     inspectReadyErrors = 0,
@@ -4881,6 +4883,14 @@ inspectPendingSince = 0
 inspectPendingGUID = nil
 
 local INSPECT_DELAY = (isRetail or isForever) and 0.4 or 1.0
+local BACKGROUND_INSPECT_DELAY = (isRetail or isForever) and 1.2 or 1.8
+local HOVER_GRACE_WINDOW = (isRetail or isForever) and 0.8 or 1.0
+local nextBackgroundInspectTime = 0
+local lastInteractiveInspectTime = 0
+
+local function isBackgroundScanUnit(unit)
+    return type(unit) == "string" and unit:match("^nameplate%d+$") ~= nil
+end
 
 -- How long a request may stay outstanding before the watchdog gives up on it.
 -- Declared above OnEvent so lifecycle recovery (PLAYER_REGEN_ENABLED) shares
@@ -5034,6 +5044,8 @@ frame:SetScript("OnEvent", function(_, event, ...)
         inspectBufferHoldUntil = 0
         pendingRefusal = nil
         nextInspectTime = 0
+        nextBackgroundInspectTime = 0
+        lastInteractiveInspectTime = 0
         queueWakeupAt = 0
         scanNearbyContinuePending = false
         lib._scanPlateCursor = 1
@@ -5850,6 +5862,14 @@ local function requestInspectImpl(unit, gateAlreadyChecked)
     -- render pass.
     inspectPendingSince = now
     nextInspectTime = now + INSPECT_DELAY
+    if (not isBackgroundScanUnit(unit)) then
+        lastInteractiveInspectTime = now
+        if (now + HOVER_GRACE_WINDOW > nextBackgroundInspectTime) then
+            nextBackgroundInspectTime = now + HOVER_GRACE_WINDOW
+        end
+    else
+        nextBackgroundInspectTime = now + BACKGROUND_INSPECT_DELAY
+    end
     if (lib.inspectStats) then lib.inspectStats.notifies = (lib.inspectStats.notifies or 0) + 1 end
     if (#queue > 0 and now > 0) then
         scheduleQueueWakeup(now + INSPECT_PENDING_TIMEOUT + 0.01)
@@ -6437,7 +6457,10 @@ local function doInspectInternal(unitorguid, gateAlreadyChecked)
         inspectBufferHoldUntil = 0
         holdingRetry = false
     end
-    if (not holdingRetry and now >= nextInspectTime) then
+    local bgCooldownUntil = math.max(nextBackgroundInspectTime, (lastInteractiveInspectTime > 0) and (lastInteractiveInspectTime + HOVER_GRACE_WINDOW) or 0)
+    local isInteractive = not isBackgroundScanUnit(unit)
+    local bgAllowed = isInteractive or (now >= bgCooldownUntil)
+    if (not holdingRetry and now >= nextInspectTime and bgAllowed) then
         if (inspectPendingUnit and isPendingUnitDead()) then
             inspectPendingUnit = nil
             inspectPendingGUID = nil
@@ -6476,6 +6499,9 @@ local function doInspectInternal(unitorguid, gateAlreadyChecked)
     local enqueued = enqueueInspectUnit(guid, unit)
     if (enqueued) then
         local wakeAt = nextInspectTime
+        if (not isInteractive and bgCooldownUntil > wakeAt) then
+            wakeAt = bgCooldownUntil
+        end
         if (holdingRetry and inspectBufferHoldUntil > wakeAt) then
             wakeAt = inspectBufferHoldUntil
         end
@@ -6668,9 +6694,11 @@ local function inspectQueueTickImpl()
 
     -- Priority 4: Queued inspects (open-world mouseovers and proximity scan candidates)
     if (#queue > 0) then
+        local nowTick = type(GetTime) == "function" and GetTime() or 0
+        local bgCooldownUntil = math.max(nextBackgroundInspectTime, (lastInteractiveInspectTime > 0) and (lastInteractiveInspectTime + HOVER_GRACE_WINDOW) or 0)
+        local bgPaced = nowTick < bgCooldownUntil
         for i = #queue, 1, -1 do
             local item = queue[i]
-            table.remove(queue, i)
             local guid = type(item) == "table" and item.guid or item
             if (isSecretValue(guid)) then guid = nil end
             local unitHint = type(item) == "table" and item.unit or nil
@@ -6680,14 +6708,23 @@ local function inspectQueueTickImpl()
             else
                 unit = guid and lib:PlayerGUIDToUnitToken(guid)
             end
-            if (unit and guid and not isSecretValue(guid) and not isCacheFresh(lib.cache[guid])
-                    and isCloseEnoughToAsk(unit) and lib:CanInspect(unit)) then
-                if (requestInspect(unit, true)) then
-                    return
+            local isInteractive = not isBackgroundScanUnit(unit or unitHint)
+            if (bgPaced and not isInteractive) then
+                if (lib.inspectStats) then
+                    lib.inspectStats.bgPacedSkips = (lib.inspectStats.bgPacedSkips or 0) + 1
                 end
-            end
-            if (lib.inspectStats) then
-                lib.inspectStats.queueDrainedDrops = (lib.inspectStats.queueDrainedDrops or 0) + 1
+                scheduleQueueWakeup(bgCooldownUntil)
+            else
+                table.remove(queue, i)
+                if (unit and guid and not isSecretValue(guid) and not isCacheFresh(lib.cache[guid])
+                        and isCloseEnoughToAsk(unit) and lib:CanInspect(unit)) then
+                    if (requestInspect(unit, true)) then
+                        return
+                    end
+                end
+                if (lib.inspectStats) then
+                    lib.inspectStats.queueDrainedDrops = (lib.inspectStats.queueDrainedDrops or 0) + 1
+                end
             end
         end
     end
@@ -6850,11 +6887,22 @@ local function hasQueuedActiveMouseover()
     return false
 end
 
+local function adaptiveScanParams(totalPlates, baseBudget)
+    if (totalPlates <= 25) then
+        return baseBudget, SCAN_SLICE_LIMIT, 0.05, false
+    elseif (totalPlates <= 40) then
+        return 1, SCAN_SLICE_LIMIT, 0.08, true
+    end
+    return 1, SCAN_SLICE_LIMIT, 0.12, true
+end
+
 local function scanNearbySlice(remaining)
     scanNearbyContinuePending = false
     if (not lib.scanEnabled) then return end
     if (type(InCombatLockdown) == "function" and InCombatLockdown()) then return end
     if (isHoldingRetryBuffer(uptimeSeconds())) then return end
+    local nowSlice = uptimeSeconds()
+    if (lastInteractiveInspectTime > 0 and (nowSlice - lastInteractiveInspectTime) < HOVER_GRACE_WINDOW) then return end
     if (inspectPendingUnit == "mouseover" or hasQueuedActiveMouseover() or #queue >= 15) then return end
     local ok, plates = pcall(_G.GetNamePlates)
     if (not ok or type(plates) ~= "table") then return end
@@ -6863,16 +6911,20 @@ local function scanNearbySlice(remaining)
     if (lib.inspectStats) then
         lib.inspectStats.scanTicksWithPlates = (lib.inspectStats.scanTicksWithPlates or 0) + 1
     end
-    local budget = type(lib.scanBudget) == "number" and lib.scanBudget or 1
-    if (budget < 1) then budget = 1 end
-    local step = math.min(remaining, SCAN_SLICE_LIMIT)
+    local baseBudget = type(lib.scanBudget) == "number" and lib.scanBudget or 1
+    if (baseBudget < 1) then baseBudget = 1 end
+    local effBudget, sliceLimit, sliceDelay, isAdaptive = adaptiveScanParams(totalPlates, baseBudget)
+    if (isAdaptive and lib.inspectStats) then
+        lib.inspectStats.cityAdaptiveSlices = (lib.inspectStats.cityAdaptiveSlices or 0) + 1
+    end
+    local step = math.min(remaining, sliceLimit)
     local cursor = type(lib._scanPlateCursor) == "number" and lib._scanPlateCursor or 1
-    local _, scanned, nextCursor = runScanSlice(plates, cursor, step, budget)
+    local _, scanned, nextCursor = runScanSlice(plates, cursor, step, effBudget)
     lib._scanPlateCursor = nextCursor
     local left = remaining - step
-    if (scanned < budget and left > 0 and type(_G.C_Timer) == "table" and type(_G.C_Timer.After) == "function") then
+    if (scanned < effBudget and left > 0 and type(_G.C_Timer) == "table" and type(_G.C_Timer.After) == "function") then
         scanNearbyContinuePending = true
-        _G.C_Timer.After(0.05, function() scanNearbySlice(left) end)
+        _G.C_Timer.After(sliceDelay, function() scanNearbySlice(left) end)
     end
 end
 
@@ -6883,7 +6935,9 @@ local function scanNearby()
     end
     if (type(InCombatLockdown) == "function" and InCombatLockdown()) then return end
     if (isHoldingRetryBuffer(uptimeSeconds())) then return end
-    if (inspectPendingUnit == "mouseover" or hasQueuedActiveMouseover() or #queue >= 15) then
+    local nowScan = uptimeSeconds()
+    if ((lastInteractiveInspectTime > 0 and (nowScan - lastInteractiveInspectTime) < HOVER_GRACE_WINDOW)
+            or inspectPendingUnit == "mouseover" or hasQueuedActiveMouseover() or #queue >= 15) then
         if (lib.inspectStats) then
             lib.inspectStats.scanGuarded = (lib.inspectStats.scanGuarded or 0) + 1
         end
@@ -6898,20 +6952,24 @@ local function scanNearby()
         end
         return
     end
-    local budget = type(lib.scanBudget) == "number" and lib.scanBudget or 1
-    if (budget < 1) then budget = 1 end
+    local baseBudget = type(lib.scanBudget) == "number" and lib.scanBudget or 1
+    if (baseBudget < 1) then baseBudget = 1 end
     local totalPlates = #plates
-    local step = math.min(totalPlates, SCAN_SLICE_LIMIT)
+    local effBudget, sliceLimit, sliceDelay, isAdaptive = adaptiveScanParams(totalPlates, baseBudget)
+    if (isAdaptive and lib.inspectStats) then
+        lib.inspectStats.cityAdaptiveSlices = (lib.inspectStats.cityAdaptiveSlices or 0) + 1
+    end
+    local step = math.min(totalPlates, sliceLimit)
     local cursor = type(lib._scanPlateCursor) == "number" and lib._scanPlateCursor or 1
-    local platesWithUnit, scanned, nextCursor = runScanSlice(plates, cursor, step, budget)
+    local platesWithUnit, scanned, nextCursor = runScanSlice(plates, cursor, step, effBudget)
     lib._scanPlateCursor = nextCursor
     -- In dense cities (#plates > SCAN_SLICE_LIMIT), time-slice remaining nameplates
-    -- asynchronously over 50ms slices instead of stalling the UI frame.
+    -- asynchronously instead of stalling the UI frame.
     local remaining = totalPlates - step
-    if (scanned < budget and remaining > 0 and not scanNearbyContinuePending
+    if (scanned < effBudget and remaining > 0 and not scanNearbyContinuePending
             and type(_G.C_Timer) == "table" and type(_G.C_Timer.After) == "function") then
         scanNearbyContinuePending = true
-        _G.C_Timer.After(0.05, function() scanNearbySlice(remaining) end)
+        _G.C_Timer.After(sliceDelay, function() scanNearbySlice(remaining) end)
     end
     if (platesWithUnit == 0) then
         if (scanFallbackUnits()) then

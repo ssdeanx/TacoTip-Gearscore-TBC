@@ -303,6 +303,8 @@ function TT_PAWN:GetScore(unitorguid, useCallback, specGroup)
                                             end)
                                         end
                                     end
+                                elseif (type(rawget(_G, "TacoTip_RequestItemDataThrottled")) == "function") then
+                                    pcall(rawget(_G, "TacoTip_RequestItemDataThrottled"), itemID)
                                 elseif (RequestLoadItemDataByID) then
                                     pcall(RequestLoadItemDataByID, itemID)
                                 end

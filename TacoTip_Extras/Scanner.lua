@@ -376,6 +376,59 @@ local function transition(nextState)
     end
 end
 
+local EXTRAS_ITEM_WARM_COOLDOWN = 2.0
+local extrasItemWarmAt = {}
+local extrasItemWarmCount = 0
+
+local function requestLoadItemDataThrottled(itemID)
+    if type(itemID) ~= "number" or itemID <= 0 then
+        return false
+    end
+    local sharedThrottle = rawget(_G, "TacoTip_RequestItemDataThrottled")
+    if type(sharedThrottle) == "function" then
+        local okShared, sentShared = pcall(sharedThrottle, itemID)
+        if okShared then
+            return sentShared == true
+        end
+    end
+    local rootTT = rawget(_G, "TacoTip")
+    if type(rootTT) == "table" and type(rootTT.RequestItemDataThrottled) == "function" then
+        local okTT, sentTT = pcall(rootTT.RequestItemDataThrottled, itemID)
+        if okTT then
+            return sentTT == true
+        end
+    end
+    if type(C_Item) ~= "table" or type(C_Item.RequestLoadItemDataByID) ~= "function" then
+        return false
+    end
+    local now = 0
+    local getTime = rawget(_G, "GetTime")
+    if type(getTime) == "function" then
+        local okT, t = pcall(getTime)
+        if okT and type(t) == "number" and not Core.IsSecretValue(t) then
+            now = t
+        end
+    end
+    if extrasItemWarmCount > 512 then
+        for id, ts in pairs(extrasItemWarmAt) do
+            if type(ts) ~= "number" or (now > 0 and (now - ts) >= EXTRAS_ITEM_WARM_COOLDOWN) then
+                extrasItemWarmAt[id] = nil
+                extrasItemWarmCount = math.max(extrasItemWarmCount - 1, 0)
+            end
+        end
+    end
+    local last = extrasItemWarmAt[itemID]
+    if not last or (now > 0 and (now - last) >= EXTRAS_ITEM_WARM_COOLDOWN) then
+        if last == nil then
+            extrasItemWarmCount = extrasItemWarmCount + 1
+        end
+        extrasItemWarmAt[itemID] = now
+        pcall(C_Item.RequestLoadItemDataByID, itemID)
+        return true
+    end
+    return false
+end
+
 local function requestItemData(
     itemID,
     targetGeneration,
@@ -390,10 +443,7 @@ local function requestItemData(
         return
     end
 
-    if type(C_Item) == "table"
-        and type(C_Item.RequestLoadItemDataByID) == "function" then
-        pcall(C_Item.RequestLoadItemDataByID, itemID)
-    end
+    requestLoadItemDataThrottled(itemID)
 end
 
 ---@secret-guard v is-secret
@@ -1094,7 +1144,8 @@ local function queueRankSync(guid, unit, classToken, result, sourceTag, levelCel
         end
     end
 
-    local potGs, comp, enchSummary, gemsSummary, baseGs, inspSpecID, talentPoints, talentPointsComplete
+    local potGs, comp, enchSummary, gemsSummary, baseGs
+    local inspSpecID, talentPoints, talentPointsComplete = nil, nil, nil
     local achievements, talentPoints2, activeGroup, foreverTrees
     if type(result) == "table" and type(result.metrics) == "table" then
         local potMetric = result.metrics.potentialGS
@@ -1463,6 +1514,7 @@ local SELF_STAT_MAX_CATEGORIES = 64
 local SELF_STAT_MAX_PER_CATEGORY = 512
 local SELF_STAT_MAX_TOTAL = 600
 local SELF_CAPTURE_INTERVAL_SECONDS = 10
+local SELF_STATS_INTERVAL_SECONDS = 60
 
 local function selfPlainFiniteNumber(v)
     if type(v) ~= "number" or isSecretValue(v) then
@@ -1824,54 +1876,10 @@ local function selfServerTime()
     return 0
 end
 
-local function captureSelfProfile()
-    if not Core.IsForeverClient() then
-        return false
-    end
-    -- Same self-identity path the local scan uses: UnitExists/
-    -- UnitIsPlayer/UnitGUID on "player", secret-rejected to a plain
-    -- string before any comparison.
-    local guid = capturePlayerIdentity()
-    if not guid then
-        return false
-    end
-    local stats, statNames = captureSelfStatistics()
-    local derived = captureSelfDerived()
-    if stats == nil and statNames == nil and derived == nil then
-        return false
-    end
-    local rankDB = namespace.RankDB
-    if type(rankDB) ~= "table"
-        or type(rankDB.StoreSelfProfile) ~= "function" then
-        return false
-    end
-    -- A nil realm resolves through RankDB's getRealmKey (the
-    -- TouchRealmMeta helper), so the realm key has exactly one
-    -- derivation.
-    local ok, stored = pcall(rankDB.StoreSelfProfile, nil, guid, {
-        t = selfServerTime(),
-        stats = stats,
-        statNames = statNames,
-        derived = derived,
-    })
-    return ok and stored == true
-end
-
-function Scanner.CaptureSelfProfile()
-    local ok, result = pcall(captureSelfProfile)
-    return ok and result == true
-end
-
--- Throttled self-capture flush (10s floor, trailing): statistics and
--- derived events can arrive in bursts, and a full enumeration costs
--- hundreds of client calls. Shape mirrors Tooltips' binding-refresh
--- debounce (v1.4.4): capture immediately once the window has passed,
--- otherwise mark dirty and schedule ONE C_Timer.After for the
--- remaining window, generation-token invalidated so a stale fire can
--- never capture twice. GetTime is plain-guarded; without a usable
--- clock or timer the capture runs immediately, as the debounce does.
 local lastSelfCaptureAt = nil
+local lastSelfStatsAt = nil
 local selfCaptureDirty = false
+local selfCaptureDirtyMode = "full"
 local selfCapturePending = false
 local selfCaptureGeneration = 0
 
@@ -1887,10 +1895,77 @@ local function selfProfileClock()
     return t
 end
 
-local function flushSelfCapture()
+local function captureSelfProfile(mode)
+    if not Core.IsForeverClient() then
+        return false
+    end
+    if type(_G.InCombatLockdown) == "function" then
+        local okC, inCombat = pcall(_G.InCombatLockdown)
+        if okC and inCombat == true then
+            return false
+        end
+    end
+    -- Same self-identity path the local scan uses: UnitExists/
+    -- UnitIsPlayer/UnitGUID on "player", secret-rejected to a plain
+    -- string before any comparison.
+    local guid = capturePlayerIdentity()
+    if not guid then
+        return false
+    end
+    local rankDB = namespace.RankDB
+    if type(rankDB) ~= "table"
+        or type(rankDB.StoreSelfProfile) ~= "function" then
+        return false
+    end
+    local now = selfProfileClock()
+    local needStats = (mode == nil or mode == "full")
+        or (lastSelfStatsAt == nil)
+        or (now ~= nil and (now - lastSelfStatsAt) >= SELF_STATS_INTERVAL_SECONDS)
+    local stats, statNames
+    if needStats then
+        stats, statNames = captureSelfStatistics()
+        if now ~= nil then
+            lastSelfStatsAt = now
+        end
+    elseif type(rankDB.GetSelfProfile) == "function" then
+        local okOld, existing = pcall(rankDB.GetSelfProfile, nil, guid)
+        if okOld and type(existing) == "table" then
+            stats = existing.stats
+            statNames = existing.statNames
+        end
+    end
+    local derived = captureSelfDerived()
+    if stats == nil and statNames == nil and derived == nil then
+        return false
+    end
+    -- A nil realm resolves through RankDB's getRealmKey (the
+    -- TouchRealmMeta helper), so the realm key has exactly one
+    -- derivation.
+    local ok, stored = pcall(rankDB.StoreSelfProfile, nil, guid, {
+        t = selfServerTime(),
+        stats = stats,
+        statNames = statNames,
+        derived = derived,
+    })
+    return ok and stored == true
+end
+
+function Scanner.CaptureSelfProfile(mode)
+    local ok, result = pcall(captureSelfProfile, mode)
+    return ok and result == true
+end
+
+-- Throttled self-capture flush (10s floor for derived, 60s floor for 600-stat
+-- enumeration): statistics and derived events can arrive in bursts, and a
+-- full enumeration costs hundreds of client calls. Shape mirrors Tooltips'
+-- binding-refresh debounce: capture immediately once the window has passed,
+-- otherwise mark dirty and schedule ONE C_Timer.After for the remaining
+-- window, generation-token invalidated so a stale fire can never capture twice.
+local function flushSelfCapture(mode)
     selfCapturePending = false
     selfCaptureDirty = false
-    local captured = Scanner.CaptureSelfProfile()
+    selfCaptureDirtyMode = "derived"
+    local captured = Scanner.CaptureSelfProfile(mode)
     local now = selfProfileClock()
     if now ~= nil then
         lastSelfCaptureAt = now
@@ -1898,44 +1973,58 @@ local function flushSelfCapture()
     return captured
 end
 
-function Scanner.RequestSelfProfileCapture()
+function Scanner.RequestSelfProfileCapture(mode)
     if not Core.IsForeverClient() then
         return false
     end
+    if type(_G.InCombatLockdown) == "function" then
+        local okC, inCombat = pcall(_G.InCombatLockdown)
+        if okC and inCombat == true then
+            return false
+        end
+    end
+    local reqMode = (mode == "derived" or mode == "stats" or mode == "full") and mode or "full"
     local now = selfProfileClock()
     if now == nil then
-        return flushSelfCapture()
+        return flushSelfCapture(reqMode)
+    end
+    if reqMode == "stats" and lastSelfStatsAt ~= nil
+        and (now - lastSelfStatsAt) < SELF_STATS_INTERVAL_SECONDS then
+        return true
     end
     if lastSelfCaptureAt == nil
         or now - lastSelfCaptureAt >= SELF_CAPTURE_INTERVAL_SECONDS then
         selfCaptureGeneration = selfCaptureGeneration + 1
-        return flushSelfCapture()
+        return flushSelfCapture(reqMode)
     end
     selfCaptureDirty = true
+    if reqMode == "full" or (reqMode == "stats" and selfCaptureDirtyMode ~= "full") then
+        selfCaptureDirtyMode = reqMode
+    end
     if selfCapturePending then
         return true
     end
     local timers = rawget(_G, "C_Timer")
     if type(timers) ~= "table" or type(timers.After) ~= "function" then
-        return flushSelfCapture()
+        return flushSelfCapture(selfCaptureDirtyMode)
     end
     local remaining = SELF_CAPTURE_INTERVAL_SECONDS - (now - lastSelfCaptureAt)
     if remaining < 0 then
         remaining = 0
     end
     selfCaptureGeneration = selfCaptureGeneration + 1
-    local generation = selfCaptureGeneration
+    local captureGen = selfCaptureGeneration
     selfCapturePending = true
     local ok = pcall(timers.After, remaining, function()
-        if generation ~= selfCaptureGeneration
+        if captureGen ~= selfCaptureGeneration
             or not selfCapturePending or not selfCaptureDirty then
             return
         end
-        flushSelfCapture()
+        flushSelfCapture(selfCaptureDirtyMode)
     end)
     if not ok then
         selfCapturePending = false
-        return flushSelfCapture()
+        return flushSelfCapture(selfCaptureDirtyMode)
     end
     return true
 end
@@ -2684,8 +2773,9 @@ local function isRemotePlayerGUID(guid)
         return false
     end
 
-    if type(GUIDIsPlayer) == "function" then
-        local ok, isPlayer = pcall(GUIDIsPlayer, guid)
+    local guidIsPlayer = rawget(_G, "GUIDIsPlayer")
+    if type(guidIsPlayer) == "function" then
+        local ok, isPlayer = pcall(guidIsPlayer, guid)
         if not ok or not isPlayer then
             return false
         end
@@ -2876,11 +2966,9 @@ local function scheduleRemoteItemRetry(context)
         if remoteContexts[guid] ~= context or context.generation ~= gen then
             return
         end
-        if type(C_Item) == "table" and type(C_Item.RequestLoadItemDataByID) == "function" then
-            for itemID, itemGen in pairs(context.pendingItems or {}) do
-                if itemGen == gen then
-                    pcall(C_Item.RequestLoadItemDataByID, itemID)
-                end
+        for itemID, itemGen in pairs(context.pendingItems or {}) do
+            if itemGen == gen then
+                requestLoadItemDataThrottled(itemID)
             end
         end
         captureRemote(context)
@@ -3447,6 +3535,9 @@ function Scanner.RunGeneration(targetGeneration)
 end
 
 function Scanner.HandleItemDataLoad(itemID, succeeded)
+    if next(pendingItems) == nil and next(remoteContexts) == nil then
+        return false
+    end
     if not isPositiveInteger(itemID) then
         return false
     end

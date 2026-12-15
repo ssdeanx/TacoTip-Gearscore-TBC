@@ -2,7 +2,7 @@
 
 <p style="text-align:center;">![tbc-ss1](https://media.forgecdn.net/attachments/2178/795/1-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-600,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.2.2-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-600,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.2.3-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
 <p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![wowlua_ls Clean](<https://img.shields.io/badge/Quality-0 Errors-success?style=flat-square&logo=checkmarx&logoColor=white>) ![Automated harness 82/82 (offline pins, not in-game verification)](<https://img.shields.io/badge/Verification-82/82 Automated Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
@@ -72,9 +72,17 @@
 
 ***
 
-## <span style="color:#a8ff28">What's New in v1.2.2</span>
+## <span style="color:#a8ff28">What's New in v1.2.3</span>
 
 _Current build status: offline verification gates passed (82/82 Lua 5.1 harness invocations, 0 warnings across main TacoTip + `LibForeverInspector.lua`); in-game verification pending._
+
+🚀 **<span style="color:#a8ff28">Crowded-City Network Burst &amp; Inspect Pacing Hardening (`LibForeverInspector.lua`, `main.lua`, `pawn.lua`, `dashboard.lua`):</span>**
+* **Eliminated duplicate item-load bursts:** `GearScore`, `Pawn`, and companion `TacoTip Extras` now share a single 2.0s per-item warm ledger (`_G.TacoTip_RequestItemDataThrottled` / `TT.MarkGearItemsWarmed`), and `INVENTORY_READY` skips redundant `WarmGearItemData` sweeps when `show_gs_player` is enabled.
+* **Crowded-city ambient inspect pacing & off-hover coalescing:** `LibForeverInspector` gives active `mouseover`/`target`/`focus` hovers a `0.8s` grace window (`HOVER_GRACE_WINDOW`), paces ambient `nameplate*` scans at `1.2s` on Forever/Retail (`BACKGROUND_INSPECT_DELAY`), adapts nameplate scan slices when `>25`/`>40` plates are visible, and `main.lua` coalesces rapid off-hover `TacoTip_GSCallback` bursts (`0.08s`).
+* **Leaderboard tab & dashboard visual polish:** Renamed the `Extras` sidebar tab to **Leaderboard** (`Realm Leaderboard`), modernized the leaderboard search box to flat obsidian with lime focus glow, added KPI/hover polish, panel hairlines, a live footer engine status pill, visible-row diffing, and published `TacoTip_IsExtrasLeaderboardVisible` so Extras skips closed-dashboard refresh timers.
+* **Inspect-frame &amp; cache fixes:** `TT:InitInspectFrame` now returns `true` at function exit (instead of inside `OnHide`) and clears only on `pcall` success, and `SaveRecentInspectEntry` tracks `recentCache` size in `O(1)` instead of scanning all 128 entries.
+
+### Included from v1.2.2
 
 ✨ **<span style="color:#a8ff28">Clean Hover Height &amp; Hardened Refresh Debounce (`main.lua`):</span>**
 * **Removed blank pending padding:** dropped the `pendingReserveRows` bottom-padding reserve added in `v1.2.1` so hovering a player no longer displays an empty gap inside the bottom tooltip border while inspect or item data is in flight.
@@ -287,6 +295,6 @@ Full attribution and license notices are available in [THIRD\_PARTY\_NOTICES.md]
 
 <!--
 release-metadata (verified by Tools/verify_release.sh --worktree)
-version: 1.2.2
-linter: wowlua_ls check . — 0 errors, 6 warnings (0 in main TacoTip + LibForeverInspector; 6 unused-function warnings in TacoTip_Extras runtime files, the sixth being the unused RankDB.GetSelfProfile public accessor)
+version: 1.2.3
+linter: wowlua_ls check . — 0 errors, 5 warnings (0 in main TacoTip + LibForeverInspector; 5 unused-function warnings in TacoTip_Extras runtime files)
 -->

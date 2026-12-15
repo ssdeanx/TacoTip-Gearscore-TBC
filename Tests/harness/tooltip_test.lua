@@ -3098,6 +3098,42 @@ do
                 GT.__padding ~= nil and padOkForFamily(GT.__padding[2], 16),
                 "bottom=" .. tostring(GT.__padding and GT.__padding[2]))
 
+            -- v1.2.3: C++ Show() layout resets TextLeft(nextAddedIndex) back below
+            -- hidden stock line 4 ("PvP"). Both OnShow and the Show() post-hook must
+            -- restore the continuation anchor back to anchor1 (TextLeft3) so no 15px
+            -- blank gap opens below Level or pushes the bottom row into the border.
+            CFG.tooltip_font_size = 12
+            renderWideStock(4)
+            nextL:ClearAllPoints()
+            nextL:SetPoint("TOPLEFT", widePool[4], "BOTTOMLEFT", 0, -2)
+            if (GT.__hooks and GT.__hooks.OnShow) then
+                GT.__hooks.OnShow(GT)
+            end
+            local ptOS, relOS, relPtOS, oxOS, oyOS = nextL:GetPoint(1)
+            check("v1.2.3 wide_style: OnShow restores continuation anchor after C++ layout reset",
+                ptOS == "TOPLEFT" and relOS == (anchor1 and anchor1:GetName())
+                    and relPtOS == "BOTTOMLEFT" and oxOS == 0 and oyOS == -2,
+                string.format("pt=%s rel=%s (%s,%s)", tostring(ptOS), tostring(relOS), tostring(oxOS), tostring(oyOS)))
+
+            nextL:ClearAllPoints()
+            nextL:SetPoint("TOPLEFT", widePool[4], "BOTTOMLEFT", 0, -2)
+            GT:Show()
+            local ptSH, relSH, relPtSH, oxSH, oySH = nextL:GetPoint(1)
+            check("v1.2.3 wide_style: GameTooltip:Show() hook restores continuation anchor on mid-FadeOut re-hover",
+                ptSH == "TOPLEFT" and relSH == (anchor1 and anchor1:GetName())
+                    and relPtSH == "BOTTOMLEFT" and oxSH == 0 and oySH == -2,
+                string.format("pt=%s rel=%s (%s,%s)", tostring(ptSH), tostring(relSH), tostring(oxSH), tostring(oySH)))
+
+            -- Rapid mid-FadeOut re-hover snaps alpha back to 1.
+            if (type(GT.FadeOut) == "function" and type(GT.SetAlpha) == "function" and type(GT.GetAlpha) == "function") then
+                GT:FadeOut()
+                GT:SetAlpha(0.35)
+                renderWideStock(4)
+                check("v1.2.3 rapid re-hover mid-FadeOut snaps GameTooltip alpha back to 1",
+                    GT:GetAlpha() == 1,
+                    "alpha=" .. tostring(GT:GetAlpha()))
+            end
+
             -- v1.0.7 shipped a FOREVER-only per-appended-row reserve here
             -- (wideBottomPad += linesToAddCount * (fontSize + 2)) on the theory
             -- that the appended Pawn/iLvl rows sit outside the client-measured
@@ -3265,6 +3301,16 @@ do
             check("v1.0.4 wide_style -> normal: non-wide without power bar has no bottom padding",
                 GT.__padding == nil,
                 "bottom=" .. tostring(GT.__padding and GT.__padding[2]))
+
+            if (widePool[5]) then
+                widePool[5]:ClearAllPoints()
+                widePool[5]:SetPoint("TOPLEFT", widePool[4], "BOTTOMLEFT", 0, -2)
+                GT:Show()
+                local _, relNW = widePool[5]:GetPoint(1)
+                check("v1.2.3 wide_style -> normal: Show() hook does not re-anchor non-wide lines",
+                    relNW == (widePool[4] and widePool[4]:GetName()),
+                    "rel=" .. tostring(relNW))
+            end
 
             CFG.tip_style = prevStyle
             for _ = 1, PAIR do settleUnitRender("player") end

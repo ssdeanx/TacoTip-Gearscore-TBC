@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.2.2"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.2.3"
 
 
 
@@ -492,6 +492,8 @@ local safeUnitIsPVP = TT.safeUnitIsPVP
 ---@field ownerUnitGUID string|nil     -- GUID of the tooltip owner's unit frame token
 ---@field ownerUnitToken string|nil    -- Unit token of the tooltip owner's frame (e.g. "party1")
 ---@field wideBottomPadding number|nil -- desired bottom padding (px) for active wide_style unit tooltip
+---@field wideAnchorLeft table|nil   -- first added wide_style line whose TOPLEFT anchors to wideAnchorTarget
+---@field wideAnchorTarget table|nil -- last kept header left line above wide_style added rows
 ---@field lateRefreshTimer table|nil    -- cancellable NewTimer handle (trailing late-refresh debounce)
 ---@field lateRefreshAt number|nil      -- GetTime() of the last late refresh (burst-window stamp)
 ---@field lateRefreshGUID string|nil    -- GUID of the last late refresh (burst-window stamp)
@@ -3550,6 +3552,11 @@ do
     local gsCallbackActive = false
     local gsCallbackQueue = {}
     local GS_CALLBACK_QUEUE_CAP = 16
+    local OFF_HOVER_COALESCE_WINDOW = 0.08
+    local offHoverWarmAt = {}
+    local offHoverWarmAtCount = 0
+    local offHoverWarmPending = {}
+    local offHoverWarmTimerActive = false
 
     -- Silently computes and caches a positive GearScore when an asynchronous
     -- item load completes after the cursor has already left that unit, so the
@@ -3567,9 +3574,14 @@ do
             TT.setGearScoreMemo(guid, data.items, gs, ilvl)
             TT.ev.gsBackgroundWarm = (TT.ev.gsBackgroundWarm or 0) + 1
         elseif (okS and (not gs or gs == 0)) then
-            -- Keep warming any remaining uncached items off-hover so re-hovering
-            -- this player in a city answers from cache on the first frame.
-            TT:WarmGearItemData(guid)
+            -- ContinueOnItemLoad inside GetScore(guid, true) already requested
+            -- uncached items; mark them warmed so WarmGearItemData / Pawn /
+            -- Extras do not fire duplicate bursts in the same 2s window.
+            if (allowCallback == true and type(TT.MarkGearItemsWarmed) == "function") then
+                TT.MarkGearItemsWarmed(data.items)
+            else
+                TT:WarmGearItemData(guid)
+            end
         end
     end
 
@@ -3614,11 +3626,55 @@ do
         gsCallbackQueue[#gsCallbackQueue + 1] = guid
     end
 
+    local function flushOffHoverWarm()
+        offHoverWarmTimerActive = false
+        local pending = offHoverWarmPending
+        offHoverWarmPending = {}
+        local now = (type(GetTime) == "function") and GetTime() or 0
+        for g in pairs(pending) do
+            if (offHoverWarmAt[g] == nil) then
+                offHoverWarmAtCount = offHoverWarmAtCount + 1
+            end
+            offHoverWarmAt[g] = now
+            warmGearScoreMemoForGUID(g, false)
+            warmPawnScoreMemoForGUID(g, false)
+        end
+    end
+
+    local function scheduleOffHoverWarm(guid)
+        if (not guid or TT.isSecretValue(guid)) then return end
+        local now = (type(GetTime) == "function") and GetTime() or 0
+        local last = offHoverWarmAt[guid]
+        local withinWindow = (last ~= nil and now > 0 and (now - last) < OFF_HOVER_COALESCE_WINDOW)
+        local timerAfter = _G.C_Timer and _G.C_Timer.After
+        if (not withinWindow or type(timerAfter) ~= "function") then
+            if (offHoverWarmAtCount > 128) then
+                safeWipe(offHoverWarmAt)
+                offHoverWarmAtCount = 0
+            end
+            if (offHoverWarmAt[guid] == nil) then
+                offHoverWarmAtCount = offHoverWarmAtCount + 1
+            end
+            offHoverWarmAt[guid] = now
+            warmGearScoreMemoForGUID(guid, false)
+            warmPawnScoreMemoForGUID(guid, false)
+            return
+        end
+        offHoverWarmPending[guid] = true
+        TT.ev.gsOffHoverCoalesced = (TT.ev.gsOffHoverCoalesced or 0) + 1
+        if (not offHoverWarmTimerActive) then
+            offHoverWarmTimerActive = true
+            local okT = pcall(timerAfter, OFF_HOVER_COALESCE_WINDOW, flushOffHoverWarm)
+            if (not okT) then
+                flushOffHoverWarm()
+            end
+        end
+    end
+
     local function runGSCallback(guid)
         if (not TT.IsTooltipActiveForRefresh(GameTooltip)) then
             TT.ev.gsCallbackNoUnit = (TT.ev.gsCallbackNoUnit or 0) + 1
-            warmGearScoreMemoForGUID(guid, false)
-            warmPawnScoreMemoForGUID(guid, false)
+            scheduleOffHoverWarm(guid)
             return
         end
         local ttUnit = resolveTooltipUnit(GameTooltip)
@@ -3627,15 +3683,13 @@ do
             -- shows that unit" is a normal state (the cursor moved, the tooltip
             -- hid), so it is counted separately and never as a resolution failure.
             TT.ev.gsCallbackNoUnit = (TT.ev.gsCallbackNoUnit or 0) + 1
-            warmGearScoreMemoForGUID(guid, false)
-            warmPawnScoreMemoForGUID(guid, false)
+            scheduleOffHoverWarm(guid)
             return
         end
         local ttGUID = safeUnitGUID(ttUnit)
         if (not safeEquals(ttGUID, guid)) then
             TT.ev.gsCallbackWrongUnit = (TT.ev.gsCallbackWrongUnit or 0) + 1
-            warmGearScoreMemoForGUID(guid, false)
-            warmPawnScoreMemoForGUID(guid, false)
+            scheduleOffHoverWarm(guid)
             return
         end
         -- The scheduling call pcall's the refresh itself: this is a global
@@ -3821,6 +3875,52 @@ function TT:ApplyTooltipBottomPadding(tooltip, bottomPad)
     end
 end
 
+do
+    ---Re-applies the `wide_style` continuation anchor (`wideAnchorLeft` ->
+    ---`wideAnchorTarget`) when Blizzard's C++ `Show()` / layout resets it back
+    ---below a hidden stock line (e.g. hidden faction/PvP line 3 on Forever).
+    ---@param tooltip table|nil
+    ---@return boolean repaired
+    function TT.ApplyWideContinuationAnchor(tooltip)
+        if (not tooltip) then
+            return false
+        end
+        local state = getTooltipState(tooltip)
+        local nextLeft = state.wideAnchorLeft
+        local anchorLine = state.wideAnchorTarget
+        if (not nextLeft or not anchorLine or nextLeft == anchorLine) then
+            return false
+        end
+        if (type(nextLeft.SetPoint) ~= "function") then
+            return false
+        end
+        local alreadyAnchored = (nextLeft._tacoTipWideAnchor == anchorLine)
+        if (alreadyAnchored and type(nextLeft.GetPoint) == "function") then
+            local okPt, pt, relTo, relPt, offX, offY = pcall(nextLeft.GetPoint, nextLeft, 1)
+            if (not okPt or isSecretValue(pt) or isSecretValue(relTo) or isSecretValue(relPt)
+                    or isSecretValue(offX) or isSecretValue(offY)) then
+                alreadyAnchored = false
+            elseif (pt ~= nil) then
+                local anchorName = anchorLine.GetName and anchorLine:GetName() or nil
+                local relMatches = (relTo == anchorLine) or (anchorName ~= nil and relTo == anchorName)
+                alreadyAnchored = (pt == "TOPLEFT" and relMatches and relPt == "BOTTOMLEFT"
+                    and offX == 0 and offY == -2)
+            else
+                alreadyAnchored = false
+            end
+        end
+        if (not alreadyAnchored) then
+            if (nextLeft.ClearAllPoints) then
+                nextLeft:ClearAllPoints()
+            end
+            nextLeft:SetPoint("TOPLEFT", anchorLine, "BOTTOMLEFT", 0, -2)
+            nextLeft._tacoTipWideAnchor = anchorLine
+            return true
+        end
+        return false
+    end
+end
+
 local function clearTooltipVisuals(tooltip, preservePendingItem, keepModel, reason, retainModel)
     if (not tooltip) then
         return
@@ -3886,6 +3986,8 @@ local function clearTooltipVisuals(tooltip, preservePendingItem, keepModel, reas
         state.portraitSide = nil
         state.portraitAnchored = false
         state.wideBottomPadding = nil
+        state.wideAnchorLeft = nil
+        state.wideAnchorTarget = nil
         local maxWideReset = math.max((tooltip.NumLines and tooltip:NumLines()) or 0, 20)
         for i = 2, maxWideReset do
             local leftLine = getTooltipLeftLine(tooltip, i)
@@ -4059,79 +4161,165 @@ end
 local GEAR_WARM_COOLDOWN = 2.0
 local GEAR_WARM_ENTRY_CAP = 512
 
-function TT:WarmGearItemData(guid)
-    if (not guid or isSecretValue(guid)) then return false, 0 end
-    if (safeEquals(guid, safeUnitGUID("player"))) then return false, 0 end
-    -- Resolved at call time, not captured at load: this keeps tests able to
-    -- count requests and tolerates a C_Item namespace that appears late.
-    local request = _G.C_Item and _G.C_Item.RequestLoadItemDataByID
-    if (type(request) ~= "function") then return false, 0 end
-    if (not CI or type(CI.GetUnitData) ~= "function") then return false, 0 end
-    local data = CI:GetUnitData(guid)
-    local items = data and data.items
-    if (type(items) ~= "table") then return false, 0 end
-    local getItemInfo = (_G.C_Item and _G.C_Item.GetItemInfo) or _G.GetItemInfo
-    if (type(getItemInfo) ~= "function") then return false, 0 end
-    local now = (type(GetTime) == "function") and GetTime() or 0
-    local warmAt = TT._gearWarmAt
-    if (type(warmAt) ~= "table") then
-        warmAt = {}
-        TT._gearWarmAt = warmAt
-        TT._gearWarmCount = 0
-    elseif ((TT._gearWarmCount or 0) > GEAR_WARM_ENTRY_CAP) then
-        local remaining = TT._gearWarmCount or 0
-        for itemID, ts in pairs(warmAt) do
-            if (type(ts) ~= "number" or (now > 0 and (now - ts) >= GEAR_WARM_COOLDOWN)) then
-                warmAt[itemID] = nil
-                remaining = math.max(remaining - 1, 0)
-            end
+do
+    local function ensureWarmTable(now)
+        local warmAt = TT._gearWarmAt
+        if (type(warmAt) ~= "table") then
+            warmAt = {}
+            TT._gearWarmAt = warmAt
+            TT._gearWarmCount = 0
+            return warmAt
         end
-        if (remaining > GEAR_WARM_ENTRY_CAP) then
-            local targetCount = math.floor(GEAR_WARM_ENTRY_CAP / 2)
-            local ordered = {}
+        if ((TT._gearWarmCount or 0) > GEAR_WARM_ENTRY_CAP) then
+            local remaining = TT._gearWarmCount or 0
             for itemID, ts in pairs(warmAt) do
-                ordered[#ordered + 1] = { id = itemID, ts = (type(ts) == "number") and ts or 0 }
+                if (type(ts) ~= "number" or (now > 0 and (now - ts) >= GEAR_WARM_COOLDOWN)) then
+                    warmAt[itemID] = nil
+                    remaining = math.max(remaining - 1, 0)
+                end
             end
-            table.sort(ordered, function(a, b) return a.ts < b.ts end)
-            for i = 1, #ordered do
-                if (remaining <= targetCount) then break end
-                warmAt[ordered[i].id] = nil
-                remaining = math.max(remaining - 1, 0)
+            if (remaining > GEAR_WARM_ENTRY_CAP) then
+                local targetCount = math.floor(GEAR_WARM_ENTRY_CAP / 2)
+                local ordered = {}
+                for itemID, ts in pairs(warmAt) do
+                    ordered[#ordered + 1] = { id = itemID, ts = (type(ts) == "number") and ts or 0 }
+                end
+                table.sort(ordered, function(a, b) return a.ts < b.ts end)
+                for i = 1, #ordered do
+                    if (remaining <= targetCount) then break end
+                    warmAt[ordered[i].id] = nil
+                    remaining = math.max(remaining - 1, 0)
+                end
             end
+            TT._gearWarmCount = remaining
         end
-        TT._gearWarmCount = remaining
+        return warmAt
     end
-    local requested = 0
-    for slot = 1, 18 do
-        local link = items[slot]
-        -- Slot 4 is the shirt: gearscore.lua skips i == 4, so its item data can
-        -- never change a score and a shirt the client cannot resolve must not
-        -- add a request. Slot 17 stays: GetScore scores the offhand outside the
-        -- slot loop.
-        if (type(link) ~= "nil" and not isSecretValue(link) and slot ~= 4) then
-            -- GetItemInfo declares SecretArguments = "AllowedWhenUntainted": a
-            -- secret link would be refused at the call and then raise again in
-            -- the item:(%d+) match below, so the token is tested before either.
-            local okInfo, info = pcall(getItemInfo, link)
-            if (not okInfo or info == nil) then
+
+    function TT.MarkGearItemsWarmed(items)
+        if (type(items) ~= "table") then return 0 end
+        local now = (type(GetTime) == "function") and GetTime() or 0
+        local warmAt = ensureWarmTable(now)
+        local marked = 0
+        for slot = 1, 18 do
+            local link = items[slot]
+            if (type(link) ~= "nil" and not isSecretValue(link) and slot ~= 4) then
                 local itemID = tonumber(string.match(link, "item:(%d+)"))
                 if (itemID) then
-                    local last = warmAt[itemID]
-                    -- last == 0 is a real stamp on clients without GetTime, so
-                    -- the "not last" test cannot re-request every render there.
-                    if (not last or (now > 0 and (now - last) >= GEAR_WARM_COOLDOWN)) then
-                        if (last == nil) then
-                            TT._gearWarmCount = (TT._gearWarmCount or 0) + 1
-                        end
-                        warmAt[itemID] = now
-                        pcall(request, itemID)
-                        requested = requested + 1
+                    if (warmAt[itemID] == nil) then
+                        TT._gearWarmCount = (TT._gearWarmCount or 0) + 1
+                    end
+                    warmAt[itemID] = now
+                    marked = marked + 1
+                end
+            end
+        end
+        return marked
+    end
+
+    function TT.RequestItemDataThrottled(itemID)
+        if (type(itemID) ~= "number" or itemID <= 0) then return false end
+        local request = _G.C_Item and _G.C_Item.RequestLoadItemDataByID
+        if (type(request) ~= "function") then return false end
+        local now = (type(GetTime) == "function") and GetTime() or 0
+        local warmAt = ensureWarmTable(now)
+        local last = warmAt[itemID]
+        if (not last or (now > 0 and (now - last) >= GEAR_WARM_COOLDOWN)) then
+            if (last == nil) then
+                TT._gearWarmCount = (TT._gearWarmCount or 0) + 1
+            end
+            warmAt[itemID] = now
+            pcall(request, itemID)
+            return true
+        end
+        return false
+    end
+    rawset(_G, "TacoTip_RequestItemDataThrottled", TT.RequestItemDataThrottled)
+
+    function TT.AreGearItemsCached(guid)
+        if (not guid or isSecretValue(guid)) then return true, 0 end
+        if (not CI or type(CI.GetUnitData) ~= "function") then return true, 0 end
+        local data = CI:GetUnitData(guid)
+        local items = data and data.items
+        if (type(items) ~= "table") then return true, 0 end
+        local isCached = _G.C_Item and _G.C_Item.IsItemDataCachedByID
+        local getItemInfo = (_G.C_Item and _G.C_Item.GetItemInfo) or _G.GetItemInfo
+        local missing = 0
+        for slot = 1, 18 do
+            local link = items[slot]
+            if (type(link) ~= "nil" and not isSecretValue(link) and slot ~= 4) then
+                local itemID = tonumber(string.match(link, "item:(%d+)"))
+                if (itemID and type(isCached) == "function") then
+                    local okC, cached = pcall(isCached, itemID)
+                    if (not okC or not cached) then
+                        missing = missing + 1
+                    end
+                elseif (type(getItemInfo) == "function") then
+                    local okInfo, info = pcall(getItemInfo, link)
+                    if (not okInfo or info == nil) then
+                        missing = missing + 1
                     end
                 end
             end
         end
+        return missing == 0, missing
     end
-    return requested > 0, requested
+
+    function TT:WarmGearItemDataPaced(guid)
+        local allCached = TT.AreGearItemsCached(guid)
+        if (allCached) then
+            return false, 0
+        end
+        return TT:WarmGearItemData(guid)
+    end
+
+    function TT:WarmGearItemData(guid)
+        if (not guid or isSecretValue(guid)) then return false, 0 end
+        if (safeEquals(guid, safeUnitGUID("player"))) then return false, 0 end
+        -- Resolved at call time, not captured at load: this keeps tests able to
+        -- count requests and tolerates a C_Item namespace that appears late.
+        local request = _G.C_Item and _G.C_Item.RequestLoadItemDataByID
+        if (type(request) ~= "function") then return false, 0 end
+        if (not CI or type(CI.GetUnitData) ~= "function") then return false, 0 end
+        local data = CI:GetUnitData(guid)
+        local items = data and data.items
+        if (type(items) ~= "table") then return false, 0 end
+        local getItemInfo = (_G.C_Item and _G.C_Item.GetItemInfo) or _G.GetItemInfo
+        if (type(getItemInfo) ~= "function") then return false, 0 end
+        local now = (type(GetTime) == "function") and GetTime() or 0
+        local warmAt = ensureWarmTable(now)
+        local requested = 0
+        for slot = 1, 18 do
+            local link = items[slot]
+            -- Slot 4 is the shirt: gearscore.lua skips i == 4, so its item data can
+            -- never change a score and a shirt the client cannot resolve must not
+            -- add a request. Slot 17 stays: GetScore scores the offhand outside the
+            -- slot loop.
+            if (type(link) ~= "nil" and not isSecretValue(link) and slot ~= 4) then
+                -- GetItemInfo declares SecretArguments = "AllowedWhenUntainted": a
+                -- secret link would be refused at the call and then raise again in
+                -- the item:(%d+) match below, so the token is tested before either.
+                local okInfo, info = pcall(getItemInfo, link)
+                if (not okInfo or info == nil) then
+                    local itemID = tonumber(string.match(link, "item:(%d+)"))
+                    if (itemID) then
+                        local last = warmAt[itemID]
+                        -- last == 0 is a real stamp on clients without GetTime, so
+                        -- the "not last" test cannot re-request every render there.
+                        if (not last or (now > 0 and (now - last) >= GEAR_WARM_COOLDOWN)) then
+                            if (last == nil) then
+                                TT._gearWarmCount = (TT._gearWarmCount or 0) + 1
+                            end
+                            warmAt[itemID] = now
+                            pcall(request, itemID)
+                            requested = requested + 1
+                        end
+                    end
+                end
+            end
+        end
+        return requested > 0, requested
+    end
 end
 
 -- Persist up to 128 recently inspected player snapshots inside TacoTipConfig.recentCache
@@ -4146,15 +4334,27 @@ function TT:SaveRecentInspectEntry(guid)
     end
     if (type(TacoTipConfig.recentCache) ~= "table") then
         TacoTipConfig.recentCache = {}
-    end
-    TacoTipConfig.recentCache[guid] = exported
-    if (type(CI.PruneAndTrimRecentTable) == "function") then
-        local count = 0
+        TT._recentCacheCount = 0
+    elseif (TT._recentCacheCount == nil) then
+        local c = 0
         for _ in pairs(TacoTipConfig.recentCache) do
-            count = count + 1
+            c = c + 1
         end
-        if (count > (CI.RECENT_CACHE_MAX_ENTRIES or 128)) then
+        TT._recentCacheCount = c
+    end
+    local wasMissing = (TacoTipConfig.recentCache[guid] == nil)
+    TacoTipConfig.recentCache[guid] = exported
+    if (wasMissing) then
+        TT._recentCacheCount = (TT._recentCacheCount or 0) + 1
+    end
+    if (type(CI.PruneAndTrimRecentTable) == "function") then
+        if ((TT._recentCacheCount or 0) > (CI.RECENT_CACHE_MAX_ENTRIES or 128)) then
             CI:PruneAndTrimRecentTable(TacoTipConfig.recentCache)
+            local c = 0
+            for _ in pairs(TacoTipConfig.recentCache) do
+                c = c + 1
+            end
+            TT._recentCacheCount = c
         end
     end
     return true
@@ -4715,6 +4915,12 @@ do
                 if (type(powerBar.Update) == "function") then
                     powerBar:Update(tooltipUnit)
                 end
+                if (TacoTipPowerBar.GetAlpha and TacoTipPowerBar.SetAlpha) then
+                    local okPA, pAlpha = pcall(TacoTipPowerBar.GetAlpha, TacoTipPowerBar)
+                    if (okPA and not isSecretValue(pAlpha) and type(pAlpha) == "number" and pAlpha < 0.99) then
+                        pcall(TacoTipPowerBar.SetAlpha, TacoTipPowerBar, 1)
+                    end
+                end
                 TacoTipPowerBar:Show()
                 startPowerBarTicker()
                 if (TacoTipPowerBar._tacoTipUnit ~= tooltipUnit) then
@@ -4754,7 +4960,15 @@ local function onTooltipSetUnit(tooltip, data)
     if (not tooltip) then
         return
     end
-    getTooltipState(tooltip).isFadingOut = nil
+    local unitTipState = getTooltipState(tooltip)
+    local wasFadingOut = (unitTipState.isFadingOut == true)
+    unitTipState.isFadingOut = nil
+    if (wasFadingOut and tooltip.GetAlpha and tooltip.SetAlpha) then
+        local okAlpha, tipAlpha = pcall(tooltip.GetAlpha, tooltip)
+        if (okAlpha and not isSecretValue(tipAlpha) and type(tipAlpha) == "number" and tipAlpha < 0.99) then
+            pcall(tooltip.SetAlpha, tooltip, 1)
+        end
+    end
     if (TT:ShouldHideInCombat()) then
         clearTooltipVisuals(tooltip)
         if (type(tooltip.Hide) == "function") then
@@ -5205,9 +5419,9 @@ local function onTooltipSetUnit(tooltip, data)
                             end
                         elseif (not skipUnpopulatedCache) then
                             -- GetScore just registered the load callbacks for every
-                            -- uncached slot; ask for the data too, then let the
-                            -- callback re-drive this render. The gate above keeps a
-                            -- stationary hover from re-registering on every render.
+                            -- uncached slot (which calls RequestLoadItemDataByID);
+                            -- mark them warmed so WarmGearItemData / Pawn / Extras
+                            -- do not fire duplicate bursts in the same 2s window.
                             TT.noteGearScoreRetry(guid, scoreNow)
                             TT:WarmGearItemData(guid)
                             warmedThisRender = true
@@ -5390,36 +5604,40 @@ local function onTooltipSetUnit(tooltip, data)
                 if (tooltip) then tooltip:AddLine(v[1], v[2] or 1, v[3] or 1, v[4] or 1) end
             end
         end
+        local lastUsedWideLine = (linesToAddCount > 0) and (nextAddedIndex + linesToAddCount - 1) or n
+        local totalWideLines = (tooltip and type(tooltip.NumLines) == "function") and tooltip:NumLines() or numLines
+        for i = lastUsedWideLine + 1, totalWideLines do
+            local left = getTooltipLeftLine(tooltip, i)
+            local right = getTooltipRightLine(tooltip, i)
+            if (left) then
+                left:SetText()
+                left:Hide()
+                left._tacoTipWideAnchor = nil
+            end
+            if (right) then
+                right:SetText()
+                right:Hide()
+            end
+        end
+        local tipStateEarly = getTooltipState(tooltip)
         if (linesToAddCount > 0) then
             local nextLeft = getTooltipLeftLine(tooltip, nextAddedIndex)
             if (nextLeft and anchorLine and nextLeft ~= anchorLine) then
-                -- Comparing nextLeft._tacoTipWideAnchor skips redundant SetPoint calls on
-                -- identical re-renders, while verifying GetPoint(1) (when present and
-                -- non-secret) catches Blizzard C++ ClearLines() resetting the point when
-                -- keepModel skips clearing _tacoTipWideAnchor on same-unit refreshes.
-                local alreadyAnchored = (nextLeft._tacoTipWideAnchor == anchorLine)
-                if (alreadyAnchored and type(nextLeft.GetPoint) == "function") then
-                    local okPt, pt, relTo, relPt, offX, offY = pcall(nextLeft.GetPoint, nextLeft, 1)
-                    if (not okPt or isSecretValue(pt) or isSecretValue(relTo) or isSecretValue(relPt) or isSecretValue(offX) or isSecretValue(offY)) then
-                        alreadyAnchored = false
-                    elseif (pt ~= nil) then
-                        local anchorName = anchorLine.GetName and anchorLine:GetName() or nil
-                        local relMatches = (relTo == anchorLine) or (anchorName ~= nil and relTo == anchorName)
-                        alreadyAnchored = (pt == "TOPLEFT" and relMatches and relPt == "BOTTOMLEFT" and offX == 0 and offY == -2)
-                    else
-                        alreadyAnchored = false
-                    end
-                end
-                if (not alreadyAnchored) then
-                    if (nextLeft.ClearAllPoints) then
-                        nextLeft:ClearAllPoints()
-                    end
-                    nextLeft:SetPoint("TOPLEFT", anchorLine, "BOTTOMLEFT", 0, -2)
-                    nextLeft._tacoTipWideAnchor = anchorLine
-                end
+                tipStateEarly.wideAnchorLeft = nextLeft
+                tipStateEarly.wideAnchorTarget = anchorLine
+                TT.ApplyWideContinuationAnchor(tooltip)
+            else
+                tipStateEarly.wideAnchorLeft = nil
+                tipStateEarly.wideAnchorTarget = nil
             end
+        else
+            tipStateEarly.wideAnchorLeft = nil
+            tipStateEarly.wideAnchorTarget = nil
         end
     else
+        local nonWideState = getTooltipState(tooltip)
+        nonWideState.wideAnchorLeft = nil
+        nonWideState.wideAnchorTarget = nil
         for i = 1, linesToAddCount do
             local v = linesToAdd[i]
             if (not v) then break end
@@ -5543,6 +5761,7 @@ local function onTooltipSetUnit(tooltip, data)
         tipState.inTooltipRefreshShow = true
         pcall(tooltip.Show, tooltip)
         tipState.inTooltipRefreshShow = nil
+        TT.ApplyWideContinuationAnchor(tooltip)
     end
 end
 
@@ -6129,6 +6348,7 @@ local function blankUnitFrameInstruction(tooltip)
                     state.inTooltipRefreshShow = true
                     pcall(tooltip.Show, tooltip)
                     state.inTooltipRefreshShow = nil
+                    TT.ApplyWideContinuationAnchor(tooltip)
                 end
                 return
             end
@@ -6264,12 +6484,17 @@ local function onTooltipShow(tooltip)
         end
     end
 
-    if (state and state.wideBottomPadding and state.wideBottomPadding > 0) then
+    if (state) then
         local itemShown = tooltip.ItemTooltip and tooltip.ItemTooltip.IsShown and tooltip.ItemTooltip:IsShown()
         local bottomShown = tooltip.BottomFontString and tooltip.BottomFontString.IsShown and
             tooltip.BottomFontString:IsShown()
         if (not itemShown and not bottomShown) then
-            TT:ApplyTooltipBottomPadding(tooltip, state.wideBottomPadding)
+            if (state.wideBottomPadding and state.wideBottomPadding > 0) then
+                TT:ApplyTooltipBottomPadding(tooltip, state.wideBottomPadding)
+            end
+            if (state.wideAnchorLeft and state.wideAnchorTarget) then
+                TT.ApplyWideContinuationAnchor(tooltip)
+            end
         end
     end
 
@@ -6462,6 +6687,17 @@ if (GameTooltip and type(GameTooltip.FadeOut) == "function" and type(hooksecuref
             cancelDelayedTooltip(tooltipFrame)
             if (tooltipFrame == GameTooltip) then
                 TT.cancelPendingUnitRefresh(true)
+            end
+        end
+    end)
+end
+
+if (GameTooltip and type(GameTooltip.Show) == "function" and type(hooksecurefunc) == "function") then
+    pcall(hooksecurefunc, GameTooltip, "Show", function(tooltipFrame)
+        if (tooltipFrame and not isForeverLootTooltip(tooltipFrame)) then
+            local state = getTooltipState(tooltipFrame)
+            if (state.wideAnchorLeft and state.wideAnchorTarget) then
+                TT.ApplyWideContinuationAnchor(tooltipFrame)
             end
         end
     end)
@@ -7559,7 +7795,6 @@ local function guardBlizzardInspectGuildFrame()
 end
 
 function TT:InitInspectFrame()
-    TT.InitInspectFrame = nil
     guardBlizzardInspectGuildFrame()
     InspectModelFrame:CreateFontString("InspectGearScore")
     InspectGearScore:SetFont(L["INSPECT_FRAME_GS_VALUE_FONT"], L["INSPECT_FRAME_GS_VALUE_FONT_SIZE"])
@@ -7605,8 +7840,8 @@ function TT:InitInspectFrame()
     InspectFrame:HookScript("OnHide", function()
         InspectGearScore:Hide()
         InspectAvgItemLvl:Hide()
-        return true
     end)
+    return true
 end
 
 function TT:RefreshInspectFrame()
@@ -7621,6 +7856,7 @@ function TT:RefreshInspectFrame()
         if (not initInspectFrame(TT)) then
             return
         end
+        TT.InitInspectFrame = nil
     end
     local inspect_gs, inspect_avg, r, g, b = 0, 0, 0, 0, 0
     if (TacoTipConfig.show_gs_character or TacoTipConfig.show_avg_ilvl) then
@@ -7882,8 +8118,10 @@ local function onEvent(self, event, ...)
                 TT:RefreshCharacterFrame()
             end
             if (type(TT.InitInspectFrame) == "function" and InspectModelFrame and InspectPaperDollFrame) then
-                pcall(TT.InitInspectFrame, TT)
-                TT.InitInspectFrame = nil
+                local okInit, didInit = pcall(TT.InitInspectFrame, TT)
+                if (okInit and didInit) then
+                    TT.InitInspectFrame = nil
+                end
             end
             CAfter(3, function()
                 print("|cff59f0dcTacoTip v" ..
@@ -7894,8 +8132,10 @@ local function onEvent(self, event, ...)
             end)
         elseif (addon == "Blizzard_InspectUI") then
             if (type(TT.InitInspectFrame) == "function" and InspectModelFrame and InspectPaperDollFrame) then
-                pcall(TT.InitInspectFrame, TT)
-                TT.InitInspectFrame = nil
+                local okInit, didInit = pcall(TT.InitInspectFrame, TT)
+                if (okInit and didInit) then
+                    TT.InitInspectFrame = nil
+                end
             end
         elseif (addon == "Blizzard_FriendsFrame") then
             if (type(TT.InitFriendsTooltipHooks) == "function") then
@@ -7982,7 +8222,9 @@ local function onEvent(self, event, ...)
                 TT.clearGearScoreRetry(guid)
                 TT.clearPawnRetry(guid)
                 TT.clearGearScoreMemo(guid)
-                TT:WarmGearItemData(guid)
+                if (not (TacoTipConfig and TacoTipConfig.show_gs_player)) then
+                    TT:WarmGearItemData(guid)
+                end
                 if (invData and not invData.incomplete) then
                     TT:SaveRecentInspectEntry(guid)
                 end
@@ -8121,7 +8363,7 @@ do
                     end
                     local clientTag = (CI and CI.GetClientLabel and CI:GetClientLabel()) or "WoW"
                     tooltip:AddLine(string.format("|cff59f0dcTacoTip|r |cffffb81cv%s|r",
-                        tostring(addOnVersion or "1.2.2")))
+                        tostring(addOnVersion or "1.2.3")))
                     tooltip:AddLine("|cff9ca3af" .. tostring(clientTag) .. "|r", 0.7, 0.72, 0.75)
                     if (TT.GetPlayerProgression) then
                         local okProg, rec = pcall(TT.GetPlayerProgression, TT)

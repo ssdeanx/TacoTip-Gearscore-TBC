@@ -1981,11 +1981,14 @@ local function bindingRefreshClock()
     return now
 end
 
-local function stampBindingRefresh()
+local lastBindingRefreshGUID = nil
+
+local function stampBindingRefresh(guid)
     local now = bindingRefreshClock()
     if now ~= nil then
         lastBindingRefreshAt = now
     end
+    lastBindingRefreshGUID = guid or (binding and binding.guid) or nil
 end
 
 -- Funnel for every arrival-driven binding refresh (v1.4.4): local and
@@ -2009,20 +2012,28 @@ local function scheduleBindingRefresh()
     if not binding or refreshing or rendering or isFadingOut then
         return false
     end
+    local targetGUID = binding.guid
+    if lastBindingRefreshGUID ~= nil and targetGUID ~= nil and lastBindingRefreshGUID ~= targetGUID then
+        cancelPendingBindingRefresh()
+        stampBindingRefresh(targetGUID)
+        return refreshBinding()
+    end
     local now = bindingRefreshClock()
     local withinWindow = refreshTimerPending
         or (now ~= nil and type(lastBindingRefreshAt) == "number"
             and now - lastBindingRefreshAt < REFRESH_DEBOUNCE_SECONDS)
     if not withinWindow then
-        stampBindingRefresh()
+        stampBindingRefresh(targetGUID)
         return refreshBinding()
+    end
+    if refreshTimerPending then
+        return true
     end
     local timers = rawget(_G, "C_Timer")
     if type(timers) ~= "table" or type(timers.After) ~= "function" then
-        stampBindingRefresh()
+        stampBindingRefresh(targetGUID)
         return refreshBinding()
     end
-    cancelPendingBindingRefresh()
     refreshTimerGeneration = refreshTimerGeneration + 1
     local generation = refreshTimerGeneration
     refreshTimerPending = true
@@ -2032,13 +2043,13 @@ local function scheduleBindingRefresh()
         end
         refreshTimerPending = false
         refreshTimerHandle = nil
-        stampBindingRefresh()
+        stampBindingRefresh(binding and binding.guid or targetGUID)
         refreshBinding()
     end)
     if not ok then
         refreshTimerPending = false
         refreshTimerHandle = nil
-        stampBindingRefresh()
+        stampBindingRefresh(targetGUID)
         return refreshBinding()
     end
     refreshTimerHandle = handle
@@ -2359,6 +2370,7 @@ function Tooltips.Initialize(runtimeSettings)
             "FadeOut",
             contained(function()
                 isFadingOut = true
+                cancelPendingBindingRefresh()
             end)
         )
     end

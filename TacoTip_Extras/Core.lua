@@ -689,8 +689,8 @@ local function scheduleLoginPrune()
 end
 
 local seedScheduleToken = 0
-local SEED_SLICE_SIZE = 4
-local SEED_SLICE_INTERVAL = 0.05
+local SEED_SLICE_SIZE = 2
+local SEED_SLICE_INTERVAL = 0.15
 
 local function scheduleSeedFromInspector(initialDelay)
     local scanner = namespace.Scanner
@@ -1740,7 +1740,7 @@ local function buildExtrasDiagnosticsReport()
         end
     end
 
-    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.4.4") .. ") ===")
+    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.4.5") .. ") ===")
 
     local adapter = namespace.TacoTipAdapter
     if type(adapter) == "table" and type(adapter.GetCapabilityReport) == "function" then
@@ -2140,7 +2140,7 @@ local function onEvent(self, event, ...)
         -- Scanner-side request is Forever-gated and throttled.
         if namespace.Scanner
             and type(namespace.Scanner.RequestSelfProfileCapture) == "function" then
-            pcall(namespace.Scanner.RequestSelfProfileCapture)
+            pcall(namespace.Scanner.RequestSelfProfileCapture, "derived")
         end
     elseif event == "UNIT_INVENTORY_CHANGED" then
         local unit = ...
@@ -2165,7 +2165,7 @@ local function onEvent(self, event, ...)
         -- prune above).
         if namespace.Scanner
             and type(namespace.Scanner.RequestSelfProfileCapture) == "function" then
-            pcall(namespace.Scanner.RequestSelfProfileCapture)
+            pcall(namespace.Scanner.RequestSelfProfileCapture, "derived")
         end
     elseif event == "UNIT_STATS" then
         local unit = ...
@@ -2174,7 +2174,7 @@ local function onEvent(self, event, ...)
         if type(unit) == "string" and not Core.IsSecretValue(unit) and unit == "player"
             and namespace.Scanner
             and type(namespace.Scanner.RequestSelfProfileCapture) == "function" then
-            pcall(namespace.Scanner.RequestSelfProfileCapture)
+            pcall(namespace.Scanner.RequestSelfProfileCapture, "stats")
         end
     elseif (event == "ITEM_DATA_LOAD_RESULT" or event == "GET_ITEM_INFO_RECEIVED") and namespace.Scanner then
         namespace.Scanner.HandleItemDataLoad(...)

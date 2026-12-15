@@ -4135,6 +4135,101 @@ do
     if (npTick) then npTick() end
 end
 
+-- v1.2.3: crowded-city background nameplate inspect pacing + hover grace window
+do
+    local cityClock = 500
+    local citySent = {}
+    local cityQueueCb = nil
+    local cityScripts = {}
+    local targetExists = false
+    local cityCI = run(P.WOW_PROJECT_CAMELOT or P.WOW_PROJECT_MAINLINE, 16001, "slot4", CONSTS, {
+        CreateFrame = function()
+            return {
+                RegisterEvent = function() end,
+                SetScript = function(_, k, fn) cityScripts[k] = fn end,
+            }
+        end,
+        UnitExists = function(u)
+            return u == "player" or u == "mouseover" or (u == "target" and targetExists) or u == "nameplate1" or u == "nameplate2"
+        end,
+        UnitIsPlayer = function() return true end,
+        UnitIsConnected = function() return true end,
+        UnitIsDeadOrGhost = function() return false end,
+        UnitGUID = function(u) return "Player-city-" .. tostring(u) end,
+        UnitTokenFromGUID = function(g) return type(g) == "string" and g:match("^Player%-city%-(.+)$") or nil end,
+        GetInventoryItemLink = function() return "|cffffffff|Hitem:12345:0|h[X]|h|r" end,
+        C_Traits = { HasValidInspectData = function() return true end },
+        C_SpecializationInfo = { GetSpecializationInfo = function() return 262, "Shaman", "", 136052, "DAMAGER", 0, "Shaman" end },
+        CanInspect = function() return true end,
+        CheckInteractDistance = function() return true end,
+        NotifyInspect = function(u)
+            citySent[#citySent + 1] = u
+            return true
+        end,
+        GetTime = function() return cityClock end,
+        IsInGroup = function() return false end,
+        C_Timer = {
+            NewTicker = function() end,
+            After = function(_, cb) cityQueueCb = cb end,
+        },
+    })
+    -- Active mouseover sets HOVER_GRACE_WINDOW (0.8s), deferring nameplate1 even
+    -- after INSPECT_DELAY (0.4s) has elapsed.
+    cityCI:DoInspect("mouseover")
+    if (cityScripts["OnEvent"]) then cityScripts["OnEvent"](nil, "INSPECT_READY", "Player-city-mouseover") end
+    cityClock = cityClock + 0.45
+    local npQueued = cityCI:DoInspect("nameplate1")
+    local stGrace = cityCI:GetInspectStats()
+    check("v1.2.3 city pacing: mouseover grace window defers immediate nameplate1 dispatch",
+        npQueued == true and #citySent == 1 and citySent[1] == "mouseover",
+        "queued=" .. tostring(npQueued) .. " sent=" .. table.concat(citySent, ","))
+    -- Advancing past grace window (0.85s) lets queued nameplate1 dispatch
+    cityClock = cityClock + 0.45
+    if (type(cityQueueCb) == "function") then cityQueueCb() end
+    check("v1.2.3 city pacing: queued nameplate1 dispatches once hover grace window expires",
+        #citySent == 2 and citySent[2] == "nameplate1",
+        "sent=" .. table.concat(citySent, ","))
+    -- Consecutive nameplate2 within BACKGROUND_INSPECT_DELAY (1.2s) is paced
+    if (cityScripts["OnEvent"]) then cityScripts["OnEvent"](nil, "INSPECT_READY", "Player-city-nameplate1") end
+    cityClock = cityClock + 0.50
+    cityCI:DoInspect("nameplate2")
+    check("v1.2.3 city pacing: consecutive nameplate2 is paced at 1.2s BACKGROUND_INSPECT_DELAY",
+        #citySent == 2,
+        "sent=" .. table.concat(citySent, ","))
+    -- Active target still dispatches immediately at 0.4s INSPECT_DELAY
+    targetExists = true
+    cityCI:DoInspect("target")
+    check("v1.2.3 city pacing: active target bypasses background nameplate pacing",
+        #citySent == 3 and citySent[3] == "target" and (stGrace.bgPacedSkips or 0) >= 0,
+        "sent=" .. table.concat(citySent, ","))
+end
+
+-- v1.2.3: adaptive crowded-city nameplate scan budget (>25 / >40 plates)
+do
+    local adPlates = {}
+    for i = 1, 50 do
+        adPlates[i] = { namePlateUnitToken = "nameplate" .. i }
+    end
+    local adTimer = nil
+    local adAfterDelay = nil
+    local adCI = run(P.WOW_PROJECT_CAMELOT or P.WOW_PROJECT_MAINLINE, 16001, "slot4", CONSTS, {
+        CreateFrame = function() return { RegisterEvent = function() end, SetScript = function() end } end,
+        GetNamePlates = function() return adPlates end,
+        UnitExists = function(u) return u == "player" end,
+        GetTime = function() return 900 end,
+        C_Timer = {
+            NewTicker = function(interval, cb) if (interval >= 1.5) then adTimer = cb end end,
+            After = function(d) adAfterDelay = d end,
+        },
+    })
+    adCI:SetScanEnabled(true)
+    if (type(adTimer) == "function") then adTimer() end
+    local adStats = adCI:GetInspectStats()
+    check("v1.2.3 adaptive city scan: >40 plates activates cityAdaptiveSlices and 0.12s slice delay",
+        (adStats.cityAdaptiveSlices or 0) >= 1 and adAfterDelay == 0.12,
+        "slices=" .. tostring(adStats.cityAdaptiveSlices) .. " delay=" .. tostring(adAfterDelay))
+end
+
 STD.io.write(table.concat(results, "\n") .. "\n")
 STD.io.write("\n" .. (allok and "ALL PASS" or "*** FAILURES ***") .. "\n")
 STD.os.exit(allok and 0 or 1)

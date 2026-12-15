@@ -2014,7 +2014,11 @@ function RankBrowser.ShowGear(entry)
     if type(slots) ~= "table" and type(scanner) == "table"
             and type(scanner.GetCurrent) == "function" then
         local myGUID = getPlayerGUID()
-        if myGUID and Core.SafeEquals(entry.guid, myGUID) then
+        local core = namespace.Core
+        local guidMatch = (type(core) == "table" and type(core.SafeEquals) == "function")
+            and core.SafeEquals(entry.guid, myGUID)
+            or (not isSecretValue(entry.guid) and not isSecretValue(myGUID) and entry.guid == myGUID)
+        if myGUID and guidMatch then
             local cur = scanner.GetCurrent()
             if type(cur) == "table" and type(cur.revision) == "table"
                     and type(cur.revision.slots) == "table" then
@@ -2667,7 +2671,6 @@ function RankBrowser.CreateUI()
     -- is the rows and the rows' height depends on it.
     do
         local comfortable = false
-        local core = namespace.Core
         local getSettings = type(core) == "table" and core.GetSettings or nil
         if type(getSettings) == "function" then
             local okSettings, live = pcall(getSettings)

@@ -9,9 +9,18 @@ namespace.RankDB = RankDB
 local Core = namespace.Core
 
 local CLASS_TOKEN_BY_ID = {
-    [1] = "WARRIOR", [2] = "PALADIN", [3] = "HUNTER", [4] = "ROGUE",
-    [5] = "PRIEST", [6] = "DEATHKNIGHT", [7] = "SHAMAN", [8] = "MAGE",
-    [9] = "WARLOCK", [10] = "MONK", [11] = "DRUID", [12] = "DEMONHUNTER",
+    [1] = "WARRIOR",
+    [2] = "PALADIN",
+    [3] = "HUNTER",
+    [4] = "ROGUE",
+    [5] = "PRIEST",
+    [6] = "DEATHKNIGHT",
+    [7] = "SHAMAN",
+    [8] = "MAGE",
+    [9] = "WARLOCK",
+    [10] = "MONK",
+    [11] = "DRUID",
+    [12] = "DEMONHUNTER",
     [13] = "EVOKER",
 }
 local CLASS_ID_BY_TOKEN = {}
@@ -71,9 +80,13 @@ RankDB.GEAR_SLOTS = {
 }
 
 local dirtyFlags = {}
+local dirtyCount = {}
+local dirtyRebuildScheduled = {}
 local cachedIndices = {}
 local cachedLookups = {}
 local MAX_CACHED_INDEX_REALMS = 2
+local LARGE_REALM_THRESHOLD = 500
+local LAZY_REBUILD_DIRTY_BATCH = 64
 local realmIndexOrder = {}
 
 local function removeRealmIndexOrder(realmKey)
@@ -439,16 +452,16 @@ local function sanitizeDisplayString(val, maxLen)
         return nil
     end
     if s:find("|", 1, true) then
-        s = s:gsub("|H.-|h", "")           -- hyperlink
-        s = s:gsub("|T.-|t", "")           -- texture
-        s = s:gsub("|A.-|a", "")           -- atlas
+        s = s:gsub("|H.-|h", "")             -- hyperlink
+        s = s:gsub("|T.-|t", "")             -- texture
+        s = s:gsub("|A.-|a", "")             -- atlas
         s = s:gsub("|c%x%x%x%x%x%x%x%x", "") -- colour
-        s = s:gsub("|r", "")               -- colour reset
-        s = s:gsub("|n", "")               -- newline
-        s = s:gsub("|", "")                -- any escape character left over
+        s = s:gsub("|r", "")                 -- colour reset
+        s = s:gsub("|n", "")                 -- newline
+        s = s:gsub("|", "")                  -- any escape character left over
     end
     if s:find("%", 1, true) then
-        s = s:gsub("%%", "")               -- string.format's conversion character
+        s = s:gsub("%%", "") -- string.format's conversion character
     end
     s = s:match("^%s*(.-)%s*$")
     if s == "" then
@@ -532,8 +545,8 @@ local function sanitizeForeverTrees(rawTrees)
             local cp1, cp2, cp3 = plainPoints(p1), plainPoints(p2), plainPoints(p3)
             local cIndex = nil
             if type(eIndex) == "number" and not Core.IsSecretValue(eIndex)
-                    and eIndex == eIndex and eIndex ~= math.huge and eIndex ~= -math.huge
-                    and eIndex == math.floor(eIndex) then
+                and eIndex == eIndex and eIndex ~= math.huge and eIndex ~= -math.huge
+                and eIndex == math.floor(eIndex) then
                 local flooredIndex = math.floor(eIndex)
                 if flooredIndex == 1 or flooredIndex == 2 then
                     cIndex = flooredIndex
@@ -547,8 +560,8 @@ local function sanitizeForeverTrees(rawTrees)
                 end
                 local iconRaw = entry.icon
                 if type(iconRaw) == "number" and not Core.IsSecretValue(iconRaw)
-                        and iconRaw >= 0 and iconRaw == iconRaw
-                        and iconRaw ~= math.huge and iconRaw ~= -math.huge then
+                    and iconRaw >= 0 and iconRaw == iconRaw
+                    and iconRaw ~= math.huge and iconRaw ~= -math.huge then
                     iconRaw = tostring(math.floor(iconRaw))
                 end
                 local cleanIcon = sanitizeString(iconRaw, 64)
@@ -565,8 +578,8 @@ local function sanitizeForeverTrees(rawTrees)
     local rawActive = rawTrees.active
     local active = nil
     if type(rawActive) == "number" and not Core.IsSecretValue(rawActive)
-            and rawActive == rawActive and rawActive ~= math.huge and rawActive ~= -math.huge
-            and rawActive == math.floor(rawActive) then
+        and rawActive == rawActive and rawActive ~= math.huge and rawActive ~= -math.huge
+        and rawActive == math.floor(rawActive) then
         local flooredActive = math.floor(rawActive)
         if flooredActive == 1 or flooredActive == 2 then
             active = flooredActive
@@ -664,10 +677,8 @@ function RankDB.ValidateRecord(record)
     -- Optional website-ready enrichment fields (nil when absent so minimal
     -- peer-synced rows pay 0 SavedVariables bytes).
     local race = sanitizeString(record.race, 24)
-    local sex = sanitizeID(record.sex)
-    if sex ~= 2 and sex ~= 3 then
-        sex = nil
-    end
+    local rawSex = sanitizeID(record.sex)
+    local sex = (rawSex == 2 or rawSex == 3) and rawSex or nil
     local guildRank = sanitizeDisplayString(record.guildRank, 24)
     local potGs = sanitizeNumber(record.potGs, 1, MAX_GEARSCORE)
     if potGs then
@@ -708,10 +719,8 @@ function RankDB.ValidateRecord(record)
     -- the inspector cache. specID is capped far above every assigned ID and
     -- talentPoints is a strict 3-entry non-negative integer triple, nil when
     -- unknown, so minimal peer rows stay byte-cheap.
-    local inspSpecID = sanitizeID(record.inspSpecID, 9999)
-    if inspSpecID == 0 then
-        inspSpecID = nil
-    end
+    local rawInspSpecID = sanitizeID(record.inspSpecID, 9999)
+    local inspSpecID = (rawInspSpecID > 0) and rawInspSpecID or nil
     local rawPoints = type(record.talentPoints) == "table" and record.talentPoints or nil
     local talentPoints = nonNegativeTriple(rawPoints)
 
@@ -732,8 +741,8 @@ function RankDB.ValidateRecord(record)
     if talentPoints ~= nil then
         local agRaw = record.activeGroup
         if type(agRaw) == "number" and not Core.IsSecretValue(agRaw)
-                and agRaw == agRaw and agRaw ~= math.huge and agRaw ~= -math.huge
-                and agRaw == math.floor(agRaw) then
+            and agRaw == agRaw and agRaw ~= math.huge and agRaw ~= -math.huge
+            and agRaw == math.floor(agRaw) then
             local agFloored = math.floor(agRaw)
             if agFloored == 1 or agFloored == 2 then
                 activeGroup = agFloored
@@ -750,22 +759,14 @@ function RankDB.ValidateRecord(record)
     -- Counters are lifetime/monotonic (a stored 0 reads as absent, nil, so
     -- minimal rows pay no bytes); lastWeekStanding and pvpFlagged are
     -- latest-snapshot values.
-    local honorLevel = sanitizeID(record.honorLevel, 500)
-    if honorLevel == 0 then
-        honorLevel = nil
-    end
-    local honorKills = sanitizeID(record.honorKills, 999999999)
-    if honorKills == 0 then
-        honorKills = nil
-    end
-    local dishonorableKills = sanitizeID(record.dishonorableKills, 999999999)
-    if dishonorableKills == 0 then
-        dishonorableKills = nil
-    end
-    local lastWeekStanding = sanitizeID(record.lastWeekStanding, 999999)
-    if lastWeekStanding == 0 then
-        lastWeekStanding = nil
-    end
+    local rawHonorLevel = sanitizeID(record.honorLevel, 500)
+    local honorLevel = (rawHonorLevel > 0) and rawHonorLevel or nil
+    local rawHonorKills = sanitizeID(record.honorKills, 999999999)
+    local honorKills = (rawHonorKills > 0) and rawHonorKills or nil
+    local rawDishonorableKills = sanitizeID(record.dishonorableKills, 999999999)
+    local dishonorableKills = (rawDishonorableKills > 0) and rawDishonorableKills or nil
+    local rawLastWeekStanding = sanitizeID(record.lastWeekStanding, 999999)
+    local lastWeekStanding = (rawLastWeekStanding > 0) and rawLastWeekStanding or nil
     local pvpFlagged = nil
     if type(record.pvpFlagged) == "number" and not Core.IsSecretValue(record.pvpFlagged) then
         local flaggedNum = tonumber(record.pvpFlagged)
@@ -862,9 +863,11 @@ local function mergeEnrichmentOnExisting(existing, clean)
     elseif exFirst > 0 and existing.firstSeen == nil then
         existing.firstSeen = exFirst
     end
-    local curPeakGs = math.max(tonumber(existing.peakGs) or tonumber(existing.gs) or 0, tonumber(clean.peakGs) or tonumber(clean.gs) or 0)
+    local curPeakGs = math.max(tonumber(existing.peakGs) or tonumber(existing.gs) or 0,
+        tonumber(clean.peakGs) or tonumber(clean.gs) or 0)
     if curPeakGs > 0 then existing.peakGs = curPeakGs end
-    local curPeakIlvl = math.max(tonumber(existing.peakIlvl) or tonumber(existing.ilvl) or 0, tonumber(clean.peakIlvl) or tonumber(clean.ilvl) or 0)
+    local curPeakIlvl = math.max(tonumber(existing.peakIlvl) or tonumber(existing.ilvl) or 0,
+        tonumber(clean.peakIlvl) or tonumber(clean.ilvl) or 0)
     if curPeakIlvl > 0 then existing.peakIlvl = curPeakIlvl end
     -- v1.4.2 PvP dataset: lifetime counters and honor level only ever grow,
     -- so they merge as a monotonic max (an older peer packet can never roll
@@ -874,7 +877,8 @@ local function mergeEnrichmentOnExisting(existing, clean)
     if curHonorLevel > 0 then existing.honorLevel = curHonorLevel end
     local curHonorKills = math.max(tonumber(existing.honorKills) or 0, tonumber(clean.honorKills) or 0)
     if curHonorKills > 0 then existing.honorKills = curHonorKills end
-    local curDishonorableKills = math.max(tonumber(existing.dishonorableKills) or 0, tonumber(clean.dishonorableKills) or 0)
+    local curDishonorableKills = math.max(tonumber(existing.dishonorableKills) or 0,
+        tonumber(clean.dishonorableKills) or 0)
     if curDishonorableKills > 0 then existing.dishonorableKills = curDishonorableKills end
     if (tonumber(clean.timestamp) or 0) >= (tonumber(existing.timestamp) or 0) then
         if clean.lastWeekStanding ~= nil then existing.lastWeekStanding = clean.lastWeekStanding end
@@ -927,7 +931,7 @@ function RankDB.StoreRecord(record, realm)
             clean.faction = existing.faction
         end
         if (clean.class == "UNKNOWN" or clean.classID == 0)
-                and type(existing.class) == "string" and existing.class ~= "" and existing.class ~= "UNKNOWN" then
+            and type(existing.class) == "string" and existing.class ~= "" and existing.class ~= "UNKNOWN" then
             clean.class = existing.class
             if clean.classID == 0 then
                 clean.classID = existing.classID or CLASS_ID_BY_TOKEN[existing.class] or 0
@@ -940,7 +944,7 @@ function RankDB.StoreRecord(record, realm)
             clean.specName = existing.specName
         end
         if record.clearSpec ~= true and clean.specID == 0 and type(existing.specID) == "number" and existing.specID > 0
-                and not (type(Core.IsForeverClient) == "function" and Core.IsForeverClient() and clean.specName ~= "") then
+            and not (type(Core.IsForeverClient) == "function" and Core.IsForeverClient() and clean.specName ~= "") then
             clean.specID = existing.specID
         end
         if clean.guild == "" and type(existing.guild) == "string" and existing.guild ~= "" then
@@ -952,14 +956,20 @@ function RankDB.StoreRecord(record, realm)
         -- Preserve website enrichment fields if a minimal sync record omits them.
         if clean.race == nil and type(existing.race) == "string" and existing.race ~= "" then clean.race = existing.race end
         if clean.sex == nil and (existing.sex == 2 or existing.sex == 3) then clean.sex = existing.sex end
-        if clean.guildRank == nil and type(existing.guildRank) == "string" and existing.guildRank ~= "" then clean.guildRank = existing.guildRank end
-        if clean.potGs == nil and type(existing.potGs) == "number" and existing.potGs > clean.gs then clean.potGs = existing.potGs end
+        if clean.guildRank == nil and type(existing.guildRank) == "string" and existing.guildRank ~= "" then clean.guildRank =
+            existing.guildRank end
+        if clean.potGs == nil and type(existing.potGs) == "number" and existing.potGs > clean.gs then clean.potGs =
+            existing.potGs end
         if clean.baseGs == nil and type(existing.baseGs) == "number" then clean.baseGs = existing.baseGs end
         if clean.inspSpecID == nil and type(existing.inspSpecID) == "number" then clean.inspSpecID = existing.inspSpecID end
-        if clean.talentPoints == nil and type(existing.talentPoints) == "table" then clean.talentPoints = existing.talentPoints end
-        if clean.talentPoints2 == nil and type(existing.talentPoints2) == "table" then clean.talentPoints2 = existing.talentPoints2 end
-        if clean.activeGroup == nil and (existing.activeGroup == 1 or existing.activeGroup == 2) then clean.activeGroup = existing.activeGroup end
-        if clean.foreverTrees == nil and type(existing.foreverTrees) == "table" then clean.foreverTrees = existing.foreverTrees end
+        if clean.talentPoints == nil and type(existing.talentPoints) == "table" then clean.talentPoints = existing
+            .talentPoints end
+        if clean.talentPoints2 == nil and type(existing.talentPoints2) == "table" then clean.talentPoints2 = existing
+            .talentPoints2 end
+        if clean.activeGroup == nil and (existing.activeGroup == 1 or existing.activeGroup == 2) then clean.activeGroup =
+            existing.activeGroup end
+        if clean.foreverTrees == nil and type(existing.foreverTrees) == "table" then clean.foreverTrees = existing
+            .foreverTrees end
         local mergedAchievements = math.max(tonumber(existing.achievements) or 0, tonumber(clean.achievements) or 0)
         clean.achievements = mergedAchievements > 0 and mergedAchievements or nil
         if clean.comp == nil and type(existing.comp) == "number" then clean.comp = existing.comp end
@@ -972,8 +982,10 @@ function RankDB.StoreRecord(record, realm)
         elseif clFirst > 0 then
             clean.firstSeen = clFirst
         end
-        clean.peakGs = math.max(tonumber(existing.peakGs) or tonumber(existing.gs) or 0, tonumber(clean.peakGs) or tonumber(clean.gs) or 0)
-        clean.peakIlvl = math.max(tonumber(existing.peakIlvl) or tonumber(existing.ilvl) or 0, tonumber(clean.peakIlvl) or tonumber(clean.ilvl) or 0)
+        clean.peakGs = math.max(tonumber(existing.peakGs) or tonumber(existing.gs) or 0,
+            tonumber(clean.peakGs) or tonumber(clean.gs) or 0)
+        clean.peakIlvl = math.max(tonumber(existing.peakIlvl) or tonumber(existing.ilvl) or 0,
+            tonumber(clean.peakIlvl) or tonumber(clean.ilvl) or 0)
         -- v1.4.2 PvP dataset preservation: counters merge monotonic, the
         -- snapshot fields fall back to the stored reading when the incoming
         -- record (usually a minimal peer packet) carries none.
@@ -981,9 +993,11 @@ function RankDB.StoreRecord(record, realm)
         clean.honorLevel = mergedHonorLevel > 0 and mergedHonorLevel or nil
         local mergedHonorKills = math.max(tonumber(existing.honorKills) or 0, tonumber(clean.honorKills) or 0)
         clean.honorKills = mergedHonorKills > 0 and mergedHonorKills or nil
-        local mergedDishonorableKills = math.max(tonumber(existing.dishonorableKills) or 0, tonumber(clean.dishonorableKills) or 0)
+        local mergedDishonorableKills = math.max(tonumber(existing.dishonorableKills) or 0,
+            tonumber(clean.dishonorableKills) or 0)
         clean.dishonorableKills = mergedDishonorableKills > 0 and mergedDishonorableKills or nil
-        if clean.lastWeekStanding == nil and type(existing.lastWeekStanding) == "number" then clean.lastWeekStanding = existing.lastWeekStanding end
+        if clean.lastWeekStanding == nil and type(existing.lastWeekStanding) == "number" then clean.lastWeekStanding =
+            existing.lastWeekStanding end
         if clean.pvpFlagged == nil and type(existing.pvpFlagged) == "number" then clean.pvpFlagged = existing.pvpFlagged end
     else
         if clean.firstSeen == nil and clean.timestamp > 0 then
@@ -1023,8 +1037,9 @@ function RankDB.StoreRecord(record, realm)
         if clean.pvpFlagged ~= nil then existing.pvpFlagged = clean.pvpFlagged end
         local lk = cachedLookups[realmKey]
         if not cachedIndices[realmKey]
-                or not (lk and lk.overall and lk.overall[clean.guid]) then
+            or not (lk and lk.overall and lk.overall[clean.guid]) then
             dirtyFlags[realmKey] = true
+            dirtyCount[realmKey] = (dirtyCount[realmKey] or 0) + 1
         end
         return true, "stored"
     end
@@ -1044,6 +1059,7 @@ function RankDB.StoreRecord(record, realm)
 
     db[clean.guid] = clean
     dirtyFlags[realmKey] = true
+    dirtyCount[realmKey] = (dirtyCount[realmKey] or 0) + 1
 
     if isNewRow then
         entryCount[realmKey] = entryCount[realmKey] + 1
@@ -1171,9 +1187,16 @@ function RankDB.BuildSortedIndices(realm)
         overallMap = lookups.overall
         factionMap = lookups.faction
         classMap = lookups.class
-        for k in pairs(overallMap) do overallMap[k] = nil end
-        for k in pairs(factionMap) do factionMap[k] = nil end
-        for k in pairs(classMap) do classMap[k] = nil end
+        local wipeFn = _G.wipe
+        if type(wipeFn) == "function" then
+            wipeFn(overallMap)
+            wipeFn(factionMap)
+            wipeFn(classMap)
+        else
+            for k in pairs(overallMap) do overallMap[k] = nil end
+            for k in pairs(factionMap) do factionMap[k] = nil end
+            for k in pairs(classMap) do classMap[k] = nil end
+        end
     else
         overallMap = {}
         factionMap = {}
@@ -1218,14 +1241,91 @@ function RankDB.BuildSortedIndices(realm)
     cachedIndices[realmKey] = indices
     cachedLookups[realmKey] = lookups
     dirtyFlags[realmKey] = false
+    dirtyCount[realmKey] = 0
+    dirtyRebuildScheduled[realmKey] = false
     touchRealmIndexCache(realmKey)
 
     return indices, lookups
 end
 
+local function binarySearchRank(list, target)
+    if type(list) ~= "table" then
+        return nil
+    end
+    local n = #list
+    if n == 0 then
+        return 1
+    end
+    local lo, hi = 1, n
+    while lo <= hi do
+        local mid = math.floor((lo + hi) / 2)
+        if list[mid] == target then
+            return mid
+        elseif sortComparator(list[mid], target) then
+            lo = mid + 1
+        else
+            hi = mid - 1
+        end
+    end
+    return lo
+end
+
+local function scheduleIdleRebuild(realmKey)
+    if dirtyRebuildScheduled[realmKey] then
+        return
+    end
+    local cTimer = rawget(_G, "C_Timer")
+    if type(cTimer) ~= "table" or type(cTimer.After) ~= "function" then
+        return
+    end
+    dirtyRebuildScheduled[realmKey] = true
+    pcall(cTimer.After, 5.0, function()
+        dirtyRebuildScheduled[realmKey] = false
+        if not dirtyFlags[realmKey] then
+            return
+        end
+        local inCombat = rawget(_G, "InCombatLockdown")
+        if type(inCombat) == "function" then
+            local okC, combat = pcall(inCombat)
+            if okC and combat == true then
+                return
+            end
+        end
+        RankDB.BuildSortedIndices(realmKey)
+    end)
+end
+
 function RankDB.GetPlayerRank(guid, realm)
     if Core.IsSecretValue(guid) or type(guid) ~= "string" or guid == "" then
         return nil, nil, nil, 0
+    end
+
+    local db, realmKey = getDB(realm)
+    local cachedIdx = cachedIndices[realmKey]
+    local cachedLkp = cachedLookups[realmKey]
+    if dirtyFlags[realmKey] and cachedIdx and cachedLkp and (cachedIdx.total or 0) > LARGE_REALM_THRESHOLD then
+        local total = math.max(cachedIdx.total or 0, entryCount[realmKey] or 0)
+        local entry = db[guid]
+        if type(entry) ~= "table" or type(entry.gs) ~= "number" then
+            return nil, nil, nil, total
+        end
+        if (dirtyCount[realmKey] or 0) >= LAZY_REBUILD_DIRTY_BATCH then
+            scheduleIdleRebuild(realmKey)
+        end
+        local ov = cachedLkp.overall and cachedLkp.overall[guid]
+        if ov and cachedIdx.all[ov] == entry then
+            return ov, cachedLkp.faction and cachedLkp.faction[guid], cachedLkp.class and cachedLkp.class[guid], total
+        end
+        local ovRank = binarySearchRank(cachedIdx.all, entry)
+        local facRank = nil
+        if entry.faction == "Alliance" then
+            facRank = binarySearchRank(cachedIdx.alliance, entry)
+        elseif entry.faction == "Horde" then
+            facRank = binarySearchRank(cachedIdx.horde, entry)
+        end
+        local cList = cachedIdx.byClass and cachedIdx.byClass[entry.class or "UNKNOWN"]
+        local clsRank = cList and binarySearchRank(cList, entry) or 1
+        return ovRank, facRank, clsRank, total
     end
 
     local indices, lookups = RankDB.BuildSortedIndices(realm)
@@ -1269,6 +1369,22 @@ function RankDB.GetTopRecords(limit, realm)
     end
     if count > 10 then
         count = 10
+    end
+    local db, realmKey = getDB(realm)
+    local cachedIdx = cachedIndices[realmKey]
+    if dirtyFlags[realmKey] and cachedIdx and (cachedIdx.total or 0) > LARGE_REALM_THRESHOLD then
+        local allList = cachedIdx.all or {}
+        local top = {}
+        for index = 1, #allList do
+            local entry = allList[index]
+            if type(entry) == "table" and entry.guid and db[entry.guid] == entry then
+                top[#top + 1] = entry
+                if #top >= count then
+                    break
+                end
+            end
+        end
+        return top
     end
     local list = RankDB.GetLeaderboard(realm, "All", "ALL", nil)
     local top = {}
@@ -1378,6 +1494,7 @@ function RankDB.PruneStaleRecords(realm, maxAgeDays, maxCapacity)
 
     if removed > 0 then
         dirtyFlags[realmKey] = true
+        dirtyCount[realmKey] = (dirtyCount[realmKey] or 0) + removed
     end
 
     -- Keep the amortized bookkeeping exact. The survivors of this pass are
@@ -1564,35 +1681,35 @@ RankDB.SELF_PROFILE_MAX_STATS = SELF_PROFILE_MAX_STATS
 -- Derived field bounds: kind "big" -9999..9999999, "resistance"
 -- -9999..99999, "rating" rounded to 2dp, -9999..9999.
 local SELF_DERIVED_FIELDS = {
-    { name = "str", kind = "big" },
-    { name = "agi", kind = "big" },
-    { name = "sta", kind = "big" },
-    { name = "int", kind = "big" },
-    { name = "spi", kind = "big" },
-    { name = "attackPower", kind = "big" },
+    { name = "str",               kind = "big" },
+    { name = "agi",               kind = "big" },
+    { name = "sta",               kind = "big" },
+    { name = "int",               kind = "big" },
+    { name = "spi",               kind = "big" },
+    { name = "attackPower",       kind = "big" },
     { name = "rangedAttackPower", kind = "big" },
-    { name = "armor", kind = "big" },
-    { name = "defense", kind = "big" },
-    { name = "spellPowerMin", kind = "big" },
-    { name = "spellPowerMax", kind = "big" },
-    { name = "spellHealing", kind = "big" },
-    { name = "spellPen", kind = "big" },
-    { name = "moveSpeed", kind = "big" },
-    { name = "resArcane", kind = "resistance" },
-    { name = "resFire", kind = "resistance" },
-    { name = "resFrost", kind = "resistance" },
-    { name = "resNature", kind = "resistance" },
-    { name = "resShadow", kind = "resistance" },
-    { name = "hitMelee", kind = "rating" },
-    { name = "hitSpell", kind = "rating" },
-    { name = "critMelee", kind = "rating" },
-    { name = "critRanged", kind = "rating" },
-    { name = "critSpell", kind = "rating" },
-    { name = "hasteMelee", kind = "rating" },
-    { name = "hasteRanged", kind = "rating" },
-    { name = "hasteSpell", kind = "rating" },
-    { name = "expertise", kind = "rating" },
-    { name = "armorPen", kind = "rating" },
+    { name = "armor",             kind = "big" },
+    { name = "defense",           kind = "big" },
+    { name = "spellPowerMin",     kind = "big" },
+    { name = "spellPowerMax",     kind = "big" },
+    { name = "spellHealing",      kind = "big" },
+    { name = "spellPen",          kind = "big" },
+    { name = "moveSpeed",         kind = "big" },
+    { name = "resArcane",         kind = "resistance" },
+    { name = "resFire",           kind = "resistance" },
+    { name = "resFrost",          kind = "resistance" },
+    { name = "resNature",         kind = "resistance" },
+    { name = "resShadow",         kind = "resistance" },
+    { name = "hitMelee",          kind = "rating" },
+    { name = "hitSpell",          kind = "rating" },
+    { name = "critMelee",         kind = "rating" },
+    { name = "critRanged",        kind = "rating" },
+    { name = "critSpell",         kind = "rating" },
+    { name = "hasteMelee",        kind = "rating" },
+    { name = "hasteRanged",       kind = "rating" },
+    { name = "hasteSpell",        kind = "rating" },
+    { name = "expertise",         kind = "rating" },
+    { name = "armorPen",          kind = "rating" },
 }
 
 local function selfProfileTableReadable(t)
@@ -1794,7 +1911,7 @@ function RankDB.GetSelfProfile(realmKey, guid)
     end
     local stamp = 0
     if type(row.t) == "number" and not Core.IsSecretValue(row.t)
-            and row.t == row.t and row.t ~= math.huge and row.t ~= -math.huge and row.t > 0 then
+        and row.t == row.t and row.t ~= math.huge and row.t ~= -math.huge and row.t > 0 then
         stamp = math.floor(row.t)
     end
     local out = { t = stamp }
@@ -1901,7 +2018,7 @@ local function sanitizeGearIls(raw)
         local slotText, ilText = pair:match("^(%d+)=(%d+)$")
         local slot, ilvl = tonumber(slotText), tonumber(ilText)
         if slot and ilvl and allowed[slot] and ilvl >= 1 and ilvl <= MAX_ILVL
-                and ilvl == math.floor(ilvl) and seen[slot] == nil then
+            and ilvl == math.floor(ilvl) and seen[slot] == nil then
             seen[slot] = ilvl
         end
     end
@@ -2291,4 +2408,3 @@ function RankDB.GetMemoryStats()
 end
 
 rawset(_G, "TacoTipExtrasRankDB", RankDB)
-

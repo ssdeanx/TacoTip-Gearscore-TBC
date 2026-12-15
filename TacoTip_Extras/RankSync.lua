@@ -189,17 +189,20 @@ local function suppressChannelFromChat(cName)
 end
 
 local function filterChannelNotice(_, _, msg, _, _, _, _, _, _, _, channelName)
-    if channelName and type(channelName) == "string" and channelName:lower():find(CHANNEL_NAME:lower(), 1, true) then
+    if channelName and not Core.IsSecretValue(channelName) and type(channelName) == "string"
+        and channelName:lower():find(CHANNEL_NAME:lower(), 1, true) then
         return true
     end
-    if msg and type(msg) == "string" and msg:lower():find(CHANNEL_NAME:lower(), 1, true) then
+    if msg and not Core.IsSecretValue(msg) and type(msg) == "string"
+        and msg:lower():find(CHANNEL_NAME:lower(), 1, true) then
         return true
     end
     return false
 end
 
 local function filterChannelChat(_, _, _, _, _, _, _, _, _, _, channelName)
-    if channelName and type(channelName) == "string" and channelName:lower():find(CHANNEL_NAME:lower(), 1, true) then
+    if channelName and not Core.IsSecretValue(channelName) and type(channelName) == "string"
+        and channelName:lower():find(CHANNEL_NAME:lower(), 1, true) then
         return true
     end
     return false
@@ -217,7 +220,8 @@ if type(_G.ChannelListMixin) == "table" and type(_G.ChannelListMixin.AddChatSyst
         local getInfo = _G.GetChannelDisplayInfo
         if type(getInfo) == "function" then
             local name = getInfo(channelID)
-            if name and type(name) == "string" and name:lower() == CHANNEL_NAME:lower() then
+            if name and not Core.IsSecretValue(name) and type(name) == "string"
+                and name:lower() == CHANNEL_NAME:lower() then
                 return
             end
         end
@@ -1112,12 +1116,17 @@ local function recordIsSameRealm(record)
     return true
 end
 
-local INSPECT_BROADCAST_DEDUP_SECONDS = 30
+local INSPECT_BROADCAST_DEDUP_SECONDS = 300
 local INSPECT_BROADCAST_DEDUP_MAX = 500
 local LIVE_REFRESH_COALESCE_SECONDS = 0.20
+local DEFERRED_INSPECT_INTERVAL = 2.0
+local DEFERRED_INSPECT_CAP = 16
 local recentInspectBroadcasts = {}
 local recentInspectBroadcastCount = 0
 local liveRefreshPending = false
+local deferredInspectBroadcasts = {}
+local deferredInspectMap = {}
+local deferredInspectScheduled = false
 
 local function refreshAllLeaderboardUI()
     local browser = namespace.RankBrowser
@@ -1137,11 +1146,12 @@ local function hasVisibleLeaderboardUI()
         and browser.IsShown() then
         return true
     end
-    -- When /tt dashboard is closed, refreshLeaderboardData() returns immediately
-    -- without rebuilding rows, but skip even scheduling a timer if no browser
-    -- and no registered dashboard refresh exists.
-    if type(rawget(_G, "TacoTip_RefreshExtrasLeaderboardUI")) == "function" then
-        return true
+    local isDashVisible = rawget(_G, "TacoTip_IsExtrasLeaderboardVisible")
+    if type(isDashVisible) == "function" then
+        local okVis, vis = pcall(isDashVisible)
+        if okVis and vis == true then
+            return true
+        end
     end
     return false
 end
@@ -1199,6 +1209,66 @@ local function notifyTooltipsForGUID(guid)
     end
 end
 
+local function isInCombatLockdown()
+    local inCombat = rawget(_G, "InCombatLockdown")
+    if type(inCombat) == "function" then
+        local okC, combat = pcall(inCombat)
+        return okC and combat == true
+    end
+    return false
+end
+
+local function scheduleDeferredInspectFlush()
+    if deferredInspectScheduled or #deferredInspectBroadcasts == 0 then
+        return
+    end
+    local cTimer = rawget(_G, "C_Timer")
+    if type(cTimer) ~= "table" or type(cTimer.After) ~= "function" then
+        return
+    end
+    deferredInspectScheduled = true
+    pcall(cTimer.After, DEFERRED_INSPECT_INTERVAL, function()
+        deferredInspectScheduled = false
+        if #deferredInspectBroadcasts == 0 then
+            return
+        end
+        if isInCombatLockdown() or #sendQueue >= 12 then
+            scheduleDeferredInspectFlush()
+            return
+        end
+        local item = table.remove(deferredInspectBroadcasts, 1)
+        if item and item.guid then
+            deferredInspectMap[item.guid] = nil
+        end
+        if item and item.record then
+            RankSync.BroadcastRecord(item.record)
+        end
+        if #deferredInspectBroadcasts > 0 then
+            scheduleDeferredInspectFlush()
+        end
+    end)
+end
+
+local function enqueueDeferredInspectBroadcast(guid, record)
+    if guid and deferredInspectMap[guid] then
+        deferredInspectMap[guid].record = record
+        return
+    end
+    if #deferredInspectBroadcasts >= DEFERRED_INSPECT_CAP then
+        local dropped = table.remove(deferredInspectBroadcasts, 1)
+        if dropped and dropped.guid then
+            deferredInspectMap[dropped.guid] = nil
+        end
+        countOutcome("inspectBroadcastDeferred")
+    end
+    local entry = { guid = guid, record = record }
+    deferredInspectBroadcasts[#deferredInspectBroadcasts + 1] = entry
+    if guid then
+        deferredInspectMap[guid] = entry
+    end
+    scheduleDeferredInspectFlush()
+end
+
 function RankSync.QueueInspectRecord(record)
     if type(record) ~= "table" then return end
     if (tonumber(record.classID) or 0) == 0 and type(record.class) == "string" then
@@ -1245,7 +1315,21 @@ function RankSync.QueueInspectRecord(record)
                 recentInspectBroadcasts[guid] = { sig = sig, at = now }
             end
             if record.skipBroadcast ~= true then
-                RankSync.BroadcastRecord(record)
+                local isSelfRecord = (guid ~= nil and guid == ownGUID())
+                if not isSelfRecord and isInCombatLockdown() then
+                    countOutcome("inspectBroadcastCombatSkipped")
+                elseif #sendQueue >= 12 then
+                    countOutcome("inspectBroadcastDeferred")
+                elseif not isSelfRecord then
+                    local cTimer = rawget(_G, "C_Timer")
+                    if type(cTimer) == "table" and type(cTimer.After) == "function" then
+                        enqueueDeferredInspectBroadcast(guid, record)
+                    else
+                        RankSync.BroadcastRecord(record)
+                    end
+                else
+                    RankSync.BroadcastRecord(record)
+                end
             end
         end
     end
@@ -2069,7 +2153,7 @@ local function ingestRecords(payload)
         recordSessionReceive(validSeen, stored)
     end
     if stored > 0 then
-        refreshAllLeaderboardUI()
+        scheduleLiveLeaderboardRefresh()
         local browser = namespace.RankBrowser
         if browser and type(browser.AnnounceSyncReceived) == "function" then
             pcall(browser.AnnounceSyncReceived, stored)
@@ -2101,7 +2185,7 @@ local function handlePayload(payload, chatType, sender)
                 if storeReason ~= "up-to-date" then
                     notifyTooltipsForGUID(rec.guid)
                 end
-                refreshAllLeaderboardUI()
+                scheduleLiveLeaderboardRefresh()
                 local browser = namespace.RankBrowser
                 if browser and type(browser.AnnounceSyncReceived) == "function" then
                     pcall(browser.AnnounceSyncReceived, 1)
@@ -2280,6 +2364,9 @@ local function scheduleFinishWindow(token, cTimer)
     end
 end
 
+local SYNC_THROTTLE_SECONDS = 30
+local lastSyncAt = 0
+
 -- Join the channel and then ASK. A query sent before the join lands reaches
 -- nobody, and GetChannelName can lag the join by a frame or two, so the first
 -- attempt is retried once rather than fired into a channel id that is still nil.
@@ -2398,8 +2485,6 @@ end
 -- Every one of them funnels through one throttled path: a loading-screen burst
 -- fires these in quick succession, and an unthrottled re-broadcast would put
 -- three identical messages on the channel in a second.
-local SYNC_THROTTLE_SECONDS = 30
-local lastSyncAt = 0
 
 -- `force` bypasses the throttle. The automatic triggers must never bypass it --
 -- that is the whole point of the throttle -- but a user-initiated refresh is a
@@ -2412,6 +2497,9 @@ local function syncNow(force)
     -- while GetTime() cannot, and it is the same clock the send token bucket
     -- above already uses.
     local now = getClock()
+    if not force and isInCombatLockdown() then
+        return false
+    end
     if not force and now > 0 and lastSyncAt > 0
         and (now - lastSyncAt) < SYNC_THROTTLE_SECONDS then
         return false
@@ -2480,10 +2568,12 @@ end
 -- reason every answer could be channel-only -- so arg3 and arg4 are threaded
 -- into the payload dispatch now.
 local lastKnownGroupSize = 0
+local lastChannelSuppressAt = 0
 
 local function onEvent(_, event, arg1, arg2, arg3, arg4)
     if event == "CHAT_MSG_ADDON" then
-        if arg1 == PREFIX and type(arg2) == "string" then
+        if not Core.IsSecretValue(arg1) and arg1 == PREFIX
+            and not Core.IsSecretValue(arg2) and type(arg2) == "string" then
             handlePayload(arg2, arg3, arg4)
         end
     elseif event == "PLAYER_LOGIN" then
@@ -2514,8 +2604,12 @@ local function onEvent(_, event, arg1, arg2, arg3, arg4)
             syncNow()
         end
     elseif event == "CHAT_MSG_CHANNEL_NOTICE" or event == "CHANNEL_UI_UPDATE" then
-        removeSyncChannelIfMade()
-        suppressChannelFromChat(CHANNEL_NAME)
+        local nowSup = getClock()
+        if nowSup <= 0 or lastChannelSuppressAt <= 0 or (nowSup - lastChannelSuppressAt) >= 1.0 then
+            lastChannelSuppressAt = nowSup
+            removeSyncChannelIfMade()
+            suppressChannelFromChat(CHANNEL_NAME)
+        end
     elseif event == "ADDON_RESTRICTION_STATE_CHANGED" then
         -- The client documents IsAddOnRestrictionActive as ALWAYS FALSE while
         -- this event is dispatching, so the answer must be read after the

@@ -1166,8 +1166,8 @@ do
         tocFile:close()
         tocVer = content:match("## Version: ([^\r\n]+)")
     end
-    checks[#checks + 1] = { tocVer == "1.2.2",
-        "1.2.2: TacoTip.toc declares version 1.2.2 (got " .. tostring(tocVer) .. ")" }
+    checks[#checks + 1] = { tocVer == "1.2.3",
+        "1.2.3: TacoTip.toc declares version 1.2.3 (got " .. tostring(tocVer) .. ")" }
 
     -- Pin 5: LibDataBroker-1.1 + LibDBIcon-1.0 minimap launcher wiring
     local LDB = REALG.LibStub and REALG.LibStub("LibDataBroker-1.1", true) or nil
@@ -1658,7 +1658,7 @@ do
         local text7 = table.concat(lines7, "\n")
         check("0.8.8: collection failure still prints the minimal facts",
             okPrint7 and text7:find("diagnostics collection failed", 1, true) ~= nil
-            and text7:find("version: 1.2.2", 1, true) ~= nil
+            and text7:find("version: 1.2.3", 1, true) ~= nil
             and text7:find("load OK:", 1, true) ~= nil
             and text7:find("client family:", 1, true) ~= nil
             and text7:find("interface:", 1, true) ~= nil,
@@ -2016,6 +2016,78 @@ do
     checks[#checks + 1] = { okScan,
         "the unit render does not decide from screen geometry"
             .. (problem and (" -- " .. problem) or "") }
+end
+
+-- v1.2.3: shared 2s item-load deduplication (MarkGearItemsWarmed +
+-- TacoTip_RequestItemDataThrottled) and InitInspectFrame return contract.
+do
+    local savedGetTime = REALG.GetTime
+    local savedReq = REALG.C_Item.RequestLoadItemDataByID
+    local savedGetInfo = REALG.C_Item.GetItemInfo
+    local savedWarmAt, savedWarmCount = TT._gearWarmAt, TT._gearWarmCount
+    local reqLog = {}
+    TT._gearWarmAt, TT._gearWarmCount = nil, 0
+    REALG.GetTime = function() return 2000 end
+    REALG.C_Item.GetItemInfo = function() return end
+    REALG.C_Item.RequestLoadItemDataByID = function(id) reqLog[#reqLog + 1] = id end
+
+    local marked, sentDup, sentShirt, sentAfter = 0, nil, nil, nil
+    if (type(TT.MarkGearItemsWarmed) == "function" and type(TT.RequestItemDataThrottled) == "function") then
+        marked = TT.MarkGearItemsWarmed({ [1] = "|cffffffff|Hitem:910001:0|h[A]|h|r", [4] = "|cffffffff|Hitem:910004:0|h[Shirt]|h|r" })
+        sentDup = TT.RequestItemDataThrottled(910001)
+        sentShirt = TT.RequestItemDataThrottled(910004)
+        REALG.GetTime = function() return 2003 end
+        sentAfter = TT.RequestItemDataThrottled(910001)
+    end
+
+    checks[#checks + 1] = { marked == 1 and sentDup == false and sentShirt == true and sentAfter == true and #reqLog == 2
+            and type(_G.TacoTip_RequestItemDataThrottled) == "function",
+        "1.2.3: MarkGearItemsWarmed + TacoTip_RequestItemDataThrottled deduplicate 2s bursts (marked="
+            .. tostring(marked) .. " reqs=" .. tostring(#reqLog) .. ")" }
+
+    -- InitInspectFrame source check: return true is at function end, not in OnHide
+    local fhInit = STD.io.open("main.lua", "r")
+    local initBody = fhInit and fhInit:read("*a") or ""
+    if (fhInit) then fhInit:close() end
+    local iStart = initBody:find("function TT:InitInspectFrame()", 1, true)
+    local iEnd = iStart and initBody:find("\nend\n", iStart, 1, true)
+    local initSlice = (iStart and iEnd) and initBody:sub(iStart, iEnd + 4) or ""
+    checks[#checks + 1] = { initSlice:find("return true\nend", 1, true) ~= nil,
+        "1.2.3: TT:InitInspectFrame returns true at function end (not inside OnHide)" }
+
+    REALG.GetTime = savedGetTime
+    REALG.C_Item.RequestLoadItemDataByID = savedReq
+    REALG.C_Item.GetItemInfo = savedGetInfo
+    TT._gearWarmAt, TT._gearWarmCount = savedWarmAt, savedWarmCount
+end
+
+-- v1.2.3: off-hover TacoTip_GSCallback burst coalescing within 0.08s
+do
+    local savedGetTime = REALG.GetTime
+    local savedCAfter = REALG.C_Timer and REALG.C_Timer.After
+    local savedCoal = TT.ev and TT.ev.gsOffHoverCoalesced
+    local coalAfterCalls = 0
+    local coalAfterCb = nil
+    REALG.GetTime = function() return 3000 end
+    if (REALG.C_Timer) then
+        REALG.C_Timer.After = function(_, fn)
+            coalAfterCalls = coalAfterCalls + 1
+            coalAfterCb = fn
+        end
+    end
+    local cb = _G.TacoTip_GSCallback
+    if (type(cb) == "function") then
+        cb("Player-99-COAL1")
+        cb("Player-99-COAL1")
+        cb("Player-99-COAL1")
+    end
+    if (type(coalAfterCb) == "function") then coalAfterCb() end
+    checks[#checks + 1] = { coalAfterCalls == 1 and type(coalAfterCb) == "function",
+        "1.2.3: off-hover TacoTip_GSCallback burst coalesces within 0.08s (timers="
+            .. tostring(coalAfterCalls) .. ")" }
+    REALG.GetTime = savedGetTime
+    if (REALG.C_Timer) then REALG.C_Timer.After = savedCAfter end
+    if (TT.ev) then TT.ev.gsOffHoverCoalesced = savedCoal end
 end
 
 print("PROBE_MARKER_REACHED")

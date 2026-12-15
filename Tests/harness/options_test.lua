@@ -1459,6 +1459,10 @@ do
             for _, tId in ipairs({ "general", "units", "appearance", "portrait", "positioning", "character", "progression", "extras", "diagnostics", "community", "reset" }) do
                 dash:SelectTab(tId)
             end
+            dash:SelectTab("leaderboard")
+            check("1.2.3 dashboard: SelectTab('leaderboard') aliases to 'extras' tab and creates footer status",
+                dash.activeTab == "extras" and dash._footerStatusText ~= nil,
+                "activeTab=" .. tostring(dash.activeTab))
             dash:SelectTab("general")
             dash:RefreshAll()
             local sb = rawget(REALG, "TacoTipDashboardSearch")
