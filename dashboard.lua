@@ -6160,6 +6160,19 @@ end
 local whatsNewFrame
 local WHATS_NEW_RELEASES = {
     {
+        version = "1.2.4",
+        date = "2026-12-16",
+        headline = "Balanced Wide Tooltip Bottom Spacing",
+        summary = "Removed the redundant 4px wide_style bottom padding now that the continuation anchor stays aligned across Show() and OnShow.",
+        items = {
+            {
+                tag = "FIX",
+                title = "Removed Extra Wide-Style Bottom Space",
+                desc = "Cleared wideBottomPad in wide_style so the bottom border matches Blizzard's native margin and Compact mode without leaving an extra blank gap.",
+            },
+        },
+    },
+    {
         version = "1.2.3",
         date = "2026-12-15",
         headline = "Crowded-City Network Burst & Inspect Pacing Hardening",

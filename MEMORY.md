@@ -1,6 +1,6 @@
 # TacoTip — Project Memory
 
-> **Version:** `1.2.3` | **CurseForge ID:** `1555962` | **License:** MIT (`AcidBomb` & `kebabstorm`)  
+> **Version:** `1.2.4` | **CurseForge ID:** `1555962` | **License:** MIT (`AcidBomb` & `kebabstorm`)  
 > **Upstream Lineage:** Based on original TacoTip by `kebabstorm` (`https://www.curseforge.com/wow/addons/tacotip-gearscore-talents`) and `GearScoreLite` (`Mirrikat45 & others`)  
 > **Supported Interfaces:** `11509` (Classic Era / SoD), `20506` (TBC Anniversary), `38002` (WotLK Titanforge), `16001` (WoW Forever / Camelot), `120105` & `120107` (Retail)  
 > **Companion Addon:** `TacoTip_Extras/` (`v1.4.5`, separate package & CurseForge project — see [TacoTip_Extras/MEMORY.md](file:///home/sam/TacoTip-Gearscore-TBC/TacoTip_Extras/MEMORY.md))

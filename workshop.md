@@ -18,7 +18,7 @@ blizzard truth lives outside the repo at `/home/sam/wow-ui-source`, one
 api claims.
 
 current version state lives in `README.md`, `CHANGELOG.md`, both TOCs, the
-`main.lua`/`options.lua` fallbacks and the `load_test.lua` pins (`v1.2.3` /
+`main.lua`/`options.lua` fallbacks and the `load_test.lua` pins (`v1.2.4` /
 Extras `v1.4.5`), pending in-game verification. final offline gates: main
 82/82 (lua5.1 only — WoW is Lua 5.1), Extras 14/14 (`LUA=lua5.1`), FOREVER 306/306,
 `wowlua_ls check .` 5 warnings / 0 errors (0 warnings across main TacoTip +

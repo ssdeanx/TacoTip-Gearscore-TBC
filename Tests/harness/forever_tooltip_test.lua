@@ -4667,7 +4667,14 @@ do
         if (POSTCALLS.unit) then
             POSTCALLS.unit(GT, { guid = fGuid })
         end
-        local foreverWide = GT._tacoTipState and GT._tacoTipState.wideBottomPadding ~= nil
+        local foreverWide = false
+        for i = 2, (GT.NumLines and GT:NumLines() or 0) do
+            local line = GT.GetLeftLine and GT:GetLeftLine(i)
+            if (line and line._tacoTipWideAnchor) then
+                foreverWide = true
+                break
+            end
+        end
         check("v1.0.9 Forever combat Shift reveal suppresses Compact->Wide expansion",
             TT:IsShiftWideSuppressed() == true and foreverWide == false,
             "suppressed=" .. tostring(TT:IsShiftWideSuppressed()) .. " wide=" .. tostring(foreverWide))

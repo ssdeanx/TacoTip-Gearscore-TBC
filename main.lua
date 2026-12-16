@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.2.3"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.2.4"
 
 
 
@@ -5739,18 +5739,11 @@ local function onTooltipSetUnit(tooltip, data)
         tipState.unitFontsAppliedForShow = nil
     end
 
+    -- wide_style no longer adds artificial bottom padding: TT.ApplyWideContinuationAnchor
+    -- keeps appended rows anchored directly below the last visible header line across
+    -- Show()/OnShow, so Blizzard's native bottom margin is already balanced.
     local wideBottomPad = 0
-    if (wide_style) then
-        local fontSize = (TacoTipConfig and TacoTipConfig.tooltip_font_size) or 12
-        wideBottomPad = 4 + math.max(0, math.floor((fontSize - 12) * 0.5))
-        -- No per-appended-row or pending-row reserve belongs here: present rows
-        -- are already in the measured height by layout time (ProcessLines ->
-        -- post-calls -> Show on Forever, plus the guarded Show() refit below),
-        -- and reserving height for absent rows draws an empty blank band at the
-        -- bottom of the tooltip while data is in flight (v1.2.1 -> removed in
-        -- v1.2.2; late refreshes stay smoothed by TT.schedulePendingUnitRefresh).
-    end
-    tipState.wideBottomPadding = (wideBottomPad > 0) and wideBottomPad or nil
+    tipState.wideBottomPadding = nil
     TT:ApplyTooltipBottomPadding(tooltip, wideBottomPad)
 
     -- Refresh layout when updating an already-shown tooltip so font size changes,
@@ -8363,7 +8356,7 @@ do
                     end
                     local clientTag = (CI and CI.GetClientLabel and CI:GetClientLabel()) or "WoW"
                     tooltip:AddLine(string.format("|cff59f0dcTacoTip|r |cffffb81cv%s|r",
-                        tostring(addOnVersion or "1.2.3")))
+                        tostring(addOnVersion or "1.2.4")))
                     tooltip:AddLine("|cff9ca3af" .. tostring(clientTag) .. "|r", 0.7, 0.72, 0.75)
                     if (TT.GetPlayerProgression) then
                         local okProg, rec = pcall(TT.GetPlayerProgression, TT)

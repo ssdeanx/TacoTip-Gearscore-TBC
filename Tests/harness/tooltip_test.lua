@@ -3040,10 +3040,11 @@ do
             -- band the height of the appended rows, because those rows are
             -- already inside the measured box by layout time. So every family,
             -- Forever included, must now apply the exact base and nothing more.
-            local function padOkForFamily(bottom, fontSize)
-                if (type(bottom) ~= "number") then return false end
-                local base = 4 + math.max(0, math.floor(((fontSize or 12) - 12) * 0.5))
-                return bottom == base
+            -- v1.2.4: wide_style no longer adds artificial bottom padding because
+            -- TT.ApplyWideContinuationAnchor keeps appended rows anchored directly
+            -- below the last visible header line across Show()/OnShow.
+            local function padOkForFamily(bottom, _fontSize)
+                return bottom == nil or bottom == 0
             end
 
             -- 1. Same-unit refresh after C++ ClearLines() resets nextLeft anchor back
@@ -3072,10 +3073,10 @@ do
                 (GT.__showCalls or 0) > showBefore,
                 "showCalls=" .. tostring(showBefore) .. "->" .. tostring(GT.__showCalls))
 
-            -- 2. Bottom padding applies for wide_style, scales with font size, is
-            --    idempotent on settled refreshes, and survives OnShow padding resets.
-            check("v1.0.4 wide_style: default 12pt applies base bottom padding",
-                GT.__padding ~= nil and padOkForFamily(GT.__padding[2], 12),
+            -- 2. Bottom padding stays 0 for wide_style (no extra bottom space/line),
+            --    is idempotent on settled refreshes, and stays cleared after OnShow.
+            check("v1.2.4 wide_style: default 12pt adds no extra bottom padding",
+                padOkForFamily(GT.__padding and GT.__padding[2], 12),
                 "bottom=" .. tostring(GT.__padding and GT.__padding[2]))
 
             local padBase = GT.__paddingCalls or 0
@@ -3086,16 +3087,16 @@ do
 
             CFG.tooltip_font_size = 16
             renderWideStock(4)
-            check("v1.0.4 wide_style: 16pt font scales bottom padding to base",
-                GT.__padding ~= nil and padOkForFamily(GT.__padding[2], 16),
+            check("v1.2.4 wide_style: 16pt font adds no extra bottom padding",
+                padOkForFamily(GT.__padding and GT.__padding[2], 16),
                 "bottom=" .. tostring(GT.__padding and GT.__padding[2]))
 
             GT:ClearPadding()
             if (GT.__hooks and GT.__hooks.OnShow) then
                 GT.__hooks.OnShow(GT)
             end
-            check("v1.0.4 wide_style: OnShow restores bottom padding after Blizzard ClearPadding",
-                GT.__padding ~= nil and padOkForFamily(GT.__padding[2], 16),
+            check("v1.2.4 wide_style: OnShow keeps bottom padding cleared",
+                padOkForFamily(GT.__padding and GT.__padding[2], 16),
                 "bottom=" .. tostring(GT.__padding and GT.__padding[2]))
 
             -- v1.2.3: C++ Show() layout resets TextLeft(nextAddedIndex) back below
@@ -3150,8 +3151,8 @@ do
                 local geoAppended = (ADDLINE_CALLS or 0) - addBeforeGeo - 4
                 local geoBottom = (GT.__padding and GT.__padding[2]) or 0
                 check("v1.0.7 FOREVER wide_style: appended rows add no bottom reserve",
-                    geoAppended > 0 and geoBottom == 4,
-                    string.format("appended=%d bottom=%g expectedBottom=4",
+                    geoAppended > 0 and geoBottom == 0,
+                    string.format("appended=%d bottom=%g expectedBottom=0",
                         geoAppended, geoBottom))
             end
 
@@ -3181,7 +3182,7 @@ do
                 renderWideStock(4)
                 local pendingBottomPR = (GT.__padding and GT.__padding[2]) or 0
                 check("v1.2.2 no pending reserve: warming GearScore keeps wide base pad only",
-                    pendingBottomPR == 4 and string.find(allText(), "GearScore:", 1, true) == nil,
+                    pendingBottomPR == 0 and string.find(allText(), "GearScore:", 1, true) == nil,
                     "bottom=" .. tostring(pendingBottomPR) .. " text=" .. string.gsub(allText(), "\n", " | "))
 
                 if (REALG.TT_GS) then REALG.TT_GS.GetScore = savedGetScorePR end
@@ -3190,7 +3191,7 @@ do
                 renderWideStock(4)
                 local arrivedBottomPR = (GT.__padding and GT.__padding[2]) or 0
                 check("v1.2.2 no pending reserve: arrived GearScore keeps wide base pad",
-                    arrivedBottomPR == 4,
+                    arrivedBottomPR == 0,
                     "bottom=" .. tostring(arrivedBottomPR))
 
                 local okCIPR, ciPR = pcall(REALG.LibStub, "LibForeverInspector", true)
@@ -3219,7 +3220,7 @@ do
                     renderWideUnitPR("mouseover")
                     local zeroBottomPR = (GT.__padding and GT.__padding[2]) or 0
                     check("v1.2.2 no pending reserve: complete data scoring zero keeps wide base pad",
-                        zeroBottomPR == 4, "bottom=" .. tostring(zeroBottomPR))
+                        zeroBottomPR == 0, "bottom=" .. tostring(zeroBottomPR))
 
                     ciPR.cache[moGuidPR] = { items = {}, time = 4990, incomplete = true,
                         retryPending = false, failedUntil = 5100 }
@@ -3228,7 +3229,7 @@ do
                     renderWideUnitPR("mouseover")
                     local exhBottomPR = (GT.__padding and GT.__padding[2]) or 0
                     check("v1.2.2 no pending reserve: exhausted retry in backoff keeps wide base pad",
-                        exhBottomPR == 4, "bottom=" .. tostring(exhBottomPR))
+                        exhBottomPR == 0, "bottom=" .. tostring(exhBottomPR))
 
                     ciPR.cache[moGuidPR] = { items = {}, time = 4990, incomplete = true, retryPending = true }
                     TT.clearGearScoreMemo(moGuidPR)
@@ -3236,7 +3237,7 @@ do
                     renderWideUnitPR("mouseover")
                     local pendBottomPR = (GT.__padding and GT.__padding[2]) or 0
                     check("v1.2.2 no pending reserve: retry-pending incomplete data keeps wide base pad",
-                        pendBottomPR == 4, "bottom=" .. tostring(pendBottomPR))
+                        pendBottomPR == 0, "bottom=" .. tostring(pendBottomPR))
 
                     CFG.tip_style = 3
                     TT.clearGearScoreMemo(moGuidPR)
