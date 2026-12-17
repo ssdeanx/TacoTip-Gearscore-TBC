@@ -1836,12 +1836,60 @@ local function renderPlayerTooltipBody(target, data, fromPostCall)
         })
         local confirmOK, currentGUID = pcall(_G.UnitGUID, unit)
         if confirmOK and Core.SafeEquals(currentGUID, guid) then
+            local fallbackRows = {}
+            local rankDB = namespace.RankDB
+            if type(rankDB) == "table" and type(rankDB.GetRecord) == "function" then
+                local okRec, rec = pcall(rankDB.GetRecord, guid)
+                local recTbl = (okRec and type(rec) == "table") and rec --[[@as table?]] or nil
+                local recGS = recTbl and tonumber(recTbl.gs) or nil
+                if recGS and recGS > 0 then
+                    local recIlvl = (recTbl and tonumber(recTbl.ilvl)) or 0
+                    local gsText = fieldEnabled("gearScore")
+                        and currentText(recGS, wide and "GS:" or (mode == "Detailed" and "Current GS:" or "GS"))
+                        or nil
+                    local ilvlText = nil
+                    if fieldEnabled("averageItemLevel") and recIlvl > 0 then
+                        local iR, iG, iB
+                        if type(Adapter.GetEquipmentScoreColor) == "function" then
+                            local okC, r, g, b = pcall(Adapter.GetEquipmentScoreColor, recGS)
+                            if okC then iR, iG, iB = r, g, b end
+                        end
+                        if not validColor(iR, iG, iB) then
+                            iR, iG, iB = NEUTRAL_RED, NEUTRAL_GREEN, NEUTRAL_BLUE
+                        end
+                        ilvlText = inlineMetric(
+                            wide and "iLvl:" or (mode == "Detailed" and ((L["AVERAGE_ILVL"] or "Average iLvl") .. ":") or "iLvl"),
+                            displayNumber(recIlvl),
+                            iR, iG, iB
+                        )
+                    end
+                    if mode == "Detailed" then
+                        if wide and gsText and ilvlText then
+                            fallbackRows[#fallbackRows + 1] = { text = gsText, rightText = ilvlText }
+                        else
+                            if gsText then fallbackRows[#fallbackRows + 1] = { text = gsText } end
+                            if ilvlText then fallbackRows[#fallbackRows + 1] = { text = ilvlText } end
+                        end
+                    else
+                        if wide and gsText and ilvlText then
+                            fallbackRows[#fallbackRows + 1] = { text = gsText, rightText = ilvlText }
+                        elseif gsText or ilvlText then
+                            local parts = {}
+                            if gsText then parts[#parts + 1] = gsText end
+                            if ilvlText then parts[#parts + 1] = ilvlText end
+                            fallbackRows[#fallbackRows + 1] = { text = table.concat(parts, "   ") }
+                        end
+                    end
+                end
+            end
             local rankRow = getRankRow(guid, unit, mode, wide)
             if rankRow then
-                local fallbackRows = { rankRow }
-                for _, extraLine in ipairs(Tooltips.GetRankExtraLines(guid)) do
-                    fallbackRows[#fallbackRows + 1] = extraLine
-                end
+                fallbackRows[#fallbackRows + 1] = rankRow
+            end
+            for _, extraLine in ipairs(Tooltips.GetRankExtraLines(guid)) do
+                fallbackRows[#fallbackRows + 1] = extraLine
+            end
+            if #fallbackRows > 0 then
                 addedRows = fallbackRows
                 rendered = addRows(target, fallbackRows)
             end
@@ -2037,7 +2085,14 @@ local function scheduleBindingRefresh()
     refreshTimerGeneration = refreshTimerGeneration + 1
     local generation = refreshTimerGeneration
     refreshTimerPending = true
-    local ok, handle = pcall(timers.After, REFRESH_DEBOUNCE_SECONDS, function()
+    local delay = REFRESH_DEBOUNCE_SECONDS
+    if now ~= nil and type(lastBindingRefreshAt) == "number" then
+        local elapsed = now - lastBindingRefreshAt
+        if elapsed > 0 and elapsed < REFRESH_DEBOUNCE_SECONDS then
+            delay = math.max(0.05, REFRESH_DEBOUNCE_SECONDS - elapsed)
+        end
+    end
+    local ok, handle = pcall(timers.After, delay, function()
         if generation ~= refreshTimerGeneration or not refreshTimerPending then
             return
         end

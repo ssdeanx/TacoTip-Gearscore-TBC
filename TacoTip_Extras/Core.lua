@@ -825,6 +825,10 @@ local function normalizeSettings(runtime)
         runtime.minimap = {}
     end
     defaultBoolean(runtime.minimap, "show", true)
+    if type(runtime.sync) ~= "table" then
+        runtime.sync = {}
+    end
+    defaultBoolean(runtime.sync, "guildOnly", false)
     if not isFiniteNumber(runtime.minimap.angle) then
         runtime.minimap.angle = DEFAULT_MINIMAP_ANGLE
     else
@@ -1740,7 +1744,7 @@ local function buildExtrasDiagnosticsReport()
         end
     end
 
-    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.4.5") .. ") ===")
+    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.4.6") .. ") ===")
 
     local adapter = namespace.TacoTipAdapter
     if type(adapter) == "table" and type(adapter.GetCapabilityReport) == "function" then

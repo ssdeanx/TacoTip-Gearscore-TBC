@@ -1725,6 +1725,25 @@ local function createPanel()
         end
     end
 
+    createCheckbox(
+        "GuildOnlySync",
+        "Guild-Only Sync (skip public channel)",
+        290,
+        -346,
+        function(value)
+            if type(settings) == "table" then
+                if type(settings.sync) ~= "table" then
+                    settings.sync = {}
+                end
+                settings.sync.guildOnly = value == true
+            end
+            local sync = namespace.RankSync
+            if type(sync) == "table" and type(sync.SetGuildOnly) == "function" then
+                pcall(sync.SetGuildOnly, value == true)
+            end
+        end
+    )
+
     -- Top-right of the page, on the title row.
     --
     -- It used to sit at (290, -44), which is ON TOP of the description text:
@@ -2368,6 +2387,8 @@ function Options.Refresh()
             showRank = false
         end
     end
+    local guildOnlySync = type(settings.sync) == "table" and settings.sync.guildOnly == true
+    setChecked(controls.GuildOnlySync, guildOnlySync)
     setChecked(controls.ShowServerRank, showRank)
     setChecked(
         equipmentControls.EquipmentShowUnenhanced,

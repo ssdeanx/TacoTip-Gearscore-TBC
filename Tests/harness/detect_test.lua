@@ -4230,6 +4230,84 @@ do
         "slices=" .. tostring(adStats.cityAdaptiveSlices) .. " delay=" .. tostring(adAfterDelay))
 end
 
+-- ==========================================================================
+-- v1.2.5: Raid/party scan preemption by active mouseover
+-- ==========================================================================
+do
+    local bClock = 12000.0
+    local bSent = {}
+    local bScripts = {}
+    local bGuids = {
+        player = "Player-self",
+        mouseover = "Player-b4",
+        raid1 = "Player-raid1",
+    }
+    local bCI = run(P.WOW_PROJECT_CAMELOT or P.WOW_PROJECT_MAINLINE, 16001, "slot4", CONSTS, {
+        CreateFrame = function()
+            return {
+                RegisterEvent = function() end,
+                SetScript = function(_, k, fn) bScripts[k] = fn end,
+            }
+        end,
+        UnitExists = function(u) return bGuids[u] ~= nil end,
+        UnitIsConnected = function() return true end,
+        UnitIsDeadOrGhost = function() return false end,
+        UnitIsPlayer = function() return true end,
+        UnitIsUnit = function(a, b) return a == b end,
+        UnitGUID = function(u) return bGuids[u] end,
+        CanInspect = function() return true end,
+        CheckInteractDistance = function() return true end,
+        NotifyInspect = function(u) bSent[#bSent + 1] = u return true end,
+        GetTime = function() return bClock end,
+        IsInGroup = function() return true end,
+        IsInRaid = function() return true end,
+    })
+
+    bCI:DoInspect("raid1")
+    bClock = bClock + 0.45 -- past INSPECT_DELAY, inside INSPECT_PENDING_TIMEOUT
+    local preCount = (bCI:GetInspectStats().hoverPreemptedScan) or 0
+    bCI:DoInspect("mouseover")
+    local postCount = (bCI:GetInspectStats().hoverPreemptedScan) or 0
+    check("v1.2.5 active mouseover preempts pending raid1 inspect immediately",
+        #bSent == 2 and bSent[1] == "raid1" and bSent[2] == "mouseover" and postCount == preCount + 1,
+        "sent=" .. table.concat(bSent, ",") .. " preempt=" .. tostring(preCount) .. "->" .. tostring(postCount))
+
+    -- Incomplete INSPECT_READY retry pre-warms already-resolved item IDs (skipping slot 4)
+    local warmedIDs = {}
+    local wScripts = {}
+    local wCI = run(P.WOW_PROJECT_CAMELOT or P.WOW_PROJECT_MAINLINE, 16001, "slot4", CONSTS, {
+        CreateFrame = function()
+            return {
+                RegisterEvent = function() end,
+                SetScript = function(_, k, fn) wScripts[k] = fn end,
+            }
+        end,
+        TacoTip_RequestItemDataThrottled = function(id)
+            warmedIDs[#warmedIDs + 1] = id
+            return true
+        end,
+        UnitExists = function(u) return u == "player" or u == "mouseover" end,
+        UnitIsPlayer = function() return true end,
+        UnitIsUnit = function(a, b) return a == b end,
+        UnitGUID = function(u) return u == "player" and "Player-self" or "Player-warm1" end,
+        GetInventoryItemLink = function(_, slot)
+            if (slot == 1) then return "item:19019:0:0:0"
+            elseif (slot == 4) then return "item:4330:0:0:0" end
+            return nil
+        end,
+        GetInventoryItemTexture = function(_, slot)
+            if (slot == 1 or slot == 4 or slot == 16) then return 135349 end
+            return nil
+        end,
+        GetTime = function() return 13000 end,
+        C_Timer = { After = function() end },
+    })
+    wScripts["OnEvent"](nil, "INSPECT_READY", "Player-warm1")
+    check("v1.2.5 incomplete INSPECT_READY pre-warms resolved staged items (skips slot 4)",
+        #warmedIDs == 1 and warmedIDs[1] == 19019,
+        "warmed=" .. tostring(#warmedIDs) .. " first=" .. tostring(warmedIDs[1]))
+end
+
 STD.io.write(table.concat(results, "\n") .. "\n")
 STD.io.write("\n" .. (allok and "ALL PASS" or "*** FAILURES ***") .. "\n")
 STD.os.exit(allok and 0 or 1)

@@ -28,7 +28,7 @@ for id, tok in pairs(CLASS_TOKEN_BY_ID) do
     CLASS_ID_BY_TOKEN[tok] = id
 end
 
--- 30000 players per realm, measured rather than guessed.
+-- 100000 players per realm, measured rather than guessed.
 --
 -- A stored record serialises to ~276 bytes as WoW writes SavedVariables (Lua
 -- table source, so every key name, quote and comma counts). The field limits in
@@ -36,18 +36,18 @@ end
 --
 --      5000 records ->  1.3 MB   (the old cap)
 --     20000 records ->  5.3 MB   (the previous cap)
---     30000 records ->  7.9 MB   (this cap)
---     50000 records -> 13.2 MB
+--     30000 records ->  7.9 MB   (v1.4.1 cap)
+--     50000 records -> 13.2 MB   (v1.4.2 cap)
+--    100000 records -> 26.4 MB   (this cap)
 --
--- v1.4.2 raises the ceiling to 50000 (~13.2 MB): live realms reached ~28,000
--- tracked players against the old 30,000 cap, so the cap itself became the
--- eviction pressure. The size trade is deliberate and bounded: WoW writes the
--- whole file synchronously at logout and reads it at login, and if a client's
--- SavedVariables write ever refuses the file, SAVED_VARIABLES_TOO_LARGE runs
--- PruneAggressive (7-day age, half-cap) before the next logout. 50000 covers
--- a full high-pop realm population (30k players and growing) with room to
--- spare.
-local MAX_CAPACITY = 50000
+-- v1.4.6 raises the ceiling to 100000 (~26.4 MB): WoW Forever realms reached
+-- ~42,000 tracked players against the old 50,000 ceiling, so 100000 gives
+-- high-population realms generous headroom without premature eviction. The size
+-- trade is deliberate and bounded: WoW writes the whole file synchronously at
+-- logout and reads it at login, and if a client's SavedVariables write ever
+-- refuses the file, SAVED_VARIABLES_TOO_LARGE runs PruneAggressive (7-day age,
+-- half-cap) before the next logout.
+local MAX_CAPACITY = 100000
 local MAX_AGE_SECONDS = 60 * 24 * 3600 -- 60 days
 local MAX_GEARSCORE = 15000
 local MAX_ILVL = 1500
@@ -60,15 +60,15 @@ RankDB.MAX_AGE_SECONDS = MAX_AGE_SECONDS
 -- TacoTipExtrasDB.gear = { [realmKey] = { [guid] = { t = <server-time>,
 -- ids = "1=123,5=456" } } } -- the sparse §2.2 run, ascending REQUIRED_SLOTS
 -- order, empty slots omitted. Created lazily (absent = no gear; nothing
--- migrates, nothing rewrites). Cap: 5,000 entries realm-scoped + the same
--- 60-day age prune as ranks (~0.75 MiB at ~150 bytes/row). No heap: a 5,000-row
+-- migrates, nothing rewrites). Cap: 15,000 entries realm-scoped + the same
+-- 60-day age prune as ranks (~2.25 MiB at ~150 bytes/row). No heap: a 15,000-row
 -- table needs no amortized machinery, so eviction counts its pairs once per
--- prune pass (O(5k) at login, not O(50k) per insert) and never threads through
+-- prune pass (O(15k) at login, not O(100k) per insert) and never threads through
 -- entryCount/oldestHeap -- coupling two lifecycles with different caps would
 -- break the visible-set invariant the Stage-2 checks pin. The owner's own guid
 -- is exempt from COUNT eviction (re-persisted on every own scan) but not from
 -- the age prune.
-RankDB.GEAR_MAX_ENTRIES = 5000
+RankDB.GEAR_MAX_ENTRIES = 15000
 
 -- The wire/panel slot set. Same members and order as Scanner.REQUIRED_SLOTS
 -- (shirt 4 and tabard 19 excluded, matching the scorer input); a parity check
@@ -1467,28 +1467,38 @@ function RankDB.PruneStaleRecords(realm, maxAgeDays, maxCapacity)
     local cutoff = now > ageLimit and (now - ageLimit) or 0
 
     local removed = 0
-    local remaining = {}
+    local survivingCount = 0
 
     for guid, entry in pairs(db) do
         if type(entry) == "table" and (entry.timestamp or 0) < cutoff then
             db[guid] = nil
             removed = removed + 1
         else
-            remaining[#remaining + 1] = {
-                guid = guid,
-                timestamp = (type(entry) == "table" and tonumber(entry.timestamp) or 0),
-            }
+            survivingCount = survivingCount + 1
         end
     end
 
-    if #remaining > cap then
-        table.sort(remaining, function(a, b)
-            return a.timestamp < b.timestamp
+    if survivingCount > cap then
+        local evictGuids = {}
+        for guid in pairs(db) do
+            evictGuids[#evictGuids + 1] = guid
+        end
+        table.sort(evictGuids, function(a, b)
+            local ea, eb = db[a], db[b]
+            local ta = (type(ea) == "table" and tonumber(ea.timestamp)) or 0
+            local tb = (type(eb) == "table" and tonumber(eb.timestamp)) or 0
+            if ta ~= tb then
+                return ta < tb
+            end
+            return a < b
         end)
-        local toEvict = #remaining - cap
+        local toEvict = survivingCount - cap
         for i = 1, toEvict do
-            db[remaining[i].guid] = nil
-            removed = removed + 1
+            local g = evictGuids[i]
+            if g and db[g] ~= nil then
+                db[g] = nil
+                removed = removed + 1
+            end
         end
     end
 
@@ -1498,10 +1508,10 @@ function RankDB.PruneStaleRecords(realm, maxAgeDays, maxCapacity)
     end
 
     -- Keep the amortized bookkeeping exact. The survivors of this pass are
-    -- exactly min(#remaining, cap) rows, and the heap snapshot is stale by
+    -- exactly min(survivingCount, cap) rows, and the heap snapshot is stale by
     -- definition of a removal pass -- PruneAllRealms reads the count here to
     -- decide whether the realm key itself is dead.
-    entryCount[realmKey] = math.min(#remaining, cap)
+    entryCount[realmKey] = math.min(survivingCount, cap)
     oldestHeap[realmKey] = nil
 
     return removed
@@ -2228,28 +2238,39 @@ local function pruneGearRealm(realmKey, gearRoot, maxAgeDays, cap)
     local localGuid = localPlayerGUID()
 
     local removed = 0
-    local survivors = {}
+    local survivingCount = 0
     for guid, row in pairs(db) do
         local stamp = type(row) == "table" and tonumber(row.t) or 0
         if (stamp or 0) < cutoff then
             db[guid] = nil
             removed = removed + 1
         else
-            survivors[#survivors + 1] = { guid = guid, t = stamp or 0 }
+            survivingCount = survivingCount + 1
         end
     end
 
-    if #survivors > cap then
-        table.sort(survivors, function(a, b)
-            return a.t < b.t
+    if survivingCount > cap then
+        local evictGuids = {}
+        for guid in pairs(db) do
+            evictGuids[#evictGuids + 1] = guid
+        end
+        table.sort(evictGuids, function(a, b)
+            local ra, rb = db[a], db[b]
+            local ta = (type(ra) == "table" and tonumber(ra.t)) or 0
+            local tb = (type(rb) == "table" and tonumber(rb.t)) or 0
+            if ta ~= tb then
+                return ta < tb
+            end
+            return a < b
         end)
-        local over = #survivors - cap
-        for _, candidate in ipairs(survivors) do
+        local over = survivingCount - cap
+        for i = 1, #evictGuids do
             if over <= 0 then
                 break
             end
-            if candidate.guid ~= localGuid then
-                db[candidate.guid] = nil
+            local g = evictGuids[i]
+            if g ~= localGuid and db[g] ~= nil then
+                db[g] = nil
                 removed = removed + 1
                 over = over - 1
             end
@@ -2258,14 +2279,20 @@ local function pruneGearRealm(realmKey, gearRoot, maxAgeDays, cap)
     return removed
 end
 
--- Every gear realm with the same window as ranks and a tenth of the row cap
--- (defaults 60 days / 2,000; the aggressive pass arrives as 7 / 1,000, so
--- gear halves before ranks do). Emptied realm keys are deleted, never
--- orphaned. Returns total gear removals; the caller folds realm deletions
--- into its own counter.
+-- Every gear realm with the same window as ranks and a cap proportional to
+-- GEAR_MAX_ENTRIES (defaults 60 days / 15,000 rows; the aggressive pass
+-- arrives with MAX_CAPACITY / 2, halving gear to 7,500). Emptied realm keys
+-- are deleted, never orphaned. Returns total gear removals; the caller folds
+-- realm deletions into its own counter.
 local function pruneAllGear(gearRoot, maxAgeDays, maxCapacity)
     local ageDays = maxAgeDays or 60
-    local cap = math.floor((maxCapacity or MAX_CAPACITY) / 10)
+    local gearCap = RankDB.GEAR_MAX_ENTRIES or 15000
+    local cap
+    if maxCapacity ~= nil and MAX_CAPACITY > 0 then
+        cap = math.floor(gearCap * (maxCapacity / MAX_CAPACITY))
+    else
+        cap = gearCap
+    end
     if cap < 1 then
         cap = 1
     end
@@ -2341,10 +2368,9 @@ function RankDB.PruneAllRealms(maxAgeDays, maxCapacity)
     end
 
     -- Stage 4: the same pass prunes the gear side table with the same age
-    -- window and a tenth of the row cap (default 60 days / 2,000 rows;
-    -- aggressive 7 days / 1,000 -- gear halves before ranks do). Rank return
-    -- values are untouched; gear removals ride a third return so no caller
-    -- changes shape.
+    -- window and proportional GEAR_MAX_ENTRIES cap (default 60 days / 15,000 rows;
+    -- aggressive 7 days / 7,500). Rank return values are untouched; gear
+    -- removals ride a third return so no caller changes shape.
     local gearRemoved = 0
     if type(root["gear"]) == "table" then
         gearRemoved = pruneAllGear(root["gear"], maxAgeDays, maxCapacity)

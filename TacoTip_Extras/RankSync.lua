@@ -376,6 +376,46 @@ local function removeSyncChannelIfMade()
     return removed
 end
 
+local function isGuildOnlySync()
+    local s = Core.GetSettings and Core.GetSettings()
+    return type(s) == "table" and type(s.sync) == "table" and s.sync.guildOnly == true
+end
+
+function RankSync.IsGuildOnly()
+    return isGuildOnlySync()
+end
+
+function RankSync.SetGuildOnly(enabled)
+    local s = Core.GetSettings and Core.GetSettings()
+    if type(s) == "table" then
+        if type(s.sync) ~= "table" then
+            s.sync = {}
+        end
+        s.sync.guildOnly = enabled == true
+    end
+    if enabled == true then
+        if channel.id and not isChatRestricted() then
+            local leaveByName = rawget(_G, "LeaveChannelByName")
+            if type(leaveByName) == "function" then
+                pcall(leaveByName, CHANNEL_NAME)
+            end
+        end
+        channel.id = nil
+        channel.state = "guild_only"
+        for i = #sendQueue, 1, -1 do
+            if type(sendQueue[i]) == "table" and sendQueue[i].chatType == "CHANNEL" then
+                table.remove(sendQueue, i)
+            end
+        end
+    elseif channel.state == "guild_only" then
+        channel.state = "unknown"
+    end
+    return isGuildOnlySync()
+end
+
+rawset(_G, "TacoTipExtrasSetGuildOnlySync", RankSync.SetGuildOnly)
+rawset(_G, "TacoTipExtrasIsGuildOnlySync", RankSync.IsGuildOnly)
+
 local function joinSyncChannel()
     local g = _G
     local leaveByName = rawget(g, "LeaveChannelByName")
@@ -391,6 +431,17 @@ local function joinSyncChannel()
         return false
     end
     channel.restricted = nil
+
+    if isGuildOnlySync() then
+        channel.id = nil
+        channel.state = "guild_only"
+        for i = #sendQueue, 1, -1 do
+            if type(sendQueue[i]) == "table" and sendQueue[i].chatType == "CHANNEL" then
+                table.remove(sendQueue, i)
+            end
+        end
+        return true
+    end
 
     -- If the channel was already made before or purged, remove it and do not rejoin
     if removeSyncChannelIfMade() or channelRemovedByUser then
@@ -441,6 +492,7 @@ end
 -- The channel participates only while its id is known and the state machine
 -- has not killed it. Every send site routes through this one gate.
 local function channelSendTarget()
+    if isGuildOnlySync() then return nil end
     if not (channel.id and channel.id > 0) then return nil end
     if channel.state == "dead" then return nil end
     return tostring(channel.id)

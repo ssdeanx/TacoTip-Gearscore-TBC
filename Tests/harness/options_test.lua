@@ -1744,6 +1744,36 @@ do
     TT.RefreshProgressionDashboard()
 end
 
+-- v1.2.5: Raid Audit dashboard tab & /tt raid slash command
+do
+    local slash = rawget(REALG, "SlashCmdList")
+    local hasSlash = type(slash) == "table" and type(slash.TACOTIP) == "function"
+    local okRaid = false
+    if (hasSlash) then
+        okRaid = pcall(slash.TACOTIP, "raid")
+    end
+    local dash = TT.GetDashboardFrame and TT:GetDashboardFrame() or nil
+    check("1.2.5 /tt raid opens Raid Audit dashboard tab cleanly",
+        okRaid == true and type(dash) == "table" and dash.activeTab == "raid"
+        and type(TT.RefreshRaidAuditDashboard) == "function",
+        "okRaid=" .. tostring(okRaid) .. " activeTab=" .. tostring(dash and dash.activeTab))
+
+    -- Verify solo + guildless paths run without error
+    local savedIsInGroup, savedIsInRaid, savedGetGuild = _G.IsInGroup, _G.IsInRaid, _G.GetGuildInfo
+    rawset(_G, "IsInGroup", function() return false end)
+    rawset(_G, "IsInRaid", function() return false end)
+    rawset(_G, "GetGuildInfo", function() return nil end)
+    local okSolo, errSolo = pcall(function()
+        if (dash and dash.RefreshRaidAudit) then dash:RefreshRaidAudit() end
+        if (dash and dash.RefreshEmbeddedLeaderboard) then dash.RefreshEmbeddedLeaderboard(true) end
+    end)
+    check("1.2.5 Raid Audit & Leaderboard handle solo + guildless cleanly",
+        okSolo == true, "err=" .. tostring(errSolo))
+    rawset(_G, "IsInGroup", savedIsInGroup)
+    rawset(_G, "IsInRaid", savedIsInRaid)
+    rawset(_G, "GetGuildInfo", savedGetGuild)
+end
+
 local fails = 0
 for _, r in ipairs(results) do
     if (not r[2]) then

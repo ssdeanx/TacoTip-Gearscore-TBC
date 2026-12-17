@@ -3197,11 +3197,13 @@ function Scanner.Initialize(activeInspector)
     end
 end
 
+local INTERACTIVE_UNITS = { "target", "mouseover", "focus" }
+
 local function isInteractiveGUID(guid)
     if type(UnitGUID) ~= "function" then
         return false
     end
-    for _, interactiveUnit in ipairs({ "target", "mouseover", "focus" }) do
+    for _, interactiveUnit in ipairs(INTERACTIVE_UNITS) do
         local ok, ug = pcall(UnitGUID, interactiveUnit)
         if ok and not isSecretValue(ug) and ug ~= nil and Core.SafeEquals(ug, guid) then
             return true

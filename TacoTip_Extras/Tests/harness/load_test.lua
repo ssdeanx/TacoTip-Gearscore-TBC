@@ -1930,8 +1930,8 @@ end
 check(REALG.io.open(ROOT .. "/" .. ADDON_NAME .. ".toc", "r") ~= nil,
     "TOC filename equals add-on folder name",
     "WoW requires it; a mismatch means the add-on never loads at all")
-check(tocMeta.Version == "1.4.5",
-    "TOC ## Version is 1.4.5", "got " .. tostring(tocMeta.Version))
+check(tocMeta.Version == "1.4.6",
+    "TOC ## Version is 1.4.6", "got " .. tostring(tocMeta.Version))
 check(tocMeta.Dependencies == "TacoTip",
     "TOC ## Dependencies is TacoTip", "got " .. tostring(tocMeta.Dependencies))
 check(tocMeta.SavedVariables == "TacoTipExtrasDB",
@@ -13442,6 +13442,99 @@ do
             Core134.GetSettings().tooltip.shiftToDetailed = savedShiftDet
             rawset(REALG, "TacoTipConfig", savedTTCfg)
 
+            -- v1.4.6: Tooltips 0ms RankDB fallback renders GS/iLvl on source-not-complete hover
+            do
+                local prevSurf = type(Adapter134) == "table" and Adapter134.IsTooltipSurfaceActive() or false
+                if type(Adapter134) == "table" and type(Adapter134.SetTooltipSurfaceEnabled) == "function" then
+                    Adapter134.SetTooltipSurfaceEnabled(true)
+                end
+                local fbGuid = "Player-99-900001"
+                RankDB134.StoreRecord({
+                    guid = fbGuid,
+                    name = "FallbackUnit",
+                    faction = "Alliance",
+                    class = "PRIEST",
+                    classID = 5,
+                    level = 70,
+                    gs = 2468,
+                    ilvl = 123.4,
+                    timestamp = tEpoch + 10,
+                })
+                local savedUG = rawget(REALG, "UnitGUID")
+                local savedUN = rawget(REALG, "UnitName")
+                local savedUC = rawget(REALG, "UnitClass")
+                local savedUE = rawget(REALG, "UnitExists")
+                local savedUP = rawget(REALG, "UnitIsPlayer")
+                local savedUU = rawget(REALG, "UnitIsUnit")
+                local savedGUF = GameTooltipFrame.GetUnit
+                local savedCombat = rawget(REALG, "InCombatLockdown")
+                local savedGIP = rawget(REALG, "GUIDIsPlayer")
+                local savedCInfo = rawget(REALG, "C_PlayerInfo")
+                local savedCGIP = type(savedCInfo) == "table" and savedCInfo.GUIDIsPlayer or nil
+                rawset(REALG, "InCombatLockdown", function() return false end)
+                rawset(REALG, "GUIDIsPlayer", function(g) return g == fbGuid or (type(savedGIP) == "function" and savedGIP(g)) end)
+                if type(savedCInfo) == "table" then
+                    savedCInfo.GUIDIsPlayer = function(g) return g == fbGuid or (type(savedCGIP) == "function" and savedCGIP(g)) end
+                end
+                rawset(REALG, "UnitGUID", function(u) return u == "target" and fbGuid or nil end)
+                rawset(REALG, "UnitName", function(u) return u == "target" and "FallbackUnit" or nil end)
+                rawset(REALG, "UnitClass", function() return "Priest", "PRIEST" end)
+                rawset(REALG, "UnitExists", function(u) return u == "target" end)
+                rawset(REALG, "UnitIsPlayer", function(u) return u == "target" end)
+                rawset(REALG, "UnitIsUnit", function(a, b) return a == b end)
+                GameTooltipFrame.GetUnit = function() return "FallbackUnit", "target", fbGuid end
+
+                local addedBefore = #GAME_TOOLTIP_ADDED
+                fireScript(GameTooltipFrame, "OnHide")
+                fireScript(GameTooltipFrame, "OnTooltipCleared")
+                prevSetUnitRF(GameTooltipFrame, "target")
+                GameTooltipFrame:AddLine("FallbackUnit")
+                GameTooltipFrame:AddLine("Level 70")
+                GameTooltipFrame:Show()
+                fireScript(GameTooltipFrame, "OnShow")
+                if TOOLTIP_SHAPE == "mainline" and type(REALG.__ttUnitPostCalls) == "table"
+                    and #REALG.__ttUnitPostCalls > 0 then
+                    REALG.__ttUnitPostCalls[#REALG.__ttUnitPostCalls](GameTooltipFrame, { guid = fbGuid })
+                else
+                    fireScript(GameTooltipFrame, drive134)
+                end
+                local sawGS, sawIlvl = false, false
+                local fbLines = {}
+                for i = addedBefore + 1, #GAME_TOOLTIP_ADDED do
+                    local row = GAME_TOOLTIP_ADDED[i]
+                    local txt = type(row) == "table" and tostring(row.text or "") or tostring(row or "")
+                    fbLines[#fbLines + 1] = txt
+                    if txt:find("2468", 1, true) then sawGS = true end
+                    if txt:find("123.4", 1, true) then sawIlvl = true end
+                end
+                local st9 = Tooltips134.GetEnhancementStatus()
+                local dr9 = Tooltips134.GetDriverState()
+                check(sawGS and sawIlvl,
+                    "v1.4.6 Tooltips: 0ms RankDB fallback renders GS & iLvl before live inspect completes",
+                    ("surf=%s gip=%s cgip=%s st=%s/%s drv=%s/%s lines=%s"):format(
+                        tostring(Adapter.IsTooltipSurfaceActive()),
+                        tostring(REALG.GUIDIsPlayer(fbGuid)),
+                        tostring(REALG.C_PlayerInfo and REALG.C_PlayerInfo.GUIDIsPlayer(fbGuid)),
+                        tostring(st9 and st9.status), tostring(st9 and st9.reason),
+                        tostring(dr9 and dr9.mode), tostring(dr9 and dr9.renders),
+                        table.concat(fbLines, " | ")))
+                rawset(REALG, "UnitGUID", savedUG)
+                rawset(REALG, "UnitName", savedUN)
+                rawset(REALG, "UnitClass", savedUC)
+                rawset(REALG, "UnitExists", savedUE)
+                rawset(REALG, "UnitIsPlayer", savedUP)
+                rawset(REALG, "UnitIsUnit", savedUU)
+                rawset(REALG, "InCombatLockdown", savedCombat)
+                rawset(REALG, "GUIDIsPlayer", savedGIP)
+                if type(savedCInfo) == "table" then
+                    savedCInfo.GUIDIsPlayer = savedCGIP
+                end
+                GameTooltipFrame.GetUnit = savedGUF
+                if type(Adapter134) == "table" and type(Adapter134.SetTooltipSurfaceEnabled) == "function" then
+                    Adapter134.SetTooltipSurfaceEnabled(prevSurf)
+                end
+            end
+
             -- Restore Tooltips & GameTooltipFrame
             fireScript(GameTooltipFrame, "OnHide")
             fireScript(GameTooltipFrame, "OnTooltipCleared")
@@ -14359,8 +14452,8 @@ do
         -- v1.4.1 — 30,000-player cap & website-ready enriched storage pins
         do
             local RankDB = namespace.RankDB
-            check(RankDB.MAX_CAPACITY == 50000 and RankDB.GEAR_MAX_ENTRIES == 5000,
-                "v1.4.2 RankDB raises MAX_CAPACITY to 50000 and GEAR_MAX_ENTRIES to 5000",
+            check(RankDB.MAX_CAPACITY == 100000 and RankDB.GEAR_MAX_ENTRIES == 15000,
+                "v1.4.6 RankDB raises MAX_CAPACITY to 100000 and GEAR_MAX_ENTRIES to 15000",
                 "max=" .. tostring(RankDB.MAX_CAPACITY) .. " gear=" .. tostring(RankDB.GEAR_MAX_ENTRIES))
 
             local webRealm = "WebExportRealm"
@@ -15263,6 +15356,121 @@ check(type(Adapter.AcquireEquipmentContext) == "function",
         rawset(REALG, "Enum", savedEnum)
         rawset(REALG, "C_Timer", savedTimer2)
         rawset(REALG, "lastSyncAt", nil)
+
+        -- 6. v1.4.6 RankDB: PruneAllRealms preserves GEAR_MAX_ENTRIES (15000) and PruneAggressive halves it (7500).
+        do
+            local RankDB = namespace.RankDB
+            local db = rawget(REALG, "TacoTipExtrasDB")
+            if type(db) == "table" then
+                local gearPruneRealm = "GearCapPruneRealm"
+                db.gear = db.gear or {}
+                db.gear[gearPruneRealm] = {}
+                local nowPrune = REALG.GetServerTime and REALG.GetServerTime() or 2500000
+                for i = 1, 15000 do
+                    db.gear[gearPruneRealm]["Player-99-" .. i] = { t = nowPrune - 10 + (i % 5), ids = "1=100" }
+                end
+                RankDB.PruneAllRealms()
+                local afterNormal = 0
+                if type(db.gear[gearPruneRealm]) == "table" then
+                    for _ in pairs(db.gear[gearPruneRealm]) do afterNormal = afterNormal + 1 end
+                end
+                RankDB.PruneAggressive()
+                local afterAggressive = 0
+                if type(db.gear[gearPruneRealm]) == "table" then
+                    for _ in pairs(db.gear[gearPruneRealm]) do afterAggressive = afterAggressive + 1 end
+                end
+                check(afterNormal == 15000 and afterAggressive == 7500,
+                    "v1.4.6 RankDB: PruneAllRealms keeps GEAR_MAX_ENTRIES (15000) and PruneAggressive halves to 7500",
+                    ("normal=%d aggressive=%d"):format(afterNormal, afterAggressive))
+                db.gear[gearPruneRealm] = nil
+            end
+        end
+
+        -- 7. v1.4.6: Guild-Only Sync (sync.guildOnly) skips public channel joins & CHANNEL sends, keeps GUILD
+        do
+            local Core = namespace.Core
+            local settings = Core.GetSettings()
+            check(type(settings.sync) == "table" and settings.sync.guildOnly == false,
+                "v1.4.6 Core: settings.sync.guildOnly defaults to false")
+
+            local savedJoin = rawget(REALG, "JoinChannelByName")
+            local savedInGuild = rawget(REALG, "IsInGuild")
+            local savedSend = REALG.C_ChatInfo and REALG.C_ChatInfo.SendAddonMessage
+            local joinCalls = 0
+            local sentChannels = {}
+            local savedGetTime = rawget(REALG, "GetTime")
+            local savedChatInfo = rawget(REALG, "C_ChatInfo")
+            local savedLegacySend = rawget(REALG, "SendAddonMessage")
+            local baseT = (type(savedGetTime) == "function" and savedGetTime()) or 5000
+            rawset(REALG, "GetTime", function() return math.max(baseT, 10000000) + 100 end)
+            rawset(REALG, "JoinChannelByName", function() joinCalls = joinCalls + 1 end)
+            rawset(REALG, "IsInGuild", function() return true end)
+            local function recordSend(_, _, chatType)
+                sentChannels[#sentChannels + 1] = chatType
+                return 0
+            end
+            if type(savedChatInfo) == "table" then
+                savedChatInfo.SendAddonMessage = recordSend
+            else
+                rawset(REALG, "C_ChatInfo", { SendAddonMessage = recordSend })
+            end
+            rawset(REALG, "SendAddonMessage", function(_, _, chatType)
+                sentChannels[#sentChannels + 1] = chatType
+            end)
+
+            RankSync.SetGuildOnly(true)
+            RankSync.SyncNow(true)
+            RankSync.BroadcastRecord({
+                guid = "Player-99-GONLY",
+                name = "GuildOnlyTest",
+                faction = "Alliance",
+                class = "MAGE",
+                classID = 8,
+                level = 70,
+                gs = 2400,
+                ilvl = 120,
+                timestamp = REALG.GetServerTime and REALG.GetServerTime() or 2500000,
+            })
+            local hasChannel = false
+            local hasGuild = false
+            for _, ct in ipairs(sentChannels) do
+                if ct == "CHANNEL" then hasChannel = true end
+                if ct == "GUILD" then hasGuild = true end
+            end
+            check(RankSync.IsGuildOnly() == true and joinCalls == 0 and not hasChannel and hasGuild,
+                "v1.4.6 RankSync: Guild-Only Sync skips JoinChannelByName and CHANNEL sends while sending GUILD",
+                ("join=%d ch=%s guild=%s"):format(joinCalls, tostring(hasChannel), tostring(hasGuild)))
+
+            RankSync.SetGuildOnly(false)
+            rawset(REALG, "GetTime", savedGetTime)
+            rawset(REALG, "JoinChannelByName", savedJoin)
+            rawset(REALG, "IsInGuild", savedInGuild)
+            rawset(REALG, "C_ChatInfo", savedChatInfo)
+            if type(savedChatInfo) == "table" then
+                savedChatInfo.SendAddonMessage = savedSend
+            end
+            rawset(REALG, "SendAddonMessage", savedLegacySend)
+        end
+
+        -- 8. v1.4.6: RankBrowser.ShowGear displays All-Time Peak GS/iLvl cleanly
+        do
+            local RankBrowser = namespace.RankBrowser
+            if type(RankBrowser) == "table" and type(RankBrowser.ShowGear) == "function" then
+                local okGear = pcall(RankBrowser.ShowGear, {
+                    guid = "Player-99-PEAK",
+                    name = "PeakHero",
+                    class = "WARRIOR",
+                    gs = 2300,
+                    ilvl = 115,
+                    peakGs = 2500,
+                    peakIlvl = 128.5,
+                })
+                check(okGear == true, "v1.4.6 RankBrowser.ShowGear renders All-Time Peak without error")
+                if type(RankBrowser.CloseGear) == "function" then
+                    pcall(RankBrowser.CloseGear)
+                end
+            end
+        end
     end
 end)()
 
