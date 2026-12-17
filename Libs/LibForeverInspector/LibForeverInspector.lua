@@ -4722,13 +4722,23 @@ local function cacheUnitData(unit, guid, isRetry)
         -- short inspect retry timer via the shared 2.0s per-item throttle.
         local reqItem = rawget(_G, "TacoTip_RequestItemDataThrottled")
         if (type(reqItem) == "function") then
+            local cItem = rawget(_G, "C_Item")
+            local isCachedByID = type(cItem) == "table" and type(cItem.IsItemDataCachedByID) == "function"
+                and cItem.IsItemDataCachedByID or nil
             for slot = 1, 18 do
                 if (slot ~= 4) then
                     local link = staged[slot]
                     if (type(link) == "string") then
                         local itemID = tonumber(string.match(link, "item:(%d+)"))
                         if (itemID) then
-                            reqItem(itemID)
+                            local alreadyCached = false
+                            if (isCachedByID) then
+                                local okCached, cached = pcall(isCachedByID, itemID)
+                                alreadyCached = (okCached and cached == true)
+                            end
+                            if (not alreadyCached) then
+                                reqItem(itemID)
+                            end
                         end
                     end
                 end

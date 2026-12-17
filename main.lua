@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.2.5"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.2.6"
 
 
 
@@ -8310,6 +8310,10 @@ local function onEvent(self, event, ...)
         if (type(TT.RefreshRaidAuditDashboard) == "function") then
             TT.RefreshRaidAuditDashboard()
         end
+    elseif (event == "GUILD_ROSTER_UPDATE" or event == "PLAYER_GUILD_UPDATE") then
+        if (type(TT.RefreshGuildDashboard) == "function") then
+            TT.RefreshGuildDashboard()
+        end
     elseif (event == "PLAYER_LOGIN") then
         suppressBBFColorTooltips()
         if (TT.EvaluatePlayerEquipment) then
@@ -8335,6 +8339,8 @@ do
     f:RegisterEvent("PLAYER_LOGIN")
     f:RegisterEvent("PLAYER_LOGOUT")
     f:RegisterEvent("GROUP_ROSTER_UPDATE")
+    pcall(f.RegisterEvent, f, "GUILD_ROSTER_UPDATE")
+    pcall(f.RegisterEvent, f, "PLAYER_GUILD_UPDATE")
     pcall(f.RegisterEvent, f, "UI_SCALE_CHANGED")
     pcall(f.RegisterEvent, f, "DISPLAY_SIZE_CHANGED")
     pcall(f.RegisterEvent, f, "TRAIT_CONFIG_UPDATED")
@@ -8408,7 +8414,7 @@ do
                     end
                     local clientTag = (CI and CI.GetClientLabel and CI:GetClientLabel()) or "WoW"
                     tooltip:AddLine(string.format("|cff59f0dcTacoTip|r |cffffb81cv%s|r",
-                        tostring(addOnVersion or "1.2.5")))
+                        tostring(addOnVersion or "1.2.6")))
                     tooltip:AddLine("|cff9ca3af" .. tostring(clientTag) .. "|r", 0.7, 0.72, 0.75)
                     if (TT.GetPlayerProgression) then
                         local okProg, rec = pcall(TT.GetPlayerProgression, TT)

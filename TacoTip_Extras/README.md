@@ -2,7 +2,7 @@
 
 <p style="text-align:center;">![TacoTip Extras](https://media.forgecdn.net/attachments/2065/485/2-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-20,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Version](https://img.shields.io/badge/Release-v1.4.6-d4a84b?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Dependency](https://img.shields.io/badge/Requires-TacoTip-2ecc71?style=for-the-badge&logo=curseforge&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-20,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Version](https://img.shields.io/badge/Release-v1.4.7-d4a84b?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Dependency](https://img.shields.io/badge/Requires-TacoTip-2ecc71?style=for-the-badge&logo=curseforge&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
 <p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![Harness 14/14 Lua 5.1](<https://img.shields.io/badge/Verification-14/14 Lua-5.1 Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
@@ -61,6 +61,19 @@
 | 🖱️ **<span style="color:#d4a84b">Minimap Right-Click</span>** | Toggle the **TacoTip Extras** Settings category |
 
 ***
+
+## 🆕 <span style="color:#d4a84b">What's New in v1.4.7</span>
+
+_Current build status: offline verification gates passed (Lua 5.1 harness 14/14, `wowlua_ls` 0 errors); in-game verification pending._
+
+⚡ **<span style="color:#b4e634">Per-Transport Non-Blocking Sync, Timer-Driven Backoff &amp; 100k Index Reuse (`RankSync.lua`, `RankDB.lua`, `Core.lua`):</span>**
+
+* **Zero cross-transport HOL blocking:** `RankSync` now schedules sends per transport (`GUILD`/`PARTY`/`RAID`/`INSTANCE_CHAT` vs `CHANNEL`) with independent `retryAfter` deadlines, so a throttled custom channel never stalls guild or group sync traffic.
+* **Timer-driven backoff &amp; exact token bucket:** Replaced the 60 Hz `OnUpdate` busy-wait during send backoff with exact `C_Timer.After` wakeups (`OnUpdate` kept only as a fallback when `C_Timer` is absent) and fixed fractional token-bucket refill drift.
+* **Priority-aware eviction &amp; prefix diagnostics:** Queue-cap eviction now sheds lowest-priority ambient `CHANNEL` / gear detail payloads before dropping probes, `Q` queries, or `GUILD`/`GROUP` traffic, and `RankSync.GetPrefixStatus()` + `/ex debug` report `Enum.RegisterAddonMessagePrefixResult` (`ok`, `duplicate`, `invalid`, `max_prefixes`).
+* **100k-scale `RankDB` array reuse &amp; adaptive rebuilds:** `RankDB.BuildSortedIndices` now reuses per-realm `all`/`alliance`/`horde`/`byClass` tables via `wipeList`, while `scheduleIdleRebuild` scales dirty-batch thresholds up to 250 writes (`12.0s` idle delay >10k rows) and skips rebuilding while `GameTooltip` is shown.
+
+### Included from v1.4.6
 
 ## 🆕 <span style="color:#d4a84b">What's New in v1.4.6</span>
 
@@ -268,7 +281,7 @@ Character and Inspect windows share one summary mode (`Disabled`, `Basic`, `Deta
 
 ## ⚠️ <span style="color:#d4a84b">Known Limitations &amp; Technical Contracts</span>
 
-* **Release Status:** **v1.4.6** is the current repository build (offline verification passed; in-game verification pending).
+* **Release Status:** **v1.4.7** is the current repository build (offline verification passed; in-game verification pending).
 * **Partial English Status Lines:** While all core UI, columns, tooltips, class names, options controls, and 11 locales are translated, the three Options diagnostic status strings (`TacoTip integration: …`, `Remote enhancement analysis: …`, `Remote enhancement blocker: …`), `Reset summary positions`, `How these scores work`, the `Drag` handle label, and gear panel `Last synced …` notes remain English-only.
 * **`GetItemStats` & Socket Contract:** Classic Era, TBC Anniversary, and Titanforge lack `GetItemStats`, so gem bonuses still score from item links while empty sockets / Potential GS / Completion stay omitted rather than guessed. On Retail & WoW Forever, `C_Item.GetItemNumSockets` is cross-checked in both directions against parsed link gems; contradictory items withhold socket-based metrics instead of guessing.
 * **Capability Gating (`TacoTipAdapter`):** Enforces TacoTip `>= 0.8.0` and probes required `LibForeverInspector` capabilities rather than hardcoding inspector versions (`Adapter.GetCapabilityReport()` exposes every probe).
@@ -321,5 +334,5 @@ TacoTip Extras is released under the **MIT License** — see [LICENSE](LICENSE) 
 
 <!--
 release-metadata (verified by Tools/verify_release_extras.sh --worktree)
-version: 1.4.6
+version: 1.4.7
 -->

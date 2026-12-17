@@ -2,7 +2,7 @@
 
 <p style="text-align:center;">![tbc-ss1](https://media.forgecdn.net/attachments/2178/795/1-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-700,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.2.5-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-700,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.2.6-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
 <p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![wowlua_ls Clean](<https://img.shields.io/badge/Quality-0 Errors-success?style=flat-square&logo=checkmarx&logoColor=white>) ![Automated harness 82/82 (offline pins, not in-game verification)](<https://img.shields.io/badge/Verification-82/82 Automated Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
@@ -62,6 +62,7 @@
 | :--- | :--- |
 | <code>/tt</code> or <code>/tacotip</code> | Toggle the modern <strong>1120×680 Enterprise Settings Dashboard</strong> |
 | <code>/tt raid</code> or <code>/tt audit</code> | Open the <strong>Group &amp; Raid Readiness Audit</strong> tab |
+| <code>/tt guild</code> or <code>/tt g</code> | Open the <strong>Online Guild Roster</strong> tab |
 | <code>/tt profile</code> or <code>/tt profiles</code> | Jump straight to the dashboard's <strong>Shareable Profile String (<code>!TT1!</code>)</strong> card (Export / Preview / Import / Undo) |
 | <code>/tt report</code> or <code>/tt export</code> | Generate a 1-click <strong>Markdown Diagnostic Report</strong> ready to paste into Discord or GitHub |
 | <code>/tt diag</code> | Print the real-time <strong>Diagnostic Report to chat</strong> (yardage, cache status, inspect queue depth) |
@@ -72,6 +73,17 @@
 | <code>/tt help</code> | Display full in-game command reference |
 
 ***
+
+## <span style="color:#a8ff28">What's New in v1.2.6</span>
+
+_Current build status: offline verification gates passed (82/82 Lua 5.1 harness invocations, 0 warnings across main TacoTip + `LibForeverInspector.lua`); in-game verification pending._
+
+🛡️ **<span style="color:#a8ff28">Online Guild Roster (`/tt guild`), Enterprise Raid Audit (`/tt raid`) &amp; Retry Pre-Warm Skip (`dashboard.lua`, `main.lua`, `options.lua`, `Libs/LibForeverInspector/LibForeverInspector.lua`):</span>**
+* **Online-Only Guild Roster (`/tt guild`):** Added a lazy, online-only **Guild** tab that skips offline rows on 1,000-member rosters without mutating Blizzard's Guild UI settings, hydrates GearScore/iLvl/Peaks/Enhancements by `guid` across `LibForeverInspector`, `RankDB`, and `recentCache` (`.i`), supports WoW Forever regional names (`RegionalUniqueNamesEnabled`), `C_GuildInfo.GetMOTD()`, Right-Click Whisper, `Max Level` &amp; live search with clear button, permission-gated Officer Notes (`C_GuildInfo.CanViewOfficerNote`), live `GUILD_ROSTER_UPDATE`/`PLAYER_GUILD_UPDATE` refreshes, and 1-click Discord/Markdown export.
+* **Enterprise Raid Audit (`/tt raid`):** Fixed the `avgIlvl` denominator (`ilvlCount` vs `scoredCount`), `isMe` self-detection in raids, and self Tier Set reads (`GetInventoryItemLink`); added Classic/Forever role inference (`dashInferRaidRole`), raid subgroup (`G1–G8`), `[PUG]` tags, native `C_Item.GetItemSetInfo` Tier Set piece counters (`2pc`/`4pc`), `Needs Audit` filter pill, `+Delta GS` enhancement gap, armor-type distribution (`Cloth`/`Leather`/`Mail`/`Plate`), Raid Utility/Buff coverage (`Fort`/`Int`/`MotW`/`Bless`/`Lust`/`Shout`/`HS`), Right-Click Whisper, live Pending/OOR inspect counts, and locale-independent out-of-combat Flask/Food consumable checks (`spellId` + `icon` + localized Well Fed).
+* **Inspect Retry Item Pre-Warm Optimization:** `LibForeverInspector.cacheUnitData` skips already-cached items (`C_Item.IsItemDataCachedByID`) during incomplete retry pre-warming. Companion **TacoTip Extras v1.4.7** ships alongside.
+
+### Included from v1.2.5
 
 ## <span style="color:#a8ff28">What's New in v1.2.5</span>
 
@@ -313,6 +325,6 @@ Full attribution and license notices are available in [THIRD\_PARTY\_NOTICES.md]
 
 <!--
 release-metadata (verified by Tools/verify_release.sh --worktree)
-version: 1.2.5
+version: 1.2.6
 linter: wowlua_ls check . — 0 errors, 5 warnings (0 in main TacoTip + LibForeverInspector; 5 unused-function warnings in TacoTip_Extras runtime files)
 -->

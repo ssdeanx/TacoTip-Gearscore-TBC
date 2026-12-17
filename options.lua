@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.2.5"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.2.6"
 local addOnTitle = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Title")) or
     (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Title")) or addOnName
 local LoadAddOn = _G.LoadAddOn
@@ -510,6 +510,10 @@ local function registerSlashCommands()
         elseif (cmd == "raid" or cmd == "group" or cmd == "audit") then
             if (TT and TT.ShowStandaloneDashboard) then
                 pcall(TT.ShowStandaloneDashboard, TT, "raid")
+            end
+        elseif (cmd == "guild" or cmd == "g") then
+            if (TT and TT.ShowStandaloneDashboard) then
+                pcall(TT.ShowStandaloneDashboard, TT, "guild")
             end
         elseif (cmd == "lb" or cmd == "rank" or cmd == "ranks" or cmd == "leaderboard") then
             if (type(_G.TacoTipExtrasToggleLeaderboard) == "function") then

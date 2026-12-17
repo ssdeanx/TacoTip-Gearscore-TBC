@@ -1930,8 +1930,8 @@ end
 check(REALG.io.open(ROOT .. "/" .. ADDON_NAME .. ".toc", "r") ~= nil,
     "TOC filename equals add-on folder name",
     "WoW requires it; a mismatch means the add-on never loads at all")
-check(tocMeta.Version == "1.4.6",
-    "TOC ## Version is 1.4.6", "got " .. tostring(tocMeta.Version))
+check(tocMeta.Version == "1.4.7",
+    "TOC ## Version is 1.4.7", "got " .. tostring(tocMeta.Version))
 check(tocMeta.Dependencies == "TacoTip",
     "TOC ## Dependencies is TacoTip", "got " .. tostring(tocMeta.Dependencies))
 check(tocMeta.SavedVariables == "TacoTipExtrasDB",
@@ -15471,6 +15471,181 @@ check(type(Adapter.AcquireEquipmentContext) == "function",
                 end
             end
         end
+    end
+end)()
+
+-- ---------------------------------------------------------------------------
+-- v1.4.7: Per-transport non-blocking RankSync, timer backoff, priority
+-- eviction, GetPrefixStatus, and RankDB sorted index array reuse
+-- ---------------------------------------------------------------------------
+;(function()
+    local RankSync = namespace.RankSync
+    local RankDB = namespace.RankDB
+    local Core = namespace.Core
+
+    local savedGetTime = rawget(REALG, "GetTime")
+    local savedTimer = rawget(REALG, "C_Timer")
+    local savedChatInfo = rawget(REALG, "C_ChatInfo")
+    local savedSend = savedChatInfo and savedChatInfo.SendAddonMessage
+    local savedLegacySend = rawget(REALG, "SendAddonMessage")
+
+    local fakeNow = 20000000
+    rawset(REALG, "GetTime", function() return fakeNow end)
+
+    local scheduledTimers = {}
+    rawset(REALG, "C_Timer", {
+        After = function(delay, fn)
+            scheduledTimers[#scheduledTimers + 1] = { delay = delay, fn = fn }
+            return true
+        end,
+    })
+
+    local sent = {}
+    local channelResult = 0
+    local guildResult = 0
+    local function mockSend(_, msg, chatType, target)
+        if chatType == "CHANNEL" and channelResult ~= 0 then
+            return channelResult
+        end
+        if chatType ~= "CHANNEL" and guildResult ~= 0 then
+            return guildResult
+        end
+        sent[#sent + 1] = { msg = msg, chatType = chatType, target = target }
+        return 0
+    end
+    if type(savedChatInfo) == "table" then
+        savedChatInfo.SendAddonMessage = mockSend
+    else
+        rawset(REALG, "C_ChatInfo", { SendAddonMessage = mockSend })
+    end
+    rawset(REALG, "SendAddonMessage", function(_, msg, chatType, target)
+        mockSend(nil, msg, chatType, target)
+    end)
+
+    -- Ensure any prior queued messages drain cleanly on fresh clock
+    fakeNow = fakeNow + 60
+    RankSync.Enqueue(";-v147pre", "GUILD")
+    for _ = 1, 5 do
+        if #scheduledTimers == 0 then break end
+        fakeNow = fakeNow + 60
+        local t = table.remove(scheduledTimers, 1)
+        if t and type(t.fn) == "function" then t.fn() end
+    end
+    sent = {}
+    scheduledTimers = {}
+
+    -- 1. Per-transport HOL elimination + timer-driven backoff wakeup
+    channelResult = 8 -- sendChannelThrottle
+    guildResult = 0
+    fakeNow = fakeNow + 60
+    RankSync.Enqueue("R;2;Player-9-CH1;Chan;1;100;10;100;0;;70;0;0", "CHANNEL", "1")
+    RankSync.Enqueue("Q;holtest", "GUILD")
+    local guildDelivered = false
+    for _, s in ipairs(sent) do
+        if s.msg == "Q;holtest" and s.chatType == "GUILD" then
+            guildDelivered = true
+        end
+    end
+    check(guildDelivered,
+        "v1.4.7 RankSync: throttled CHANNEL at queue head does not block GUILD traffic",
+        "sent=" .. tostring(#sent) .. " depth=" .. tostring(RankSync.GetDebugState().queueDepth))
+    check(#scheduledTimers >= 1,
+        "v1.4.7 RankSync: backed-off queue schedules C_Timer.After wakeup instead of 60Hz OnUpdate")
+
+    channelResult = 0
+    fakeNow = fakeNow + 60
+    sent = {}
+    local timerCount = #scheduledTimers
+    for i = 1, timerCount do
+        local t = scheduledTimers[i]
+        if t and type(t.fn) == "function" then t.fn() end
+    end
+    scheduledTimers = {}
+    local chanDrained = false
+    for _, s in ipairs(sent) do
+        if s.chatType == "CHANNEL" and s.msg:find("Player-9-CH1", 1, true) then
+            chanDrained = true
+        end
+    end
+    check(chanDrained,
+        "v1.4.7 RankSync: C_Timer.After backoff wakeup drains deferred CHANNEL item",
+        "sent=" .. tostring(#sent))
+
+    -- 2. Priority-aware eviction at cap 50 sheds ambient CHANNEL before GUILD Q
+    channelResult = 3
+    guildResult = 3
+    fakeNow = fakeNow + 60
+    sent = {}
+    scheduledTimers = {}
+    RankSync.Enqueue("Q;keepguild", "GUILD")
+    for i = 1, 49 do
+        RankSync.Enqueue("R;2;Player-9-E" .. i .. ";Ev;1;100;10;100;0;;70;0;0", "CHANNEL", "1")
+    end
+    RankSync.Enqueue("Q;newguild", "GUILD")
+    channelResult = 0
+    guildResult = 0
+    for _ = 1, 40 do
+        if (RankSync.GetDebugState().queueDepth or 0) == 0 then break end
+        fakeNow = fakeNow + 60
+        local t = table.remove(scheduledTimers, 1)
+        if t and type(t.fn) == "function" then
+            t.fn()
+        else
+            RankSync.Enqueue(";-v147flush", "GUILD")
+        end
+    end
+    local keptGuildQ = false
+    for _, s in ipairs(sent) do
+        if s.msg == "Q;keepguild" then
+            keptGuildQ = true
+        end
+    end
+    check(keptGuildQ,
+        "v1.4.7 RankSync: priority-aware eviction sheds ambient CHANNEL before GUILD Q",
+        "sent=" .. tostring(#sent))
+
+    -- 3. GetPrefixStatus reports registration without mutating GetDebugState keys
+    check(type(RankSync.GetPrefixStatus) == "function",
+        "v1.4.7 RankSync: exposes GetPrefixStatus()")
+    local pReg, pRes = RankSync.GetPrefixStatus()
+    check(type(pReg) == "boolean" and type(pRes) == "string" and pRes ~= "",
+        "v1.4.7 RankSync: GetPrefixStatus returns boolean + status string",
+        tostring(pReg) .. "/" .. tostring(pRes))
+
+    -- 4. RankDB.BuildSortedIndices reuses index arrays across rebuilds
+    if type(RankDB) == "table" and type(RankDB.BuildSortedIndices) == "function" then
+        local rReuse = "V147ReuseRealm"
+        local nowS = (REALG.GetServerTime and REALG.GetServerTime()) or 2500000
+        RankDB.StoreRecord({
+            guid = "Player-9-R1", name = "ReuseA", faction = "Alliance",
+            class = "MAGE", classID = 8, level = 70, gs = 2100, ilvl = 110, timestamp = nowS,
+        }, rReuse)
+        local idx1 = RankDB.BuildSortedIndices(rReuse)
+        local allRef1 = idx1 and idx1.all
+        local aliRef1 = idx1 and idx1.alliance
+        RankDB.StoreRecord({
+            guid = "Player-9-R2", name = "ReuseB", faction = "Alliance",
+            class = "WARRIOR", classID = 1, level = 70, gs = 2300, ilvl = 115, timestamp = nowS,
+        }, rReuse)
+        local idx2 = RankDB.BuildSortedIndices(rReuse)
+        check(idx2 ~= nil and idx2.all == allRef1 and idx2.alliance == aliRef1 and idx2.total == 2,
+            "v1.4.7 RankDB: BuildSortedIndices reuses all/alliance arrays across rebuilds",
+            "total=" .. tostring(idx2 and idx2.total))
+        if type(RankDB.PurgeDatabase) == "function" then
+            RankDB.PurgeDatabase(rReuse)
+        end
+    end
+
+    -- Restore globals
+    rawset(REALG, "GetTime", savedGetTime)
+    rawset(REALG, "C_Timer", savedTimer)
+    rawset(REALG, "C_ChatInfo", savedChatInfo)
+    if type(savedChatInfo) == "table" then
+        savedChatInfo.SendAddonMessage = savedSend
+    end
+    rawset(REALG, "SendAddonMessage", savedLegacySend)
+    if type(Core) == "table" and type(Core.GetDebugState) == "function" then
+        Core.GetDebugState()
     end
 end)()
 

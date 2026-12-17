@@ -1154,6 +1154,17 @@ local function sortComparator(a, b)
     return aName < bName
 end
 
+local function wipeList(t)
+    local wipeFn = _G.wipe
+    if type(wipeFn) == "function" then
+        wipeFn(t)
+        return
+    end
+    for i = #t, 1, -1 do
+        t[i] = nil
+    end
+end
+
 function RankDB.BuildSortedIndices(realm)
     local db, realmKey = getDB(realm)
 
@@ -1162,10 +1173,19 @@ function RankDB.BuildSortedIndices(realm)
         return cachedIndices[realmKey], cachedLookups[realmKey]
     end
 
-    local allList = {}
-    local allianceList = {}
-    local hordeList = {}
-    local classLists = {}
+    local prevIndices = cachedIndices[realmKey]
+    local allList = (type(prevIndices) == "table" and type(prevIndices.all) == "table") and prevIndices.all or {}
+    local allianceList = (type(prevIndices) == "table" and type(prevIndices.alliance) == "table") and prevIndices.alliance or {}
+    local hordeList = (type(prevIndices) == "table" and type(prevIndices.horde) == "table") and prevIndices.horde or {}
+    local classLists = (type(prevIndices) == "table" and type(prevIndices.byClass) == "table") and prevIndices.byClass or {}
+    wipeList(allList)
+    wipeList(allianceList)
+    wipeList(hordeList)
+    for _, cList in pairs(classLists) do
+        if type(cList) == "table" then
+            wipeList(cList)
+        end
+    end
 
     local now = GetServerTime and GetServerTime() or 0
     local cutoff = now > MAX_AGE_SECONDS and (now - MAX_AGE_SECONDS) or 0
@@ -1230,13 +1250,12 @@ function RankDB.BuildSortedIndices(realm)
         classMap[guid] = #cList
     end
 
-    local indices = {
-        all = allList,
-        alliance = allianceList,
-        horde = hordeList,
-        byClass = classLists,
-        total = #allList,
-    }
+    local indices = type(prevIndices) == "table" and prevIndices or {}
+    indices.all = allList
+    indices.alliance = allianceList
+    indices.horde = hordeList
+    indices.byClass = classLists
+    indices.total = #allList
 
     cachedIndices[realmKey] = indices
     cachedLookups[realmKey] = lookups
@@ -1270,7 +1289,15 @@ local function binarySearchRank(list, target)
     return lo
 end
 
-local function scheduleIdleRebuild(realmKey)
+local function lazyRebuildThreshold(total)
+    local n = tonumber(total) or 0
+    if n <= 5000 then
+        return LAZY_REBUILD_DIRTY_BATCH
+    end
+    return math.min(250, math.max(LAZY_REBUILD_DIRTY_BATCH, math.floor(n / 200)))
+end
+
+local function scheduleIdleRebuild(realmKey, total)
     if dirtyRebuildScheduled[realmKey] then
         return
     end
@@ -1278,8 +1305,9 @@ local function scheduleIdleRebuild(realmKey)
     if type(cTimer) ~= "table" or type(cTimer.After) ~= "function" then
         return
     end
+    local delay = (tonumber(total) or 0) > 10000 and 12.0 or 5.0
     dirtyRebuildScheduled[realmKey] = true
-    pcall(cTimer.After, 5.0, function()
+    pcall(cTimer.After, delay, function()
         dirtyRebuildScheduled[realmKey] = false
         if not dirtyFlags[realmKey] then
             return
@@ -1288,6 +1316,13 @@ local function scheduleIdleRebuild(realmKey)
         if type(inCombat) == "function" then
             local okC, combat = pcall(inCombat)
             if okC and combat == true then
+                return
+            end
+        end
+        local gt = rawget(_G, "GameTooltip")
+        if type(gt) == "table" and type(gt.IsShown) == "function" then
+            local okS, shown = pcall(gt.IsShown, gt)
+            if okS and shown == true then
                 return
             end
         end
@@ -1309,8 +1344,8 @@ function RankDB.GetPlayerRank(guid, realm)
         if type(entry) ~= "table" or type(entry.gs) ~= "number" then
             return nil, nil, nil, total
         end
-        if (dirtyCount[realmKey] or 0) >= LAZY_REBUILD_DIRTY_BATCH then
-            scheduleIdleRebuild(realmKey)
+        if (dirtyCount[realmKey] or 0) >= lazyRebuildThreshold(total) then
+            scheduleIdleRebuild(realmKey, total)
         end
         local ov = cachedLkp.overall and cachedLkp.overall[guid]
         if ov and cachedIdx.all[ov] == entry then

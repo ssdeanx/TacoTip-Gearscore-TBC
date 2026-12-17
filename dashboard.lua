@@ -93,6 +93,7 @@ local tinsert = _G.tinsert or table.insert
 
 local dashboard
 
+---@secret-guard v is-secret
 local function isSecretValue(v)
     return TT and TT.isSecretValue and TT.isSecretValue(v) == true or false
 end
@@ -1654,6 +1655,485 @@ local function buildDashboardLeaderboard(parent, frame, cardWidth, helpers)
     return lbContainer, updateDashboardSyncProgress
 end
 
+local function dashFmtComma(n)
+    local num = math.floor((tonumber(n) or 0) + 0.5)
+    local s = tostring(num)
+    local pos = #s % 3
+    if (pos == 0) then pos = 3 end
+    local parts = { s:sub(1, pos) }
+    for i = pos + 1, #s, 3 do
+        parts[#parts + 1] = s:sub(i, i + 2)
+    end
+    return table.concat(parts, ",")
+end
+
+local function dashClassColor(tok)
+    local r, g, b = 0.78, 0.80, 0.85
+    if (tok and _G.RAID_CLASS_COLORS and _G.RAID_CLASS_COLORS[tok]) then
+        local c = _G.RAID_CLASS_COLORS[tok]
+        r, g, b = c.r or r, c.g or g, c.b or b
+    end
+    return r, g, b
+end
+
+local function dashHexColor(r, g, b)
+    return string.format("%02x%02x%02x",
+        math.floor((r or 1) * 255 + 0.5),
+        math.floor((g or 1) * 255 + 0.5),
+        math.floor((b or 1) * 255 + 0.5))
+end
+
+local function dashGsColor(gs)
+    local gsGlobal = rawget(_G, "TT_GS")
+    if (gsGlobal and type(gsGlobal.GetQuality) == "function" and (tonumber(gs) or 0) > 0) then
+        local ok, r, g, b = pcall(gsGlobal.GetQuality, gsGlobal, gs)
+        if (ok and type(r) == "number" and type(g) == "number" and type(b) == "number") then
+            return r, g, b
+        end
+    end
+    return 0.65, 0.68, 0.74
+end
+
+local function dashSafeUnitString(fn, unit)
+    if (type(fn) ~= "function" or type(unit) ~= "string" or isSecretValue(unit)) then return nil end
+    local ok, val = pcall(fn, unit)
+    if (ok and type(val) == "string" and not isSecretValue(val) and val ~= "") then
+        return val
+    end
+    return nil
+end
+
+local function dashSafeUnitBool(fn, unit)
+    if (type(fn) ~= "function" or type(unit) ~= "string" or isSecretValue(unit)) then return nil end
+    local ok, val = pcall(fn, unit)
+    if (ok and type(val) == "boolean" and not isSecretValue(val)) then
+        return val
+    end
+    return nil
+end
+
+local function dashSafeGuildName(unit)
+    local getGuild = rawget(_G, "GetGuildInfo")
+    if (type(getGuild) ~= "function" or type(unit) ~= "string" or isSecretValue(unit)) then
+        return nil
+    end
+    local ok, gName = pcall(getGuild, unit)
+    if (ok and type(gName) == "string" and not isSecretValue(gName) and gName ~= "") then
+        return gName
+    end
+    return nil
+end
+
+local DASH_ARMOR_BY_CLASS = {
+    MAGE = "Cloth", PRIEST = "Cloth", WARLOCK = "Cloth",
+    ROGUE = "Leather", DRUID = "Leather", MONK = "Leather", DEMONHUNTER = "Leather",
+    HUNTER = "Mail", SHAMAN = "Mail", EVOKER = "Mail",
+    WARRIOR = "Plate", PALADIN = "Plate", DEATHKNIGHT = "Plate",
+}
+
+local function dashSummarizeTierSets(items)
+    if (type(items) ~= "table") then
+        return nil, nil
+    end
+    local cItem = rawget(_G, "C_Item")
+    local getInfo = (type(cItem) == "table" and type(cItem.GetItemInfo) == "function" and cItem.GetItemInfo)
+        or rawget(_G, "GetItemInfo")
+    local getSetInfo = (type(cItem) == "table" and type(cItem.GetItemSetInfo) == "function" and cItem.GetItemSetInfo)
+        or rawget(_G, "GetItemSetInfo")
+    if (type(getInfo) ~= "function") then
+        return nil, nil
+    end
+    local counts = {}
+    for slot = 1, 18 do
+        if (slot ~= 4) then
+            local link = items[slot]
+            if (type(link) == "string" and not isSecretValue(link) and link ~= "") then
+                local okI, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, setID = pcall(getInfo, link)
+                local setNum = (okI and type(setID) == "number" and not isSecretValue(setID)) and tonumber(setID) or nil
+                if (setNum and setNum > 0) then
+                    counts[setNum] = (counts[setNum] or 0) + 1
+                end
+            end
+        end
+    end
+    local shortParts, tipParts = {}, {}
+    for setID, count in pairs(counts) do
+        if (count >= 2) then
+            shortParts[#shortParts + 1] = string.format("%dpc", count)
+            ---@type string?
+            local setName = nil
+            if (type(getSetInfo) == "function") then
+                local okS, sName = pcall(getSetInfo, setID)
+                if (okS and type(sName) == "string" and not isSecretValue(sName) and sName ~= "") then
+                    setName = sName
+                end
+            end
+            tipParts[#tipParts + 1] = setName and string.format("%dpc %s", count, setName) or string.format("%dpc Set #%d", count, setID)
+        end
+    end
+    if (#shortParts == 0) then
+        return nil, nil
+    end
+    table.sort(shortParts)
+    table.sort(tipParts)
+    return table.concat(shortParts, "+"), table.concat(tipParts, ", ")
+end
+
+local function dashCanReadUnitAuras()
+    if (type(_G.InCombatLockdown) == "function") then
+        local okC, combat = pcall(_G.InCombatLockdown)
+        if (okC and combat == true) then return false end
+    end
+    local cRA = rawget(_G, "C_RestrictedActions")
+    local enumRA = rawget(_G, "Enum")
+    local rType = type(enumRA) == "table" and enumRA.AddOnRestrictionType or nil
+    if (type(cRA) == "table" and type(cRA.IsAddOnRestrictionActive) == "function" and type(rType) == "table") then
+        for _, kind in ipairs({ rType.Combat, rType.Encounter }) do
+            if (kind ~= nil) then
+                local okR, active = pcall(cRA.IsAddOnRestrictionActive, kind)
+                if (okR and active == true) then return false end
+            end
+        end
+    end
+    return true
+end
+
+local DASH_FLASK_SPELL_IDS = {
+    -- Classic Era / Forever
+    [17624] = true, [17626] = true, [17627] = true, [17628] = true, [17629] = true,
+    -- TBC
+    [28518] = true, [28519] = true, [28520] = true, [28521] = true, [28540] = true, [42735] = true,
+    -- WotLK
+    [53755] = true, [53758] = true, [53760] = true, [54212] = true, [62380] = true,
+    -- Retail / Modern
+    [370652] = true, [371339] = true, [373257] = true, [374000] = true,
+    [432021] = true, [431971] = true, [431972] = true, [431973] = true, [431974] = true,
+}
+
+local DASH_FOOD_ICON_IDS = {
+    [136000] = true, [134062] = true, [133943] = true, [133971] = true, [134029] = true,
+}
+
+---@type boolean
+local cachedWellFedResolved = false
+---@type string?
+local cachedWellFedName = nil
+---@return string?
+local function dashGetLocalizedWellFedName()
+    if (cachedWellFedResolved) then
+        return cachedWellFedName
+    end
+    ---@type string?
+    local name = nil
+    local cSpell = rawget(_G, "C_Spell")
+    local getSpell = rawget(_G, "GetSpellInfo")
+    if (type(cSpell) == "table" and type(cSpell.GetSpellInfo) == "function") then
+        local okS, info = pcall(cSpell.GetSpellInfo, 19705)
+        if (okS and type(info) == "table" and not isSecretValue(info.name) and type(info.name) == "string") then
+            name = info.name
+        end
+    elseif (type(getSpell) == "function") then
+        local okS, sName = pcall(getSpell, 19705)
+        if (okS and not isSecretValue(sName) and type(sName) == "string") then
+            name = sName
+        end
+    end
+    if (name ~= nil and name ~= "") then
+        cachedWellFedName = name:lower()
+        cachedWellFedResolved = true
+    end
+    return cachedWellFedName
+end
+
+local function dashScanUnitConsumables(unit)
+    if (type(unit) ~= "string" or isSecretValue(unit) or not dashCanReadUnitAuras()) then
+        return nil, nil
+    end
+    local hasFood, hasFlask = false, false
+    local wellFedLocal = dashGetLocalizedWellFedName()
+    local cAuras = rawget(_G, "C_UnitAuras")
+    local getBuff = (type(cAuras) == "table" and type(cAuras.GetBuffDataByIndex) == "function" and cAuras.GetBuffDataByIndex)
+    local legacyBuff = rawget(_G, "UnitBuff")
+    local canAccess = rawget(_G, "canaccesstable")
+    for idx = 1, 40 do
+        ---@type string?
+        local auraName = nil
+        ---@type number?
+        local auraIcon = nil
+        ---@type number?
+        local auraSpellId = nil
+        if (getBuff) then
+            local okB, aura = pcall(getBuff, unit, idx)
+            if (not okB or type(aura) ~= "table") then
+                break
+            end
+            if (type(canAccess) == "function") then
+                local okAcc, readable = pcall(canAccess, aura)
+                if (not okAcc or readable ~= true) then
+                    break
+                end
+            end
+            if (not isSecretValue(aura.name) and type(aura.name) == "string") then
+                auraName = aura.name
+            end
+            if (not isSecretValue(aura.icon) and type(aura.icon) == "number") then
+                auraIcon = aura.icon
+            end
+            if (not isSecretValue(aura.spellId) and type(aura.spellId) == "number") then
+                auraSpellId = aura.spellId
+            end
+        elseif (type(legacyBuff) == "function") then
+            local okB, name, icon, _, _, _, _, _, _, _, spellId = pcall(legacyBuff, unit, idx)
+            if (not okB or type(name) ~= "string") then
+                break
+            end
+            if (not isSecretValue(name)) then auraName = name end
+            if (not isSecretValue(icon) and type(icon) == "number") then auraIcon = icon end
+            if (not isSecretValue(spellId) and type(spellId) == "number") then auraSpellId = spellId end
+        else
+            break
+        end
+        if (auraSpellId and DASH_FLASK_SPELL_IDS[auraSpellId]) then
+            hasFlask = true
+        end
+        if (auraIcon and DASH_FOOD_ICON_IDS[auraIcon]) then
+            hasFood = true
+        end
+        if (auraName) then
+            local low = auraName:lower()
+            if (not hasFood and (low:find("well fed", 1, true) or low:find("food", 1, true)
+                    or (wellFedLocal and low:find(wellFedLocal, 1, true)))) then
+                hasFood = true
+            end
+            if (not hasFlask and (low:find("flask", 1, true) or low:find("elixir", 1, true))) then
+                hasFlask = true
+            end
+        end
+        if (hasFood and hasFlask) then
+            break
+        end
+    end
+    return hasFood, hasFlask
+end
+
+local DASH_PURE_DPS_CLASSES = {
+    MAGE = true, ROGUE = true, HUNTER = true, WARLOCK = true,
+}
+
+local function dashInferRaidRole(assignedRole, raidRole, classToken, specText)
+    if (assignedRole == "TANK" or assignedRole == "HEALER" or assignedRole == "DAMAGER") then
+        return assignedRole, false
+    end
+    if (raidRole == "MAINTANK") then
+        return "TANK", true
+    end
+    if (classToken and DASH_PURE_DPS_CLASSES[classToken]) then
+        return "DAMAGER", true
+    end
+    if (type(specText) == "string" and specText ~= "") then
+        local low = specText:lower()
+        if (low:find("prot", 1, true) or low:find("blood", 1, true)
+                or low:find("guardian", 1, true) or low:find("brewmaster", 1, true)
+                or low:find("vengeance", 1, true) or low:find("tank", 1, true)
+                or low:find("feral combat", 1, true)) then
+            return "TANK", true
+        end
+        if (low:find("holy", 1, true) or low:find("resto", 1, true)
+                or low:find("disc", 1, true) or low:find("mistweaver", 1, true)
+                or low:find("preservation", 1, true) or low:find("heal", 1, true)) then
+            return "HEALER", true
+        end
+        if (low:find("[", 1, true) or low:find(" ", 1, true)) then
+            return "DAMAGER", true
+        end
+    end
+    return "NONE", false
+end
+
+local function dashComputeRaidUtilitySummary(members)
+    local has = {}
+    for i = 1, #members do
+        local tok = members[i] and members[i].classToken
+        if (tok) then has[tok] = true end
+    end
+    local tags = {
+        { label = "Fort", ok = has.PRIEST == true },
+        { label = "Int", ok = has.MAGE == true },
+        { label = "MotW", ok = has.DRUID == true },
+        { label = "Bless", ok = has.PALADIN == true },
+        { label = "Lust", ok = (has.SHAMAN == true or has.MAGE == true or has.EVOKER == true) },
+        { label = "Shout", ok = has.WARRIOR == true },
+        { label = "HS", ok = has.WARLOCK == true },
+    }
+    local colored, plainMissing = {}, {}
+    for i = 1, #tags do
+        local t = tags[i]
+        if (t.ok) then
+            colored[#colored + 1] = "|cffb4e634" .. t.label .. "|r"
+        else
+            colored[#colored + 1] = "|cff666c78" .. t.label .. "|r"
+            plainMissing[#plainMissing + 1] = t.label
+        end
+    end
+    return table.concat(colored, " "), #plainMissing > 0 and table.concat(plainMissing, ", ") or "None"
+end
+
+local function dashOpenWhisper(targetName)
+    if (type(targetName) ~= "string" or isSecretValue(targetName) or targetName == "") then
+        return false
+    end
+    if (type(_G.InCombatLockdown) == "function") then
+        local okC, combat = pcall(_G.InCombatLockdown)
+        if (okC and combat == true) then
+            return false
+        end
+    end
+    local cfu = rawget(_G, "ChatFrameUtil")
+    if (type(cfu) == "table" and type(cfu.SendTell) == "function") then
+        return pcall(cfu.SendTell, targetName)
+    end
+    local sendTell = rawget(_G, "ChatFrame_SendTell")
+    if (type(sendTell) == "function") then
+        return pcall(sendTell, targetName)
+    end
+    return false
+end
+
+local function dashHydrateGuidScore(guid, items)
+    local gs, ilvl, peakGs, comp, ench, gems, potGs = 0, 0, 0, nil, nil, nil, nil
+    if (type(guid) ~= "string" or isSecretValue(guid) or guid == "") then
+        return gs, ilvl, peakGs, comp, ench, gems, potGs
+    end
+    local effectiveItems = items
+    if (type(effectiveItems) ~= "table" and type(TacoTipConfig) == "table" and type(TacoTipConfig.recentCache) == "table") then
+        local rc = TacoTipConfig.recentCache[guid]
+        if (type(rc) == "table") then
+            if (type(rc.i) == "table") then
+                effectiveItems = rc.i
+            elseif (type(rc.items) == "table") then
+                effectiveItems = rc.items
+            end
+        end
+    end
+    if (TT.getGearScoreMemo) then
+        local mGs, mIlvl = TT.getGearScoreMemo(guid, effectiveItems)
+        if (type(mGs) == "number" and not isSecretValue(mGs) and mGs > 0) then
+            gs = math.floor(mGs + 0.5)
+            local mIlvlNum = (not isSecretValue(mIlvl)) and tonumber(mIlvl) or nil
+            if (mIlvlNum and mIlvlNum > 0) then
+                ilvl = mIlvlNum
+            end
+        end
+    end
+    local rankDB = rawget(_G, "TacoTipExtrasRankDB")
+    if (type(rankDB) == "table" and type(rankDB.GetRecord) == "function") then
+        local okR, rec = pcall(rankDB.GetRecord, guid)
+        if (okR and type(rec) == "table") then
+            local rGs = tonumber(rec.gs)
+            if (gs == 0 and rGs and rGs > 0) then gs = math.floor(rGs + 0.5) end
+            local rIlvl = tonumber(rec.ilvl)
+            if (ilvl == 0 and rIlvl and rIlvl > 0) then ilvl = rIlvl end
+            local rPeak = tonumber(rec.peakGs)
+            if (rPeak and rPeak > 0) then peakGs = math.floor(rPeak + 0.5) end
+            local rPot = tonumber(rec.potGs)
+            if (rPot and rPot > 0) then potGs = math.floor(rPot + 0.5) end
+            local rComp = tonumber(rec.comp)
+            if (rComp) then comp = math.floor(rComp + 0.5) end
+            if (type(rec.ench) == "string") then ench = rec.ench end
+            if (type(rec.gems) == "string") then gems = rec.gems end
+        end
+    end
+    return gs, ilvl, peakGs, comp, ench, gems, potGs
+end
+
+local function dashIsForeverRegionalNames()
+    local regFn = rawget(_G, "RegionalUniqueNamesEnabled")
+    if (type(regFn) == "function") then
+        local okR, res = pcall(regFn)
+        if (okR and res == true) then return true end
+    end
+    return (CI and type(CI.IsForever) == "function" and CI:IsForever()) == true
+end
+
+local function dashFormatMemberName(rawName, localRealm, isForeverNames)
+    if (type(rawName) ~= "string" or isSecretValue(rawName) or rawName == "") then
+        return "Unknown", nil, nil
+    end
+    local cleaned = rawName:gsub("%s*%-%s*", "-")
+    local left, right = cleaned:match("^(.-)%-(.-)$")
+    if (left and left ~= "") then
+        if (isForeverNames) then
+            return left, nil, left
+        end
+        if (right and right ~= "" and localRealm and localRealm ~= ""
+                and right:gsub("%s+", ""):lower() == localRealm:gsub("%s+", ""):lower()) then
+            return left, right, cleaned
+        end
+        return cleaned, right, cleaned
+    end
+    return cleaned, nil, cleaned
+end
+
+local function dashShowCopySummaryModal(frame, popupRef, titleText, summaryLines)
+    local summaryText = table.concat(summaryLines, "\n"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    local p = popupRef.frame
+    if (not p) then
+        p = CreateFrame("Frame", nil, frame)
+        p:SetSize(540, 340)
+        p:SetPoint("CENTER", frame, "CENTER", 0, 0)
+        p:SetFrameStrata("DIALOG")
+        p:SetFrameLevel(((frame and frame.GetFrameLevel and frame:GetFrameLevel()) or 10) + 20)
+        paintFlatBox(p, DASH_THEME.windowBg, DASH_THEME.borderAccent)
+        p:EnableMouse(true)
+        local pt = p:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        pt:SetPoint("TOPLEFT", p, "TOPLEFT", 14, -12)
+        p.title = pt
+        local closeP = createFlatActionCard(p, 56, 22, "Close", "plain", function() p:Hide() end)
+        closeP:SetPoint("TOPRIGHT", p, "TOPRIGHT", -10, -10)
+        local sf = CreateFrame("ScrollFrame", nil, p)
+        sf:SetPoint("TOPLEFT", p, "TOPLEFT", 14, -40)
+        sf:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -14, 14)
+        local eb = CreateFrame("EditBox", nil, sf)
+        eb:SetMultiLine(true)
+        eb:SetAutoFocus(true)
+        eb:SetWidth(496)
+        if (eb.SetMaxLetters) then eb:SetMaxLetters(0) end
+        eb:SetFontObject("GameFontHighlightSmall")
+        eb:SetScript("OnEscapePressed", function() p:Hide() end)
+        sf:SetScrollChild(eb)
+        sf:EnableMouseWheel(true)
+        sf:SetScript("OnMouseWheel", function(self, delta)
+            local cur = self:GetVerticalScroll() or 0
+            local maxV = self:GetVerticalScrollRange() or 0
+            self:SetVerticalScroll(math.max(0, math.min(maxV, cur - delta * 24)))
+        end)
+        if (frame and type(frame.HookScript) == "function") then
+            pcall(frame.HookScript, frame, "OnHide", function()
+                if (p and p.Hide) then p:Hide() end
+            end)
+        end
+        p.eb = eb
+        p.sf = sf
+        popupRef.frame = p
+    end
+    p.title:SetText(titleText or "|cffa8ff28Summary (Press Ctrl+C to Copy)|r")
+    if (p.eb and p.eb.SetHeight) then
+        p.eb:SetHeight(math.max(280, #summaryLines * 15))
+    end
+    p.eb:SetText(summaryText)
+    if (p.sf and p.sf.SetVerticalScroll) then
+        p.sf:SetVerticalScroll(0)
+    end
+    p:Show()
+    p.eb:HighlightText()
+    p.eb:SetFocus()
+end
+
+---@class TacoTipSortHeaderBtn : Button
+---@field fs FontString
+---@field baseLabel string
+---@field sortKey string
+
 local function buildRaidAuditPanel(parent, frame, cardWidth)
     local auditContainer = CreateFrame("Frame", nil, parent)
     auditContainer:SetSize(cardWidth, 492)
@@ -1669,70 +2149,16 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
     }
     local ROLE_PLAIN = { TANK = "Tank", HEALER = "Healer", DAMAGER = "DPS", NONE = "None" }
 
-    local currentRoleFilter = "ALL"
-    local currentSort = "role"
-    local sortAscending = true
-    local currentOffset = 0
-    local visibleRowsCount = 12
-    local cachedRoster = {}
-    local copyPopupFrame = nil
-
-    local function fmtComma(n)
-        local num = math.floor((tonumber(n) or 0) + 0.5)
-        local s = tostring(num)
-        local pos = #s % 3
-        if (pos == 0) then pos = 3 end
-        local parts = { s:sub(1, pos) }
-        for i = pos + 1, #s, 3 do
-            parts[#parts + 1] = s:sub(i, i + 2)
-        end
-        return table.concat(parts, ",")
-    end
-
-    local function classColor(tok)
-        local r, g, b = 0.78, 0.80, 0.85
-        if (tok and _G.RAID_CLASS_COLORS and _G.RAID_CLASS_COLORS[tok]) then
-            local c = _G.RAID_CLASS_COLORS[tok]
-            r, g, b = c.r or r, c.g or g, c.b or b
-        end
-        return r, g, b
-    end
-
-    local function hexColor(r, g, b)
-        return string.format("%02x%02x%02x",
-            math.floor((r or 1) * 255 + 0.5),
-            math.floor((g or 1) * 255 + 0.5),
-            math.floor((b or 1) * 255 + 0.5))
-    end
-
-    local function gsColor(gs)
-        local gsGlobal = rawget(_G, "TT_GS")
-        if (gsGlobal and type(gsGlobal.GetQuality) == "function" and (tonumber(gs) or 0) > 0) then
-            local ok, r, g, b = pcall(gsGlobal.GetQuality, gsGlobal, gs)
-            if (ok and type(r) == "number" and type(g) == "number" and type(b) == "number") then
-                return r, g, b
-            end
-        end
-        return 0.65, 0.68, 0.74
-    end
-
-    local function safeUnitString(fn, unit)
-        if (type(fn) ~= "function" or type(unit) ~= "string" or isSecretValue(unit)) then return nil end
-        local ok, val = pcall(fn, unit)
-        if (ok and type(val) == "string" and not isSecretValue(val) and val ~= "") then
-            return val
-        end
-        return nil
-    end
-
-    local function safeUnitBool(fn, unit)
-        if (type(fn) ~= "function" or type(unit) ~= "string" or isSecretValue(unit)) then return nil end
-        local ok, val = pcall(fn, unit)
-        if (ok and type(val) == "boolean" and not isSecretValue(val)) then
-            return val
-        end
-        return nil
-    end
+    local st = {
+        filter = "ALL",
+        sort = "role",
+        asc = true,
+        offset = 0,
+        visible = 12,
+        roster = {},
+        popup = {},
+        armorSummary = "",
+    }
 
     -- 4-Card KPI Summary Strip (y = -8)
     local kpiW = math.floor((cardWidth - 38) / 4)
@@ -1759,17 +2185,21 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
     local kpiReadyVal = makeKpiCard(4, "INSPECT & AUDIT", DASH_THEME.borderEmerald)
 
     -- Toolbar (y = -58)
-    local roleAllBtn = createFlatActionCard(auditContainer, 54, 24, "All", "gold")
+    local roleAllBtn = createFlatActionCard(auditContainer, 44, 24, "All", "gold")
     roleAllBtn:SetPoint("TOPLEFT", auditContainer, "TOPLEFT", 10, -58)
 
-    local roleTankBtn = createFlatActionCard(auditContainer, 60, 24, "Tank", "plain")
+    local roleTankBtn = createFlatActionCard(auditContainer, 50, 24, "Tank", "plain")
     roleTankBtn:SetPoint("LEFT", roleAllBtn, "RIGHT", 4, 0)
 
-    local roleHealBtn = createFlatActionCard(auditContainer, 64, 24, "Healer", "plain")
+    local roleHealBtn = createFlatActionCard(auditContainer, 56, 24, "Healer", "plain")
     roleHealBtn:SetPoint("LEFT", roleTankBtn, "RIGHT", 4, 0)
 
-    local roleDpsBtn = createFlatActionCard(auditContainer, 54, 24, "DPS", "plain")
+    local roleDpsBtn = createFlatActionCard(auditContainer, 44, 24, "DPS", "plain")
     roleDpsBtn:SetPoint("LEFT", roleHealBtn, "RIGHT", 4, 0)
+
+    local roleAuditBtn = createFlatActionCard(auditContainer, 82, 24, "Needs Audit", "plain", nil,
+        "Filter Needs Audit", "Show members missing GearScore, missing enhancements, or below 100% completion.")
+    roleAuditBtn:SetPoint("LEFT", roleDpsBtn, "RIGHT", 4, 0)
 
     local refreshBtn = createFlatActionCard(auditContainer, 68, 24, "Refresh", "plain", nil,
         "Refresh Raid Audit", "Re-scan group roster and cached inspect scores.")
@@ -1785,7 +2215,7 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
 
     -- Solo notice banner (shown when not in party/raid)
     local soloHint = auditContainer:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    soloHint:SetPoint("LEFT", roleDpsBtn, "RIGHT", 10, 0)
+    soloHint:SetPoint("LEFT", roleAuditBtn, "RIGHT", 10, 0)
     soloHint:SetPoint("RIGHT", inspectMissingBtn, "LEFT", -8, 0)
     soloHint:SetJustifyH("LEFT")
     if (soloHint.SetWordWrap) then soloHint:SetWordWrap(false) end
@@ -1803,7 +2233,7 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
     paintFlatBox(hdrBar, DASH_THEME.headerBg, DASH_THEME.borderSubtle)
 
     local function makeSortHeader(x, w, justify, labelText, sortKey)
-        local btn = CreateFrame("Button", nil, hdrBar)
+        local btn = CreateFrame("Button", nil, hdrBar) --[[@as TacoTipSortHeaderBtn]]
         btn:SetSize(w, 20)
         btn:SetPoint("LEFT", hdrBar, "LEFT", x, 0)
         local fs = btn:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
@@ -1826,8 +2256,8 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
     local sortHeaders = { hdrRole, hdrName, hdrSpec, hdrIlvl, hdrGs, hdrStatus }
     local function updateSortHeaderLabels()
         for _, h in ipairs(sortHeaders) do
-            if (h.sortKey == currentSort) then
-                local arrow = sortAscending and " ^" or " v"
+            if (h.sortKey == st.sort) then
+                local arrow = st.asc and " ^" or " v"
                 h.fs:SetText("|cffa8ff28" .. h.baseLabel .. arrow .. "|r")
             else
                 h.fs:SetText(h.baseLabel)
@@ -1838,7 +2268,7 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
     -- Roster Rows (y = -114 .. -414, 12 rows x 25px = 300px + 24px gap)
     local rowHeight = 25
     local listFrame = CreateFrame("Frame", nil, auditContainer)
-    listFrame:SetSize(cardWidth - 36, visibleRowsCount * rowHeight)
+    listFrame:SetSize(cardWidth - 36, st.visible * rowHeight)
     listFrame:SetPoint("TOPLEFT", auditContainer, "TOPLEFT", 10, -116)
 
     local scrollBar = CreateFrame("Slider", nil, auditContainer)
@@ -1858,7 +2288,7 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
     scrollBar:SetThumbTexture(sbThumb)
 
     local rows = {}
-    for r = 1, visibleRowsCount do
+    for r = 1, st.visible do
         ---@class TacoTipRaidAuditRow : Button
         ---@field data table?
         local row = CreateFrame("Button", nil, listFrame) --[[@as TacoTipRaidAuditRow]]
@@ -1918,29 +2348,55 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
             self.bg:SetColorTexture(0.66, 1.00, 0.16, 0.14)
             local d = self.data
             if (d and GameTooltip) then
-                local cr, cg, cb = classColor(d.classToken)
-                local gr, gg, gb = gsColor(d.gs)
+                local cr, cg, cb = dashClassColor(d.classToken)
+                local gr, gg, gb = dashGsColor(d.gs)
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
                 GameTooltip:ClearLines()
-                GameTooltip:AddLine(d.name or "Unknown", cr, cg, cb)
-                GameTooltip:AddDoubleLine("Role:", ROLE_PLAIN[d.role] or "None", 0.65, 0.70, 0.78, 1, 1, 1)
+                local titleSuffix = d.subgroup and string.format(" (Group %d)", d.subgroup) or ""
+                GameTooltip:AddLine((d.name or "Unknown") .. titleSuffix, cr, cg, cb)
+                GameTooltip:AddDoubleLine("Role / Armor:",
+                    string.format("%s · %s", ROLE_PLAIN[d.role] or "None", d.armor or "-"),
+                    0.65, 0.70, 0.78, 1, 1, 1)
                 if (d.specText and d.specText ~= "") then
                     GameTooltip:AddDoubleLine("Spec / Class:", d.specText, 0.65, 0.70, 0.78, cr, cg, cb)
                 end
+                if (d.guildName) then
+                    GameTooltip:AddDoubleLine("Guild:",
+                        d.isPug and (d.guildName .. " (PUG)") or d.guildName,
+                        0.65, 0.70, 0.78, d.isPug and 1 or 0.71, d.isPug and 0.82 or 0.90, d.isPug and 0.25 or 0.20)
+                elseif (d.isPug) then
+                    GameTooltip:AddDoubleLine("Guild:", "Unguilded (PUG)", 0.65, 0.70, 0.78, 1, 0.82, 0.25)
+                end
+                if (d.zone) then
+                    GameTooltip:AddDoubleLine("Zone:", d.zone, 0.65, 0.70, 0.78, 0.9, 0.9, 0.9)
+                end
                 if ((d.gs or 0) > 0) then
-                    GameTooltip:AddDoubleLine("GearScore:", fmtComma(d.gs), 0.65, 0.70, 0.78, gr, gg, gb)
+                    local gsValStr = d.deltaGs > 0
+                        and string.format("%s (+%d pot)", dashFmtComma(d.gs), d.deltaGs)
+                        or dashFmtComma(d.gs)
+                    GameTooltip:AddDoubleLine("GearScore:", gsValStr, 0.65, 0.70, 0.78, gr, gg, gb)
                 end
                 if ((d.ilvl or 0) > 0) then
                     GameTooltip:AddDoubleLine("Average iLvl:", string.format("%.1f", d.ilvl), 0.65, 0.70, 0.78, 1, 1, 1)
+                end
+                if (d.tierTooltip) then
+                    GameTooltip:AddDoubleLine("Tier Sets:", d.tierTooltip, 0.65, 0.70, 0.78, 0.64, 0.21, 0.93)
                 end
                 if (d.comp and d.comp > 0) then
                     GameTooltip:AddDoubleLine("Enhancements:", string.format("%d%% (Ench %s · Gems %s)",
                         d.comp, tostring(d.ench or "-"), tostring(d.gems or "-")),
                         0.65, 0.70, 0.78, 0.71, 0.90, 0.20)
                 end
+                if (d.hasFood ~= nil or d.hasFlask ~= nil) then
+                    local consText = string.format("Flask: %s · Food: %s",
+                        d.hasFlask and "Yes" or "No", d.hasFood and "Yes" or "No")
+                    GameTooltip:AddDoubleLine("Consumables:", consText, 0.65, 0.70, 0.78, 0.9, 0.9, 0.9)
+                end
                 GameTooltip:AddDoubleLine("Status:", d.statusPlain or "Unknown", 0.65, 0.70, 0.78, 1, 0.82, 0)
                 if (d.guid and type(rawget(_G, "TacoTipExtrasShowGear")) == "function") then
-                    GameTooltip:AddLine("Click to inspect cached 17-slot gear", 0.55, 0.94, 0.86)
+                    GameTooltip:AddLine("Left-click: Inspect gear · Right-click: Whisper", 0.55, 0.94, 0.86)
+                elseif (not d.isMe) then
+                    GameTooltip:AddLine("Right-click to whisper", 0.55, 0.94, 0.86)
                 end
                 GameTooltip:Show()
             end
@@ -1949,11 +2405,21 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
             self.bg:SetColorTexture(self._baseBg[1], self._baseBg[2], self._baseBg[3], self._baseBg[4])
             if (GameTooltip) then GameTooltip:Hide() end
         end)
+        if (type(row.RegisterForClicks) == "function") then
+            pcall(row.RegisterForClicks, row, "LeftButtonUp", "RightButtonUp")
+        end
         row:SetScript("OnClick", ---@param self TacoTipRaidAuditRow
-            function(self)
+            function(self, button)
             local d = self.data
+            if (not d) then return end
+            if (button == "RightButton") then
+                if (not d.isMe) then
+                    dashOpenWhisper(d.whisperTarget or d.name)
+                end
+                return
+            end
             local showGear = rawget(_G, "TacoTipExtrasShowGear")
-            if (d and d.guid and type(showGear) == "function") then
+            if (d.guid and type(showGear) == "function") then
                 pcall(showGear, {
                     guid = d.guid,
                     name = d.name,
@@ -1973,14 +2439,29 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
     statusFooter:SetPoint("BOTTOMLEFT", auditContainer, "BOTTOMLEFT", 12, 12)
     statusFooter:SetText("Group readiness ready.")
 
-    local function collectUnitEntry(unit)
+    local function collectUnitEntry(unit, raidIndex, playerGuild)
         if (not TT.safeUnitExists or not TT.safeUnitExists(unit)) then return nil end
         if (TT.safeUnitIsPlayer and not TT.safeUnitIsPlayer(unit)) then return nil end
         local guid = TT.safeUnitGUID and TT.safeUnitGUID(unit) or nil
         if (not guid or isSecretValue(guid)) then return nil end
 
-        local name = safeUnitString(_G.UnitName, unit) or "Unknown"
-        local classDisplay, classToken = nil, nil
+        ---@type string?
+        local name = nil
+        ---@type string?
+        local realmPart = nil
+        if (type(_G.UnitName) == "function") then
+            local okN, uN, uR = pcall(_G.UnitName, unit)
+            if (okN) then
+                if (not isSecretValue(uN) and type(uN) == "string" and uN ~= "") then name = uN end
+                if (not isSecretValue(uR) and type(uR) == "string" and uR ~= "") then realmPart = uR end
+            end
+        end
+        name = name or "Unknown"
+        local whisperTarget = (realmPart and not dashIsForeverRegionalNames()) and (name .. "-" .. realmPart) or name
+        ---@type string?
+        local classDisplay = nil
+        ---@type string?
+        local classToken = nil
         if (type(_G.UnitClass) == "function") then
             local okC, cDisp, cTok = pcall(_G.UnitClass, unit)
             if (okC) then
@@ -1988,13 +2469,36 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
                 if (type(cTok) == "string" and not isSecretValue(cTok)) then classToken = cTok end
             end
         end
-        local role = safeUnitString(_G.UnitGroupRolesAssigned, unit) or "NONE"
-        if (not ROLE_ORDER[role]) then role = "NONE" end
+        local assignedRole = dashSafeUnitString(_G.UnitGroupRolesAssigned, unit) or "NONE"
+        if (not ROLE_ORDER[assignedRole]) then assignedRole = "NONE" end
 
-        local connected = safeUnitBool(_G.UnitIsConnected, unit)
-        local dead = safeUnitBool(_G.UnitIsDeadOrGhost, unit)
+        local connected = dashSafeUnitBool(_G.UnitIsConnected, unit)
+        local dead = dashSafeUnitBool(_G.UnitIsDeadOrGhost, unit)
 
-        local gs, ilvl = 0, 0
+        ---@type number?
+        local subgroup = nil
+        local raidRank, isML = 0, false
+        ---@type string?
+        local zone = nil
+        ---@type string?
+        local raidRole = nil
+        if (raidIndex and type(_G.GetRaidRosterInfo) == "function") then
+            local okR, _, rRank, rSub, _, _, _, rZone, _, _, rRaidRole, rML = pcall(_G.GetRaidRosterInfo, raidIndex)
+            if (okR) then
+                if (type(rSub) == "number" and not isSecretValue(rSub)) then subgroup = rSub end
+                if (type(rRank) == "number" and not isSecretValue(rRank)) then raidRank = rRank end
+                if (type(rZone) == "string" and not isSecretValue(rZone) and rZone ~= "") then zone = rZone end
+                if (type(rRaidRole) == "string" and not isSecretValue(rRaidRole)) then raidRole = rRaidRole end
+                if (rML == true) then isML = true end
+            end
+        end
+
+        local guildName = dashSafeGuildName(unit)
+        local isPug = (playerGuild ~= nil and guildName ~= playerGuild)
+        local myGuid = playerGUID()
+        local isMe = (unit == "player") or (myGuid ~= nil and guid == myGuid)
+
+        ---@type table?
         local items = nil
         if (CI and type(CI.GetUnitData) == "function") then
             local okD, uData = pcall(CI.GetUnitData, CI, guid)
@@ -2002,17 +2506,35 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
                 items = uData.items
             end
         end
-        if (TT.getGearScoreMemo) then
-            local mGs, mIlvl = TT.getGearScoreMemo(guid, items)
-            if (type(mGs) == "number" and not isSecretValue(mGs) and mGs > 0) then
-                gs = math.floor(mGs + 0.5)
-                local mIlvlNum = (not isSecretValue(mIlvl)) and tonumber(mIlvl) or nil
-                if (mIlvlNum and mIlvlNum > 0) then
-                    ilvl = mIlvlNum
+        if (type(items) ~= "table" and type(TacoTipConfig) == "table" and type(TacoTipConfig.recentCache) == "table") then
+            local rc = TacoTipConfig.recentCache[guid]
+            if (type(rc) == "table") then
+                if (type(rc.i) == "table") then
+                    items = rc.i
+                elseif (type(rc.items) == "table") then
+                    items = rc.items
                 end
             end
         end
-        if (gs == 0) then
+        if (isMe and type(items) ~= "table") then
+            local getInvLink = rawget(_G, "GetInventoryItemLink")
+            if (type(getInvLink) == "function") then
+                local selfItems = {}
+                for slot = 1, 18 do
+                    if (slot ~= 4) then
+                        local okL, lnk = pcall(getInvLink, "player", slot)
+                        if (okL and type(lnk) == "string" and not isSecretValue(lnk) and lnk ~= "") then
+                            selfItems[slot] = lnk
+                        end
+                    end
+                end
+                if (next(selfItems) ~= nil) then
+                    items = selfItems
+                end
+            end
+        end
+        local gs, ilvl, _, comp, ench, gems, potGs = dashHydrateGuidScore(guid, items)
+        if (gs == 0 and (isMe or type(items) == "table")) then
             local gsEngine = rawget(_G, "TT_GS")
             if (gsEngine and type(gsEngine.GetScore) == "function") then
                 local okS, sVal, iVal = pcall(gsEngine.GetScore, gsEngine, unit)
@@ -2028,6 +2550,9 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
                 end
             end
         end
+        local deltaGs = (potGs and gs > 0 and potGs > gs) and math.floor(potGs - gs + 0.5) or 0
+        local tierSummary, tierTooltip = dashSummarizeTierSets(items)
+        local hasFood, hasFlask = dashScanUnitConsumables(unit)
 
         local specText = classDisplay or classToken or "Unknown"
         if (CI and type(CI.IsForever) == "function" and CI:IsForever()
@@ -2063,29 +2588,11 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
                 specText = spName .. " " .. (classDisplay or classToken or "")
             end
         end
-
-        local comp, ench, gems = nil, nil, nil
-        local rankDB = rawget(_G, "TacoTipExtrasRankDB")
-        if (type(rankDB) == "table" and type(rankDB.GetRecord) == "function") then
-            local okR, rec = pcall(rankDB.GetRecord, guid)
-            if (okR and type(rec) == "table") then
-                local rGs = tonumber(rec.gs)
-                if (gs == 0 and rGs and rGs > 0) then
-                    gs = math.floor(rGs + 0.5)
-                end
-                local rIlvl = tonumber(rec.ilvl)
-                if (ilvl == 0 and rIlvl and rIlvl > 0) then
-                    ilvl = rIlvl
-                end
-                local rComp = tonumber(rec.comp)
-                if (rComp) then comp = math.floor(rComp + 0.5) end
-                if (type(rec.ench) == "string") then ench = rec.ench end
-                if (type(rec.gems) == "string") then gems = rec.gems end
-            end
-        end
+        local role = dashInferRaidRole(assignedRole, raidRole, classToken, specText)
 
         local statusColored, statusPlain
         local statusRank = 1
+        local isPending, isOOR = false, false
         if (connected == false) then
             statusColored = "|cff888888Offline|r"
             statusPlain = "Offline"
@@ -2095,15 +2602,18 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
             statusPlain = "Dead"
             statusRank = 4
         elseif (gs > 0) then
+            local tierTag = tierSummary and (" |cffa335ee[" .. tierSummary .. "]|r") or ""
+            local tierPlain = tierSummary and (" [" .. tierSummary .. "]") or ""
             if (comp and comp < 100) then
-                statusColored = string.format("|cffb4e634Ready|r |cffffd100(%d%% · E:%s)|r", comp, tostring(ench or "-"))
-                statusPlain = string.format("Ready (%d%% · E:%s)", comp, tostring(ench or "-"))
+                statusColored = string.format("|cffb4e634Ready|r |cffffd100(%d%% · E:%s)|r%s",
+                    comp, tostring(ench or "-"), tierTag)
+                statusPlain = string.format("Ready (%d%% · E:%s)%s", comp, tostring(ench or "-"), tierPlain)
             elseif (comp) then
-                statusColored = "|cffb4e634Ready (100%)|r"
-                statusPlain = "Ready (100%)"
+                statusColored = "|cffb4e634Ready (100%)|r" .. tierTag
+                statusPlain = "Ready (100%)" .. tierPlain
             else
-                statusColored = "|cffb4e634Ready|r"
-                statusPlain = "Ready"
+                statusColored = "|cffb4e634Ready|r" .. tierTag
+                statusPlain = "Ready" .. tierPlain
             end
             statusRank = 1
         else
@@ -2112,14 +2622,17 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
                 statusColored = "|cffffd100Calculating|r"
                 statusPlain = "Calculating"
                 statusRank = 2
+                isPending = true
             elseif (canAsk) then
                 statusColored = "|cffffd100Pending Inspect|r"
                 statusPlain = "Pending Inspect"
                 statusRank = 2
+                isPending = true
             else
                 statusColored = "|cff9ba3aeOut of Range|r"
                 statusPlain = "Out of Range"
                 statusRank = 3
+                isOOR = true
             end
         end
 
@@ -2127,14 +2640,30 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
             unit = unit,
             guid = guid,
             name = name,
+            whisperTarget = whisperTarget,
             classToken = classToken,
+            armor = DASH_ARMOR_BY_CLASS[classToken or ""] or "Other",
             role = role,
+            subgroup = subgroup,
+            raidRank = raidRank,
+            isML = isML,
+            zone = zone,
+            guildName = guildName,
+            isPug = isPug,
             specText = specText,
             gs = gs,
             ilvl = ilvl,
+            deltaGs = deltaGs,
             comp = comp,
             ench = ench,
             gems = gems,
+            tierSummary = tierSummary,
+            tierTooltip = tierTooltip,
+            hasFood = hasFood,
+            hasFlask = hasFlask,
+            isMe = isMe,
+            isPending = isPending,
+            isOOR = isOOR,
             statusColored = statusColored,
             statusPlain = statusPlain,
             statusRank = statusRank,
@@ -2142,40 +2671,41 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
     end
 
     local function renderRows()
-        local total = #cachedRoster
-        local maxScroll = math.max(0, total - visibleRowsCount)
-        if (currentOffset > maxScroll) then currentOffset = maxScroll end
-        if (currentOffset < 0) then currentOffset = 0 end
+        local total = #st.roster
+        local maxScroll = math.max(0, total - st.visible)
+        if (st.offset > maxScroll) then st.offset = maxScroll end
+        if (st.offset < 0) then st.offset = 0 end
         scrollBar:SetMinMaxValues(0, maxScroll)
         if (sbThumb.SetSize) then
-            local thumbH = total > visibleRowsCount
-                and math.max(22, math.min(120, math.floor(240 * (visibleRowsCount / total))))
+            local thumbH = total > st.visible
+                and math.max(22, math.min(120, math.floor(240 * (st.visible / total))))
                 or 28
             sbThumb:SetSize(10, thumbH)
         end
         sbThumb:SetAlpha(maxScroll > 0 and 0.95 or 0.25)
 
-        for r = 1, visibleRowsCount do
-            local d = cachedRoster[currentOffset + r]
+        for r = 1, st.visible do
+            local d = st.roster[st.offset + r]
             local row = rows[r]
             if (d) then
                 row.data = d
-                local isMe = (d.unit == "player")
+                local isMe = (d.isMe == true)
                 row._baseBg = isMe
                     and { 0.70, 0.86, 0.20, 0.12 }
                     or ((r % 2 == 1) and { 1, 1, 1, 0.03 } or { 0, 0, 0, 0.18 })
                 row.bg:SetColorTexture(row._baseBg[1], row._baseBg[2], row._baseBg[3], row._baseBg[4])
-                local cr, cg, cb = classColor(d.classToken)
+                local cr, cg, cb = dashClassColor(d.classToken)
                 row.classBar:SetColorTexture(cr, cg, cb, 0.9)
-                row.roleTxt:SetText(ROLE_LABELS[d.role] or ROLE_LABELS.NONE)
-                local meSuffix = isMe and " |cffb4e634(You)|r" or ""
-                row.nameTxt:SetText("|cff" .. hexColor(cr, cg, cb) .. tostring(d.name) .. "|r" .. meSuffix)
+                local grpPrefix = d.subgroup and string.format("|cff8a93a2G%d|r ", d.subgroup) or ""
+                row.roleTxt:SetText(grpPrefix .. (ROLE_LABELS[d.role] or ROLE_LABELS.NONE))
+                local meSuffix = isMe and " |cffb4e634(You)|r" or (d.isPug and " |cffffb81c[PUG]|r" or "")
+                row.nameTxt:SetText("|cff" .. dashHexColor(cr, cg, cb) .. tostring(d.name) .. "|r" .. meSuffix)
                 row.specTxt:SetText(tostring(d.specText or ""))
                 row.ilvlTxt:SetText(d.ilvl > 0 and string.format("%.1f", d.ilvl) or "|cff666666--|r")
                 local rowGs = tonumber(d.gs) or 0
                 if (rowGs > 0) then
-                    local gr, gg, gb = gsColor(rowGs)
-                    row.gsTxt:SetText(fmtComma(rowGs))
+                    local gr, gg, gb = dashGsColor(rowGs)
+                    row.gsTxt:SetText(dashFmtComma(rowGs))
                     row.gsTxt:SetTextColor(gr, gg, gb)
                 else
                     row.gsTxt:SetText("|cff666666--|r")
@@ -2188,9 +2718,13 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
             end
         end
         if (total == 0) then
-            emptyMsg:SetText(currentRoleFilter == "ALL"
-                and "No group members found."
-                or string.format("No %s members in current roster.", ROLE_PLAIN[currentRoleFilter] or currentRoleFilter))
+            if (st.filter == "AUDIT") then
+                emptyMsg:SetText("All group members pass audit checks.")
+            elseif (st.filter == "ALL") then
+                emptyMsg:SetText("No group members found.")
+            else
+                emptyMsg:SetText(string.format("No %s members in current roster.", ROLE_PLAIN[st.filter] or st.filter))
+            end
             emptyMsg:Show()
         else
             emptyMsg:Hide()
@@ -2201,37 +2735,42 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
         local allMembers = {}
         local inGroup = type(_G.IsInGroup) == "function" and _G.IsInGroup()
         local inRaid = type(_G.IsInRaid) == "function" and _G.IsInRaid()
+        local playerGuild = dashSafeGuildName("player")
 
         if (inRaid) then
             for i = 1, 40 do
-                local e = collectUnitEntry("raid" .. i)
+                local e = collectUnitEntry("raid" .. i, i, playerGuild)
                 if (e) then allMembers[#allMembers + 1] = e end
             end
             soloHint:SetText("")
         elseif (inGroup) then
-            local selfE = collectUnitEntry("player")
+            local selfE = collectUnitEntry("player", nil, playerGuild)
             if (selfE) then allMembers[#allMembers + 1] = selfE end
             for i = 1, 4 do
-                local e = collectUnitEntry("party" .. i)
+                local e = collectUnitEntry("party" .. i, nil, playerGuild)
                 if (e) then allMembers[#allMembers + 1] = e end
             end
             soloHint:SetText("")
         else
-            local selfE = collectUnitEntry("player")
+            local selfE = collectUnitEntry("player", nil, playerGuild)
             if (selfE) then allMembers[#allMembers + 1] = selfE end
             soloHint:SetText("|cff9ba3aeSolo — join a party or raid for group audit|r")
         end
 
         local tanks, heals, dps = 0, 0, 0
-        local sumGs, sumIlvl, scoredCount, minGs, maxGs = 0, 0, 0, nil, 0
-        local compSum, compCount = 0, 0
-        cachedRoster = {}
+        local sumGs, sumIlvl, scoredCount, ilvlCount, minGs, maxGs = 0, 0, 0, 0, nil, 0
+        local compSum, compCount, pendingCount, oorCount = 0, 0, 0, 0
+        local armorCounts = { Cloth = 0, Leather = 0, Mail = 0, Plate = 0 }
+        st.roster = {}
 
         for i = 1, #allMembers do
             local m = allMembers[i]
             if (m.role == "TANK") then tanks = tanks + 1
             elseif (m.role == "HEALER") then heals = heals + 1
             elseif (m.role == "DAMAGER") then dps = dps + 1 end
+            if (armorCounts[m.armor] ~= nil) then
+                armorCounts[m.armor] = armorCounts[m.armor] + 1
+            end
 
             if (m.gs > 0) then
                 scoredCount = scoredCount + 1
@@ -2240,6 +2779,7 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
                 if (m.gs > maxGs) then maxGs = m.gs end
             end
             if (m.ilvl > 0) then
+                ilvlCount = ilvlCount + 1
                 sumIlvl = sumIlvl + m.ilvl
             end
             local mComp = tonumber(m.comp)
@@ -2247,25 +2787,33 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
                 compSum = compSum + mComp
                 compCount = compCount + 1
             end
+            if (m.isPending) then pendingCount = pendingCount + 1 end
+            if (m.isOOR) then oorCount = oorCount + 1 end
 
-            if (currentRoleFilter == "ALL" or m.role == currentRoleFilter) then
-                cachedRoster[#cachedRoster + 1] = m
+            local include = (st.filter == "ALL")
+                or (st.filter == "AUDIT" and (m.gs == 0 or (mComp and mComp < 100) or (m.deltaGs or 0) > 0))
+                or (m.role == st.filter)
+            if (include) then
+                st.roster[#st.roster + 1] = m
             end
         end
 
-        table.sort(cachedRoster, function(a, b)
+        table.sort(st.roster, function(a, b)
             local cmp = 0
-            if (currentSort == "role") then
+            if (st.sort == "role") then
                 cmp = (ROLE_ORDER[a.role] or 4) - (ROLE_ORDER[b.role] or 4)
-            elseif (currentSort == "name") then
+                if (cmp == 0 and a.subgroup and b.subgroup and a.subgroup ~= b.subgroup) then
+                    cmp = a.subgroup - b.subgroup
+                end
+            elseif (st.sort == "name") then
                 cmp = (a.name < b.name) and -1 or ((a.name > b.name) and 1 or 0)
-            elseif (currentSort == "spec") then
+            elseif (st.sort == "spec") then
                 cmp = (a.specText < b.specText) and -1 or ((a.specText > b.specText) and 1 or 0)
-            elseif (currentSort == "ilvl") then
+            elseif (st.sort == "ilvl") then
                 cmp = (a.ilvl or 0) - (b.ilvl or 0)
-            elseif (currentSort == "gs") then
+            elseif (st.sort == "gs") then
                 cmp = (a.gs or 0) - (b.gs or 0)
-            elseif (currentSort == "status") then
+            elseif (st.sort == "status") then
                 cmp = (a.statusRank or 9) - (b.statusRank or 9)
             end
             if (cmp == 0) then
@@ -2274,7 +2822,7 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
                 end
                 return a.name < b.name
             end
-            if (sortAscending) then
+            if (st.asc) then
                 return cmp < 0
             end
             return cmp > 0
@@ -2282,15 +2830,17 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
 
         local totalMembers = #allMembers
         local avgGs = scoredCount > 0 and math.floor((sumGs / scoredCount) + 0.5) or 0
-        local avgIlvl = scoredCount > 0 and (sumIlvl / scoredCount) or 0
+        local avgIlvl = ilvlCount > 0 and (sumIlvl / ilvlCount) or 0
         local pctReady = totalMembers > 0 and math.floor((scoredCount / totalMembers) * 100 + 0.5) or 0
+        st.armorSummary = string.format("C:%d L:%d M:%d P:%d",
+            armorCounts.Cloth, armorCounts.Leather, armorCounts.Mail, armorCounts.Plate)
 
         kpiRosterVal:SetText(string.format("|cffffd100%d|r · |cff59f0dc%dT|r / |cff2ecc71%dH|r / |cffff6b6b%dD|r",
             totalMembers, tanks, heals, dps))
         if (avgGs > 0) then
-            local agr, agg, agb = gsColor(avgGs)
+            local agr, agg, agb = dashGsColor(avgGs)
             kpiAvgGsVal:SetText(string.format("|cff%s%s|r |cff9ba3ae(%s–%s)|r",
-                hexColor(agr, agg, agb), fmtComma(avgGs), fmtComma(minGs or 0), fmtComma(maxGs)))
+                dashHexColor(agr, agg, agb), dashFmtComma(avgGs), dashFmtComma(minGs or 0), dashFmtComma(maxGs)))
         else
             kpiAvgGsVal:SetText("|cff888888Pending|r")
         end
@@ -2299,22 +2849,23 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
             kpiReadyVal:SetText(string.format("|cffb4e634%d/%d|r (%d%%) · Avg %d%% Comp",
                 scoredCount, totalMembers, pctReady, math.floor((compSum / compCount) + 0.5)))
         else
-            kpiReadyVal:SetText(string.format("|cffb4e634%d/%d|r Inspected (%d%%)",
-                scoredCount, totalMembers, pctReady))
+            kpiReadyVal:SetText(string.format("|cffb4e634%d/%d|r · %d Pend · %d OOR",
+                scoredCount, totalMembers, pendingCount, oorCount))
         end
 
         if (not inRaid and not inGroup) then
             statusFooter:SetText("Solo mode · Showing your character (join a party or raid for full audit)")
         else
-            statusFooter:SetText(string.format("Showing %d of %d group member(s) · Click a header to sort",
-                #cachedRoster, totalMembers))
+            local utilColored = dashComputeRaidUtilitySummary(allMembers)
+            statusFooter:SetText(string.format("%d/%d · %s · Buffs: %s",
+                #st.roster, totalMembers, st.armorSummary, utilColored))
         end
         updateSortHeaderLabels()
         renderRows()
     end
 
     local function setRoleFilter(roleKey)
-        currentRoleFilter = roleKey
+        st.filter = roleKey
         roleAllBtn:SetFlatColors(roleKey == "ALL" and DASH_THEME.cardActiveBg or DASH_THEME.cardBg,
             roleKey == "ALL" and DASH_THEME.borderGold or DASH_THEME.borderSubtle)
         roleTankBtn:SetFlatColors(roleKey == "TANK" and DASH_THEME.cardActiveBg or DASH_THEME.cardBg,
@@ -2323,7 +2874,9 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
             roleKey == "HEALER" and DASH_THEME.borderGold or DASH_THEME.borderSubtle)
         roleDpsBtn:SetFlatColors(roleKey == "DAMAGER" and DASH_THEME.cardActiveBg or DASH_THEME.cardBg,
             roleKey == "DAMAGER" and DASH_THEME.borderGold or DASH_THEME.borderSubtle)
-        currentOffset = 0
+        roleAuditBtn:SetFlatColors(roleKey == "AUDIT" and DASH_THEME.cardActiveBg or DASH_THEME.cardBg,
+            roleKey == "AUDIT" and DASH_THEME.borderGold or DASH_THEME.borderSubtle)
+        st.offset = 0
         scrollBar:SetValue(0)
         refreshRaidAudit()
     end
@@ -2332,16 +2885,17 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
     roleTankBtn:SetScript("OnMouseDown", function() setRoleFilter("TANK") end)
     roleHealBtn:SetScript("OnMouseDown", function() setRoleFilter("HEALER") end)
     roleDpsBtn:SetScript("OnMouseDown", function() setRoleFilter("DAMAGER") end)
+    roleAuditBtn:SetScript("OnMouseDown", function() setRoleFilter("AUDIT") end)
 
     for _, h in ipairs(sortHeaders) do
         h:SetScript("OnClick", function(self)
-            if (currentSort == self.sortKey) then
-                sortAscending = not sortAscending
+            if (st.sort == self.sortKey) then
+                st.asc = not st.asc
             else
-                currentSort = self.sortKey
-                sortAscending = (self.sortKey == "role" or self.sortKey == "name" or self.sortKey == "spec" or self.sortKey == "status")
+                st.sort = self.sortKey
+                st.asc = (self.sortKey == "role" or self.sortKey == "name" or self.sortKey == "spec" or self.sortKey == "status")
             end
-            currentOffset = 0
+            st.offset = 0
             scrollBar:SetValue(0)
             refreshRaidAudit()
         end)
@@ -2364,9 +2918,9 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
         end
         if (not CI or type(CI.DoInspect) ~= "function") then return end
         local queued = 0
-        for i = 1, #cachedRoster do
-            local d = cachedRoster[i]
-            if (d.unit and d.unit ~= "player" and d.gs == 0) then
+        for i = 1, #st.roster do
+            local d = st.roster[i]
+            if (d.unit and not d.isMe and d.gs == 0) then
                 local okI, res = pcall(CI.DoInspect, CI, d.unit)
                 if (okI and res) then queued = queued + 1 end
             end
@@ -2377,86 +2931,772 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
     end)
 
     copyBtn:SetScript("OnMouseDown", function()
+        if (#st.roster == 0) then
+            statusFooter:SetText("|cff9ba3aeNo members in current view to copy.|r")
+            return
+        end
         local inGroup = type(_G.IsInGroup) == "function" and _G.IsInGroup()
         local inRaid = type(_G.IsInRaid) == "function" and _G.IsInRaid()
         local scopeLabel = inRaid and "Raid" or (inGroup and "Party" or "Solo")
         local lines = {
             string.format("**TacoTip %s Readiness Summary**", scopeLabel),
-            string.format("- Roster: %d | Avg GS: %s | Avg iLvl: %s",
-                #cachedRoster, kpiAvgGsVal:GetText() or "--", kpiAvgIlvlVal:GetText() or "--"),
+            string.format("- Roster: %d | Avg GS: %s | Avg iLvl: %s | Armor: %s",
+                #st.roster, kpiAvgGsVal:GetText() or "--", kpiAvgIlvlVal:GetText() or "--", st.armorSummary or "-"),
         }
-        for i = 1, #cachedRoster do
-            local d = cachedRoster[i]
-            lines[#lines + 1] = string.format("- [%s] %s (%s) — GS: %s | iLvl: %.1f | %s",
-                ROLE_PLAIN[d.role] or "-", d.name, d.specText or "-",
-                d.gs > 0 and fmtComma(d.gs) or "--", d.ilvl or 0, d.statusPlain or "-")
+        for i = 1, #st.roster do
+            local d = st.roster[i]
+            local grpTag = d.subgroup and string.format("G%d ", d.subgroup) or ""
+            local pugTag = d.isPug and " [PUG]" or ""
+            local potTag = (d.deltaGs and d.deltaGs > 0) and string.format(" (+%d pot)", d.deltaGs) or ""
+            lines[#lines + 1] = string.format("- [%s%s] %s%s (%s) — GS: %s%s | iLvl: %.1f | %s",
+                grpTag, ROLE_PLAIN[d.role] or "-", d.name, pugTag, d.specText or "-",
+                d.gs > 0 and dashFmtComma(d.gs) or "--", potTag, d.ilvl or 0, d.statusPlain or "-")
         end
-        local summaryText = table.concat(lines, "\n"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-        if (not copyPopupFrame) then
-            local p = CreateFrame("Frame", nil, frame)
-            p:SetSize(520, 320)
-            p:SetPoint("CENTER", frame, "CENTER", 0, 0)
-            p:SetFrameStrata("DIALOG")
-            p:SetFrameLevel(((frame and frame.GetFrameLevel and frame:GetFrameLevel()) or 10) + 20)
-            paintFlatBox(p, DASH_THEME.windowBg, DASH_THEME.borderAccent)
-            p:EnableMouse(true)
-            local pt = p:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-            pt:SetPoint("TOPLEFT", p, "TOPLEFT", 14, -12)
-            pt:SetText("|cffa8ff28Raid Audit Summary (Press Ctrl+C to Copy)|r")
-            local closeP = createFlatActionCard(p, 56, 22, "Close", "plain", function() p:Hide() end)
-            closeP:SetPoint("TOPRIGHT", p, "TOPRIGHT", -10, -10)
-            local sf = CreateFrame("ScrollFrame", nil, p)
-            sf:SetPoint("TOPLEFT", p, "TOPLEFT", 14, -40)
-            sf:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -14, 14)
-            local eb = CreateFrame("EditBox", nil, sf)
-            eb:SetMultiLine(true)
-            eb:SetAutoFocus(true)
-            eb:SetWidth(476)
-            if (eb.SetMaxLetters) then eb:SetMaxLetters(0) end
-            eb:SetFontObject("GameFontHighlightSmall")
-            eb:SetScript("OnEscapePressed", function() p:Hide() end)
-            sf:SetScrollChild(eb)
-            sf:EnableMouseWheel(true)
-            sf:SetScript("OnMouseWheel", function(self, delta)
-                local cur = self:GetVerticalScroll() or 0
-                local maxV = self:GetVerticalScrollRange() or 0
-                local nxt = math.max(0, math.min(maxV, cur - delta * 24))
-                self:SetVerticalScroll(nxt)
-            end)
-            if (frame and type(frame.HookScript) == "function") then
-                pcall(frame.HookScript, frame, "OnHide", function()
-                    if (p and p.Hide) then p:Hide() end
-                end)
-            end
-            p.eb = eb
-            p.sf = sf
-            copyPopupFrame = p
-        end
-        if (copyPopupFrame.eb and copyPopupFrame.eb.SetHeight) then
-            copyPopupFrame.eb:SetHeight(math.max(260, #lines * 15))
-        end
-        copyPopupFrame.eb:SetText(summaryText)
-        if (copyPopupFrame.sf and copyPopupFrame.sf.SetVerticalScroll) then
-            copyPopupFrame.sf:SetVerticalScroll(0)
-        end
-        copyPopupFrame:Show()
-        copyPopupFrame.eb:HighlightText()
-        copyPopupFrame.eb:SetFocus()
+        dashShowCopySummaryModal(frame, st.popup, "|cffa8ff28Raid Audit Summary (Press Ctrl+C to Copy)|r", lines)
     end)
 
     scrollBar:SetScript("OnValueChanged", function(_, value)
-        currentOffset = math.floor(value + 0.5)
+        st.offset = math.floor(value + 0.5)
         renderRows()
     end)
     listFrame:EnableMouseWheel(true)
     listFrame:SetScript("OnMouseWheel", function(_, delta)
-        local maxScroll = math.max(0, #cachedRoster - visibleRowsCount)
-        currentOffset = math.max(0, math.min(maxScroll, currentOffset - delta))
-        scrollBar:SetValue(currentOffset)
+        local maxScroll = math.max(0, #st.roster - st.visible)
+        st.offset = math.max(0, math.min(maxScroll, st.offset - delta))
+        scrollBar:SetValue(st.offset)
     end)
 
     auditContainer.Refresh = refreshRaidAudit
     return auditContainer
+end
+
+local function buildGuildRosterPanel(parent, frame, cardWidth)
+    local guildContainer = CreateFrame("Frame", nil, parent)
+    guildContainer:SetSize(cardWidth, 492)
+    guildContainer:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
+    paintFlatBox(guildContainer, DASH_THEME.cardBg, DASH_THEME.borderSubtle)
+
+    local st = {
+        maxLevelOnly = false,
+        search = "",
+        sort = "gs",
+        asc = false,
+        offset = 0,
+        visible = 12,
+        roster = {},
+        lastRosterAsk = 0,
+        popup = {},
+        guildName = nil,
+        numTotal = 0,
+    }
+
+    local kpiW = math.floor((cardWidth - 38) / 4)
+    local kpiH = 42
+    local function makeKpiCard(idx, titleStr, accentCol)
+        local c = CreateFrame("Frame", nil, guildContainer)
+        c:SetSize(kpiW, kpiH)
+        c:SetPoint("TOPLEFT", guildContainer, "TOPLEFT", 10 + (idx - 1) * (kpiW + 6), -8)
+        paintFlatBox(c, DASH_THEME.cardBg, accentCol or DASH_THEME.borderSubtle)
+        local t = c:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+        t:SetPoint("TOPLEFT", c, "TOPLEFT", 8, -5)
+        t:SetText(titleStr)
+        local v = c:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        v:SetPoint("TOPLEFT", t, "BOTTOMLEFT", 0, -2)
+        v:SetPoint("RIGHT", c, "RIGHT", -6, 0)
+        v:SetJustifyH("LEFT")
+        v:SetText("|cff888888--|r")
+        return v
+    end
+
+    local kpiOnlineVal = makeKpiCard(1, "ONLINE ROSTER", DASH_THEME.borderSubtle)
+    local kpiAvgGsVal = makeKpiCard(2, "ONLINE AVG GEARSCORE", DASH_THEME.borderGold)
+    local kpiAvgIlvlVal = makeKpiCard(3, "ONLINE AVG ITEM LEVEL", DASH_THEME.borderSubtle)
+    local kpiScoredVal = makeKpiCard(4, "SCORED COVERAGE", DASH_THEME.borderEmerald)
+
+    local allOnlineBtn = createFlatActionCard(guildContainer, 78, 24, "All Online", "gold")
+    allOnlineBtn:SetPoint("TOPLEFT", guildContainer, "TOPLEFT", 10, -58)
+
+    local maxLvlBtn = createFlatActionCard(guildContainer, 78, 24, "Max Level", "plain")
+    maxLvlBtn:SetPoint("LEFT", allOnlineBtn, "RIGHT", 4, 0)
+
+    local searchWrap = CreateFrame("Frame", nil, guildContainer) --[[@as TacoTipFlatFrame]]
+    searchWrap:SetSize(190, 24)
+    searchWrap:SetPoint("LEFT", maxLvlBtn, "RIGHT", 8, 0)
+    paintFlatBox(searchWrap, DASH_THEME.inputBg or { 0.05, 0.06, 0.08, 0.98 }, DASH_THEME.borderSubtle)
+
+    local searchBox = CreateFrame("EditBox", nil, searchWrap)
+    searchBox:SetPoint("TOPLEFT", searchWrap, "TOPLEFT", 8, -2)
+    searchBox:SetPoint("BOTTOMRIGHT", searchWrap, "BOTTOMRIGHT", -22, 2)
+    searchBox:SetAutoFocus(false)
+    searchBox:SetFontObject("GameFontHighlightSmall")
+    if (searchBox.SetTextColor) then searchBox:SetTextColor(0.95, 0.97, 1.0) end
+    local searchHint = searchBox:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    searchHint:SetPoint("LEFT", searchBox, "LEFT", 0, 0)
+    searchHint:SetText("Filter name / rank / zone...")
+
+    local searchClearBtn = createFlatActionCard(searchWrap, 18, 18, "x", "plain", function()
+        searchBox:SetText("")
+        searchBox:ClearFocus()
+    end, "Clear Filter", "Reset guild roster search filter.")
+    searchClearBtn:SetPoint("RIGHT", searchWrap, "RIGHT", -3, 0)
+    searchClearBtn:Hide()
+
+    local refreshBtn = createFlatActionCard(guildContainer, 68, 24, "Refresh", "plain", nil,
+        "Refresh Guild Roster", "Request latest online guild member data (15s throttled).")
+    refreshBtn:SetPoint("TOPRIGHT", guildContainer, "TOPRIGHT", -10, -58)
+
+    local copyBtn = createFlatActionCard(guildContainer, 108, 24, "Copy Summary", "gold", nil,
+        "Copy Online Guild Summary", "Generate a formatted online guild GearScore summary ready for Discord.")
+    copyBtn:SetPoint("RIGHT", refreshBtn, "LEFT", -6, 0)
+
+    local guildHint = guildContainer:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    guildHint:SetPoint("LEFT", searchWrap, "RIGHT", 10, 0)
+    guildHint:SetPoint("RIGHT", copyBtn, "LEFT", -8, 0)
+    guildHint:SetJustifyH("LEFT")
+    if (guildHint.SetWordWrap) then guildHint:SetWordWrap(false) end
+    guildHint:SetText("|cff9ba3aeOnline members only|r")
+
+    local emptyMsg = guildContainer:CreateFontString(nil, "ARTWORK", "GameFontDisable")
+    emptyMsg:SetPoint("CENTER", guildContainer, "CENTER", -8, -44)
+    emptyMsg:SetText("")
+    emptyMsg:Hide()
+
+    local hdrBar = CreateFrame("Frame", nil, guildContainer)
+    hdrBar:SetSize(cardWidth - 20, 22)
+    hdrBar:SetPoint("TOPLEFT", guildContainer, "TOPLEFT", 10, -90)
+    paintFlatBox(hdrBar, DASH_THEME.headerBg, DASH_THEME.borderSubtle)
+
+    local function makeSortHeader(x, w, justify, labelText, sortKey)
+        local btn = CreateFrame("Button", nil, hdrBar) --[[@as TacoTipSortHeaderBtn]]
+        btn:SetSize(w, 20)
+        btn:SetPoint("LEFT", hdrBar, "LEFT", x, 0)
+        local fs = btn:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+        fs:SetAllPoints()
+        fs:SetJustifyH(justify)
+        fs:SetText(labelText)
+        btn.fs = fs
+        btn.baseLabel = labelText
+        btn.sortKey = sortKey
+        return btn
+    end
+
+    local hdrLvl = makeSortHeader(8, 36, "LEFT", "LVL", "level")
+    local hdrName = makeSortHeader(50, 178, "LEFT", "PLAYER", "name")
+    local hdrRank = makeSortHeader(236, 122, "LEFT", "RANK", "rank")
+    local hdrZone = makeSortHeader(366, 194, "LEFT", "ZONE", "zone")
+    local hdrIlvl = makeSortHeader(568, 68, "RIGHT", "iLVL", "ilvl")
+    local hdrGs = makeSortHeader(644, 104, "RIGHT", "GEARSCORE", "gs")
+    local hdrStatus = makeSortHeader(756, 66, "LEFT", "STATUS", "status")
+
+    local sortHeaders = { hdrLvl, hdrName, hdrRank, hdrZone, hdrIlvl, hdrGs, hdrStatus }
+    local function updateSortHeaderLabels()
+        for _, h in ipairs(sortHeaders) do
+            if (h.sortKey == st.sort) then
+                local arrow = st.asc and " ^" or " v"
+                h.fs:SetText("|cffa8ff28" .. h.baseLabel .. arrow .. "|r")
+            else
+                h.fs:SetText(h.baseLabel)
+            end
+        end
+    end
+
+    local rowHeight = 25
+    local listFrame = CreateFrame("Frame", nil, guildContainer)
+    listFrame:SetSize(cardWidth - 36, st.visible * rowHeight)
+    listFrame:SetPoint("TOPLEFT", guildContainer, "TOPLEFT", 10, -116)
+
+    local scrollBar = CreateFrame("Slider", nil, guildContainer)
+    scrollBar:SetPoint("TOPRIGHT", guildContainer, "TOPRIGHT", -12, -116)
+    scrollBar:SetPoint("BOTTOMRIGHT", guildContainer, "BOTTOMRIGHT", -12, 50)
+    scrollBar:SetWidth(10)
+    scrollBar:SetOrientation("VERTICAL")
+    scrollBar:SetMinMaxValues(0, 0)
+    scrollBar:SetValueStep(1)
+    scrollBar:SetValue(0)
+    local sbTrack = scrollBar:CreateTexture(nil, "BACKGROUND")
+    sbTrack:SetAllPoints()
+    sbTrack:SetColorTexture(0.08, 0.09, 0.12, 0.9)
+    local sbThumb = scrollBar:CreateTexture(nil, "ARTWORK")
+    sbThumb:SetSize(10, 28)
+    sbThumb:SetColorTexture(0.45, 0.55, 0.30, 0.85)
+    scrollBar:SetThumbTexture(sbThumb)
+
+    local rows = {}
+    for r = 1, st.visible do
+        ---@class TacoTipGuildRow : Button
+        ---@field data table?
+        local row = CreateFrame("Button", nil, listFrame) --[[@as TacoTipGuildRow]]
+        row:SetSize(cardWidth - 40, rowHeight - 2)
+        row:SetPoint("TOPLEFT", listFrame, "TOPLEFT", 0, -((r - 1) * rowHeight))
+
+        local rbg = row:CreateTexture(nil, "BACKGROUND")
+        rbg:SetAllPoints()
+        row._baseBg = (r % 2 == 1) and { 1, 1, 1, 0.03 } or { 0, 0, 0, 0.18 }
+        rbg:SetColorTexture(row._baseBg[1], row._baseBg[2], row._baseBg[3], row._baseBg[4])
+        row.bg = rbg
+
+        local classBar = row:CreateTexture(nil, "ARTWORK")
+        classBar:SetPoint("LEFT", row, "LEFT", 0, 0)
+        classBar:SetSize(3, rowHeight - 4)
+        classBar:SetColorTexture(0.6, 0.6, 0.6, 1)
+        row.classBar = classBar
+
+        local lvlTxt = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        lvlTxt:SetPoint("LEFT", row, "LEFT", 8, 0)
+        lvlTxt:SetWidth(36)
+        lvlTxt:SetJustifyH("LEFT")
+        row.lvlTxt = lvlTxt
+
+        local nameTxt = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        nameTxt:SetPoint("LEFT", row, "LEFT", 50, 0)
+        nameTxt:SetWidth(178)
+        nameTxt:SetJustifyH("LEFT")
+        row.nameTxt = nameTxt
+
+        local rankTxt = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+        rankTxt:SetPoint("LEFT", row, "LEFT", 236, 0)
+        rankTxt:SetWidth(122)
+        rankTxt:SetJustifyH("LEFT")
+        row.rankTxt = rankTxt
+
+        local zoneTxt = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+        zoneTxt:SetPoint("LEFT", row, "LEFT", 366, 0)
+        zoneTxt:SetWidth(194)
+        zoneTxt:SetJustifyH("LEFT")
+        row.zoneTxt = zoneTxt
+
+        local ilvlTxt = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        ilvlTxt:SetPoint("LEFT", row, "LEFT", 568, 0)
+        ilvlTxt:SetWidth(68)
+        ilvlTxt:SetJustifyH("RIGHT")
+        row.ilvlTxt = ilvlTxt
+
+        local gsTxt = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        gsTxt:SetPoint("LEFT", row, "LEFT", 644, 0)
+        gsTxt:SetWidth(104)
+        gsTxt:SetJustifyH("RIGHT")
+        row.gsTxt = gsTxt
+
+        local statusTxt = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        statusTxt:SetPoint("LEFT", row, "LEFT", 756, 0)
+        statusTxt:SetWidth(66)
+        statusTxt:SetJustifyH("LEFT")
+        row.statusTxt = statusTxt
+
+        row:SetScript("OnEnter", ---@param self TacoTipGuildRow
+            function(self)
+            self.bg:SetColorTexture(0.66, 1.00, 0.16, 0.14)
+            local d = self.data
+            if (d and GameTooltip) then
+                local cr, cg, cb = dashClassColor(d.classToken)
+                local gr, gg, gb = dashGsColor(d.gs)
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:ClearLines()
+                GameTooltip:AddLine(string.format("%s (Lv.%d)", d.name or "Unknown", d.level or 0), cr, cg, cb)
+                GameTooltip:AddDoubleLine("Guild Rank:", d.rankName or "-", 0.65, 0.70, 0.78, 1, 1, 1)
+                if (d.zone and d.zone ~= "") then
+                    GameTooltip:AddDoubleLine("Zone:", d.zone, 0.65, 0.70, 0.78, 0.9, 0.9, 0.9)
+                end
+                if ((d.gs or 0) > 0) then
+                    GameTooltip:AddDoubleLine("GearScore:", dashFmtComma(d.gs), 0.65, 0.70, 0.78, gr, gg, gb)
+                end
+                if ((d.peakGs or 0) > (d.gs or 0)) then
+                    GameTooltip:AddDoubleLine("All-Time Peak GS:", dashFmtComma(d.peakGs), 0.65, 0.70, 0.78, 1, 0.82, 0.15)
+                end
+                if ((d.ilvl or 0) > 0) then
+                    GameTooltip:AddDoubleLine("Average iLvl:", string.format("%.1f", d.ilvl), 0.65, 0.70, 0.78, 1, 1, 1)
+                end
+                if (d.comp and d.comp > 0) then
+                    GameTooltip:AddDoubleLine("Enhancements:", string.format("%d%% (Ench %s · Gems %s)",
+                        d.comp, tostring(d.ench or "-"), tostring(d.gems or "-")),
+                        0.65, 0.70, 0.78, 0.71, 0.90, 0.20)
+                end
+                if (d.publicNote and d.publicNote ~= "") then
+                    GameTooltip:AddDoubleLine("Public Note:", d.publicNote, 0.65, 0.70, 0.78, 0.85, 0.88, 0.92)
+                end
+                if (d.officerNote and d.officerNote ~= "") then
+                    GameTooltip:AddDoubleLine("Officer Note:", d.officerNote, 0.65, 0.70, 0.78, 0.55, 0.94, 0.86)
+                end
+                if (d.guid and type(rawget(_G, "TacoTipExtrasShowGear")) == "function") then
+                    GameTooltip:AddLine("Left-click: Inspect gear · Right-click: Whisper", 0.55, 0.94, 0.86)
+                elseif (not d.isMe) then
+                    GameTooltip:AddLine("Hover or group to inspect · Right-click to whisper", 0.55, 0.94, 0.86)
+                else
+                    GameTooltip:AddLine("Click to refresh · Hover players to cache scores", 0.55, 0.94, 0.86)
+                end
+                GameTooltip:Show()
+            end
+        end)
+        row:SetScript("OnLeave", function(self)
+            self.bg:SetColorTexture(self._baseBg[1], self._baseBg[2], self._baseBg[3], self._baseBg[4])
+            if (GameTooltip) then GameTooltip:Hide() end
+        end)
+        if (type(row.RegisterForClicks) == "function") then
+            pcall(row.RegisterForClicks, row, "LeftButtonUp", "RightButtonUp")
+        end
+        row:SetScript("OnClick", ---@param self TacoTipGuildRow
+            function(self, button)
+            local d = self.data
+            if (not d) then return end
+            if (button == "RightButton") then
+                if (not d.isMe) then
+                    dashOpenWhisper(d.whisperTarget or d.name)
+                end
+                return
+            end
+            local showGear = rawget(_G, "TacoTipExtrasShowGear")
+            if (d.guid and type(showGear) == "function") then
+                pcall(showGear, {
+                    guid = d.guid,
+                    name = d.name,
+                    class = d.classToken,
+                    gs = d.gs,
+                    ilvl = d.ilvl,
+                    peakGs = d.peakGs,
+                })
+            end
+        end)
+
+        row:Hide()
+        rows[r] = row
+    end
+
+    local statusFooter = guildContainer:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    statusFooter:SetPoint("BOTTOMLEFT", guildContainer, "BOTTOMLEFT", 12, 12)
+    statusFooter:SetText("Guild roster ready.")
+
+    local function requestRosterRefresh(force)
+        if (type(_G.IsInGuild) == "function") then
+            local okG, inG = pcall(_G.IsInGuild)
+            if (not okG or inG ~= true) then return end
+        else
+            return
+        end
+        if (type(_G.InCombatLockdown) == "function") then
+            local okC, combat = pcall(_G.InCombatLockdown)
+            if (okC and combat == true) then return end
+        end
+        local now = (type(_G.GetTime) == "function" and _G.GetTime()) or 0
+        if (not force and st.lastRosterAsk > 0 and now > 0 and (now - st.lastRosterAsk) < 15) then
+            return
+        end
+        st.lastRosterAsk = now
+        local cGuild = rawget(_G, "C_GuildInfo")
+        if (type(cGuild) == "table" and type(cGuild.GuildRoster) == "function") then
+            pcall(cGuild.GuildRoster)
+        elseif (type(_G.GuildRoster) == "function") then
+            pcall(_G.GuildRoster)
+        end
+    end
+
+    local function renderRows()
+        local total = #st.roster
+        local maxScroll = math.max(0, total - st.visible)
+        if (st.offset > maxScroll) then st.offset = maxScroll end
+        if (st.offset < 0) then st.offset = 0 end
+        scrollBar:SetMinMaxValues(0, maxScroll)
+        if (sbThumb.SetSize) then
+            local thumbH = total > st.visible
+                and math.max(22, math.min(120, math.floor(240 * (st.visible / total))))
+                or 28
+            sbThumb:SetSize(10, thumbH)
+        end
+        sbThumb:SetAlpha(maxScroll > 0 and 0.95 or 0.25)
+
+        for r = 1, st.visible do
+            local d = st.roster[st.offset + r]
+            local row = rows[r]
+            if (d) then
+                row.data = d
+                row._baseBg = d.isMe
+                    and { 0.70, 0.86, 0.20, 0.12 }
+                    or ((r % 2 == 1) and { 1, 1, 1, 0.03 } or { 0, 0, 0, 0.18 })
+                row.bg:SetColorTexture(row._baseBg[1], row._baseBg[2], row._baseBg[3], row._baseBg[4])
+                local cr, cg, cb = dashClassColor(d.classToken)
+                row.classBar:SetColorTexture(cr, cg, cb, 0.9)
+                row.lvlTxt:SetText(tostring(d.level or 0))
+                local meSuffix = d.isMe and " |cffb4e634(You)|r" or ""
+                row.nameTxt:SetText("|cff" .. dashHexColor(cr, cg, cb) .. tostring(d.name) .. "|r" .. meSuffix)
+                row.rankTxt:SetText(tostring(d.rankName or "-"))
+                row.zoneTxt:SetText(tostring(d.zone or "-"))
+                row.ilvlTxt:SetText(d.ilvl > 0 and string.format("%.1f", d.ilvl) or "|cff666666--|r")
+                local rowGs = tonumber(d.gs) or 0
+                if (rowGs > 0) then
+                    local gr, gg, gb = dashGsColor(rowGs)
+                    row.gsTxt:SetText(dashFmtComma(rowGs))
+                    row.gsTxt:SetTextColor(gr, gg, gb)
+                else
+                    row.gsTxt:SetText("|cff666666--|r")
+                end
+                row.statusTxt:SetText(d.statusColored)
+                row:Show()
+            else
+                row.data = nil
+                row:Hide()
+            end
+        end
+
+        if (total == 0) then
+            if (not st.guildName) then
+                emptyMsg:SetText("You are not currently in a guild.\nJoin a guild to track online members, GearScore, ranks, and zones.")
+            elseif (st.numTotal == 0) then
+                emptyMsg:SetText("Loading guild roster from server...")
+            elseif (st.search ~= "" or st.maxLevelOnly) then
+                emptyMsg:SetText("No online guild members match your current filters.")
+            else
+                emptyMsg:SetText("No online guild members found.")
+            end
+            emptyMsg:Show()
+        else
+            emptyMsg:Hide()
+        end
+    end
+
+    local function refreshGuildRoster()
+        local inGuild = false
+        if (type(_G.IsInGuild) == "function") then
+            local okG, gFlag = pcall(_G.IsInGuild)
+            inGuild = (okG and gFlag == true)
+        end
+        if (not inGuild) then
+            st.guildName = nil
+            st.numTotal = 0
+            st.roster = {}
+            kpiOnlineVal:SetText("|cff888888Not in Guild|r")
+            kpiAvgGsVal:SetText("|cff888888--|r")
+            kpiAvgIlvlVal:SetText("|cff888888--|r")
+            kpiScoredVal:SetText("|cff8888880 / 0|r")
+            guildHint:SetText("|cff9ba3aeJoin a guild to track online members|r")
+            statusFooter:SetText("Not currently in a guild.")
+            updateSortHeaderLabels()
+            renderRows()
+            return
+        end
+
+        requestRosterRefresh(false)
+        st.guildName = dashSafeGuildName("player") or "Guild"
+
+        local numTotal, numOnline = 0, 0
+        if (type(_G.GetNumGuildMembers) == "function") then
+            local okN, tot, onl = pcall(_G.GetNumGuildMembers)
+            if (okN) then
+                numTotal = tonumber(tot) or 0
+                numOnline = tonumber(onl) or 0
+            end
+        end
+        st.numTotal = numTotal
+
+        local canViewOfficer = false
+        local cGuild = rawget(_G, "C_GuildInfo")
+        if (type(cGuild) == "table" and type(cGuild.CanViewOfficerNote) == "function") then
+            local okO, canO = pcall(cGuild.CanViewOfficerNote)
+            canViewOfficer = (okO and canO == true)
+        elseif (type(_G.CanViewOfficerNote) == "function") then
+            local okO, canO = pcall(_G.CanViewOfficerNote)
+            canViewOfficer = (okO and canO == true)
+        end
+
+        ---@type string?
+        local localRealm = nil
+        if (type(_G.GetNormalizedRealmName) == "function") then
+            local okR, rName = pcall(_G.GetNormalizedRealmName)
+            if (okR and type(rName) == "string" and not isSecretValue(rName) and rName ~= "") then
+                localRealm = rName
+            end
+        end
+        if (not localRealm and type(_G.GetRealmName) == "function") then
+            local okR, rName = pcall(_G.GetRealmName)
+            if (okR and type(rName) == "string" and not isSecretValue(rName) and rName ~= "") then
+                localRealm = rName
+            end
+        end
+        local isForeverNames = dashIsForeverRegionalNames()
+        local myGuid = playerGUID()
+        local getMaxLvl = rawget(_G, "GetMaxPlayerLevel")
+        local capLevel = 0
+        if (type(getMaxLvl) == "function") then
+            local okMax, maxVal = pcall(getMaxLvl)
+            if (okMax and not isSecretValue(maxVal)) then
+                capLevel = tonumber(maxVal) or 0
+            end
+        end
+
+        local onlineMembers = {}
+        local highestLevel = 0
+        local getInfo = rawget(_G, "GetGuildRosterInfo")
+        if (type(getInfo) == "function" and numTotal > 0) then
+            for i = 1, numTotal do
+                local okI, rawName, rankName, rankIndex, level, _, zone, publicNote, officerNote,
+                    isOnline, status, classFileName, _, _, _, _, _, guid = pcall(getInfo, i)
+                if (okI and isOnline == true) then
+                    local lvlNum = (not isSecretValue(level)) and (tonumber(level) or 0) or 0
+                    if (lvlNum > highestLevel) then highestLevel = lvlNum end
+                    local cleanGuid = (type(guid) == "string" and not isSecretValue(guid) and guid ~= "") and guid or nil
+                    local cleanName, _, whisperTarget = dashFormatMemberName(rawName, localRealm, isForeverNames)
+                    local cleanRank = (type(rankName) == "string" and not isSecretValue(rankName) and rankName ~= "") and rankName or "-"
+                    local cleanZone = (type(zone) == "string" and not isSecretValue(zone) and zone ~= "") and zone or "-"
+                    local cleanClass = (type(classFileName) == "string" and not isSecretValue(classFileName)) and classFileName or nil
+                    local cleanPub = (type(publicNote) == "string" and not isSecretValue(publicNote)) and publicNote or ""
+                    local cleanOff = (canViewOfficer and type(officerNote) == "string" and not isSecretValue(officerNote)) and officerNote or ""
+                    local rIdx = (not isSecretValue(rankIndex)) and (tonumber(rankIndex) or 99) or 99
+                    local statusCode = (not isSecretValue(status)) and (tonumber(status) or 0) or 0
+
+                    ---@type table?
+                    local items = nil
+                    if (cleanGuid and CI and type(CI.GetUnitData) == "function") then
+                        local okD, uData = pcall(CI.GetUnitData, CI, cleanGuid)
+                        if (okD and type(uData) == "table" and not uData.incomplete) then
+                            items = uData.items
+                        end
+                    end
+                    local gs, ilvl, peakGs, comp, ench, gems = dashHydrateGuidScore(cleanGuid, items)
+                    local isMe = (cleanGuid ~= nil and myGuid ~= nil and cleanGuid == myGuid)
+                    if (isMe and gs == 0) then
+                        local gsEngine = rawget(_G, "TT_GS")
+                        if (gsEngine and type(gsEngine.GetScore) == "function") then
+                            local okS, sVal, iVal = pcall(gsEngine.GetScore, gsEngine, "player")
+                            if (okS and type(sVal) == "number" and not isSecretValue(sVal) and sVal > 0) then
+                                gs = math.floor(sVal + 0.5)
+                                local iNum = (not isSecretValue(iVal)) and tonumber(iVal) or nil
+                                if (iNum and iNum > 0) then ilvl = iNum end
+                            end
+                        end
+                    end
+
+                    local statusColored, statusPlain
+                    if (statusCode == 1) then
+                        statusColored = "|cffffd100AFK|r"
+                        statusPlain = "AFK"
+                    elseif (statusCode == 2) then
+                        statusColored = "|cffff6b6bDND|r"
+                        statusPlain = "DND"
+                    elseif (gs > 0) then
+                        statusColored = "|cffb4e634Scored|r"
+                        statusPlain = "Scored"
+                    else
+                        statusColored = "|cff9ba3aeOnline|r"
+                        statusPlain = "Online"
+                    end
+
+                    onlineMembers[#onlineMembers + 1] = {
+                        guid = cleanGuid,
+                        name = cleanName,
+                        whisperTarget = whisperTarget,
+                        level = lvlNum,
+                        rankName = cleanRank,
+                        rankIndex = rIdx,
+                        zone = cleanZone,
+                        classToken = cleanClass,
+                        publicNote = cleanPub,
+                        officerNote = cleanOff,
+                        gs = gs,
+                        ilvl = ilvl,
+                        peakGs = peakGs,
+                        comp = comp,
+                        ench = ench,
+                        gems = gems,
+                        isMe = isMe,
+                        statusColored = statusColored,
+                        statusPlain = statusPlain,
+                    }
+                end
+            end
+        end
+
+        local effectiveMaxLvl = capLevel > 0 and capLevel or highestLevel
+        local q = (st.search or ""):lower()
+        local hasQ = q:match("%S") ~= nil
+        local sumGs, sumIlvl, scoredCount, ilvlCount, minGs, maxGs = 0, 0, 0, 0, nil, 0
+        st.roster = {}
+
+        for i = 1, #onlineMembers do
+            local m = onlineMembers[i]
+            local matchMax = (not st.maxLevelOnly) or (effectiveMaxLvl <= 0) or (m.level >= effectiveMaxLvl)
+            local matchQ = (not hasQ)
+                or m.name:lower():find(q, 1, true) ~= nil
+                or m.rankName:lower():find(q, 1, true) ~= nil
+                or m.zone:lower():find(q, 1, true) ~= nil
+                or (m.publicNote ~= "" and m.publicNote:lower():find(q, 1, true) ~= nil)
+            if (matchMax and matchQ) then
+                st.roster[#st.roster + 1] = m
+                if (m.gs > 0) then
+                    scoredCount = scoredCount + 1
+                    sumGs = sumGs + m.gs
+                    if (not minGs or m.gs < minGs) then minGs = m.gs end
+                    if (m.gs > maxGs) then maxGs = m.gs end
+                end
+                if (m.ilvl > 0) then
+                    ilvlCount = ilvlCount + 1
+                    sumIlvl = sumIlvl + m.ilvl
+                end
+            end
+        end
+
+        table.sort(st.roster, function(a, b)
+            local cmp = 0
+            if (st.sort == "level") then
+                cmp = (a.level or 0) - (b.level or 0)
+            elseif (st.sort == "name") then
+                cmp = (a.name < b.name) and -1 or ((a.name > b.name) and 1 or 0)
+            elseif (st.sort == "rank") then
+                cmp = (a.rankIndex or 99) - (b.rankIndex or 99)
+            elseif (st.sort == "zone") then
+                cmp = (a.zone < b.zone) and -1 or ((a.zone > b.zone) and 1 or 0)
+            elseif (st.sort == "ilvl") then
+                cmp = (a.ilvl or 0) - (b.ilvl or 0)
+            elseif (st.sort == "gs") then
+                cmp = (a.gs or 0) - (b.gs or 0)
+            elseif (st.sort == "status") then
+                cmp = (a.statusPlain < b.statusPlain) and -1 or ((a.statusPlain > b.statusPlain) and 1 or 0)
+            end
+            if (cmp == 0) then
+                if (a.gs ~= b.gs) then
+                    return a.gs > b.gs
+                end
+                return a.name < b.name
+            end
+            if (st.asc) then
+                return cmp < 0
+            end
+            return cmp > 0
+        end)
+
+        local shownOnline = #st.roster
+        local avgGs = scoredCount > 0 and math.floor((sumGs / scoredCount) + 0.5) or 0
+        local avgIlvl = ilvlCount > 0 and (sumIlvl / ilvlCount) or 0
+        local pctScored = shownOnline > 0 and math.floor((scoredCount / shownOnline) * 100 + 0.5) or 0
+
+        kpiOnlineVal:SetText(string.format("|cffb4e634%d|r / %d online", #onlineMembers > 0 and #onlineMembers or numOnline, numTotal))
+        if (avgGs > 0) then
+            local agr, agg, agb = dashGsColor(avgGs)
+            kpiAvgGsVal:SetText(string.format("|cff%s%s|r |cff9ba3ae(%s–%s)|r",
+                dashHexColor(agr, agg, agb), dashFmtComma(avgGs), dashFmtComma(minGs or 0), dashFmtComma(maxGs)))
+        else
+            kpiAvgGsVal:SetText("|cff888888No Scores Yet|r")
+        end
+        kpiAvgIlvlVal:SetText(avgIlvl > 0 and string.format("|cffffffff%.1f|r iLvl", avgIlvl) or "|cff888888--|r")
+        kpiScoredVal:SetText(string.format("|cffb4e634%d/%d|r (%d%%)", scoredCount, shownOnline, pctScored))
+        ---@type string?
+        local motd = nil
+        if (type(cGuild) == "table" and type(cGuild.GetMOTD) == "function") then
+            local okM, mStr = pcall(cGuild.GetMOTD)
+            if (okM and type(mStr) == "string" and not isSecretValue(mStr) and mStr ~= "") then
+                motd = mStr
+            end
+        elseif (type(_G.GetGuildRosterMOTD) == "function") then
+            local okM, mStr = pcall(_G.GetGuildRosterMOTD)
+            if (okM and type(mStr) == "string" and not isSecretValue(mStr) and mStr ~= "") then
+                motd = mStr
+            end
+        end
+        guildHint:SetText(string.format("|cffffd100<%s>|r · Online only", st.guildName))
+        if (motd) then
+            local shortMotd = #motd > 48 and (motd:sub(1, 45) .. "...") or motd
+            statusFooter:SetText(string.format("%d/%d online · MOTD: %s", shownOnline, numTotal, shortMotd))
+        else
+            statusFooter:SetText(string.format("Showing %d online member(s) of %d total · Right-click to whisper",
+                shownOnline, numTotal))
+        end
+        updateSortHeaderLabels()
+        renderRows()
+    end
+
+    local function setMaxLevelMode(onlyMax)
+        st.maxLevelOnly = onlyMax
+        allOnlineBtn:SetFlatColors((not onlyMax) and DASH_THEME.cardActiveBg or DASH_THEME.cardBg,
+            (not onlyMax) and DASH_THEME.borderGold or DASH_THEME.borderSubtle)
+        maxLvlBtn:SetFlatColors(onlyMax and DASH_THEME.cardActiveBg or DASH_THEME.cardBg,
+            onlyMax and DASH_THEME.borderGold or DASH_THEME.borderSubtle)
+        st.offset = 0
+        scrollBar:SetValue(0)
+        refreshGuildRoster()
+    end
+
+    allOnlineBtn:SetScript("OnMouseDown", function() setMaxLevelMode(false) end)
+    maxLvlBtn:SetScript("OnMouseDown", function() setMaxLevelMode(true) end)
+
+    searchBox:SetScript("OnTextChanged", function(self)
+        local txt = self:GetText() or ""
+        searchHint:SetShown(txt == "")
+        searchClearBtn:SetShown(txt ~= "")
+        if (txt ~= st.search) then
+            st.search = txt
+            st.offset = 0
+            scrollBar:SetValue(0)
+            refreshGuildRoster()
+        end
+    end)
+    searchBox:SetScript("OnEditFocusGained", function()
+        searchHint:Hide()
+        searchWrap:SetFlatColors(DASH_THEME.inputBg or { 0.05, 0.06, 0.08, 0.98 }, DASH_THEME.borderAccent)
+    end)
+    searchBox:SetScript("OnEditFocusLost", function(self)
+        searchWrap:SetFlatColors(DASH_THEME.inputBg or { 0.05, 0.06, 0.08, 0.98 }, DASH_THEME.borderSubtle)
+        if ((self:GetText() or "") == "") then searchHint:Show() end
+    end)
+    searchBox:SetScript("OnEnterPressed", function(self)
+        self:ClearFocus()
+    end)
+    searchBox:SetScript("OnEscapePressed", function(self)
+        self:SetText("")
+        self:ClearFocus()
+    end)
+
+    for _, h in ipairs(sortHeaders) do
+        h:SetScript("OnClick", function(self)
+            if (st.sort == self.sortKey) then
+                st.asc = not st.asc
+            else
+                st.sort = self.sortKey
+                st.asc = (self.sortKey == "name" or self.sortKey == "rank" or self.sortKey == "zone" or self.sortKey == "status")
+            end
+            st.offset = 0
+            scrollBar:SetValue(0)
+            refreshGuildRoster()
+        end)
+    end
+
+    refreshBtn:SetScript("OnMouseDown", function()
+        requestRosterRefresh(true)
+        refreshGuildRoster()
+    end)
+
+    copyBtn:SetScript("OnMouseDown", function()
+        if (not st.guildName) then
+            statusFooter:SetText("|cff9ba3aeJoin a guild to export a guild summary.|r")
+            return
+        end
+        if (#st.roster == 0) then
+            statusFooter:SetText("|cff9ba3aeNo online members in current view to copy.|r")
+            return
+        end
+        local lines = {
+            string.format("**TacoTip <%s> Online Guild Summary**", st.guildName or "Guild"),
+            string.format("- Online Shown: %d | Avg GS: %s | Avg iLvl: %s",
+                #st.roster, kpiAvgGsVal:GetText() or "--", kpiAvgIlvlVal:GetText() or "--"),
+        }
+        for i = 1, #st.roster do
+            local d = st.roster[i]
+            lines[#lines + 1] = string.format("- [Lv.%d %s] %s (%s) — GS: %s | iLvl: %.1f | %s",
+                d.level or 0, d.rankName or "-", d.name or "Unknown", d.zone or "-",
+                d.gs > 0 and dashFmtComma(d.gs) or "--", d.ilvl or 0, d.statusPlain or "Online")
+        end
+        dashShowCopySummaryModal(frame, st.popup, "|cffa8ff28Online Guild Summary (Press Ctrl+C to Copy)|r", lines)
+    end)
+
+    scrollBar:SetScript("OnValueChanged", function(_, value)
+        st.offset = math.floor(value + 0.5)
+        renderRows()
+    end)
+    listFrame:EnableMouseWheel(true)
+    listFrame:SetScript("OnMouseWheel", function(_, delta)
+        local maxScroll = math.max(0, #st.roster - st.visible)
+        st.offset = math.max(0, math.min(maxScroll, st.offset - delta))
+        scrollBar:SetValue(st.offset)
+    end)
+
+    guildContainer.Refresh = refreshGuildRoster
+    return guildContainer
 end
 
 local function createDashboard()
@@ -3939,11 +5179,11 @@ local function createDashboard()
     local allSearchItems = {}
     local syncControls = {}
     local orderedCategoryIds = {
-        "general", "units", "appearance", "portrait", "positioning", "character", "progression", "raid", "diagnostics",
-        "community", "reset"
+        "general", "units", "appearance", "portrait", "positioning", "character", "progression", "raid", "guild",
+        "diagnostics", "community", "reset"
     }
     if (hasExtras) then
-        tinsert(orderedCategoryIds, 9, "extras")
+        tinsert(orderedCategoryIds, 10, "extras")
     end
 
     local applySearch
@@ -3985,6 +5225,7 @@ local function createDashboard()
         if (id == "extras" and frame.RefreshEmbeddedLeaderboard) then frame:RefreshEmbeddedLeaderboard() end
         if (id == "progression" and frame.RefreshProgression) then frame:RefreshProgression() end
         if (id == "raid" and frame.RefreshRaidAudit) then frame:RefreshRaidAudit() end
+        if (id == "guild" and frame.RefreshGuildRoster) then frame:RefreshGuildRoster() end
     end
     frame.SelectTab = function(_, id)
         if (id == "leaderboard" and tabs.extras) then
@@ -6230,11 +7471,50 @@ local function createDashboard()
     end
 
     -- ========================================================================
-    -- Tab 9: Realm Leaderboard (Only when TacoTip_Extras is installed and loaded)
+    -- Tab 9: Online Guild Roster (/tt guild)
+    -- ========================================================================
+    do
+        local _, guildChild = createScrollCategory("guild", "Guild", "Guild Roster (Online)",
+            "Live online guild GearScore, item level, rank, zone, and readiness overview.", 9)
+        local guildPanel = buildGuildRosterPanel(guildChild, frame, DASH_CARD_W)
+        frame.RefreshGuildRoster = function()
+            if (guildPanel and guildPanel.Refresh) then
+                guildPanel.Refresh()
+            end
+        end
+        local gy = registerRow(guildChild, guildPanel, "guild", 0, 492)
+        tabDefaultHeights.guild = math.abs(gy) + 20
+        guildChild:SetHeight(tabDefaultHeights.guild)
+    end
+
+    do
+        local guildRefreshPending = false
+        TT.RefreshGuildDashboard = function()
+            if (not frame:IsShown() or frame.activeTab ~= "guild" or not frame.RefreshGuildRoster) then
+                return
+            end
+            if (guildRefreshPending) then return end
+            local timerAfter = _G.C_Timer and _G.C_Timer.After
+            if (type(timerAfter) == "function") then
+                guildRefreshPending = true
+                pcall(timerAfter, 0.35, function()
+                    guildRefreshPending = false
+                    if (frame:IsShown() and frame.activeTab == "guild" and frame.RefreshGuildRoster) then
+                        frame:RefreshGuildRoster()
+                    end
+                end)
+            else
+                frame:RefreshGuildRoster()
+            end
+        end
+    end
+
+    -- ========================================================================
+    -- Tab 10: Realm Leaderboard (Only when TacoTip_Extras is installed and loaded)
     -- ========================================================================
     if (hasExtras) then
         local _, extrasChild = createScrollCategory("extras", "Leaderboard", "Realm Leaderboard",
-            "Server-wide GearScore rankings, peer-to-peer sync, and TacoTip Extras auditing.", 9)
+            "Server-wide GearScore rankings, peer-to-peer sync, and TacoTip Extras auditing.", 10)
         local ey = 0
 
         local noticeExtras = createNoticeBox(extrasChild, "|cffb4e634[CONNECTED]|r",
@@ -7098,6 +8378,29 @@ end
 
 local whatsNewFrame
 local WHATS_NEW_RELEASES = {
+    {
+        version = "1.2.6",
+        date = "2026-12-17",
+        headline = "Online Guild Roster (/tt guild) & Enterprise Raid Audit",
+        summary = "Added a lazy, online-only Guild Roster dashboard tab (/tt guild) and upgraded Raid Audit (/tt raid) with subgroup tags, Tier Set counters, armor-type distribution, and consumables checks.",
+        items = {
+            {
+                tag = "FEAT",
+                title = "Online-Only Guild Roster Tab (/tt guild)",
+                desc = "Scans only online guild members without touching Guild UI offline settings, with Forever regional-name safety, Max Level & search filters, Officer Note gating, and Discord export.",
+            },
+            {
+                tag = "FEAT",
+                title = "Raid Audit: Tier Sets, Subgroups, Armor & Consumables",
+                desc = "Added raid subgroup badges, PUG tags, native C_Item.GetItemSetInfo Tier Set counters, Needs Audit filter, armor distribution, out-of-combat Flask/Food checks, and accurate avg iLvl.",
+            },
+            {
+                tag = "OPT",
+                title = "Cached-Item Skip During Inspect Retries",
+                desc = "LibForeverInspector skips already-cached items via C_Item.IsItemDataCachedByID during incomplete retry pre-warming.",
+            },
+        },
+    },
     {
         version = "1.2.5",
         date = "2026-12-16",
