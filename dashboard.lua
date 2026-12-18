@@ -2063,6 +2063,19 @@ local function dashFormatMemberName(rawName, localRealm, isForeverNames)
     local left, right = cleaned:match("^(.-)%-(.-)$")
     if (left and left ~= "") then
         if (isForeverNames) then
+            -- WoW Forever (Camelot): names are "FirstName Surname" (or "FirstName-Surname"),
+            -- or "FirstName Surname-RealmName". Never strip a surname after "-".
+            if (left:find("%s")) then
+                return left, right, left
+            end
+            if (right and right ~= "") then
+                local consts = rawget(_G, "Constants")
+                local sepTbl = type(consts) == "table" and consts.CharacterNameSeparatorConsts or nil
+                local sep = (type(sepTbl) == "table" and type(sepTbl.CHARACTERNAME_SURNAME_SEPARATOR) == "string"
+                    and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR ~= "") and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR or " "
+                local full = left .. sep .. right
+                return full, nil, full
+            end
             return left, nil, left
         end
         if (right and right ~= "" and localRealm and localRealm ~= ""
@@ -2449,6 +2462,7 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
         local name = nil
         ---@type string?
         local realmPart = nil
+        local isForeverNames = dashIsForeverRegionalNames()
         if (type(_G.UnitName) == "function") then
             local okN, uN, uR = pcall(_G.UnitName, unit)
             if (okN) then
@@ -2457,7 +2471,21 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
             end
         end
         name = name or "Unknown"
-        local whisperTarget = (realmPart and not dashIsForeverRegionalNames()) and (name .. "-" .. realmPart) or name
+        local whisperTarget = name
+        if (realmPart) then
+            if (isForeverNames) then
+                local consts = rawget(_G, "Constants")
+                local sepTbl = type(consts) == "table" and consts.CharacterNameSeparatorConsts or nil
+                local sep = (type(sepTbl) == "table" and type(sepTbl.CHARACTERNAME_SURNAME_SEPARATOR) == "string"
+                    and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR ~= "") and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR or " "
+                if (not name:find(sep, 1, true) and not name:find("-", 1, true)) then
+                    name = name .. sep .. realmPart
+                end
+                whisperTarget = name
+            else
+                whisperTarget = name .. "-" .. realmPart
+            end
+        end
         ---@type string?
         local classDisplay = nil
         ---@type string?
@@ -8393,18 +8421,18 @@ local WHATS_NEW_RELEASES = {
         items = {
             {
                 tag = "FIX",
-                title = "Dashboard Sidebar & Per-Character Progression",
-                desc = "Fixed bottom utility tabs overlapping Guild/Leaderboard when Extras is loaded, isolated Progression records per character (including Forever regional names without realm), and added debounced/retried gear snapshotting on equipment swaps.",
+                title = "Dashboard Sidebar, Progression & Forever Two-Name Identity",
+                desc = "Fixed bottom utility tabs overlapping Guild/Leaderboard when Extras is loaded, isolated Progression per character with safe legacy migration, preserved Forever FirstName Surname names via RegionalUniqueNamesEnabled(), and added debounced/retried gear snapshotting.",
             },
             {
                 tag = "PERF",
                 title = "Inspect Pipeline & Zero-Delay Hover Popups",
-                desc = "Eliminated double-fired manual inspect hooks, deduplicated in-flight inspects, prevented preempted background scans from clobbering active inspects, and bypassed the 0.25s debounce on first GearScore completion.",
+                desc = "Fixed manual inspect trigger dedup ordering, deduplicated in-flight inspects, protected active inspects from preempted background scans, and bypassed the 0.25s debounce on first GearScore completion.",
             },
             {
                 tag = "FIX",
                 title = "Forever Secret-Value & Performance Hardening",
-                desc = "Guarded owner.unit, Forever trait rank reads, lastInspectGUID, and gearscore.lua unit/class checks against secret values; disarmed MouseAnchor OnUpdate when hidden; and unified shared item-load throttling.",
+                desc = "Guarded owner.unit, Forever trait rank reads, lastInspectGUID, cacheUnitData uName, and gearscore.lua unit/class checks against secret values; disarmed MouseAnchor OnUpdate when hidden; and unified shared item-load throttling.",
             },
         },
     },

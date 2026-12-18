@@ -1032,12 +1032,13 @@ processQueue = function()
                 noteProbeOutcome(outcome, now)
             end
             local retries = (item.throttleRetries or 0) + 1
-            if retries >= 4 then
+            if retries >= 6 then
                 table.remove(sendQueue, chosenIdx)
                 countOutcome("dropped")
             else
                 item.throttleRetries = retries
-                local nextAt = now + THROTTLE_INTERVAL
+                local backoff = THROTTLE_INTERVAL * math.min(2 ^ (retries - 1), 8)
+                local nextAt = now + backoff
                 item.retryAfter = nextAt
                 transportRetryAfter[ct] = nextAt
                 countOutcome("requeued")
@@ -1249,21 +1250,58 @@ local function recordIsSameRealm(record)
         end
     end
 
+    local localRealm = nil
     local getNormRealm = rawget(_G, "GetNormalizedRealmName")
-    local localRealm = (type(getNormRealm) == "function" and getNormRealm())
-        or (rawget(_G, "GetRealmName") and _G.GetRealmName()) or nil
+    if type(getNormRealm) == "function" then
+        local okNR, nr = pcall(getNormRealm)
+        if okNR and not Core.IsSecretValue(nr) and type(nr) == "string" and nr ~= "" then
+            localRealm = nr
+        end
+    end
+    if not localRealm then
+        local getRealm = rawget(_G, "GetRealmName")
+        if type(getRealm) == "function" then
+            local okR, r = pcall(getRealm)
+            if okR and not Core.IsSecretValue(r) and type(r) == "string" and r ~= "" then
+                localRealm = r
+            end
+        end
+    end
+
+    local regionalNames = false
+    local regFn = rawget(_G, "RegionalUniqueNamesEnabled")
+    if type(regFn) == "function" then
+        local okReg, isReg = pcall(regFn)
+        regionalNames = (okReg and not Core.IsSecretValue(isReg) and isReg == true)
+    end
 
     if unit then
         local uName = rawget(_G, "UnitName")
         local targetName = nil
         local targetRealm = nil
         if type(uName) == "function" then
-            local okName, name, realm = pcall(uName, unit)
-            if okName and not Core.IsSecretValue(realm) and type(realm) == "string" and realm ~= "" then
-                targetRealm = realm
-            end
+            local okName, name, second = pcall(uName, unit)
             if okName and not Core.IsSecretValue(name) and type(name) == "string" and name ~= "" then
-                targetName = name
+                if regionalNames then
+                    -- WoW Forever (Camelot): 2nd UnitName return is surname, not realm.
+                    local consts = rawget(_G, "Constants")
+                    local sepTbl = type(consts) == "table" and consts.CharacterNameSeparatorConsts or nil
+                    local sep = (type(sepTbl) == "table" and type(sepTbl.CHARACTERNAME_SURNAME_SEPARATOR) == "string"
+                        and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR ~= "") and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR or " "
+                    if not Core.IsSecretValue(second) and type(second) == "string" and second ~= ""
+                        and not name:find(sep, 1, true) and not name:find("-", 1, true) then
+                        targetName = name .. sep .. second
+                    else
+                        targetName = name
+                    end
+                else
+                    targetName = name
+                    if not Core.IsSecretValue(second) and type(second) == "string" and second ~= "" then
+                        targetRealm = second
+                    end
+                end
+            elseif not regionalNames and okName and not Core.IsSecretValue(second) and type(second) == "string" and second ~= "" then
+                targetRealm = second
             end
         end
         if not targetName and type(record.name) == "string" and record.name ~= "" and record.name ~= "Unknown" then
@@ -1773,9 +1811,39 @@ local function isOwnSender(sender)
     if type(uName) ~= "function" then
         return false
     end
-    local okName, myName, myRealm = pcall(uName, "player")
+    local okName, myName, mySecond = pcall(uName, "player")
     if not okName or type(myName) ~= "string" or Core.IsSecretValue(myName) or myName == "" then
         return false
+    end
+    local regionalNames = false
+    local regFn = rawget(_G, "RegionalUniqueNamesEnabled")
+    if type(regFn) == "function" then
+        local okReg, isReg = pcall(regFn)
+        regionalNames = (okReg and not Core.IsSecretValue(isReg) and isReg == true)
+    end
+    if regionalNames then
+        -- WoW Forever (Camelot): UnitName("player") returns (firstName, surname).
+        -- Sender may be "FirstName Surname", "FirstName-Surname", or "FirstName Surname-Realm".
+        local consts = rawget(_G, "Constants")
+        local sepTbl = type(consts) == "table" and consts.CharacterNameSeparatorConsts or nil
+        local sep = (type(sepTbl) == "table" and type(sepTbl.CHARACTERNAME_SURNAME_SEPARATOR) == "string"
+            and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR ~= "") and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR or " "
+        local mySurname = (type(mySecond) == "string" and not Core.IsSecretValue(mySecond) and mySecond ~= "")
+            and mySecond or nil
+        if mySurname and not myName:find(sep, 1, true) and not myName:find("-", 1, true) then
+            local fullSpace = myName .. sep .. mySurname
+            local fullDash = myName .. "-" .. mySurname
+            if sender == fullSpace or sender == fullDash then
+                return true
+            end
+            local left = sender:match("^([^%-]+)%-.+$")
+            if left == fullSpace then
+                return true
+            end
+            return false
+        end
+        local left = sender:match("^([^%-]+)%-.+$")
+        return sender == myName or left == myName
     end
     local shortSender = sender:match("^([^%-]+)%-?") or sender
     if shortSender ~= myName then
@@ -1785,8 +1853,8 @@ local function isOwnSender(sender)
     if not senderRealm or senderRealm == "" then
         return true
     end
-    if type(myRealm) == "string" and not Core.IsSecretValue(myRealm) and myRealm ~= "" then
-        return senderRealm == myRealm
+    if type(mySecond) == "string" and not Core.IsSecretValue(mySecond) and mySecond ~= "" then
+        return senderRealm == mySecond
     end
     local getNormRealm = rawget(_G, "GetNormalizedRealmName")
     local localRealm = (type(getNormRealm) == "function" and getNormRealm()) or nil
@@ -1832,8 +1900,12 @@ local function noteQueryAnswered(sender, requestId, now)
     recentQueryKeys[key] = now
 end
 
+local pendingCombatQuery = nil
+local pendingCombatGear = nil
+
 local function respondToQuery(requestId, chatType, sender)
     if isInCombatLockdown() then
+        pendingCombatQuery = { requestId = requestId, chatType = chatType, sender = sender }
         return false
     end
     if isOwnSender(sender) then
@@ -2186,6 +2258,7 @@ end
 -- bucket, so a G storm can never suppress rank sync.
 local function respondToGear(requestId, chatType, sender, guid)
     if isInCombatLockdown() then
+        pendingCombatGear = { requestId = requestId, chatType = chatType, sender = sender, guid = guid }
         return false
     end
     requestId = (type(requestId) == "string" and not Core.IsSecretValue(requestId) and requestId or ""):sub(1, 8)
@@ -2821,6 +2894,20 @@ local function onEvent(_, event, arg1, arg2, arg3, arg4)
         if type(_G.IsInGuild) == "function" and _G.IsInGuild() then
             syncNow()
         end
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        if pendingCombatQuery then
+            local q = pendingCombatQuery
+            pendingCombatQuery = nil
+            respondToQuery(q.requestId, q.chatType, q.sender)
+        end
+        if pendingCombatGear then
+            local g = pendingCombatGear
+            pendingCombatGear = nil
+            respondToGear(g.requestId, g.chatType, g.sender, g.guid)
+        end
+        if #deferredInspectBroadcasts > 0 then
+            scheduleDeferredInspectFlush(0)
+        end
     elseif event == "CHAT_MSG_CHANNEL_NOTICE" or event == "CHANNEL_UI_UPDATE" then
         local nowSup = getClock()
         if nowSup <= 0 or lastChannelSuppressAt <= 0 or (nowSup - lastChannelSuppressAt) >= 1.0 then
@@ -2864,6 +2951,9 @@ if syncFrame then
     end)
     syncFrame:RegisterEvent("CHAT_MSG_CHANNEL_NOTICE")
     syncFrame:RegisterEvent("CHANNEL_UI_UPDATE")
+    pcall(function()
+        syncFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+    end)
     syncFrame:SetScript("OnEvent", onEvent)
     if #sendQueue > 0 then
         armQueueDriver()
