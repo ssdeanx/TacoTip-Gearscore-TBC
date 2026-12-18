@@ -246,6 +246,13 @@ function TT:GetTrophyDefinitions()
     return TROPHY_DEFINITIONS
 end
 
+local function extractItemSignatureFromLink(link)
+    if (type(link) ~= "string" or isSecretValue(link) or link == "") then
+        return nil
+    end
+    return link:match("item:(%d+:%d*:%d*:%d*:%d*:%d*:%-?%d*)") or link:match("item:(%d+)")
+end
+
 local function matchesPlayerEquippedSnapshot(rec)
     if (type(rec) ~= "table" or type(rec.snapshots) ~= "table") then
         return false
@@ -257,24 +264,26 @@ local function matchesPlayerEquippedSnapshot(rec)
     local totalSnapSlots = 0
     local matchedSlots = 0
     local distinctMatched = 0
-    local seenMatchedLinks = {}
+    local seenMatchedSigs = {}
     for _, slotID in ipairs(GEAR_SLOTS_ORDERED) do
         local snap = rec.snapshots[slotID]
-        if (type(snap) == "table" and type(snap.link) == "string" and snap.link ~= "") then
+        local snapSig = type(snap) == "table" and extractItemSignatureFromLink(snap.link) or nil
+        if (snapSig) then
             totalSnapSlots = totalSnapSlots + 1
             local ok, liveLink = pcall(getLink, "player", slotID)
-            if (ok and type(liveLink) == "string" and not isSecretValue(liveLink) and safeEquals(liveLink, snap.link)) then
+            local liveSig = ok and extractItemSignatureFromLink(liveLink) or nil
+            if (liveSig and liveSig == snapSig) then
                 matchedSlots = matchedSlots + 1
-                if (not seenMatchedLinks[liveLink]) then
-                    seenMatchedLinks[liveLink] = true
+                if (not seenMatchedSigs[liveSig]) then
+                    seenMatchedSigs[liveSig] = true
                     distinctMatched = distinctMatched + 1
                 end
             end
         end
     end
-    -- Require at least 2 matching slots, at least 2 DISTINCT matching item links,
-    -- and at least half of snapped slots so duplicate rings/heirlooms can never
-    -- transfer another character's progression.
+    -- Require at least 2 matching slots, at least 2 DISTINCT matching item signatures
+    -- (itemID:enchant:gems:suffix, ignoring linkLevel/specID), and at least half of
+    -- snapped slots so level/spec link changes still match without colliding across variants.
     return totalSnapSlots >= 2 and matchedSlots >= 2 and distinctMatched >= 2 and (matchedSlots * 2) >= totalSnapSlots
 end
 

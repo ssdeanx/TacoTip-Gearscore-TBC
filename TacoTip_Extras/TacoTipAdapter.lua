@@ -2087,7 +2087,9 @@ local function acquireLease()
 end
 
 local runtimeCapMemoAt = -1
+---@type boolean?
 local runtimeCapMemoValid = nil
+---@type string?
 local runtimeCapMemoReason = nil
 
 local function auditLease()

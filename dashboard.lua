@@ -1421,11 +1421,11 @@ local function buildDashboardLeaderboard(parent, frame, cardWidth, helpers)
 
         local dbTab = (currentTab == "guild") and "all" or currentTab
         local rawList = rankDB.GetLeaderboard(nil, dbTab, currentClassFilter, searchQuery, nil)
-        -- GetLeaderboard returns RankDB's live cached GS-ordered list of
-        -- live records: copy the list before sorting so the DB's order is
-        -- never mutated (RankBrowser copies the same way). Records
-        -- themselves stay untouched -- ranks are computed at render time.
-        cachedLeaderboardList = {}
+        -- GetLeaderboard returns RankDB's live cached GS-ordered list which
+        -- BuildSortedIndices wipes in place; copy into a dashboard-owned
+        -- array (reusing cachedLeaderboardList to avoid 42k-entry allocations).
+        local prevLen = #cachedLeaderboardList
+        local writeCount = 0
         if (type(rawList) == "table") then
             if (currentTab == "guild") then
                 local apiGuild = rawget(_G, "GetGuildInfo")
@@ -1440,13 +1440,20 @@ local function buildDashboardLeaderboard(parent, frame, cardWidth, helpers)
                     for i = 1, #rawList do
                         local r = rawList[i]
                         if (type(r) == "table" and type(r.guild) == "string" and string.lower(r.guild) == pGuild) then
-                            cachedLeaderboardList[#cachedLeaderboardList + 1] = r
+                            writeCount = writeCount + 1
+                            cachedLeaderboardList[writeCount] = r
                         end
                     end
                 end
             else
-                for i = 1, #rawList do cachedLeaderboardList[i] = rawList[i] end
+                for i = 1, #rawList do
+                    cachedLeaderboardList[i] = rawList[i]
+                end
+                writeCount = #rawList
             end
+        end
+        for i = writeCount + 1, prevLen do
+            cachedLeaderboardList[i] = nil
         end
         local viewTotal = #cachedLeaderboardList
         -- GetLeaderboard's second return is the FILTERED count on filtered
@@ -1460,14 +1467,24 @@ local function buildDashboardLeaderboard(parent, frame, cardWidth, helpers)
         viewBestGS = 1
         local topEntry = nil
         local myGUID = playerGUID()
-        for idx = 1, viewTotal do
-            local entry = cachedLeaderboardList[idx]
-            local gsV = tonumber(entry.gs) or 0
-            if (gsV > viewBestGS) then
-                viewBestGS = gsV
+        if (viewTotal > 0 and currentSort == "gs") then
+            -- RankDB.GetLeaderboard returns entries sorted descending by GS:
+            -- O(1) top lookup instead of scanning 42,000 entries.
+            topEntry = cachedLeaderboardList[1]
+            local topGS = tonumber(topEntry and topEntry.gs) or 0
+            if (topGS > viewBestGS) then
+                viewBestGS = topGS
             end
-            if (not topEntry or gsV > (tonumber(topEntry.gs) or 0)) then
-                topEntry = entry
+        else
+            for idx = 1, viewTotal do
+                local entry = cachedLeaderboardList[idx]
+                local gsV = tonumber(entry.gs) or 0
+                if (gsV > viewBestGS) then
+                    viewBestGS = gsV
+                end
+                if (not topEntry or gsV > (tonumber(topEntry.gs) or 0)) then
+                    topEntry = entry
+                end
             end
         end
 
@@ -1487,11 +1504,33 @@ local function buildDashboardLeaderboard(parent, frame, cardWidth, helpers)
         end
 
         myListIndex = nil
-        if (myGUID) then
-            for idx = 1, viewTotal do
-                if (cachedLeaderboardList[idx].guid == myGUID) then
-                    myListIndex = idx
-                    break
+        if (myGUID and viewTotal > 0) then
+            -- O(1) fast-path via RankDB's cached rank lookup for unfiltered GS views.
+            if (currentSort == "gs" and currentTab ~= "guild" and searchQuery == ""
+                    and type(rankDB.GetPlayerRank) == "function") then
+                local okR, ov, fac, cls = pcall(rankDB.GetPlayerRank, myGUID)
+                if (okR) then
+                    ---@type number?
+                    local cand = nil
+                    if (currentClassFilter ~= "ALL") then
+                        if (currentTab == "all") then cand = cls end
+                    elseif (currentTab == "all") then
+                        cand = ov
+                    elseif (currentTab == "alliance" or currentTab == "horde") then
+                        cand = fac
+                    end
+                    if (type(cand) == "number" and cachedLeaderboardList[cand]
+                            and cachedLeaderboardList[cand].guid == myGUID) then
+                        myListIndex = cand
+                    end
+                end
+            end
+            if (not myListIndex) then
+                for idx = 1, viewTotal do
+                    if (cachedLeaderboardList[idx].guid == myGUID) then
+                        myListIndex = idx
+                        break
+                    end
                 end
             end
         end

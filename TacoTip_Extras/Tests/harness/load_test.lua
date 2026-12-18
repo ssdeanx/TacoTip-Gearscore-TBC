@@ -15695,8 +15695,9 @@ end)()
         rawset(REALG, "GetRealmName", function() return "" end)
         rawset(REALG, "GetNormalizedRealmName", function() return "" end)
         rawset(REALG, "GetRealmID", function() return 4620 end)
+        -- Different shard GUID prefix on same GetRealmID() server still migrates all sharded entries
         rawset(REALG, "UnitGUID", function(u)
-            if u == "player" then return "Player-4620-00ABCDEF" end
+            if u == "player" then return "Player-6123-00ABCDEF" end
             return nil
         end)
         local rootDB = rawget(REALG, "TacoTipExtrasDB")
@@ -15709,22 +15710,27 @@ end)()
                     class = "MAGE", classID = 8, level = 60, gs = 900, ilvl = 65, timestamp = 1700000000,
                 },
                 ["Player-4621-00999999"] = {
-                    guid = "Player-4621-00999999", name = "OtherServer", faction = "Horde",
+                    guid = "Player-4621-00999999", name = "ShardedPeer", faction = "Horde",
                     class = "WARRIOR", classID = 1, level = 60, gs = 800, ilvl = 60, timestamp = 1700000000,
                 },
             }
         end
         local migratedRec = RankDB.GetRecord("Player-4620-00ABCDEF")
+        local shardedPeerRec = RankDB.GetRecord("Player-4621-00999999")
         local dbAfter = rawget(REALG, "TacoTipExtrasDB")
         check(migratedRec ~= nil and migratedRec.name == "LegacySelf"
+            and shardedPeerRec ~= nil and shardedPeerRec.name == "ShardedPeer"
             and type(dbAfter.ranks["Realm-4620"]) == "table"
-            and dbAfter.ranks["Realm-4620"]["Player-4621-00999999"] == nil
-            and type(dbAfter.ranks["DefaultRealm"]) == "table"
-            and type(dbAfter.ranks["DefaultRealm"]["Player-4621-00999999"]) == "table",
-            "v1.4.8 RankDB: Forever migrates only matching serverID GUIDs and leaves other servers in DefaultRealm",
-            "migrated=" .. tostring(migratedRec ~= nil))
+            and dbAfter.ranks["DefaultRealm"] == nil,
+            "v1.4.8 RankDB: Forever migrates all sharded entries from DefaultRealm into Realm-<serverID> and deletes DefaultRealm",
+            "migrated=" .. tostring(migratedRec ~= nil) .. " sharded=" .. tostring(shardedPeerRec ~= nil))
         if type(dbAfter) == "table" and type(dbAfter.ranks) == "table" then
-            dbAfter.ranks["Realm-4620"] = nil
+            dbAfter.ranks["Realm-4620"] = {
+                ["Player-4620-00009999"] = {
+                    guid = "Player-4620-00009999", name = "NewerPeer", faction = "Alliance",
+                    class = "PRIEST", classID = 5, level = 60, gs = 950, ilvl = 68, timestamp = 1700000050,
+                },
+            }
             dbAfter.ranks["Realm-4621"] = nil
             dbAfter.ranks["DefaultRealm"] = {
                 ["Player-4620-00ABCDEF"] = {
@@ -15734,10 +15740,10 @@ end)()
             }
             if type(dbAfter.gear) ~= "table" then dbAfter.gear = {} end
             dbAfter.gear["Realm-4620"] = {
-                ["Player-4620-00009999"] = { items = { [1] = 10001 }, ts = 1700000050 },
+                ["Player-4620-00009999"] = { ids = "1=10001", t = 1700000050 },
             }
             dbAfter.gear["DefaultRealm"] = {
-                ["Player-4620-00ABCDEF"] = { items = { [1] = 10002 }, ts = 1700000001 },
+                ["Player-4620-00ABCDEF"] = { ids = "1=10002", t = 1700000001 },
             }
             if type(dbAfter.selfProfile) ~= "table" then dbAfter.selfProfile = {} end
             dbAfter.selfProfile["Realm-4620"] = nil
@@ -15745,25 +15751,11 @@ end)()
                 ["Player-4620-00ABCDEF"] = { t = 1700000001, derived = { str = 50 } },
             }
         end
-        -- First lookup lacks UnitGUID("player"): creates Realm-4620 without migrating.
-        rawset(REALG, "UnitGUID", function() return nil end)
-        local earlyRec = RankDB.GetRecord("Player-4620-00ABCDEF")
-        local createdDest = type(dbAfter.ranks["Realm-4620"]) == "table"
-        local keptLegacy = type(dbAfter.ranks["DefaultRealm"]) == "table"
-        -- Even if a newer peer record is stored before GUID appears, migration must recover legacy rows.
-        dbAfter.ranks["Realm-4620"]["Player-4620-00009999"] = {
-            guid = "Player-4620-00009999", name = "NewerPeer", faction = "Alliance",
-            class = "PRIEST", classID = 5, level = 60, gs = 950, ilvl = 68, timestamp = 1700000050,
-        }
-        -- Now UnitGUID("player") becomes available; explicit foreign realm must NOT trigger migration.
-        rawset(REALG, "UnitGUID", function(u)
-            if u == "player" then return "Player-4620-00ABCDEF" end
-            return nil
-        end)
+        -- Explicit foreign realm must NOT trigger migration into Realm-4621.
         local foreignRec = RankDB.GetRecord("Player-4620-00ABCDEF", "Realm-4621")
         local foreignSkipped = (foreignRec == nil and type(dbAfter.ranks["DefaultRealm"]) == "table")
-        -- Calling GetRecord for the player's own realm recovers legacy record even though Realm-4620 already exists.
-        local delayedRec = RankDB.GetRecord("Player-4620-00ABCDEF")
+        -- Calling GetRecord for own realm heals split DefaultRealm + Realm-4620 without losing NewerPeer.
+        local healedRec = RankDB.GetRecord("Player-4620-00ABCDEF")
         local keptNewerPeer = type(dbAfter.ranks["Realm-4620"]["Player-4620-00009999"]) == "table"
         local gearMerged = type(dbAfter.gear["Realm-4620"]["Player-4620-00ABCDEF"]) == "table"
             and type(dbAfter.gear["Realm-4620"]["Player-4620-00009999"]) == "table"
@@ -15771,17 +15763,16 @@ end)()
         local selfProfileMoved = type(dbAfter.selfProfile["Realm-4620"]) == "table"
             and type(dbAfter.selfProfile["Realm-4620"]["Player-4620-00ABCDEF"]) == "table"
             and dbAfter.selfProfile["DefaultRealm"] == nil
-        check(earlyRec == nil and createdDest and keptLegacy and foreignSkipped
-            and delayedRec ~= nil and delayedRec.name == "LegacyDelayed"
+        check(foreignSkipped
+            and healedRec ~= nil and healedRec.name == "LegacyDelayed"
             and dbAfter.ranks["DefaultRealm"] == nil and keptNewerPeer
             and gearMerged and selfProfileMoved,
-            "v1.4.8 RankDB: GetRecord recovers DefaultRealm after GUID arrives even when Realm-<serverID> exists",
-            "early=" .. tostring(earlyRec ~= nil) .. " created=" .. tostring(createdDest)
-                .. " keptLegacy=" .. tostring(keptLegacy) .. " foreignSkipped=" .. tostring(foreignSkipped)
-                .. " delayed=" .. tostring(delayedRec ~= nil) .. " keptNewer=" .. tostring(keptNewerPeer)
+            "v1.4.8 RankDB: GetRecord heals split DefaultRealm + Realm-<serverID> without touching foreign realm",
+            "foreignSkipped=" .. tostring(foreignSkipped)
+                .. " healed=" .. tostring(healedRec ~= nil) .. " keptNewer=" .. tostring(keptNewerPeer)
                 .. " gearMerged=" .. tostring(gearMerged) .. " selfProfile=" .. tostring(selfProfileMoved))
-        -- Independent selfProfile migration when ranks["DefaultRealm"] has no row for myGUID,
-        -- invoked directly through GetSelfProfile (without calling getDB first).
+
+        -- Independent selfProfile migration via GetSelfProfile (without calling getDB first).
         if type(dbAfter) == "table" then
             dbAfter.ranks["DefaultRealm"] = nil
             dbAfter.selfProfile["Realm-4620"] = nil
@@ -15808,38 +15799,26 @@ end)()
                 "v1.4.8 RankDB: GetGear migrates gear.DefaultRealm directly without getDB",
                 "gearDirect=" .. tostring(gearDirect))
 
-            -- Merging newer/richer legacy rank row preserves newer legacy gs AND richer dest fields.
+            -- Merging newer/richer legacy rank row preserves newer legacy gs AND richer dest fields,
+            -- and clears DefaultRealm completely so subsequent calls never scan legacyTbl again.
+            local freshTs = (type(REALG.GetServerTime) == "function" and REALG.GetServerTime()) or 1700000500
             dbAfter.ranks["Realm-4620"] = {
                 ["Player-4620-00ABCDEF"] = {
                     guid = "Player-4620-00ABCDEF", name = "MergeHero", faction = "Alliance",
                     class = "MAGE", classID = 8, level = 60, gs = 900, ilvl = 65,
-                    peakGs = 1200, guild = "KeepGuild", timestamp = 1700000100,
+                    peakGs = 1200, guild = "KeepGuild", timestamp = freshTs - 100,
                 },
             }
-            dbAfter.ranks["DefaultRealm"] = {
+            local legacyTbl = {
                 ["Player-4620-00ABCDEF"] = {
                     guid = "Player-4620-00ABCDEF", name = "MergeHero", faction = "Alliance",
                     class = "MAGE", classID = 8, level = 60, gs = 1050, ilvl = 70,
-                    peakGs = 1050, guild = "", timestamp = 1700000200,
+                    peakGs = 1050, guild = "", timestamp = freshTs,
                 },
-            }
-            local mergedRec = RankDB.GetRecord("Player-4620-00ABCDEF")
-            check(type(mergedRec) == "table"
-                and mergedRec.gs == 1050 and mergedRec.timestamp == 1700000200
-                and mergedRec.peakGs == 1200 and mergedRec.guild == "KeepGuild"
-                and dbAfter.ranks["DefaultRealm"] == nil,
-                "v1.4.8 RankDB: legacy migration merges newer legacy timestamp with richer dest fields",
-                "gs=" .. tostring(mergedRec and mergedRec.gs)
-                    .. " peak=" .. tostring(mergedRec and mergedRec.peakGs)
-                    .. " guild=" .. tostring(mergedRec and mergedRec.guild))
-
-            -- Lingering non-matching DefaultRealm rows must be scanned ONLY ONCE per table reference
-            -- (assert directly on pairs(legacyTbl) traversals, not UnitGUID as a proxy),
-            -- and in-place additions for matching GUIDs still resolve in O(1) without rescanning.
-            local legacyTbl = {
-                ["Player-4621-00999999"] = {
-                    guid = "Player-4621-00999999", name = "OtherShard", faction = "Horde",
-                    class = "WARRIOR", classID = 1, level = 60, gs = 800, ilvl = 60, timestamp = 1700000000,
+                ["Player-4621-00RANKED"] = {
+                    guid = "Player-4621-00RANKED", name = "RankedSharded", faction = "Alliance",
+                    class = "PALADIN", classID = 2, level = 60, gs = 2500, ilvl = 90,
+                    timestamp = freshTs,
                 },
             }
             dbAfter.ranks["DefaultRealm"] = legacyTbl
@@ -15851,50 +15830,66 @@ end)()
                 end
                 return savedPairs(t)
             end)
-            RankDB.GetRecord("Player-4620-00ABCDEF")
-            local scansAfterFirst = legacyPairsCalls
+            local mergedRec = RankDB.GetRecord("Player-4620-00ABCDEF")
             for _ = 1, 20 do
                 RankDB.GetRecord("Player-4620-00ABCDEF")
             end
-            local scansAfter20 = legacyPairsCalls
-            -- Add a matching-server row IN PLACE into the already-memoized legacyTbl:
-            -- GetRecord must recover it in O(1) WITHOUT triggering another pairs(legacyTbl) scan.
-            legacyTbl["Player-4620-00INPLAC"] = {
-                guid = "Player-4620-00INPLAC", name = "InPlaceHero", faction = "Alliance",
-                class = "PRIEST", classID = 5, level = 60, gs = 1111, ilvl = 72, timestamp = 1700000300,
-            }
-            local inPlaceRec = RankDB.GetRecord("Player-4620-00INPLAC")
-            local scansAfterInPlace = legacyPairsCalls
-            -- Add an in-place row for a GUID that ALREADY exists in Realm-4620 (newer/richer legacy merge)
-            -- and another in-place row queried first via GetPlayerRank (before GetRecord).
-            legacyTbl["Player-4620-00ABCDEF"] = {
-                guid = "Player-4620-00ABCDEF", name = "MergeHero", faction = "Alliance",
-                class = "MAGE", classID = 8, level = 60, gs = 1150, ilvl = 74,
-                peakGs = 1250, timestamp = 1700000400,
-            }
-            local mergedInPlace = RankDB.GetRecord("Player-4620-00ABCDEF")
-            local freshTs = (type(REALG.GetServerTime) == "function" and REALG.GetServerTime()) or 1700000500
-            legacyTbl["Player-4620-00RANKED"] = {
-                guid = "Player-4620-00RANKED", name = "RankedInPlace", faction = "Alliance",
-                class = "PALADIN", classID = 2, level = 60, gs = 2500, ilvl = 90,
-                timestamp = freshTs,
-            }
-            local rOv, rFac, rCls = RankDB.GetPlayerRank("Player-4620-00RANKED")
-            local scansAfterRank = legacyPairsCalls
             rawset(REALG, "pairs", savedPairs)
-            check(scansAfterFirst == 1 and scansAfter20 == 1 and scansAfterInPlace == 1
-                and scansAfterRank == 1
-                and type(inPlaceRec) == "table" and inPlaceRec.name == "InPlaceHero"
-                and legacyTbl["Player-4620-00INPLAC"] == nil
-                and type(mergedInPlace) == "table" and mergedInPlace.gs == 1150
-                and mergedInPlace.peakGs == 1250 and legacyTbl["Player-4620-00ABCDEF"] == nil
-                and rOv == 1 and rFac == 1 and rCls == 1 and legacyTbl["Player-4620-00RANKED"] == nil,
-                "v1.4.8 RankDB: lingering DefaultRealm scans once (pairs=1) and recovers/merges in-place additions across GetRecord & GetPlayerRank in O(1)",
-                "s1=" .. tostring(scansAfterFirst) .. " s20=" .. tostring(scansAfter20)
-                    .. " sInPlace=" .. tostring(scansAfterInPlace) .. " sRank=" .. tostring(scansAfterRank)
-                    .. " inPlace=" .. tostring(inPlaceRec and inPlaceRec.name)
-                    .. " mergedGs=" .. tostring(mergedInPlace and mergedInPlace.gs)
+            local rOv, rFac, rCls = RankDB.GetPlayerRank("Player-4621-00RANKED")
+            check(type(mergedRec) == "table"
+                and mergedRec.gs == 1050 and mergedRec.timestamp == freshTs
+                and mergedRec.peakGs == 1200 and mergedRec.guild == "KeepGuild"
+                and dbAfter.ranks["DefaultRealm"] == nil
+                and legacyPairsCalls == 1
+                and rOv == 1 and rFac == 1 and rCls == 1,
+                "v1.4.8 RankDB: full merge clears DefaultRealm (pairs=1 total) and ranks sharded entries",
+                "gs=" .. tostring(mergedRec and mergedRec.gs)
+                    .. " pairs=" .. tostring(legacyPairsCalls)
                     .. " rOv=" .. tostring(rOv))
+
+            -- Gear slot-level merge across realms + StoreGear + GetTopRecords:
+            dbAfter.gear["DefaultRealm"] = {
+                ["Player-4620-00GEAR01"] = {
+                    t = freshTs,
+                    ids = "1=10099,3=10003",
+                    ench = "3=2503",
+                },
+            }
+            dbAfter.gear["Realm-4620"] = {
+                ["Player-4620-00GEAR01"] = {
+                    t = freshTs - 10,
+                    ids = "1=10001,2=10002",
+                    ench = "1=2501,2=2502",
+                },
+            }
+            local mergedGear = RankDB.GetGear("Player-4620-00GEAR01")
+            check(type(mergedGear) == "table"
+                and mergedGear.ids == "1=10099,2=10002,3=10003"
+                and mergedGear.ench == "2=2502,3=2503"
+                and dbAfter.gear["DefaultRealm"] == nil,
+                "v1.4.8 RankDB: gear migration combines slots from both rows without leaking stale slot-1 enchant",
+                "ids=" .. tostring(mergedGear and mergedGear.ids)
+                    .. " ench=" .. tostring(mergedGear and mergedGear.ench))
+
+            dbAfter.gear["DefaultRealm"] = {
+                ["Player-4620-00GEAR02"] = {
+                    t = freshTs - 5,
+                    ids = "1=20001,2=20002",
+                },
+            }
+            RankDB.StoreGear("Player-4620-00GEAR02", freshTs, "3=20003")
+            local storedGear = RankDB.GetGear("Player-4620-00GEAR02")
+            check(type(storedGear) == "table"
+                and storedGear.ids == "1=20001,2=20002,3=20003"
+                and dbAfter.gear["DefaultRealm"] == nil,
+                "v1.4.8 RankDB: StoreGear migrates DefaultRealm before merging partial update",
+                "ids=" .. tostring(storedGear and storedGear.ids))
+
+            local topList = RankDB.GetTopRecords(3)
+            check(type(topList) == "table" and #topList >= 1
+                and topList[1].guid == "Player-4621-00RANKED",
+                "v1.4.8 RankDB: GetTopRecords returns highest ranked record cleanly",
+                "top1=" .. tostring(topList and topList[1] and topList[1].guid))
         end
         if type(dbAfter) == "table" then
             if type(dbAfter.ranks) == "table" then

@@ -362,8 +362,52 @@ local RANK_MAX_FIELDS = {
     honorKills = true,
     dishonorableKills = true,
     lastWeekStanding = true,
+    achievements = true,
     achievementPoints = true,
 }
+
+local function parseGearSlotPairs(run)
+    local map = {}
+    if type(run) ~= "string" or Core.IsSecretValue(run) or run == "" then
+        return map
+    end
+    for pair in run:gmatch("[^,]+") do
+        local slotText, valText = pair:match("^(%d+)=(.+)$")
+        local slot = tonumber(slotText)
+        if slot and valText and valText ~= "" and map[slot] == nil then
+            map[slot] = valText
+        end
+    end
+    return map
+end
+
+local function formatGearSlotPairs(map)
+    local ordered = {}
+    for _, slot in ipairs(RankDB.GEAR_SLOTS) do
+        if map[slot] ~= nil then
+            ordered[#ordered + 1] = slot .. "=" .. map[slot]
+        end
+    end
+    if #ordered == 0 then
+        return nil
+    end
+    return table.concat(ordered, ",")
+end
+
+local function mergeGearExtraRun(primaryRun, secondaryRun, allowSecondarySlot)
+    local pMap = parseGearSlotPairs(primaryRun)
+    local sMap = parseGearSlotPairs(secondaryRun)
+    local merged = {}
+    for slot, val in pairs(sMap) do
+        if allowSecondarySlot[slot] then
+            merged[slot] = val
+        end
+    end
+    for slot, val in pairs(pMap) do
+        merged[slot] = val
+    end
+    return formatGearSlotPairs(merged)
+end
 
 local function mergeLegacyRow(section, destRow, legacyRow)
     if type(destRow) ~= "table" then
@@ -386,9 +430,37 @@ local function mergeLegacyRow(section, destRow, legacyRow)
         primary.stats = mergeLegacySubTable(primary.stats, secondary.stats)
         primary.statNames = mergeLegacySubTable(primary.statNames, secondary.statNames)
         primary.derived = mergeLegacySubTable(primary.derived, secondary.derived)
-        if primary.t == nil then
+        local maxTs = math.max(destTs, legacyTs)
+        if maxTs > 0 then
+            primary.t = maxTs
+        elseif primary.t == nil then
             primary.t = secondary.t
         end
+        return primary
+    end
+
+    if section == "gear" then
+        local pIds = parseGearSlotPairs(primary.ids)
+        local sIds = parseGearSlotPairs(secondary.ids)
+        local mergedIds = {}
+        local allowSecondaryExtra = {}
+        for slot, itemVal in pairs(sIds) do
+            mergedIds[slot] = itemVal
+            if pIds[slot] == nil or pIds[slot] == itemVal then
+                allowSecondaryExtra[slot] = true
+            end
+        end
+        for slot, itemVal in pairs(pIds) do
+            mergedIds[slot] = itemVal
+        end
+        local combinedIds = formatGearSlotPairs(mergedIds)
+        if combinedIds then
+            primary.ids = combinedIds
+        end
+        primary.ench = mergeGearExtraRun(primary.ench, secondary.ench, allowSecondaryExtra)
+        primary.gems = mergeGearExtraRun(primary.gems, secondary.gems, allowSecondaryExtra)
+        primary.ils = mergeGearExtraRun(primary.ils, secondary.ils, allowSecondaryExtra)
+        primary.t = math.max(destTs, legacyTs)
         return primary
     end
 
@@ -407,22 +479,22 @@ local function mergeLegacyRow(section, destRow, legacyRow)
             end
         elseif primary[field] == nil then
             primary[field] = val
-        elseif type(primary[field]) == "string" and primary[field] == ""
-            and type(val) == "string" and not Core.IsSecretValue(val) and val ~= "" then
+        elseif not Core.IsSecretValue(primary[field]) and type(primary[field]) == "string" and primary[field] == ""
+            and not Core.IsSecretValue(val) and type(val) == "string" and val ~= "" then
             primary[field] = val
         end
     end
     return primary
 end
 
----@type table<string, table>
-local migratedLegacyTables = {}
+local validatedSelfProfileGUIDs = {}
 
--- Migrate only entries whose GUID server ID matches targetServerID from
--- bucket["DefaultRealm"] into bucket[realmKey], leaving other ruleset servers'
--- records intact in "DefaultRealm". Merges newer/richer legacy fields before
--- clearing legacy[k], and removes "DefaultRealm" only when emptied.
-local function migrateLegacyRealmEntries(root, section, realmKey, targetServerID)
+-- Migrate all entries from bucket["DefaultRealm"] into bucket[realmKey] on WoW Forever
+-- and remove "DefaultRealm". On Forever, Blizzard shards one server across many
+-- Player-<shardID>-... GUID prefixes (so filtering by GUID serverID would strand
+-- 80-95% of players on the same server). Merging all entries also heals any
+-- SavedVariables previously split between "DefaultRealm" and "Realm-<id>".
+local function migrateLegacyRealmSection(root, section, realmKey)
     local bucket = root[section]
     if type(bucket) ~= "table" then
         return false
@@ -431,132 +503,56 @@ local function migrateLegacyRealmEntries(root, section, realmKey, targetServerID
     if type(legacy) ~= "table" then
         return false
     end
-    local memoKey = section .. "\0" .. realmKey
-    if migratedLegacyTables[memoKey] == legacy then
-        return false
-    end
-    local moved = false
     local dest = bucket[realmKey]
-    for k, v in pairs(legacy) do
-        if type(k) == "string" and k:sub(1, 7) == "Player-" then
-            local entryServerID = k:match("^Player%-(%d+)%-")
-            if entryServerID and entryServerID == targetServerID then
-                if type(dest) ~= "table" then
-                    dest = {}
-                    bucket[realmKey] = dest
-                end
-                if dest[k] == nil then
-                    dest[k] = v
-                else
-                    dest[k] = mergeLegacyRow(section, dest[k], v)
-                end
-                legacy[k] = nil
-                moved = true
+    if type(dest) ~= "table" or next(dest) == nil then
+        bucket[realmKey] = legacy
+        if section == "selfProfile" then
+            for k in pairs(legacy) do
+                validatedSelfProfileGUIDs[k] = nil
+            end
+        end
+    else
+        for k, v in pairs(legacy) do
+            if dest[k] == nil then
+                dest[k] = v
+            else
+                dest[k] = mergeLegacyRow(section, dest[k], v)
+            end
+            if section == "selfProfile" then
+                validatedSelfProfileGUIDs[k] = nil
             end
         end
     end
-    if next(legacy) == nil then
-        bucket["DefaultRealm"] = nil
-        migratedLegacyTables[memoKey] = nil
-    else
-        -- Remember this table reference so lingering non-matching sharded rows
-        -- are never re-scanned on every subsequent GetRecord/StoreRecord/Sync call.
-        migratedLegacyTables[memoKey] = legacy
-    end
-    return moved
-end
-
-local function migrateLegacyDefaultRealm(root, realmKey)
-    local targetServerID = realmKey:match("^Realm%-(%d+)$")
-    if not targetServerID then
-        return
-    end
-    local legacyRanks = type(root["ranks"]) == "table" and root["ranks"]["DefaultRealm"] or nil
-    local legacyGear = type(root["gear"]) == "table" and root["gear"]["DefaultRealm"] or nil
-    local legacySelf = type(root["selfProfile"]) == "table" and root["selfProfile"]["DefaultRealm"] or nil
-    local needRanks = type(legacyRanks) == "table" and migratedLegacyTables["ranks\0" .. realmKey] ~= legacyRanks
-    local needGear = type(legacyGear) == "table" and migratedLegacyTables["gear\0" .. realmKey] ~= legacyGear
-    local needSelf = type(legacySelf) == "table" and migratedLegacyTables["selfProfile\0" .. realmKey] ~= legacySelf
-    if not needRanks and not needGear and not needSelf then
-        return
-    end
-    local fallbackKey, myGUID = getForeverFallbackRealmKey()
-    if fallbackKey ~= realmKey or not myGUID then
-        return
-    end
-    local myServerID = myGUID:match("^Player%-(%d+)%-")
-    if myServerID and myServerID ~= targetServerID then
-        return
-    end
-    -- Migrate each section independently, strictly per GUID matching targetServerID.
-    if needRanks and migrateLegacyRealmEntries(root, "ranks", realmKey, targetServerID) then
-        forgetRealm(realmKey)
-        forgetRealm("DefaultRealm")
-    end
-    if needGear and migrateLegacyRealmEntries(root, "gear", realmKey, targetServerID) then
-        forgetGearBookkeeping(realmKey)
-        forgetGearBookkeeping("DefaultRealm")
-    end
-    if needSelf then
-        migrateLegacyRealmEntries(root, "selfProfile", realmKey, targetServerID)
-    end
-end
-
--- O(1) fallback for a specific GUID when a matching-server row was added in place
--- to an already-memoized "DefaultRealm" table (avoids re-scanning 42k rows with pairs()).
-local function migrateSingleLegacyGUID(root, section, realmKey, guid)
-    if type(root) ~= "table" or type(guid) ~= "string" then
-        return false
-    end
-    local targetServerID = realmKey:match("^Realm%-(%d+)$")
-    if not targetServerID then
-        return false
-    end
-    local bucket = root[section]
-    if type(bucket) ~= "table" then
-        return false
-    end
-    local legacy = bucket["DefaultRealm"]
-    if type(legacy) ~= "table" or legacy[guid] == nil then
-        return false
-    end
-    local entryServerID = guid:match("^Player%-(%d+)%-")
-    if not entryServerID or entryServerID ~= targetServerID then
-        return false
-    end
-    local fallbackKey, myGUID = getForeverFallbackRealmKey()
-    if fallbackKey ~= realmKey or not myGUID then
-        return false
-    end
-    local myServerID = myGUID:match("^Player%-(%d+)%-")
-    if myServerID and myServerID ~= targetServerID then
-        return false
-    end
-    local dest = bucket[realmKey]
-    if type(dest) ~= "table" then
-        dest = {}
-        bucket[realmKey] = dest
-    end
-    if dest[guid] == nil then
-        dest[guid] = legacy[guid]
-    else
-        dest[guid] = mergeLegacyRow(section, dest[guid], legacy[guid])
-    end
-    legacy[guid] = nil
-    if next(legacy) == nil then
-        bucket["DefaultRealm"] = nil
-        migratedLegacyTables[section .. "\0" .. realmKey] = nil
-    end
-    if section == "ranks" then
-        forgetRealm(realmKey)
-        forgetRealm("DefaultRealm")
-    elseif section == "gear" then
-        forgetGearBookkeeping(realmKey)
-        forgetGearBookkeeping("DefaultRealm")
-    end
+    bucket["DefaultRealm"] = nil
     return true
 end
 
+local function migrateLegacyDefaultRealm(root, realmKey)
+    if type(root) ~= "table" or not realmKey:match("^Realm%-%d+$") then
+        return
+    end
+    local hasLegacyRanks = type(root["ranks"]) == "table" and type(root["ranks"]["DefaultRealm"]) == "table"
+    local hasLegacyGear = type(root["gear"]) == "table" and type(root["gear"]["DefaultRealm"]) == "table"
+    local hasLegacySelf = type(root["selfProfile"]) == "table" and type(root["selfProfile"]["DefaultRealm"]) == "table"
+    if not hasLegacyRanks and not hasLegacyGear and not hasLegacySelf then
+        return
+    end
+    local fallbackKey = getForeverFallbackRealmKey(false)
+    if fallbackKey ~= realmKey then
+        return
+    end
+    if hasLegacyRanks and migrateLegacyRealmSection(root, "ranks", realmKey) then
+        forgetRealm(realmKey)
+        forgetRealm("DefaultRealm")
+    end
+    if hasLegacyGear and migrateLegacyRealmSection(root, "gear", realmKey) then
+        forgetGearBookkeeping(realmKey)
+        forgetGearBookkeeping("DefaultRealm")
+    end
+    if hasLegacySelf then
+        migrateLegacyRealmSection(root, "selfProfile", realmKey)
+    end
+end
 local function getDB(realm)
     local realmKey = getRealmKey(realm)
     local g = _G
@@ -1188,7 +1184,6 @@ function RankDB.StoreRecord(record, realm)
     -- default routing below (an explicit realm is a direct caller naming a
     -- table, never a record arriving with its own).
     local db, realmKey = getDB(realm)
-    migrateSingleLegacyGUID(rawget(_G, "TacoTipExtrasDB"), "ranks", realmKey, clean.guid)
     RankDB.TouchRealmMeta(realmKey)
     local existing = db[clean.guid]
 
@@ -1628,7 +1623,6 @@ function RankDB.GetPlayerRank(guid, realm)
     end
 
     local db, realmKey = getDB(realm)
-    migrateSingleLegacyGUID(rawget(_G, "TacoTipExtrasDB"), "ranks", realmKey, guid)
     local cachedIdx = cachedIndices[realmKey]
     local cachedLkp = cachedLookups[realmKey]
     if dirtyFlags[realmKey] and cachedIdx and cachedLkp and (cachedIdx.total or 0) > LARGE_REALM_THRESHOLD then
@@ -1676,8 +1670,7 @@ function RankDB.GetRecord(guid, realm)
     if Core.IsSecretValue(guid) or type(guid) ~= "string" or guid == "" then
         return nil
     end
-    local db, realmKey = getDB(realm)
-    migrateSingleLegacyGUID(rawget(_G, "TacoTipExtrasDB"), "ranks", realmKey, guid)
+    local db = getDB(realm)
     local entry = db[guid]
     if type(entry) ~= "table" then
         return nil
@@ -1700,7 +1693,6 @@ function RankDB.GetTopRecords(limit, realm)
         count = 10
     end
     local db, realmKey = getDB(realm)
-    migrateSingleLegacyGUID(rawget(_G, "TacoTipExtrasDB"), "ranks", realmKey, guid)
     local cachedIdx = cachedIndices[realmKey]
     if dirtyFlags[realmKey] and cachedIdx and (cachedIdx.total or 0) > LARGE_REALM_THRESHOLD then
         local allList = cachedIdx.all or {}
@@ -1968,7 +1960,6 @@ function RankDB.GetGear(guid, realm)
     end
     local resolvedRealm = getRealmKey(realm)
     migrateLegacyDefaultRealm(g["TacoTipExtrasDB"], resolvedRealm)
-    migrateSingleLegacyGUID(g["TacoTipExtrasDB"], "gear", resolvedRealm, guid)
     local db = gear[resolvedRealm]
     if type(db) ~= "table" then
         return nil
@@ -2172,8 +2163,6 @@ local function getSelfProfileDB(realm)
     return root["selfProfile"][realmKey], realmKey
 end
 
-local validatedSelfProfileGUIDs = {}
-
 function RankDB.StoreSelfProfile(realmKey, guid, profile)
     if Core.IsSecretValue(guid) or type(guid) ~= "string" then
         return false, "bad-guid"
@@ -2186,8 +2175,7 @@ function RankDB.StoreSelfProfile(realmKey, guid, profile)
         return false, "bad-profile"
     end
     local cleanStats, cleanNames, cleanDerived = rebuildSelfProfileFields(profile)
-    local db, resolvedRealm = getSelfProfileDB(realmKey)
-    migrateSingleLegacyGUID(rawget(_G, "TacoTipExtrasDB"), "selfProfile", resolvedRealm, cleanGuid)
+    local db = getSelfProfileDB(realmKey)
     if profile.preserveExistingStats and not cleanStats and not cleanNames then
         local prev = db[cleanGuid]
         if type(prev) == "table" then
@@ -2243,7 +2231,6 @@ function RankDB.GetSelfProfile(realmKey, guid)
     end
     local resolvedRealm = getRealmKey(realmKey)
     migrateLegacyDefaultRealm(g["TacoTipExtrasDB"], resolvedRealm)
-    migrateSingleLegacyGUID(g["TacoTipExtrasDB"], "selfProfile", resolvedRealm, guid)
     local db = selfProfile[resolvedRealm]
     if type(db) ~= "table" then
         return nil
@@ -2740,12 +2727,23 @@ function RankDB.PurgeDatabase(realm)
         end
         forgetGearBookkeeping(realmKey)
     end
+    forgetRealm(realmKey)
     dirtyFlags[realmKey] = true
-    cachedIndices[realmKey] = nil
-    cachedLookups[realmKey] = nil
-    removeRealmIndexOrder(realmKey)
-    forgetRowBookkeeping(realmKey)
     return count
+end
+
+-- O(1) cached row count for the resolved realm (zero pairs() scan, zero sort).
+function RankDB.GetCachedRealmRowCount(realm)
+    local realmKey = getRealmKey(realm)
+    local count = entryCount[realmKey]
+    if type(count) == "number" and count > 0 then
+        return count
+    end
+    local idx = cachedIndices[realmKey]
+    if type(idx) == "table" and type(idx.total) == "number" then
+        return idx.total
+    end
+    return 0
 end
 
 function RankDB.GetMemoryStats()
