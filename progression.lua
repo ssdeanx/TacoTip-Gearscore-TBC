@@ -256,6 +256,8 @@ local function matchesPlayerEquippedSnapshot(rec)
     end
     local totalSnapSlots = 0
     local matchedSlots = 0
+    local distinctMatched = 0
+    local seenMatchedLinks = {}
     for _, slotID in ipairs(GEAR_SLOTS_ORDERED) do
         local snap = rec.snapshots[slotID]
         if (type(snap) == "table" and type(snap.link) == "string" and snap.link ~= "") then
@@ -263,12 +265,46 @@ local function matchesPlayerEquippedSnapshot(rec)
             local ok, liveLink = pcall(getLink, "player", slotID)
             if (ok and type(liveLink) == "string" and not isSecretValue(liveLink) and safeEquals(liveLink, snap.link)) then
                 matchedSlots = matchedSlots + 1
+                if (not seenMatchedLinks[liveLink]) then
+                    seenMatchedLinks[liveLink] = true
+                    distinctMatched = distinctMatched + 1
+                end
             end
         end
     end
-    -- Require at least 2 matching equipped slots (and at least half of snapped slots)
-    -- so a single shared BoE/heirloom link can never transfer another character's progression.
-    return totalSnapSlots >= 2 and matchedSlots >= 2 and (matchedSlots * 2) >= totalSnapSlots
+    -- Require at least 2 matching slots, at least 2 DISTINCT matching item links,
+    -- and at least half of snapped slots so duplicate rings/heirlooms can never
+    -- transfer another character's progression.
+    return totalSnapSlots >= 2 and matchedSlots >= 2 and distinctMatched >= 2 and (matchedSlots * 2) >= totalSnapSlots
+end
+
+local function tableHasAnyEntry(t)
+    if (type(t) ~= "table") then
+        return false
+    end
+    for _ in pairs(t) do
+        return true
+    end
+    return false
+end
+
+local function isEmptyPlaceholderProgression(rec)
+    if (type(rec) ~= "table") then
+        return false
+    end
+    if ((rec.currentScore or 0) > 0 or (rec.peakScore or 0) > 0) then
+        return false
+    end
+    if (type(rec.history) == "table" and #rec.history > 0) then
+        return false
+    end
+    if (type(rec.timeline) == "table" and #rec.timeline > 0) then
+        return false
+    end
+    if (tableHasAnyEntry(rec.trophies) or tableHasAnyEntry(rec.snapshots)) then
+        return false
+    end
+    return true
 end
 
 function TT:GetPlayerProgression()
@@ -293,18 +329,23 @@ function TT:GetPlayerProgression()
     end
     local prog = TacoTipConfig.progression
     local rec = prog[key]
-    if (type(rec) ~= "table") then
+    local canMigrate = (type(rec) ~= "table")
+        or (isEmptyPlaceholderProgression(rec)
+            and (rec.charGUID == nil or (playerGUID ~= nil and safeEquals(rec.charGUID, playerGUID))))
+    if (canMigrate) then
+        ---@type table?
+        local migrated = nil
         -- 1. Migrate same-character transient fallback keys (GUID, full name, or pre-surname firstName).
         if (playerGUID and playerGUID ~= key and type(prog[playerGUID]) == "table") then
-            rec = prog[playerGUID]
-            prog[key] = rec
+            migrated = prog[playerGUID]
+            prog[key] = migrated
             prog[playerGUID] = nil
         elseif (playerName and playerName ~= key and type(prog[playerName]) == "table") then
             local candidate = prog[playerName]
             local guidMatch = (playerGUID and candidate.charGUID and safeEquals(candidate.charGUID, playerGUID))
             if (guidMatch or (candidate.charGUID == nil and matchesPlayerEquippedSnapshot(candidate))) then
-                rec = candidate
-                prog[key] = rec
+                migrated = candidate
+                prog[key] = migrated
                 prog[playerName] = nil
             end
         elseif (firstName and firstName ~= key and firstName ~= playerName and type(prog[firstName]) == "table") then
@@ -313,21 +354,24 @@ function TT:GetPlayerProgression()
             local candidate = prog[firstName]
             local guidMatch = (playerGUID and candidate.charGUID and safeEquals(candidate.charGUID, playerGUID))
             if (guidMatch or (candidate.charGUID == nil and matchesPlayerEquippedSnapshot(candidate))) then
-                rec = candidate
-                prog[key] = rec
+                migrated = candidate
+                prog[key] = migrated
                 prog[firstName] = nil
             end
         end
         -- 2. Migrate legacy "Default-Character" only when GUID matches, or (with no known charGUID)
         -- when equipped gear strongly matches. Never override a known non-matching charGUID.
-        if (type(rec) ~= "table" and type(prog["Default-Character"]) == "table") then
+        if (type(migrated) ~= "table" and type(prog["Default-Character"]) == "table") then
             local legacy = prog["Default-Character"]
             local guidMatch = (playerGUID and legacy.charGUID and safeEquals(legacy.charGUID, playerGUID))
             if (guidMatch or (legacy.charGUID == nil and matchesPlayerEquippedSnapshot(legacy))) then
-                rec = legacy
-                prog[key] = rec
+                migrated = legacy
+                prog[key] = migrated
                 prog["Default-Character"] = nil
             end
+        end
+        if (type(migrated) == "table") then
+            rec = migrated
         end
     end
     if (type(rec) ~= "table") then

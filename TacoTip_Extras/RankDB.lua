@@ -327,9 +327,92 @@ local function forgetGearBookkeeping(realmKey)
     gearOldestHeap[realmKey] = nil
 end
 
+local function validNonNegativeNumber(v)
+    if type(v) == "number" and not Core.IsSecretValue(v) and v == v and v ~= math.huge and v ~= -math.huge and v >= 0 then
+        return v
+    end
+    return nil
+end
+
+local function mergeLegacySubTable(baseTbl, extraTbl)
+    if type(extraTbl) ~= "table" then
+        return baseTbl
+    end
+    if type(baseTbl) ~= "table" then
+        return extraTbl
+    end
+    for k, v in pairs(extraTbl) do
+        if baseTbl[k] == nil then
+            baseTbl[k] = v
+        end
+    end
+    return baseTbl
+end
+
+local RANK_MAX_FIELDS = {
+    peakGs = true,
+    peakIlvl = true,
+    honorLevel = true,
+    honorKills = true,
+    dishonorableKills = true,
+    lastWeekStanding = true,
+    achievementPoints = true,
+}
+
+local function mergeLegacyRow(section, destRow, legacyRow)
+    if type(destRow) ~= "table" then
+        return legacyRow
+    end
+    if type(legacyRow) ~= "table" then
+        return destRow
+    end
+    local tsKey = (section == "ranks") and "timestamp" or "t"
+    local destTs = validNonNegativeNumber(destRow[tsKey]) or 0
+    local legacyTs = validNonNegativeNumber(legacyRow[tsKey]) or 0
+    local primary, secondary
+    if legacyTs > destTs then
+        primary, secondary = legacyRow, destRow
+    else
+        primary, secondary = destRow, legacyRow
+    end
+
+    if section == "selfProfile" then
+        primary.stats = mergeLegacySubTable(primary.stats, secondary.stats)
+        primary.statNames = mergeLegacySubTable(primary.statNames, secondary.statNames)
+        primary.derived = mergeLegacySubTable(primary.derived, secondary.derived)
+        if primary.t == nil then
+            primary.t = secondary.t
+        end
+        return primary
+    end
+
+    for field, val in pairs(secondary) do
+        if section == "ranks" and RANK_MAX_FIELDS[field] then
+            local pNum = validNonNegativeNumber(primary[field])
+            local sNum = validNonNegativeNumber(val)
+            if sNum and (not pNum or sNum > pNum) then
+                primary[field] = sNum
+            end
+        elseif section == "ranks" and field == "firstSeen" then
+            local pNum = validNonNegativeNumber(primary[field])
+            local sNum = validNonNegativeNumber(val)
+            if sNum and sNum > 0 and (not pNum or pNum <= 0 or sNum < pNum) then
+                primary[field] = sNum
+            end
+        elseif primary[field] == nil then
+            primary[field] = val
+        elseif type(primary[field]) == "string" and primary[field] == ""
+            and type(val) == "string" and not Core.IsSecretValue(val) and val ~= "" then
+            primary[field] = val
+        end
+    end
+    return primary
+end
+
 -- Migrate only entries whose GUID server ID matches targetServerID from
 -- bucket["DefaultRealm"] into bucket[realmKey], leaving other ruleset servers'
--- records intact in "DefaultRealm". Removes "DefaultRealm" only when emptied.
+-- records intact in "DefaultRealm". Merges newer/richer legacy fields before
+-- clearing legacy[k], and removes "DefaultRealm" only when emptied.
 local function migrateLegacyRealmEntries(root, section, realmKey, targetServerID)
     local bucket = root[section]
     if type(bucket) ~= "table" then
@@ -351,6 +434,8 @@ local function migrateLegacyRealmEntries(root, section, realmKey, targetServerID
                 end
                 if dest[k] == nil then
                     dest[k] = v
+                else
+                    dest[k] = mergeLegacyRow(section, dest[k], v)
                 end
                 legacy[k] = nil
                 moved = true
@@ -1696,6 +1781,7 @@ local function getGearDB(realm)
     if type(root["gear"]) ~= "table" then
         root["gear"] = {}
     end
+    migrateLegacyDefaultRealm(root, realmKey)
     if type(root["gear"][realmKey]) ~= "table" then
         root["gear"][realmKey] = {}
     end
@@ -1741,16 +1827,7 @@ local function ensureGearOldestHeap(realmKey, db)
 end
 
 local function localPlayerGUID()
-    local unitGuid = rawget(_G, "UnitGUID")
-    if type(unitGuid) ~= "function" then
-        return nil
-    end
-    local ok, guid = pcall(unitGuid, "player")
-    -- Secret first: `~= ""` on a secret string is a comparison and raises.
-    if ok and type(guid) == "string" and (not Core or not Core.IsSecretValue or not Core.IsSecretValue(guid)) and guid ~= "" then
-        return guid
-    end
-    return nil
+    return safeUnitGUID("player")
 end
 
 local GEAR_SLOT_ALLOWED = {}
@@ -1809,7 +1886,9 @@ function RankDB.GetGear(guid, realm)
     if type(gear) ~= "table" then
         return nil
     end
-    local db = gear[getRealmKey(realm)]
+    local resolvedRealm = getRealmKey(realm)
+    migrateLegacyDefaultRealm(g["TacoTipExtrasDB"], resolvedRealm)
+    local db = gear[resolvedRealm]
     if type(db) ~= "table" then
         return nil
     end
@@ -2005,6 +2084,7 @@ local function getSelfProfileDB(realm)
     if type(root["selfProfile"]) ~= "table" then
         root["selfProfile"] = {}
     end
+    migrateLegacyDefaultRealm(root, realmKey)
     if type(root["selfProfile"][realmKey]) ~= "table" then
         root["selfProfile"][realmKey] = {}
     end
@@ -2079,7 +2159,9 @@ function RankDB.GetSelfProfile(realmKey, guid)
     if type(selfProfile) ~= "table" then
         return nil
     end
-    local db = selfProfile[getRealmKey(realmKey)]
+    local resolvedRealm = getRealmKey(realmKey)
+    migrateLegacyDefaultRealm(g["TacoTipExtrasDB"], resolvedRealm)
+    local db = selfProfile[resolvedRealm]
     if type(db) ~= "table" then
         return nil
     end

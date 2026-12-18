@@ -15780,20 +15780,58 @@ end)()
                 .. " keptLegacy=" .. tostring(keptLegacy) .. " foreignSkipped=" .. tostring(foreignSkipped)
                 .. " delayed=" .. tostring(delayedRec ~= nil) .. " keptNewer=" .. tostring(keptNewerPeer)
                 .. " gearMerged=" .. tostring(gearMerged) .. " selfProfile=" .. tostring(selfProfileMoved))
-        -- Independent selfProfile migration when ranks["DefaultRealm"] has no row for myGUID.
+        -- Independent selfProfile migration when ranks["DefaultRealm"] has no row for myGUID,
+        -- invoked directly through GetSelfProfile (without calling getDB first).
         if type(dbAfter) == "table" then
             dbAfter.ranks["DefaultRealm"] = nil
             dbAfter.selfProfile["Realm-4620"] = nil
             dbAfter.selfProfile["DefaultRealm"] = {
                 ["Player-4620-00ABCDEF"] = { t = 1700000099, derived = { agi = 77 } },
             }
-            RankDB.GetRecord("Player-4620-00ABCDEF")
-            local indepSelf = type(dbAfter.selfProfile["Realm-4620"]) == "table"
-                and type(dbAfter.selfProfile["Realm-4620"]["Player-4620-00ABCDEF"]) == "table"
+            local gotSelf = RankDB.GetSelfProfile(nil, "Player-4620-00ABCDEF")
+            local indepSelf = type(gotSelf) == "table"
+                and type(gotSelf.derived) == "table" and gotSelf.derived.agi == 77
                 and dbAfter.selfProfile["DefaultRealm"] == nil
             check(indepSelf,
-                "v1.4.8 RankDB: selfProfile.DefaultRealm migrates independently without ranks.DefaultRealm row",
+                "v1.4.8 RankDB: GetSelfProfile migrates selfProfile.DefaultRealm independently without getDB",
                 "indepSelf=" .. tostring(indepSelf))
+
+            -- GetGear migrates gear.DefaultRealm directly without calling getDB first.
+            dbAfter.gear["Realm-4620"] = nil
+            dbAfter.gear["DefaultRealm"] = {
+                ["Player-4620-00ABCDEF"] = { t = 1700000100, ids = "1=10002" },
+            }
+            local gotGear = RankDB.GetGear("Player-4620-00ABCDEF")
+            local gearDirect = type(gotGear) == "table" and gotGear.ids == "1=10002"
+                and dbAfter.gear["DefaultRealm"] == nil
+            check(gearDirect,
+                "v1.4.8 RankDB: GetGear migrates gear.DefaultRealm directly without getDB",
+                "gearDirect=" .. tostring(gearDirect))
+
+            -- Merging newer/richer legacy rank row preserves newer legacy gs AND richer dest fields.
+            dbAfter.ranks["Realm-4620"] = {
+                ["Player-4620-00ABCDEF"] = {
+                    guid = "Player-4620-00ABCDEF", name = "MergeHero", faction = "Alliance",
+                    class = "MAGE", classID = 8, level = 60, gs = 900, ilvl = 65,
+                    peakGs = 1200, guild = "KeepGuild", timestamp = 1700000100,
+                },
+            }
+            dbAfter.ranks["DefaultRealm"] = {
+                ["Player-4620-00ABCDEF"] = {
+                    guid = "Player-4620-00ABCDEF", name = "MergeHero", faction = "Alliance",
+                    class = "MAGE", classID = 8, level = 60, gs = 1050, ilvl = 70,
+                    peakGs = 1050, guild = "", timestamp = 1700000200,
+                },
+            }
+            local mergedRec = RankDB.GetRecord("Player-4620-00ABCDEF")
+            check(type(mergedRec) == "table"
+                and mergedRec.gs == 1050 and mergedRec.timestamp == 1700000200
+                and mergedRec.peakGs == 1200 and mergedRec.guild == "KeepGuild"
+                and dbAfter.ranks["DefaultRealm"] == nil,
+                "v1.4.8 RankDB: legacy migration merges newer legacy timestamp with richer dest fields",
+                "gs=" .. tostring(mergedRec and mergedRec.gs)
+                    .. " peak=" .. tostring(mergedRec and mergedRec.peakGs)
+                    .. " guild=" .. tostring(mergedRec and mergedRec.guild))
         end
         if type(dbAfter) == "table" then
             if type(dbAfter.ranks) == "table" then

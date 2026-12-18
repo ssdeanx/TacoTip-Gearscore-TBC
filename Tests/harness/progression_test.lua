@@ -404,17 +404,69 @@ do
         rWrongGuid.currentScore == 0 and env.TacoTipConfig.progression["Default-Character"] ~= nil,
         "wrongScore=" .. tostring(rWrongGuid.currentScore))
 
-    -- Without charGUID, 2/2 matching equipped items migrates cleanly
+    -- Without charGUID, 2/2 matching distinct equipped items migrates cleanly
     env.TacoTipConfig.progression["Default-Character"].charGUID = nil
     curName = "MainChar"
     env.UnitGUID = function(u) return u == "player" and "Player-18-00000099" or nil end
     env._testSlots[1] = mainHelm
     env._testSlots[2] = mainNeck
     local rMainMigrate = TT:GetPlayerProgression()
-    check("v1.2.7 Default-Character migrates to MainChar when >=2 equipped items match",
+    check("v1.2.7 Default-Character migrates to MainChar when >=2 distinct equipped items match",
         rMainMigrate.currentScore == 999 and #rMainMigrate.history == 1
         and env.TacoTipConfig.progression["Default-Character"] == nil,
         "mainScore=" .. tostring(rMainMigrate.currentScore))
+
+    -- Duplicate identical link across 2 ring slots counts as only 1 distinct item -> rejected
+    local sharedRing = "|cff0070dd|Hitem:40010::::::::60:::::|h[Shared Ring]|h|r"
+    env.TacoTipConfig.progression["Default-Character"] = {
+        currentScore = 666,
+        peakScore = 666,
+        snapshots = {
+            [11] = { link = sharedRing, gs = 100 },
+            [12] = { link = sharedRing, gs = 100 },
+        },
+        history = {},
+        timeline = {},
+        trophies = {},
+    }
+    curName = "DupRingAlt"
+    env.UnitGUID = function(u) return u == "player" and "Player-18-00000095" or nil end
+    env._testSlots[1] = nil
+    env._testSlots[2] = nil
+    env._testSlots[11] = sharedRing
+    env._testSlots[12] = sharedRing
+    local rDupRing = TT:GetPlayerProgression()
+    check("v1.2.7 Default-Character rejects duplicate identical ring links in 2 slots (1 distinct item)",
+        rDupRing.currentScore == 0 and env.TacoTipConfig.progression["Default-Character"] ~= nil,
+        "dupScore=" .. tostring(rDupRing.currentScore))
+    env._testSlots[11] = nil
+    env._testSlots[12] = nil
+
+    -- Empty placeholder created while UnitGUID("player") was nil still recovers legacy record once GUID arrives
+    env.TacoTipConfig.progression["Default-Character"] = {
+        currentScore = 888,
+        peakScore = 888,
+        charGUID = "Player-18-00000096",
+        snapshots = {
+            [1] = { link = mainHelm, gs = 444 },
+            [2] = { link = mainNeck, gs = 444 },
+        },
+        history = { { slotName = "Head", newLink = mainHelm, deltaGS = 888 } },
+        timeline = {},
+        trophies = {},
+    }
+    curName = "DelayedGuidChar"
+    curRealm = "Camelot"
+    env.UnitGUID = function() return nil end
+    env._testSlots[1] = mainHelm
+    env._testSlots[2] = mainNeck
+    local rPlaceholder = TT:GetPlayerProgression()
+    env.UnitGUID = function(u) return u == "player" and "Player-18-00000096" or nil end
+    local rRecovered = TT:GetPlayerProgression()
+    check("v1.2.7 empty placeholder created before UnitGUID recovers Default-Character once GUID matches",
+        rPlaceholder.currentScore == 0 and rRecovered.currentScore == 888
+        and #rRecovered.history == 1 and env.TacoTipConfig.progression["Default-Character"] == nil,
+        "placeholder=" .. tostring(rPlaceholder.currentScore) .. " recovered=" .. tostring(rRecovered.currentScore))
 
     -- Name-only legacy key without charGUID or matching gear is NOT adopted by another character
     env.TacoTipConfig.progression["SharedName"] = {
