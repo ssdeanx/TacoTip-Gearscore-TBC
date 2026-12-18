@@ -15834,27 +15834,45 @@ end)()
                     .. " guild=" .. tostring(mergedRec and mergedRec.guild))
 
             -- Lingering non-matching DefaultRealm rows must be scanned ONLY ONCE per table reference
-            -- (no O(42k) rescan / UnitGUID call on every subsequent GetRecord / StoreRecord / Sync).
-            local ugCalls = 0
-            rawset(REALG, "UnitGUID", function(u)
-                ugCalls = ugCalls + 1
-                if u == "player" then return "Player-4620-00ABCDEF" end
-                return nil
-            end)
-            dbAfter.ranks["DefaultRealm"] = {
+            -- (assert directly on pairs(legacyTbl) traversals, not UnitGUID as a proxy),
+            -- and in-place additions for matching GUIDs still resolve in O(1) without rescanning.
+            local legacyTbl = {
                 ["Player-4621-00999999"] = {
                     guid = "Player-4621-00999999", name = "OtherShard", faction = "Horde",
                     class = "WARRIOR", classID = 1, level = 60, gs = 800, ilvl = 60, timestamp = 1700000000,
                 },
             }
+            dbAfter.ranks["DefaultRealm"] = legacyTbl
+            local savedPairs = rawget(REALG, "pairs")
+            local legacyPairsCalls = 0
+            rawset(REALG, "pairs", function(t)
+                if t == legacyTbl then
+                    legacyPairsCalls = legacyPairsCalls + 1
+                end
+                return savedPairs(t)
+            end)
             RankDB.GetRecord("Player-4620-00ABCDEF")
-            local afterFirst = ugCalls
+            local scansAfterFirst = legacyPairsCalls
             for _ = 1, 20 do
                 RankDB.GetRecord("Player-4620-00ABCDEF")
             end
-            check(afterFirst >= 1 and ugCalls == afterFirst,
-                "v1.4.8 RankDB: lingering DefaultRealm is memoized so repeated DB calls are O(1)",
-                "afterFirst=" .. tostring(afterFirst) .. " after20=" .. tostring(ugCalls))
+            local scansAfter20 = legacyPairsCalls
+            -- Add a matching-server row IN PLACE into the already-memoized legacyTbl:
+            -- GetRecord must recover it in O(1) WITHOUT triggering another pairs(legacyTbl) scan.
+            legacyTbl["Player-4620-00INPLAC"] = {
+                guid = "Player-4620-00INPLAC", name = "InPlaceHero", faction = "Alliance",
+                class = "PRIEST", classID = 5, level = 60, gs = 1111, ilvl = 72, timestamp = 1700000300,
+            }
+            local inPlaceRec = RankDB.GetRecord("Player-4620-00INPLAC")
+            local scansAfterInPlace = legacyPairsCalls
+            rawset(REALG, "pairs", savedPairs)
+            check(scansAfterFirst == 1 and scansAfter20 == 1 and scansAfterInPlace == 1
+                and type(inPlaceRec) == "table" and inPlaceRec.name == "InPlaceHero"
+                and legacyTbl["Player-4620-00INPLAC"] == nil,
+                "v1.4.8 RankDB: lingering DefaultRealm scans once (pairs=1) and recovers in-place additions in O(1)",
+                "s1=" .. tostring(scansAfterFirst) .. " s20=" .. tostring(scansAfter20)
+                    .. " sInPlace=" .. tostring(scansAfterInPlace)
+                    .. " inPlace=" .. tostring(inPlaceRec and inPlaceRec.name))
         end
         if type(dbAfter) == "table" then
             if type(dbAfter.ranks) == "table" then
