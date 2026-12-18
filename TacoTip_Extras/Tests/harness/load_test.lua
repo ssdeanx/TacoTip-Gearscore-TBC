@@ -15832,6 +15832,29 @@ end)()
                 "gs=" .. tostring(mergedRec and mergedRec.gs)
                     .. " peak=" .. tostring(mergedRec and mergedRec.peakGs)
                     .. " guild=" .. tostring(mergedRec and mergedRec.guild))
+
+            -- Lingering non-matching DefaultRealm rows must be scanned ONLY ONCE per table reference
+            -- (no O(42k) rescan / UnitGUID call on every subsequent GetRecord / StoreRecord / Sync).
+            local ugCalls = 0
+            rawset(REALG, "UnitGUID", function(u)
+                ugCalls = ugCalls + 1
+                if u == "player" then return "Player-4620-00ABCDEF" end
+                return nil
+            end)
+            dbAfter.ranks["DefaultRealm"] = {
+                ["Player-4621-00999999"] = {
+                    guid = "Player-4621-00999999", name = "OtherShard", faction = "Horde",
+                    class = "WARRIOR", classID = 1, level = 60, gs = 800, ilvl = 60, timestamp = 1700000000,
+                },
+            }
+            RankDB.GetRecord("Player-4620-00ABCDEF")
+            local afterFirst = ugCalls
+            for _ = 1, 20 do
+                RankDB.GetRecord("Player-4620-00ABCDEF")
+            end
+            check(afterFirst >= 1 and ugCalls == afterFirst,
+                "v1.4.8 RankDB: lingering DefaultRealm is memoized so repeated DB calls are O(1)",
+                "afterFirst=" .. tostring(afterFirst) .. " after20=" .. tostring(ugCalls))
         end
         if type(dbAfter) == "table" then
             if type(dbAfter.ranks) == "table" then

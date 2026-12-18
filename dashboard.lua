@@ -1629,7 +1629,7 @@ local function buildDashboardLeaderboard(parent, frame, cardWidth, helpers)
         elseif (type(_G.SlashCmdList) == "table" and type(_G.SlashCmdList.TTGSSYNC) == "function") then
             pcall(_G.SlashCmdList.TTGSSYNC, "")
         end
-        refreshLeaderboardData()
+        updateDashboardSyncProgress()
     end)
 
     popupBtn:SetScript("OnMouseDown", function()
@@ -1644,6 +1644,9 @@ local function buildDashboardLeaderboard(parent, frame, cardWidth, helpers)
     if (frame) then
         frame.RefreshEmbeddedLeaderboard = refreshLeaderboardData
     end
+    rawset(_G, "TacoTip_RefreshExtrasSyncProgress", function()
+        updateDashboardSyncProgress()
+    end)
     rawset(_G, "TacoTip_RefreshExtrasLeaderboardUI", function()
         refreshLeaderboardData(true)
     end)

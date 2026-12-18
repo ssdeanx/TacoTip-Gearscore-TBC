@@ -267,12 +267,15 @@ local function safeUnitGUID(unit)
     return nil
 end
 
-local function getForeverFallbackRealmKey()
+local function getForeverFallbackRealmKey(needGUID)
     if not (type(Core.IsForeverClient) == "function" and Core.IsForeverClient()) then
         return "DefaultRealm", nil
     end
     ---@type string?
-    local myGUID = safeUnitGUID("player")
+    local myGUID = nil
+    if needGUID ~= false then
+        myGUID = safeUnitGUID("player")
+    end
     local getRealmID = rawget(_G, "GetRealmID")
     if type(getRealmID) == "function" then
         local okID, id = pcall(getRealmID)
@@ -280,6 +283,9 @@ local function getForeverFallbackRealmKey()
             lastForeverRealmKey = "Realm-" .. tostring(math.floor(id))
             return lastForeverRealmKey, myGUID
         end
+    end
+    if not myGUID and needGUID == false and not lastForeverRealmKey then
+        myGUID = safeUnitGUID("player")
     end
     if myGUID and not lastForeverRealmKey then
         local serverID = myGUID:match("^Player%-(%d+)%-")
@@ -312,7 +318,7 @@ local function getRealmKey(customRealm)
             return r
         end
     end
-    local fallbackKey = getForeverFallbackRealmKey()
+    local fallbackKey = getForeverFallbackRealmKey(false)
     return fallbackKey
 end
 
@@ -409,6 +415,9 @@ local function mergeLegacyRow(section, destRow, legacyRow)
     return primary
 end
 
+---@type table<string, table>
+local migratedLegacyTables = {}
+
 -- Migrate only entries whose GUID server ID matches targetServerID from
 -- bucket["DefaultRealm"] into bucket[realmKey], leaving other ruleset servers'
 -- records intact in "DefaultRealm". Merges newer/richer legacy fields before
@@ -422,10 +431,14 @@ local function migrateLegacyRealmEntries(root, section, realmKey, targetServerID
     if type(legacy) ~= "table" then
         return false
     end
+    local memoKey = section .. "\0" .. realmKey
+    if migratedLegacyTables[memoKey] == legacy then
+        return false
+    end
     local moved = false
     local dest = bucket[realmKey]
     for k, v in pairs(legacy) do
-        if type(k) == "string" then
+        if type(k) == "string" and k:sub(1, 7) == "Player-" then
             local entryServerID = k:match("^Player%-(%d+)%-")
             if entryServerID and entryServerID == targetServerID then
                 if type(dest) ~= "table" then
@@ -444,6 +457,11 @@ local function migrateLegacyRealmEntries(root, section, realmKey, targetServerID
     end
     if next(legacy) == nil then
         bucket["DefaultRealm"] = nil
+        migratedLegacyTables[memoKey] = nil
+    else
+        -- Remember this table reference so lingering non-matching sharded rows
+        -- are never re-scanned on every subsequent GetRecord/StoreRecord/Sync call.
+        migratedLegacyTables[memoKey] = legacy
     end
     return moved
 end
@@ -453,10 +471,13 @@ local function migrateLegacyDefaultRealm(root, realmKey)
     if not targetServerID then
         return
     end
-    local hasLegacyRanks = type(root["ranks"]) == "table" and type(root["ranks"]["DefaultRealm"]) == "table"
-    local hasLegacyGear = type(root["gear"]) == "table" and type(root["gear"]["DefaultRealm"]) == "table"
-    local hasLegacySelf = type(root["selfProfile"]) == "table" and type(root["selfProfile"]["DefaultRealm"]) == "table"
-    if not hasLegacyRanks and not hasLegacyGear and not hasLegacySelf then
+    local legacyRanks = type(root["ranks"]) == "table" and root["ranks"]["DefaultRealm"] or nil
+    local legacyGear = type(root["gear"]) == "table" and root["gear"]["DefaultRealm"] or nil
+    local legacySelf = type(root["selfProfile"]) == "table" and root["selfProfile"]["DefaultRealm"] or nil
+    local needRanks = type(legacyRanks) == "table" and migratedLegacyTables["ranks\0" .. realmKey] ~= legacyRanks
+    local needGear = type(legacyGear) == "table" and migratedLegacyTables["gear\0" .. realmKey] ~= legacyGear
+    local needSelf = type(legacySelf) == "table" and migratedLegacyTables["selfProfile\0" .. realmKey] ~= legacySelf
+    if not needRanks and not needGear and not needSelf then
         return
     end
     local fallbackKey, myGUID = getForeverFallbackRealmKey()
@@ -468,15 +489,15 @@ local function migrateLegacyDefaultRealm(root, realmKey)
         return
     end
     -- Migrate each section independently, strictly per GUID matching targetServerID.
-    if hasLegacyRanks and migrateLegacyRealmEntries(root, "ranks", realmKey, targetServerID) then
+    if needRanks and migrateLegacyRealmEntries(root, "ranks", realmKey, targetServerID) then
         forgetRealm(realmKey)
         forgetRealm("DefaultRealm")
     end
-    if hasLegacyGear and migrateLegacyRealmEntries(root, "gear", realmKey, targetServerID) then
+    if needGear and migrateLegacyRealmEntries(root, "gear", realmKey, targetServerID) then
         forgetGearBookkeeping(realmKey)
         forgetGearBookkeeping("DefaultRealm")
     end
-    if hasLegacySelf then
+    if needSelf then
         migrateLegacyRealmEntries(root, "selfProfile", realmKey, targetServerID)
     end
 end
