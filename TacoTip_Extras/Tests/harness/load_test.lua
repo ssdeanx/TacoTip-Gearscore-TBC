@@ -15865,14 +15865,36 @@ end)()
             }
             local inPlaceRec = RankDB.GetRecord("Player-4620-00INPLAC")
             local scansAfterInPlace = legacyPairsCalls
+            -- Add an in-place row for a GUID that ALREADY exists in Realm-4620 (newer/richer legacy merge)
+            -- and another in-place row queried first via GetPlayerRank (before GetRecord).
+            legacyTbl["Player-4620-00ABCDEF"] = {
+                guid = "Player-4620-00ABCDEF", name = "MergeHero", faction = "Alliance",
+                class = "MAGE", classID = 8, level = 60, gs = 1150, ilvl = 74,
+                peakGs = 1250, timestamp = 1700000400,
+            }
+            local mergedInPlace = RankDB.GetRecord("Player-4620-00ABCDEF")
+            local freshTs = (type(REALG.GetServerTime) == "function" and REALG.GetServerTime()) or 1700000500
+            legacyTbl["Player-4620-00RANKED"] = {
+                guid = "Player-4620-00RANKED", name = "RankedInPlace", faction = "Alliance",
+                class = "PALADIN", classID = 2, level = 60, gs = 2500, ilvl = 90,
+                timestamp = freshTs,
+            }
+            local rOv, rFac, rCls = RankDB.GetPlayerRank("Player-4620-00RANKED")
+            local scansAfterRank = legacyPairsCalls
             rawset(REALG, "pairs", savedPairs)
             check(scansAfterFirst == 1 and scansAfter20 == 1 and scansAfterInPlace == 1
+                and scansAfterRank == 1
                 and type(inPlaceRec) == "table" and inPlaceRec.name == "InPlaceHero"
-                and legacyTbl["Player-4620-00INPLAC"] == nil,
-                "v1.4.8 RankDB: lingering DefaultRealm scans once (pairs=1) and recovers in-place additions in O(1)",
+                and legacyTbl["Player-4620-00INPLAC"] == nil
+                and type(mergedInPlace) == "table" and mergedInPlace.gs == 1150
+                and mergedInPlace.peakGs == 1250 and legacyTbl["Player-4620-00ABCDEF"] == nil
+                and rOv == 1 and rFac == 1 and rCls == 1 and legacyTbl["Player-4620-00RANKED"] == nil,
+                "v1.4.8 RankDB: lingering DefaultRealm scans once (pairs=1) and recovers/merges in-place additions across GetRecord & GetPlayerRank in O(1)",
                 "s1=" .. tostring(scansAfterFirst) .. " s20=" .. tostring(scansAfter20)
-                    .. " sInPlace=" .. tostring(scansAfterInPlace)
-                    .. " inPlace=" .. tostring(inPlaceRec and inPlaceRec.name))
+                    .. " sInPlace=" .. tostring(scansAfterInPlace) .. " sRank=" .. tostring(scansAfterRank)
+                    .. " inPlace=" .. tostring(inPlaceRec and inPlaceRec.name)
+                    .. " mergedGs=" .. tostring(mergedInPlace and mergedInPlace.gs)
+                    .. " rOv=" .. tostring(rOv))
         end
         if type(dbAfter) == "table" then
             if type(dbAfter.ranks) == "table" then
