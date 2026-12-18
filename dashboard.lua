@@ -1421,12 +1421,13 @@ local function buildDashboardLeaderboard(parent, frame, cardWidth, helpers)
 
         local dbTab = (currentTab == "guild") and "all" or currentTab
         local rawList = rankDB.GetLeaderboard(nil, dbTab, currentClassFilter, searchQuery, nil)
-        -- GetLeaderboard returns RankDB's live cached GS-ordered list of
-        -- live records: only copy when re-sorting or guild-filtering so the
-        -- default GS view avoids copying 42,000 references on every refresh.
+        -- GetLeaderboard returns RankDB's live cached GS-ordered list which
+        -- BuildSortedIndices wipes in place; copy into a dashboard-owned
+        -- array (reusing cachedLeaderboardList to avoid 42k-entry allocations).
+        local prevLen = #cachedLeaderboardList
+        local writeCount = 0
         if (type(rawList) == "table") then
             if (currentTab == "guild") then
-                cachedLeaderboardList = {}
                 local apiGuild = rawget(_G, "GetGuildInfo")
                 local pGuild = nil
                 if (type(apiGuild) == "function") then
@@ -1439,18 +1440,20 @@ local function buildDashboardLeaderboard(parent, frame, cardWidth, helpers)
                     for i = 1, #rawList do
                         local r = rawList[i]
                         if (type(r) == "table" and type(r.guild) == "string" and string.lower(r.guild) == pGuild) then
-                            cachedLeaderboardList[#cachedLeaderboardList + 1] = r
+                            writeCount = writeCount + 1
+                            cachedLeaderboardList[writeCount] = r
                         end
                     end
                 end
-            elseif (currentSort ~= "gs") then
-                cachedLeaderboardList = {}
-                for i = 1, #rawList do cachedLeaderboardList[i] = rawList[i] end
             else
-                cachedLeaderboardList = rawList
+                for i = 1, #rawList do
+                    cachedLeaderboardList[i] = rawList[i]
+                end
+                writeCount = #rawList
             end
-        else
-            cachedLeaderboardList = {}
+        end
+        for i = writeCount + 1, prevLen do
+            cachedLeaderboardList[i] = nil
         end
         local viewTotal = #cachedLeaderboardList
         -- GetLeaderboard's second return is the FILTERED count on filtered

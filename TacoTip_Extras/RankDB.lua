@@ -363,6 +363,7 @@ local RANK_MAX_FIELDS = {
     dishonorableKills = true,
     lastWeekStanding = true,
     achievements = true,
+    achievementPoints = true,
 }
 
 local function parseGearSlotPairs(run)
