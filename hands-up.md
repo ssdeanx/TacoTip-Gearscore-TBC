@@ -16,16 +16,22 @@ with a later outcome signal.
   secure aura pipeline. it is not a generic filter for every addon. the
   UnitFrame mover text and the UnitAura secret taint are separate problems;
   the block is not a lever for either.
-- **1.0.6 was published; TacoTip 1.0.7 / Extras 1.3.2 are committed at
-  `353131e`,** with a pending in-game verification status. the 1.0.7 audit
-  fixed self-hover GearScore on unit-frame tooltips, the wide-style layout,
-  Extras pending scans/specID and six RankSync defects, then applied six
-  behavior-preserving optimizations; one leftover-line optimization was
-  declined as UNKNOWN because only a forbidden `GetText` could invalidate it.
-  the v1.0.6 queue/retry/LRU machinery and the Extras 1.3.2 pending-cache /
-  O(1)-cursor contract are release-bearing; do not "simplify" them in an
-  unrelated lane. offline verdict PASS, but no in-game result is claimed:
-  self hover, party1..4 rows and Forever wide-style still need operator check.
+- **current tree is TacoTip `v1.2.7` / Extras `v1.4.8` (pending in-game
+  verification on WoW Forever).** offline gates green on 2026-12-18: main
+  `82/82` (`lua5.1`), Extras `14/14` (`LUA=lua5.1`), `wowlua_ls check .`
+  `0 errors / 6 warnings` (`0` in main TacoTip + `LibForeverInspector`, `6`
+  unused-function warnings in `TacoTip_Extras/`), `luac5.1 -p` `SYNTAX OK`,
+  both `--worktree` verifiers PASS. historical note: `1.0.6` was published;
+  `1.0.7` / Extras `1.3.2` were committed at `353131e` (their queue/retry/LRU
+  and pending-cache / O(1)-cursor contracts remain release-bearing; do not
+  "simplify" them in an unrelated lane).
+- **WoW Forever two-name & empty-realm trap (2026-12-18):** treating
+  `UnitName`'s 2nd return as a realm on Forever corrupts `data.realm`, drops
+  surnames in Guild/Raid/Progression/Scanner, and breaks `RankSync.isOwnSender`.
+  Always gate `(firstName, surname)` strictly on
+  `RegionalUniqueNamesEnabled() == true` (never assume from `isForever` alone
+  when the global is absent/false), and keep `Realm-<serverID>` sticky per
+  session via `lastForeverRealmKey` when `GetRealmName()` returns `""`.
 
 ## signal types
 

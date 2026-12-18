@@ -250,6 +250,41 @@ local function ensureOldestHeap(realmKey, db)
     return heap
 end
 
+local lastForeverRealmKey = nil
+
+local function getForeverFallbackRealmKey()
+    if not (type(Core.IsForeverClient) == "function" and Core.IsForeverClient()) then
+        return "DefaultRealm", nil
+    end
+    local myGUID = nil
+    local uGUID = rawget(_G, "UnitGUID")
+    if type(uGUID) == "function" then
+        local okG, gVal = pcall(uGUID, "player")
+        if okG and not Core.IsSecretValue(gVal) and type(gVal) == "string" and gVal ~= "" then
+            myGUID = gVal
+        end
+    end
+    local getRealmID = rawget(_G, "GetRealmID")
+    if type(getRealmID) == "function" then
+        local okID, id = pcall(getRealmID)
+        if okID and not Core.IsSecretValue(id) and type(id) == "number" and id > 0 then
+            lastForeverRealmKey = "Realm-" .. tostring(math.floor(id))
+            return lastForeverRealmKey, myGUID
+        end
+    end
+    if myGUID and not lastForeverRealmKey then
+        local serverID = myGUID:match("^Player%-(%d+)%-")
+        if serverID and serverID ~= "" then
+            lastForeverRealmKey = "Realm-" .. serverID
+            return lastForeverRealmKey, myGUID
+        end
+    end
+    if lastForeverRealmKey then
+        return lastForeverRealmKey, myGUID
+    end
+    return "DefaultRealm", myGUID
+end
+
 local function getRealmKey(customRealm)
     if not Core.IsSecretValue(customRealm) and type(customRealm) == "string" and customRealm ~= "" then
         return customRealm
@@ -268,7 +303,8 @@ local function getRealmKey(customRealm)
             return r
         end
     end
-    return "DefaultRealm"
+    local fallbackKey = getForeverFallbackRealmKey()
+    return fallbackKey
 end
 
 local function getDB(realm)
@@ -282,7 +318,28 @@ local function getDB(realm)
         root["ranks"] = {}
     end
     if type(root["ranks"][realmKey]) ~= "table" then
-        root["ranks"][realmKey] = {}
+        -- Safely migrate legacy "DefaultRealm" on WoW Forever only when the player's
+        -- own GUID proves that bucket belongs to this ruleset server (PvE/RPPvE/PvP/RPPvP).
+        if type(root["ranks"]["DefaultRealm"]) == "table" and realmKey:match("^Realm%-%d+$") then
+            local _, myGUID = getForeverFallbackRealmKey()
+            if myGUID and type(root["ranks"]["DefaultRealm"][myGUID]) == "table" then
+                root["ranks"][realmKey] = root["ranks"]["DefaultRealm"]
+                root["ranks"]["DefaultRealm"] = nil
+                if type(root["gear"]) == "table" and type(root["gear"]["DefaultRealm"]) == "table"
+                    and root["gear"][realmKey] == nil then
+                    root["gear"][realmKey] = root["gear"]["DefaultRealm"]
+                    root["gear"]["DefaultRealm"] = nil
+                end
+                if type(root["selfProfile"]) == "table" and type(root["selfProfile"]["DefaultRealm"]) == "table"
+                    and root["selfProfile"][realmKey] == nil then
+                    root["selfProfile"][realmKey] = root["selfProfile"]["DefaultRealm"]
+                    root["selfProfile"]["DefaultRealm"] = nil
+                end
+            end
+        end
+        if type(root["ranks"][realmKey]) ~= "table" then
+            root["ranks"][realmKey] = {}
+        end
     end
     return root["ranks"][realmKey], realmKey
 end
@@ -1894,6 +1951,8 @@ local function getSelfProfileDB(realm)
     return root["selfProfile"][realmKey], realmKey
 end
 
+local validatedSelfProfileGUIDs = {}
+
 function RankDB.StoreSelfProfile(realmKey, guid, profile)
     if Core.IsSecretValue(guid) or type(guid) ~= "string" then
         return false, "bad-guid"
@@ -1910,9 +1969,18 @@ function RankDB.StoreSelfProfile(realmKey, guid, profile)
     if profile.preserveExistingStats and not cleanStats and not cleanNames then
         local prev = db[cleanGuid]
         if type(prev) == "table" then
-            if type(prev.stats) == "table" then cleanStats = prev.stats end
-            if type(prev.statNames) == "table" then cleanNames = prev.statNames end
+            if validatedSelfProfileGUIDs[cleanGuid] then
+                if type(prev.stats) == "table" then cleanStats = prev.stats end
+                if type(prev.statNames) == "table" then cleanNames = prev.statNames end
+            else
+                local prevStats, prevNames = rebuildSelfProfileFields(prev)
+                cleanStats = prevStats
+                cleanNames = prevNames
+                validatedSelfProfileGUIDs[cleanGuid] = true
+            end
         end
+    elseif cleanStats or cleanNames then
+        validatedSelfProfileGUIDs[cleanGuid] = true
     end
     if not cleanStats and not cleanNames and not cleanDerived then
         return false, "empty"

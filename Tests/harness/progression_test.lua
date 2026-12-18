@@ -353,6 +353,94 @@ do
         #queuedTimers >= 2 and rRetry.currentScore > 0 and #rRetry.history > 0,
         "timers=" .. tostring(#queuedTimers) .. " score=" .. tostring(rRetry.currentScore) .. " hist=" .. tostring(#rRetry.history))
     env.TT_GS.GetScore = savedGetScore
+
+    -- 7) v1.2.7: name-only -> name-realm migration preserves progression without splitting
+    curName = "MigrateHero"
+    curRealm = ""
+    env.UnitGUID = function(u) return u == "player" and "Player-18-00000077" or nil end
+    local rEarly, kEarly = TT:GetPlayerProgression()
+    rEarly.currentScore = 777
+    curRealm = "Camelot"
+    local rFull, kFull = TT:GetPlayerProgression()
+    check("v1.2.7 transient name-only key migrates to name-realm when realm becomes available",
+        kEarly == "MigrateHero" and kFull == "MigrateHero-Camelot"
+        and rFull.currentScore == 777 and env.TacoTipConfig.progression["MigrateHero"] == nil,
+        "kFull=" .. tostring(kFull) .. " score=" .. tostring(rFull.currentScore))
+
+    -- 8) v1.2.7: Default-Character migrates only to matching-gear character, not to alt
+    local mainHelm = "|cffa335ee|Hitem:40001::::::::60:::::|h[Main Helm]|h|r"
+    local altHelm = "|cff1eff00|Hitem:40002::::::::60:::::|h[Alt Helm]|h|r"
+    env.TacoTipConfig.progression["Default-Character"] = {
+        currentScore = 999,
+        peakScore = 999,
+        snapshots = { [1] = { link = mainHelm, gs = 999 } },
+        history = { { slotName = "Head", newLink = mainHelm, deltaGS = 999 } },
+        timeline = {},
+        trophies = {},
+    }
+    curName = "AltChar"
+    curRealm = "Camelot"
+    env.UnitGUID = function(u) return u == "player" and "Player-18-00000088" or nil end
+    env._testSlots[1] = altHelm
+    local rAltNoSteal = TT:GetPlayerProgression()
+    check("v1.2.7 Default-Character does NOT migrate to alt with different equipped gear",
+        rAltNoSteal.currentScore == 0 and env.TacoTipConfig.progression["Default-Character"] ~= nil,
+        "altScore=" .. tostring(rAltNoSteal.currentScore))
+
+    curName = "MainChar"
+    env.UnitGUID = function(u) return u == "player" and "Player-18-00000099" or nil end
+    env._testSlots[1] = mainHelm
+    local rMainMigrate = TT:GetPlayerProgression()
+    check("v1.2.7 Default-Character migrates to MainChar when equipped gear matches",
+        rMainMigrate.currentScore == 999 and #rMainMigrate.history == 1
+        and env.TacoTipConfig.progression["Default-Character"] == nil,
+        "mainScore=" .. tostring(rMainMigrate.currentScore))
+
+    -- 9) v1.2.7: WoW Forever two-name (firstName, surname) isolates shared first names
+    env.RegionalUniqueNamesEnabled = function() return true end
+    curRealm = ""
+    local curSurname = "Doomhammer"
+    curName = "Thrall"
+    env.UnitName = function(u)
+        if u == "player" then return curName, curSurname end
+        return nil
+    end
+    env.UnitGUID = function(u) return u == "player" and "Player-4620-00000101" or nil end
+    local rFirst, kFirst = TT:GetPlayerProgression()
+    rFirst.currentScore = 1111
+    curSurname = "Frostwolf"
+    env.UnitGUID = function(u) return u == "player" and "Player-4620-00000102" or nil end
+    local rSecond, kSecond = TT:GetPlayerProgression()
+    check("v1.2.7 Forever two-name isolates Thrall Doomhammer vs Thrall Frostwolf",
+        kFirst == "Thrall Doomhammer" and kSecond == "Thrall Frostwolf"
+        and rFirst ~= rSecond and rSecond.currentScore == 0,
+        "kFirst=" .. tostring(kFirst) .. " kSecond=" .. tostring(kSecond))
+
+    -- 10) v1.2.7: bare firstName legacy key migrates only when GUID/gear matches
+    env.TacoTipConfig.progression["Jaina"] = {
+        currentScore = 555,
+        charGUID = "Player-4620-00000201",
+        snapshots = {},
+        history = {},
+        timeline = {},
+        trophies = {},
+    }
+    curName = "Jaina"
+    curSurname = "Impostor"
+    env.UnitGUID = function(u) return u == "player" and "Player-4620-00000202" or nil end
+    local rOtherJaina = TT:GetPlayerProgression()
+    check("v1.2.7 bare firstName key is NOT stolen by different surname with different GUID",
+        rOtherJaina.currentScore == 0 and env.TacoTipConfig.progression["Jaina"] ~= nil,
+        "otherScore=" .. tostring(rOtherJaina.currentScore))
+
+    curSurname = "Proudmoore"
+    env.UnitGUID = function(u) return u == "player" and "Player-4620-00000201" or nil end
+    local rRealJaina, kRealJaina = TT:GetPlayerProgression()
+    check("v1.2.7 bare firstName key migrates to matching GUID full name",
+        kRealJaina == "Jaina Proudmoore" and rRealJaina.currentScore == 555
+        and env.TacoTipConfig.progression["Jaina"] == nil,
+        "kReal=" .. tostring(kRealJaina) .. " score=" .. tostring(rRealJaina.currentScore))
+    env.RegionalUniqueNamesEnabled = nil
 end
 
 local fails = 0

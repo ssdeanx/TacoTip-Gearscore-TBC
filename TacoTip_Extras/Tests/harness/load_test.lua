@@ -15636,15 +15636,15 @@ end)()
         end
     end
 
-    -- v1.4.8: Core.GetClientFamily() returns non-empty family string
+    -- v1.4.8: Core.GetClientFamily() returns exact expected family string
     if type(Core) == "table" and type(Core.GetClientFamily) == "function" then
         local fam = Core.GetClientFamily()
-        check(type(fam) == "string" and fam ~= "",
-            "v1.4.8 Core.GetClientFamily() returns non-empty family string",
-            "fam=" .. tostring(fam))
+        check(fam == CLIENT,
+            "v1.4.8 Core.GetClientFamily() matches expected client family",
+            "expected=" .. tostring(CLIENT) .. " got=" .. tostring(fam))
     end
 
-    -- v1.4.8: RankSync throttle retry eviction caps persistently throttled items
+    -- v1.4.8: RankSync throttle retry eviction requeues for 5 attempts and drops on 6th
     if type(RankSync) == "table" and type(RankSync.Enqueue) == "function"
         and type(RankSync.GetDebugState) == "function" then
         channelResult = 0
@@ -15658,18 +15658,72 @@ end)()
         guildResult = 3
         fakeNow = fakeNow + 60
         scheduledTimers = {}
-        local beforeDrop = ((RankSync.GetDebugState() or {}).outcomes or {}).dropped or 0
+        local st0 = RankSync.GetDebugState() or {}
+        local beforeDrop = (st0.outcomes or {}).dropped or 0
         RankSync.Enqueue("R;2;v148drop", "GUILD")
-        for _ = 1, 5 do
+        local stayedQueuedBeforeLimit = (((RankSync.GetDebugState() or {}).outcomes or {}).dropped or 0) == beforeDrop
+            and (RankSync.GetDebugState() or {}).queueDepth == 1
+        for step = 1, 4 do
             if #scheduledTimers == 0 then break end
-            fakeNow = fakeNow + 2
+            fakeNow = fakeNow + 15
+            local t = table.remove(scheduledTimers, 1)
+            if t and type(t.fn) == "function" then t.fn() end
+            local stStep = RankSync.GetDebugState() or {}
+            if ((stStep.outcomes or {}).dropped or 0) ~= beforeDrop or (stStep.queueDepth or 0) ~= 1 then
+                stayedQueuedBeforeLimit = false
+            end
+        end
+        if #scheduledTimers > 0 then
+            fakeNow = fakeNow + 15
             local t = table.remove(scheduledTimers, 1)
             if t and type(t.fn) == "function" then t.fn() end
         end
-        local afterDrop = ((RankSync.GetDebugState() or {}).outcomes or {}).dropped or 0
-        check(afterDrop > beforeDrop,
-            "v1.4.8 RankSync: persistently throttled item is evicted after max retries",
-            "before=" .. tostring(beforeDrop) .. " after=" .. tostring(afterDrop))
+        local stFinal = RankSync.GetDebugState() or {}
+        local afterDrop = (stFinal.outcomes or {}).dropped or 0
+        check(stayedQueuedBeforeLimit and afterDrop == beforeDrop + 1 and (stFinal.queueDepth or 0) == 0,
+            "v1.4.8 RankSync: persistently throttled item requeues 5 times and evicts on 6th",
+            "stayedQueued=" .. tostring(stayedQueuedBeforeLimit) .. " before=" .. tostring(beforeDrop)
+                .. " after=" .. tostring(afterDrop) .. " depth=" .. tostring(stFinal.queueDepth))
+    end
+
+    -- v1.4.8: Forever empty GetRealmName() resolves distinct Realm-<serverID> keys
+    if CLIENT == "forever" and type(RankDB) == "table" and type(RankDB.StoreRecord) == "function" then
+        local savedRealm = rawget(REALG, "GetRealmName")
+        local savedNorm = rawget(REALG, "GetNormalizedRealmName")
+        local savedRealmID = rawget(REALG, "GetRealmID")
+        local savedUG = rawget(REALG, "UnitGUID")
+        rawset(REALG, "GetRealmName", function() return "" end)
+        rawset(REALG, "GetNormalizedRealmName", function() return "" end)
+        rawset(REALG, "GetRealmID", function() return 4620 end)
+        rawset(REALG, "UnitGUID", function(u)
+            if u == "player" then return "Player-4620-00ABCDEF" end
+            return nil
+        end)
+        local rootDB = rawget(REALG, "TacoTipExtrasDB")
+        if type(rootDB) == "table" and type(rootDB.ranks) == "table" then
+            rootDB.ranks["Realm-4620"] = nil
+            rootDB.ranks["Realm-4621"] = nil
+            rootDB.ranks["DefaultRealm"] = {
+                ["Player-4620-00ABCDEF"] = {
+                    guid = "Player-4620-00ABCDEF", name = "LegacySelf", faction = "Alliance",
+                    class = "MAGE", classID = 8, level = 60, gs = 900, ilvl = 65, timestamp = 1700000000,
+                },
+            }
+        end
+        local migratedRec = RankDB.GetRecord("Player-4620-00ABCDEF")
+        local dbAfter = rawget(REALG, "TacoTipExtrasDB")
+        check(migratedRec ~= nil and migratedRec.name == "LegacySelf"
+            and type(dbAfter.ranks["Realm-4620"]) == "table"
+            and dbAfter.ranks["DefaultRealm"] == nil,
+            "v1.4.8 RankDB: Forever empty realm migrates DefaultRealm to Realm-<serverID> when own GUID matches",
+            "migrated=" .. tostring(migratedRec ~= nil))
+        if type(dbAfter) == "table" and type(dbAfter.ranks) == "table" then
+            dbAfter.ranks["Realm-4620"] = nil
+        end
+        rawset(REALG, "GetRealmName", savedRealm)
+        rawset(REALG, "GetNormalizedRealmName", savedNorm)
+        rawset(REALG, "GetRealmID", savedRealmID)
+        rawset(REALG, "UnitGUID", savedUG)
     end
 
     -- Restore globals

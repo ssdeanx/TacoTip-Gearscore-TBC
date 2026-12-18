@@ -302,7 +302,7 @@ local isRetail = isMainline and not isForever
 local isClassic = (WOW_PROJECT_CLASSIC ~= nil and WOW_PROJECT_ID == WOW_PROJECT_CLASSIC)
 local isTBC = (WOW_PROJECT_BC_CLASSIC ~= nil and WOW_PROJECT_ID == WOW_PROJECT_BC_CLASSIC) or (clientBuildMajor == 2)
 local isWotlk = (WOW_PROJECT_WRATH_CLASSIC ~= nil and WOW_PROJECT_ID == WOW_PROJECT_WRATH_CLASSIC) or
-(clientBuildMajor == 3)
+    (clientBuildMajor == 3)
 
 -- Fallbacks for when WOW_PROJECT_ID is unavailable or unrecognised (it is
 -- engine-defined on WoW Forever, so it is not verifiable from source there).
@@ -3225,6 +3225,7 @@ function lib:GetTalentInfoByClass(class, tabIndex, talentIndex)
     return talent.name, talent.texture, talent.tier, talent.column, 0, talent.maxRank, talent.isExceptional,
         talent.available, talent.id
 end
+
 local defaultGetTalentInfoByClass = lib.GetTalentInfoByClass
 local specIconByClassTab = {}
 
@@ -3970,22 +3971,22 @@ if (type(_mt) ~= "table") then
     _mt = nil
 end
 if (type(_mt) == "table") then
-local _prevIndex = _mt.__index
-_mt.__index = function(t, k)
-    if (type(k) == "string") then
-        local raw = rawget(t, k)
-        if (raw ~= nil) then return raw end
-        local low = string.lower(k)
-        local isMethod = (string.sub(low, 1, 3) == "get" or string.sub(low, 1, 4) == "read"
-            or string.sub(low, 1, 4) == "find" or string.sub(low, 1, 4) == "load")
-        if (isMethod and (string.find(low, "talent", 1, true) or string.find(low, "trait", 1, true))) then
-            return lib.GetForeverInspectTalentData
+    local _prevIndex = _mt.__index
+    _mt.__index = function(t, k)
+        if (type(k) == "string") then
+            local raw = rawget(t, k)
+            if (raw ~= nil) then return raw end
+            local low = string.lower(k)
+            local isMethod = (string.sub(low, 1, 3) == "get" or string.sub(low, 1, 4) == "read"
+                or string.sub(low, 1, 4) == "find" or string.sub(low, 1, 4) == "load")
+            if (isMethod and (string.find(low, "talent", 1, true) or string.find(low, "trait", 1, true))) then
+                return lib.GetForeverInspectTalentData
+            end
         end
+        if (type(_prevIndex) == "function") then return _prevIndex(t, k) end
+        if (type(_prevIndex) == "table") then return _prevIndex[k] end
+        return nil
     end
-    if (type(_prevIndex) == "function") then return _prevIndex(t, k) end
-    if (type(_prevIndex) == "table") then return _prevIndex[k] end
-    return nil
-end
 end
 
 
@@ -4573,16 +4574,43 @@ local function cacheUnitData(unit, guid, isRetry)
     if (type(unit) == "string" and not isSecretValue(unit) and safeUnitExists(unit)) then
         local apiUnitName = _G.UnitName
         if (type(apiUnitName) == "function") then
-            local okName, uName, uRealm = pcall(apiUnitName, unit)
+            local okName, uName, uSecond = pcall(apiUnitName, unit)
             local unk = _G.UNKNOWNOBJECT or "Unknown"
-            if (okName and not isSecretValue(uName)) then
-                if (type(uName) == "string" and uName ~= "" and uName ~= unk and uName ~= "Unknown") then
-                    data.name = uName
+            local useRegionalNames = false
+            local regFn = rawget(_G, "RegionalUniqueNamesEnabled")
+            if (type(regFn) == "function") then
+                local okReg, isReg = pcall(regFn)
+                if (okReg and not isSecretValue(isReg) and isReg == true) then
+                    useRegionalNames = true
                 end
             end
-            if (okName and not isSecretValue(uRealm)) then
-                if (type(uRealm) == "string" and uRealm ~= "") then
-                    data.realm = uRealm
+            if (useRegionalNames) then
+                -- WoW Forever (Camelot): UnitName returns (firstName, surname), NOT (name, realm).
+                if (okName and not isSecretValue(uName)) then
+                    if (type(uName) == "string" and uName ~= "" and uName ~= unk and uName ~= "Unknown") then
+                        local consts = rawget(_G, "Constants")
+                        local sepTbl = type(consts) == "table" and consts.CharacterNameSeparatorConsts or nil
+                        local sep = (type(sepTbl) == "table" and type(sepTbl.CHARACTERNAME_SURNAME_SEPARATOR) == "string"
+                            and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR ~= "") and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR or
+                        " "
+                        if (not isSecretValue(uSecond) and type(uSecond) == "string" and uSecond ~= ""
+                                and not uName:find(sep, 1, true) and not uName:find("-", 1, true)) then
+                            data.name = uName .. sep .. uSecond
+                        else
+                            data.name = uName
+                        end
+                    end
+                end
+            else
+                if (okName and not isSecretValue(uName)) then
+                    if (type(uName) == "string" and uName ~= "" and uName ~= unk and uName ~= "Unknown") then
+                        data.name = uName
+                    end
+                end
+                if (okName and not isSecretValue(uSecond)) then
+                    if (type(uSecond) == "string" and uSecond ~= "") then
+                        data.realm = uSecond
+                    end
                 end
             end
         end
@@ -5156,13 +5184,6 @@ local function onBlizzardInspectTrigger(unit)
         return
     end
     local now = uptimeSeconds()
-    if (lastBlizzInspectTriggerGUID and safeEquals(lastBlizzInspectTriggerGUID, guid)
-            and now > 0 and (now - lastBlizzInspectTriggerAt) >= 0 and (now - lastBlizzInspectTriggerAt) < 0.15) then
-        return
-    end
-    lastBlizzInspectTriggerGUID = guid
-    lastBlizzInspectTriggerAt = now
-
     if (type(insFrame) == "table") then
         local shown = (type(insFrame.IsShown) == "function") and insFrame:IsShown() or false
         local unitMatch = safeEquals(insFrame.unit, targetUnit)
@@ -5170,6 +5191,12 @@ local function onBlizzardInspectTrigger(unit)
             return
         end
     end
+    if (lastBlizzInspectTriggerGUID and safeEquals(lastBlizzInspectTriggerGUID, guid)
+            and now > 0 and (now - lastBlizzInspectTriggerAt) >= 0 and (now - lastBlizzInspectTriggerAt) < 0.15) then
+        return
+    end
+    lastBlizzInspectTriggerGUID = guid
+    lastBlizzInspectTriggerAt = now
 
     if (lib.inspectRejected) then lib.inspectRejected[guid] = nil end
     if (lib.inspectOutOfRange) then lib.inspectOutOfRange[guid] = nil end
@@ -6518,7 +6545,8 @@ local function doInspectInternal(unitorguid, gateAlreadyChecked)
         inspectBufferHoldUntil = 0
         holdingRetry = false
     end
-    local bgCooldownUntil = math.max(nextBackgroundInspectTime, (lastInteractiveInspectTime > 0) and (lastInteractiveInspectTime + HOVER_GRACE_WINDOW) or 0)
+    local bgCooldownUntil = math.max(nextBackgroundInspectTime,
+        (lastInteractiveInspectTime > 0) and (lastInteractiveInspectTime + HOVER_GRACE_WINDOW) or 0)
     local isInteractive = not isBackgroundScanUnit(unit)
     local bgAllowed = isInteractive or (now >= bgCooldownUntil)
     if (not holdingRetry and now >= nextInspectTime and bgAllowed) then
@@ -6588,9 +6616,12 @@ local function getGroupUnitRolePriority(unit)
     if (type(UnitGroupRolesAssigned) == "function") then
         local ok, role = pcall(UnitGroupRolesAssigned, unit)
         if (ok and not isSecretValue(role) and type(role) == "string") then
-            if (role == "TANK") then return 1
-            elseif (role == "HEALER") then return 2
-            elseif (role == "DAMAGER") then return 3
+            if (role == "TANK") then
+                return 1
+            elseif (role == "HEALER") then
+                return 2
+            elseif (role == "DAMAGER") then
+                return 3
             end
         end
     end
@@ -6756,7 +6787,8 @@ local function inspectQueueTickImpl()
     -- Priority 4: Queued inspects (open-world mouseovers and proximity scan candidates)
     if (#queue > 0) then
         local nowTick = type(GetTime) == "function" and GetTime() or 0
-        local bgCooldownUntil = math.max(nextBackgroundInspectTime, (lastInteractiveInspectTime > 0) and (lastInteractiveInspectTime + HOVER_GRACE_WINDOW) or 0)
+        local bgCooldownUntil = math.max(nextBackgroundInspectTime,
+            (lastInteractiveInspectTime > 0) and (lastInteractiveInspectTime + HOVER_GRACE_WINDOW) or 0)
         local bgPaced = nowTick < bgCooldownUntil
         for i = #queue, 1, -1 do
             local item = queue[i]

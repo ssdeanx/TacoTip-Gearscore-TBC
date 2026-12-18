@@ -63,6 +63,20 @@ the five clients are two API worlds. never cross them.
 - **if forever needs a spec icon or tree-name table, it must be a
   camelot-only table** (or read from `C_Traits`), gated on `isForever`.
   never build it from `lib.spec_table` / `lib.talents_table`.
+- **forever uses two-part names (`firstName`, `surname`) gated on `RegionalUniqueNamesEnabled()`.**
+  On `origin/forever` (`Blizzard_FrameXMLUtil/Camelot/NameUtil.lua:4-12`,
+  `Blizzard_UnitPopup/Mainline/UnitPopupUtils.lua:128-129`,
+  `SlashCommands.lua:1163`), when `RegionalUniqueNamesEnabled() == true`,
+  `UnitName(unit)` returns `(firstName, surname)` — **not** `(name, realm)`.
+  Join them with `Constants.CharacterNameSeparatorConsts.CHARACTERNAME_SURNAME_SEPARATOR`
+  (`" "`); whispers accept both `"FirstName Surname"` and `"FirstName-Surname"`
+  (`ChatFrameEditBox.lua:85`). **Always gate two-name handling strictly on
+  `RegionalUniqueNamesEnabled() == true`** (never assume from `isForever` alone
+  when the global is absent/false). On Forever, `GetRealmName()` returns `""`
+  and there are four ruleset servers per region (PvE, RPPvE, PvP, RPPvP);
+  `RankDB` separates them via `Realm-<serverID>` from `GetRealmID()`
+  (`ConnectionDocumentation.lua:60-68`) or `UnitGUID("player")`
+  (`^Player%-(%d+)%-`), cached per session in `lastForeverRealmKey`.
 - **every forever change is gated on `isForever` / `CI:IsForever()`**; no
   classic or retail path may shift. the old retail/classic talent block
   keeps its `show_talents and not isForever` gate byte-identical; the camelot

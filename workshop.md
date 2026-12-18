@@ -141,7 +141,11 @@ not style choices. each one has a release behind it.
   v1.2.0 / Extras v1.4.3: `run_all.sh` 82/82 (lua5.1), Extras 14/14 (`LUA=lua5.1`), `wowlua_ls check .` 5 warnings /
   0 errors (0 warnings in main TacoTip + `LibForeverInspector`), contract pins 79/79,
   progression 16/16, profiles 18/18 × 5 clients, both verifiers PASS, Forever pins 306/306,
-  font and locale suites ALL PASS. `lua5.1 Tests/harness/load_test.lua` alone is NOT a
+  font and locale suites ALL PASS.
+  observed 2026-12-18 baseline at v1.2.7 / Extras v1.4.8: `run_all.sh` 82/82 (`lua5.1`), Extras 14/14 (`LUA=lua5.1`),
+  `wowlua_ls check .` 6 warnings / 0 errors (0 warnings in main TacoTip + `LibForeverInspector`; 6 unused-function
+  warnings in `TacoTip_Extras/` runtime files including `RankDB.GetSelfProfile`), both `--worktree` verifiers PASS.
+  `lua5.1 Tests/harness/load_test.lua` alone is NOT a
   gate: the script needs `<projectId> <interface> <layout> <expectFamily> <expectBracket>`
   and a bare call raises at line 637. use `run_all.sh` or pass all five args.
 - **no state-changing git** — nothing is staged or committed by design; the two
@@ -419,6 +423,17 @@ the pins span the 0.8.4 release through the v1.0.6 audit (2026-11-16).
   `origin/forever Interface/AddOns/Blizzard_SharedXML/SharedConstants.lua:145`,
   consumed by `Blizzard_GameTooltip/Mainline/GameTooltip.lua:308,447` for the
   per-tick unit re-drive. do not go looking for a source location in the repo.
+- **WoW Forever two-part names (`firstName`, `surname`) and empty `GetRealmName()`:**
+  On `origin/forever` (`Blizzard_FrameXMLUtil/Camelot/NameUtil.lua:4-12`,
+  `Blizzard_UnitPopup/Mainline/UnitPopupUtils.lua:128-129`,
+  `SlashCommands.lua:1163`, `ChatFrameEditBox.lua:85`), when
+  `RegionalUniqueNamesEnabled() == true`, `UnitName(unit)` returns
+  `(firstName, surname)` (NOT `(name, realm)`), joined with
+  `Constants.CharacterNameSeparatorConsts.CHARACTERNAME_SURNAME_SEPARATOR` (`" "`).
+  Always gate strictly on `RegionalUniqueNamesEnabled() == true`. When
+  `GetRealmName()` returns `""`, separate Forever's four ruleset servers
+  (PvE, RPPvE, PvP, RPPvP) via `GetRealmID()` (`ConnectionDocumentation.lua:60-68`)
+  or `UnitGUID("player")`'s `<serverID>` (`^Player%-(%d+)%-`), cached per session.
 
 ## how to check a client string the mirror does not carry
 

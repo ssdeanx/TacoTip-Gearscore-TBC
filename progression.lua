@@ -82,13 +82,48 @@ local function isUsableIdentityPart(val)
     return true
 end
 
+local function isRegionalUniqueNames()
+    local regFn = rawget(_G, "RegionalUniqueNamesEnabled")
+    if (type(regFn) == "function") then
+        local ok, res = pcall(regFn)
+        if (ok and not isSecretValue(res) and res == true) then
+            return true
+        end
+    end
+    return false
+end
+
+local function getSurnameSeparator()
+    local consts = rawget(_G, "Constants")
+    local sepTbl = type(consts) == "table" and consts.CharacterNameSeparatorConsts or nil
+    local sep = type(sepTbl) == "table" and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR or nil
+    if (type(sep) == "string" and sep ~= "") then
+        return sep
+    end
+    return " "
+end
+
 local function getProgressionCharKey()
-    local name, realm, playerGUID
+    local name, firstName, realm, playerGUID
+    local regionalNames = isRegionalUniqueNames()
     local uName = rawget(_G, "UnitName")
     if (type(uName) == "function") then
-        local ok, n = pcall(uName, "player")
+        local ok, n, second = pcall(uName, "player")
         if (ok and isUsableIdentityPart(n)) then
-            name = n
+            firstName = n
+            if (regionalNames) then
+                -- WoW Forever (Camelot): UnitName("player") returns (firstName, surname).
+                local sep = getSurnameSeparator()
+                if (isUsableIdentityPart(second)
+                        and not n:find(sep, 1, true)
+                        and not n:find("-", 1, true)) then
+                    name = n .. sep .. second
+                else
+                    name = n
+                end
+            else
+                name = n
+            end
         end
     end
     local getRealm = rawget(_G, "GetRealmName")
@@ -116,13 +151,13 @@ local function getProgressionCharKey()
     end
 
     if (name and realm) then
-        return name .. "-" .. realm, playerGUID
+        return name .. "-" .. realm, playerGUID, name, firstName, realm
     elseif (name) then
-        return name, playerGUID
+        return name, playerGUID, name, firstName, nil
     elseif (playerGUID) then
-        return playerGUID, playerGUID
+        return playerGUID, playerGUID, nil, nil, nil
     end
-    return nil, nil
+    return nil, nil, nil, nil, nil
 end
 
 function TT:GetGearLevelStepSize()
@@ -204,6 +239,26 @@ function TT:GetTrophyDefinitions()
     return TROPHY_DEFINITIONS
 end
 
+local function matchesPlayerEquippedSnapshot(rec)
+    if (type(rec) ~= "table" or type(rec.snapshots) ~= "table") then
+        return false
+    end
+    local getLink = rawget(_G, "GetInventoryItemLink")
+    if (type(getLink) ~= "function") then
+        return false
+    end
+    for _, slotID in ipairs(GEAR_SLOTS_ORDERED) do
+        local snap = rec.snapshots[slotID]
+        if (type(snap) == "table" and type(snap.link) == "string" and snap.link ~= "") then
+            local ok, liveLink = pcall(getLink, "player", slotID)
+            if (ok and type(liveLink) == "string" and not isSecretValue(liveLink) and safeEquals(liveLink, snap.link)) then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 function TT:GetPlayerProgression()
     if (not TacoTipConfig) then
         TacoTipConfig = {}
@@ -211,7 +266,7 @@ function TT:GetPlayerProgression()
     if (type(TacoTipConfig.progression) ~= "table") then
         TacoTipConfig.progression = {}
     end
-    local key, playerGUID = getProgressionCharKey()
+    local key, playerGUID, playerName, firstName = getProgressionCharKey()
     if (not key) then
         return {
             currentScore = 0,
@@ -224,7 +279,43 @@ function TT:GetPlayerProgression()
             trophies = {},
         }, nil
     end
-    local rec = TacoTipConfig.progression[key]
+    local prog = TacoTipConfig.progression
+    local rec = prog[key]
+    if (type(rec) ~= "table") then
+        -- 1. Migrate same-character transient fallback keys (GUID, full name, or pre-surname firstName).
+        if (playerGUID and playerGUID ~= key and type(prog[playerGUID]) == "table") then
+            rec = prog[playerGUID]
+            prog[key] = rec
+            prog[playerGUID] = nil
+        elseif (playerName and playerName ~= key and type(prog[playerName]) == "table") then
+            local candidate = prog[playerName]
+            if (candidate.charGUID == nil or (playerGUID and safeEquals(candidate.charGUID, playerGUID))) then
+                rec = candidate
+                prog[key] = rec
+                prog[playerName] = nil
+            end
+        elseif (firstName and firstName ~= key and firstName ~= playerName and type(prog[firstName]) == "table") then
+            -- Forever two-name migration: only adopt a bare firstName record if GUID or gear proves ownership,
+            -- so "Thrall Frostwolf" never steals "Thrall Doomhammer"'s progression.
+            local candidate = prog[firstName]
+            local guidMatch = (playerGUID and candidate.charGUID and safeEquals(candidate.charGUID, playerGUID))
+            if (guidMatch or (candidate.charGUID == nil and matchesPlayerEquippedSnapshot(candidate))) then
+                rec = candidate
+                prog[key] = rec
+                prog[firstName] = nil
+            end
+        end
+        -- 2. Migrate legacy "Default-Character" only when GUID or equipped gear proves ownership.
+        if (type(rec) ~= "table" and type(prog["Default-Character"]) == "table") then
+            local legacy = prog["Default-Character"]
+            local guidMatch = (playerGUID and legacy.charGUID and safeEquals(legacy.charGUID, playerGUID))
+            if (guidMatch or matchesPlayerEquippedSnapshot(legacy)) then
+                rec = legacy
+                prog[key] = rec
+                prog["Default-Character"] = nil
+            end
+        end
+    end
     if (type(rec) ~= "table") then
         rec = {
             currentScore = 0,
@@ -236,7 +327,7 @@ function TT:GetPlayerProgression()
             timeline = {},
             trophies = {},
         }
-        TacoTipConfig.progression[key] = rec
+        prog[key] = rec
     end
     rec.charKey = key
     if (playerGUID) then

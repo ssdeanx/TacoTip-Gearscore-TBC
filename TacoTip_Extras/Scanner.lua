@@ -792,6 +792,32 @@ local function capturePvPFlagged(unit)
     return value and 1 or 0
 end
 
+local function readFormattedUnitName(uNameFn, unit)
+    if type(uNameFn) ~= "function" or not unit then
+        return nil
+    end
+    local ok, n, second = pcall(uNameFn, unit)
+    if not ok or not isUsablePlayerName(n) then
+        return nil
+    end
+    local regionalNames = false
+    local regFn = rawget(_G, "RegionalUniqueNamesEnabled")
+    if type(regFn) == "function" then
+        local okReg, isReg = pcall(regFn)
+        regionalNames = (okReg and not isSecretValue(isReg) and isReg == true)
+    end
+    if regionalNames and not isSecretValue(second) and type(second) == "string" and second ~= "" then
+        local consts = rawget(_G, "Constants")
+        local sepTbl = type(consts) == "table" and consts.CharacterNameSeparatorConsts or nil
+        local sep = (type(sepTbl) == "table" and type(sepTbl.CHARACTERNAME_SURNAME_SEPARATOR) == "string"
+            and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR ~= "") and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR or " "
+        if not n:find(sep, 1, true) and not n:find("-", 1, true) then
+            return n .. sep .. second
+        end
+    end
+    return n
+end
+
 local function snapshotRemoteMeta(meta, unit, guid)
     if type(meta) ~= "table" then
         return
@@ -800,11 +826,9 @@ local function snapshotRemoteMeta(meta, unit, guid)
     local g = _G
     if liveUnit then
         local uNameFn = rawget(g, "UnitName")
-        if type(uNameFn) == "function" then
-            local ok, n = pcall(uNameFn, liveUnit)
-            if ok and isUsablePlayerName(n) then
-                meta.name = n
-            end
+        local formatted = readFormattedUnitName(uNameFn, liveUnit)
+        if formatted then
+            meta.name = formatted
         end
         local uFacFn = rawget(g, "UnitFactionGroup")
         if type(uFacFn) == "function" then
@@ -969,9 +993,9 @@ local function queueRankSync(guid, unit, classToken, result, sourceTag, levelCel
     local pName
     local uName = rawget(g, "UnitName")
     if type(uName) == "function" and liveUnit then
-        local ok, n = pcall(uName, liveUnit)
-        if ok and isUsablePlayerName(n) then
-            pName = n
+        local formatted = readFormattedUnitName(uName, liveUnit)
+        if formatted then
+            pName = formatted
         end
     end
     if not pName and type(meta) == "table" and isUsablePlayerName(meta.name) then
@@ -2699,28 +2723,28 @@ local function capture(targetGeneration)
             generation = targetGeneration,
             reason = "item-data-pending",
         })
-        if canScheduleAsyncTimer() then
-            local retryGen = targetGeneration
-            local function scheduleLocalFallback(attempt)
-                if attempt > 3 or targetGeneration ~= generation or next(pendingItems) == nil then
-                    return
-                end
+        if canScheduleAsyncTimer() and not pendingItems._fallbackActive then
+            local attempt = (pendingItems._fallbackAttempt or 0) + 1
+            if attempt <= 3 then
+                pendingItems._fallbackActive = true
+                pendingItems._fallbackAttempt = attempt
+                local retryGen = targetGeneration
                 pcall(_G.C_Timer.After, 0.6 * attempt, function()
-                    if not initialized or retryGen ~= generation or next(pendingItems) == nil then
+                    if not initialized or retryGen ~= generation then
+                        return
+                    end
+                    pendingItems._fallbackActive = false
+                    if next(pendingItems) == nil then
                         return
                     end
                     for itemID, itemGen in pairs(pendingItems) do
-                        if itemGen == retryGen then
+                        if type(itemID) == "number" and itemGen == retryGen then
                             requestLoadItemDataThrottled(itemID)
                         end
                     end
                     capture(retryGen)
-                    if retryGen == generation and next(pendingItems) ~= nil then
-                        scheduleLocalFallback(attempt + 1)
-                    end
                 end)
             end
-            scheduleLocalFallback(1)
         end
         return
     end
@@ -3579,6 +3603,16 @@ function Scanner.HandleItemDataLoad(itemID, succeeded)
             })
         else
             pendingItems[itemID] = nil
+            local hasMoreItems = false
+            for k in pairs(pendingItems) do
+                if type(k) == "number" then
+                    hasMoreItems = true
+                    break
+                end
+            end
+            if not hasMoreItems then
+                pendingItems = {}
+            end
             capture(generation)
         end
     end
@@ -3787,6 +3821,9 @@ end
 -- Core TacoTip's TacoTipConfig.recentCache). Builds the sorted worklist once
 -- per sweep and advances an O(1) cursor per slice, skipping P2P broadcasting so
 -- reloads never stall frames or flood addon chat.
+local seededItemRevs = {}
+local seededItemRevCount = 0
+
 function Scanner.SeedFromInspectorCache(maxSlice)
     if not initialized
         or type(inspector) ~= "table"
@@ -3817,6 +3854,7 @@ function Scanner.SeedFromInspectorCache(maxSlice)
         local cacheMax = (type(Cache.MAX_ENTRIES) == "number" and Cache.MAX_ENTRIES > 0) and Cache.MAX_ENTRIES or 128
         local cacheSaturated = (type(Cache.Count) == "function" and Cache.Count() >= cacheMax)
         local eligible = {}
+        local warmCount = 0
         for guid, cached in pairs(inspector.cache) do
             if isRemotePlayerGUID(guid)
                 and (not selfGUID or not Core.SafeEquals(guid, selfGUID))
@@ -3835,8 +3873,19 @@ function Scanner.SeedFromInspectorCache(maxSlice)
                 local existingRec = hasRankDB and db.GetRecord(guid) or nil
                 local dbMissingOrOlder = (existingRec == nil)
                     or (savedAt > 0 and type(existingRec.timestamp) == "number" and existingRec.timestamp < savedAt)
+                local revChanged = (seededItemRevs[guid] ~= nil and seededItemRevs[guid] ~= curRev)
+                local dbNeedsSeed = dbMissingOrOlder or revChanged
 
-                if dbMissingOrOlder or (not cacheHasRev and not cacheSaturated) then
+                if dbNeedsSeed then
+                    eligible[#eligible + 1] = {
+                        guid = guid,
+                        cached = cached,
+                        itemsRev = curRev,
+                        savedAt = savedAt,
+                        needsCachedRevision = cacheHasRev,
+                    }
+                elseif (not cacheHasRev and not cacheSaturated and warmCount < cacheMax) then
+                    warmCount = warmCount + 1
                     eligible[#eligible + 1] = {
                         guid = guid,
                         cached = cached,
@@ -3848,17 +3897,18 @@ function Scanner.SeedFromInspectorCache(maxSlice)
             end
         end
 
+        -- Sort oldest-first when > cacheMax so older entries persist into RankDB
+        -- first and the newest 128 entries are processed last and remain hot in Cache.
+        local oldestFirst = (#eligible > cacheMax)
         table.sort(eligible, function(a, b)
             if a.savedAt ~= b.savedAt then
+                if oldestFirst then
+                    return a.savedAt < b.savedAt
+                end
                 return a.savedAt > b.savedAt
             end
             return a.guid < b.guid
         end)
-        if #eligible > cacheMax then
-            for i = #eligible, cacheMax + 1, -1 do
-                eligible[i] = nil
-            end
-        end
         queue = eligible
         seedQueue = queue
         seedCursor = 1
@@ -3903,6 +3953,15 @@ function Scanner.SeedFromInspectorCache(maxSlice)
                 deferTooltipRefresh = true,
             }
             snapshotRemoteMeta(meta, entry.guid, entry.guid)
+
+            if seededItemRevs[entry.guid] == nil then
+                if seededItemRevCount >= 512 then
+                    seededItemRevs = {}
+                    seededItemRevCount = 0
+                end
+                seededItemRevCount = seededItemRevCount + 1
+            end
+            seededItemRevs[entry.guid] = entry.itemsRev
 
             local freshEntry = entry.needsCachedRevision and (Cache.PeekFresh or Cache.GetFresh)(entry.guid) or nil
             if type(freshEntry) == "table" and type(freshEntry.revision) == "table" then
