@@ -1188,6 +1188,7 @@ function RankDB.StoreRecord(record, realm)
     -- default routing below (an explicit realm is a direct caller naming a
     -- table, never a record arriving with its own).
     local db, realmKey = getDB(realm)
+    migrateSingleLegacyGUID(rawget(_G, "TacoTipExtrasDB"), "ranks", realmKey, clean.guid)
     RankDB.TouchRealmMeta(realmKey)
     local existing = db[clean.guid]
 
@@ -1627,6 +1628,7 @@ function RankDB.GetPlayerRank(guid, realm)
     end
 
     local db, realmKey = getDB(realm)
+    migrateSingleLegacyGUID(rawget(_G, "TacoTipExtrasDB"), "ranks", realmKey, guid)
     local cachedIdx = cachedIndices[realmKey]
     local cachedLkp = cachedLookups[realmKey]
     if dirtyFlags[realmKey] and cachedIdx and cachedLkp and (cachedIdx.total or 0) > LARGE_REALM_THRESHOLD then
@@ -1675,13 +1677,8 @@ function RankDB.GetRecord(guid, realm)
         return nil
     end
     local db, realmKey = getDB(realm)
+    migrateSingleLegacyGUID(rawget(_G, "TacoTipExtrasDB"), "ranks", realmKey, guid)
     local entry = db[guid]
-    if type(entry) ~= "table" then
-        local root = rawget(_G, "TacoTipExtrasDB")
-        if migrateSingleLegacyGUID(root, "ranks", realmKey, guid) then
-            entry = db[guid]
-        end
-    end
     if type(entry) ~= "table" then
         return nil
     end
@@ -1703,6 +1700,7 @@ function RankDB.GetTopRecords(limit, realm)
         count = 10
     end
     local db, realmKey = getDB(realm)
+    migrateSingleLegacyGUID(rawget(_G, "TacoTipExtrasDB"), "ranks", realmKey, guid)
     local cachedIdx = cachedIndices[realmKey]
     if dirtyFlags[realmKey] and cachedIdx and (cachedIdx.total or 0) > LARGE_REALM_THRESHOLD then
         local allList = cachedIdx.all or {}
@@ -1970,11 +1968,8 @@ function RankDB.GetGear(guid, realm)
     end
     local resolvedRealm = getRealmKey(realm)
     migrateLegacyDefaultRealm(g["TacoTipExtrasDB"], resolvedRealm)
+    migrateSingleLegacyGUID(g["TacoTipExtrasDB"], "gear", resolvedRealm, guid)
     local db = gear[resolvedRealm]
-    if (type(db) ~= "table" or type(db[guid]) ~= "table")
-        and migrateSingleLegacyGUID(g["TacoTipExtrasDB"], "gear", resolvedRealm, guid) then
-        db = gear[resolvedRealm]
-    end
     if type(db) ~= "table" then
         return nil
     end
@@ -2191,7 +2186,8 @@ function RankDB.StoreSelfProfile(realmKey, guid, profile)
         return false, "bad-profile"
     end
     local cleanStats, cleanNames, cleanDerived = rebuildSelfProfileFields(profile)
-    local db = getSelfProfileDB(realmKey)
+    local db, resolvedRealm = getSelfProfileDB(realmKey)
+    migrateSingleLegacyGUID(rawget(_G, "TacoTipExtrasDB"), "selfProfile", resolvedRealm, cleanGuid)
     if profile.preserveExistingStats and not cleanStats and not cleanNames then
         local prev = db[cleanGuid]
         if type(prev) == "table" then
@@ -2247,11 +2243,8 @@ function RankDB.GetSelfProfile(realmKey, guid)
     end
     local resolvedRealm = getRealmKey(realmKey)
     migrateLegacyDefaultRealm(g["TacoTipExtrasDB"], resolvedRealm)
+    migrateSingleLegacyGUID(g["TacoTipExtrasDB"], "selfProfile", resolvedRealm, guid)
     local db = selfProfile[resolvedRealm]
-    if (type(db) ~= "table" or type(db[guid]) ~= "table")
-        and migrateSingleLegacyGUID(g["TacoTipExtrasDB"], "selfProfile", resolvedRealm, guid) then
-        db = selfProfile[resolvedRealm]
-    end
     if type(db) ~= "table" then
         return nil
     end
