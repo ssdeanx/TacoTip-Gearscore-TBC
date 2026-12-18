@@ -293,6 +293,66 @@ do
         and rec.trophies.upgrade_hunter == nil
         and rec.trophies.century_club == nil,
         "hist=" .. tostring(#rec.history) .. " timeline=" .. tostring(#rec.timeline))
+
+    -- 4) v1.2.7: Forever empty GetRealmName() isolates characters by name (no Default-Character collision)
+    local curName = "MainHero"
+    local curRealm = ""
+    env.UnitName = function(u)
+        if u == "player" then return curName end
+        return nil
+    end
+    env.GetRealmName = function() return curRealm end
+    env.GetNormalizedRealmName = function() return curRealm end
+    local recMain, keyMain = TT:GetPlayerProgression()
+    recMain.currentScore = 888
+    curName = "AltHero"
+    local recAlt, keyAlt = TT:GetPlayerProgression()
+    check("v1.2.7 Forever empty GetRealmName() isolates MainHero vs AltHero progression keys",
+        keyMain == "MainHero" and keyAlt == "AltHero"
+        and recMain ~= recAlt and recAlt.currentScore == 0
+        and env.TacoTipConfig.progression["Default-Character"] == nil,
+        "keyMain=" .. tostring(keyMain) .. " keyAlt=" .. tostring(keyAlt))
+
+    -- 5) v1.2.7: nil name/realm/guid does not write Default-Character into TacoTipConfig.progression
+    curName = nil
+    local savedUG = env.UnitGUID
+    env.UnitGUID = function() return nil end
+    local transientRec, nilKey = TT:GetPlayerProgression()
+    check("v1.2.7 nil player identity returns transient record without writing Default-Character",
+        nilKey == nil and type(transientRec) == "table"
+        and env.TacoTipConfig.progression["Default-Character"] == nil,
+        "nilKey=" .. tostring(nilKey))
+    env.UnitGUID = savedUG
+
+    -- 6) v1.2.7: SchedulePlayerEquipmentEvaluation retries when initial GetScore returns 0 and logs once cached
+    curName = "RetryHero"
+    curRealm = "Camelot"
+    local queuedTimers = {}
+    env.C_Timer = {
+        After = function(delay, fn)
+            queuedTimers[#queuedTimers + 1] = { delay = delay, fn = fn }
+        end,
+        NewTimer = function(_, fn) return { Cancel = function() end, fn = fn } end,
+    }
+    local savedGetScore = env.TT_GS.GetScore
+    local scoreCalls = 0
+    env.TT_GS.GetScore = function(self, unit, ...)
+        scoreCalls = scoreCalls + 1
+        if (scoreCalls == 1) then
+            return 0, 0
+        end
+        return savedGetScore(self, unit, ...)
+    end
+    local rRetry = TT:GetPlayerProgression()
+    TT:SchedulePlayerEquipmentEvaluation(false)
+    -- Fire initial debounce timer (0.35s) -> GetScore returns 0 -> schedules 0.5s retry
+    if (queuedTimers[1] and queuedTimers[1].fn) then queuedTimers[1].fn() end
+    -- Fire retry #1 (0.5s) -> GetScore returns real score -> logs baseline/upgrade
+    if (queuedTimers[2] and queuedTimers[2].fn) then queuedTimers[2].fn() end
+    check("v1.2.7 SchedulePlayerEquipmentEvaluation retries after 0-score and records progression",
+        #queuedTimers >= 2 and rRetry.currentScore > 0 and #rRetry.history > 0,
+        "timers=" .. tostring(#queuedTimers) .. " score=" .. tostring(rRetry.currentScore) .. " hist=" .. tostring(#rRetry.history))
+    env.TT_GS.GetScore = savedGetScore
 end
 
 local fails = 0

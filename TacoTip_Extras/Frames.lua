@@ -313,8 +313,9 @@ end
 
 ---@return string?
 local function validateUnit(unit)
-    if type(unit) ~= "string" or unit == ""
+    if type(unit) ~= "string"
         or Core.IsSecretValue(unit)
+        or unit == ""
         or type(_G.UnitExists) ~= "function"
         or type(_G.UnitIsPlayer) ~= "function"
         or type(_G.UnitGUID) ~= "function" then
@@ -1031,7 +1032,7 @@ end
 local function inspectUnit()
     local frame = _G.InspectFrame
     local unit = type(frame) == "table" and frame.unit or nil
-    if type(unit) ~= "string" or unit == "" then
+    if type(unit) ~= "string" or Core.IsSecretValue(unit) or unit == "" then
         return nil, nil
     end
     return unit, validateUnit(unit)
@@ -1826,6 +1827,9 @@ function Frames.HandleCompatibilityChanged(contextKey)
 end
 
 function Frames.Shutdown()
+    if type(eventFrame) == "table" and type(eventFrame.UnregisterAllEvents) == "function" then
+        pcall(eventFrame.UnregisterAllEvents, eventFrame)
+    end
     if localListener then
         Scanner.Unsubscribe(localListener)
     end

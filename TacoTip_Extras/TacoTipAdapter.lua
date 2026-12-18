@@ -2086,6 +2086,10 @@ local function acquireLease()
     return true
 end
 
+local runtimeCapMemoAt = -1
+local runtimeCapMemoValid = nil
+local runtimeCapMemoReason = nil
+
 local function auditLease()
     if not lease then
         return false
@@ -2099,13 +2103,24 @@ local function auditLease()
         return false
     end
 
-    local valid, reason = runtimeCapabilitiesPresent()
+    local nowAudit = (type(_G.GetTime) == "function") and _G.GetTime() or 0
+    local valid, reason
+    if runtimeCapMemoValid ~= nil and nowAudit > 0 and (nowAudit - runtimeCapMemoAt) >= 0 and (nowAudit - runtimeCapMemoAt) < 1.0 then
+        valid, reason = runtimeCapMemoValid, runtimeCapMemoReason
+    else
+        valid, reason = runtimeCapabilitiesPresent()
+        runtimeCapMemoAt = nowAudit
+        runtimeCapMemoValid = valid
+        runtimeCapMemoReason = reason
+    end
     if not valid then
+        runtimeCapMemoValid = nil
         releaseLease("compatibility-failure")
         internalReason = reason
         return false
     end
     if not hasSourceInspectionPath(lease.configTable) then
+        runtimeCapMemoValid = nil
         releaseLease("inspection-path-unsafe")
         internalReason = "tooltip-inspection-path-unsafe"
         return false
@@ -2114,6 +2129,7 @@ local function auditLease()
 end
 
 function Adapter.Initialize(savedDatabase)
+    runtimeCapMemoValid = nil
     database = savedDatabase
     compatibility = captureCompatibility()
     inspector = compatibility.inspector

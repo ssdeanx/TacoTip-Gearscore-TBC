@@ -2,7 +2,7 @@
 
 <p style="text-align:center;">![tbc-ss1](https://media.forgecdn.net/attachments/2178/795/1-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-700,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.2.6-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-700,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.2.7-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
 <p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![wowlua_ls Clean](<https://img.shields.io/badge/Quality-0 Errors-success?style=flat-square&logo=checkmarx&logoColor=white>) ![Automated harness 82/82 (offline pins, not in-game verification)](<https://img.shields.io/badge/Verification-82/82 Automated Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
@@ -73,6 +73,17 @@
 | <code>/tt help</code> | Display full in-game command reference |
 
 ***
+
+## <span style="color:#a8ff28">What's New in v1.2.7</span>
+
+_Current build status: offline verification gates passed (82/82 Lua 5.1 harness invocations, 0 warnings across main TacoTip + `LibForeverInspector`); in-game verification pending._
+
+⚡ **<span style="color:#a8ff28">WoW Forever Inspect Pipeline Hardening, Per-Character Progression &amp; Dashboard Sidebar Fix (`dashboard.lua`, `progression.lua`, `Libs/LibForeverInspector/LibForeverInspector.lua`, `main.lua`, `gearscore.lua`):</span>**
+* **Dashboard Sidebar &amp; Per-Character Progression:** Fixed bottom utility tabs (`Diagnostics`, `Community`, `Reset Defaults`) overlapping `Guild`/`Leaderboard` when `TacoTip_Extras` is enabled; isolated Progression records per character (including WoW Forever regional names without a realm) and prevented early-load `"Default-Character"` writes; added debounced/retried `TT:SchedulePlayerEquipmentEvaluation` with uncached-slot protection; and stopped `/tt` open from silencing upgrades once a baseline exists.
+* **Inspect Pipeline &amp; Zero-Delay Hover Popups:** Deduplicated manual `InspectFrame_Show`/`InspectUnit` triggers and in-flight `doInspectInternal` GUIDs; protected `lib.lastInspectGUID`/`inspectBufferHoldUntil` from late preempted background scans; skipped redundant talent/achievement reads on incomplete retries; reused scratch query tables and pre-allocated `RAID_TOKENS`/`PARTY_TOKENS`; gated `scanNearby` on `InspectFrame:IsShown()`; and bypassed the `0.25s` debounce on first GearScore completion (`lateRefreshPendingGS` / `becameComplete`).
+* **Forever Secret-Value Safety &amp; Performance:** Guarded `owner.unit`, `readInspectGroupPoints` `info.rank`, `lib.lastInspectGUID`, and `gearscore.lua` unit/class checks; disarmed `TacoTipMouseAnchor` when `GameTooltip` is hidden; unified shared item-load throttling; and export-ignored `logo4.jpeg`. Companion **TacoTip Extras v1.4.8** ships alongside.
+
+### Included from v1.2.6
 
 ## <span style="color:#a8ff28">What's New in v1.2.6</span>
 
@@ -325,6 +336,6 @@ Full attribution and license notices are available in [THIRD\_PARTY\_NOTICES.md]
 
 <!--
 release-metadata (verified by Tools/verify_release.sh --worktree)
-version: 1.2.6
-linter: wowlua_ls check . — 0 errors, 5 warnings (0 in main TacoTip + LibForeverInspector; 5 unused-function warnings in TacoTip_Extras runtime files)
+version: 1.2.7
+linter: wowlua_ls check . — 0 errors, 6 warnings (0 in main TacoTip + LibForeverInspector; 6 unused-function warnings in TacoTip_Extras runtime files)
 -->
