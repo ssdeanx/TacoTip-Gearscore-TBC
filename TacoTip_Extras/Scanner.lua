@@ -135,6 +135,9 @@ local CLASS_IDS = {
 local generation = 0
 local initialized = false
 local pendingItems = {}
+local localFallbackActive = false
+local localFallbackAttempt = 0
+local localFallbackGeneration = 0
 local listeners = {}
 local currentState = { status = "idle", generation = 0 }
 local inspector
@@ -2716,6 +2719,11 @@ local function capture(targetGeneration)
         return
     end
 
+    if localFallbackGeneration ~= targetGeneration then
+        localFallbackGeneration = targetGeneration
+        localFallbackActive = false
+        localFallbackAttempt = 0
+    end
     pendingItems = nextPending
     if hasPending then
         transition({
@@ -2723,31 +2731,31 @@ local function capture(targetGeneration)
             generation = targetGeneration,
             reason = "item-data-pending",
         })
-        if canScheduleAsyncTimer() and not pendingItems._fallbackActive then
-            local attempt = (pendingItems._fallbackAttempt or 0) + 1
-            if attempt <= 3 then
-                pendingItems._fallbackActive = true
-                pendingItems._fallbackAttempt = attempt
-                local retryGen = targetGeneration
-                pcall(_G.C_Timer.After, 0.6 * attempt, function()
-                    if not initialized or retryGen ~= generation then
-                        return
+        if canScheduleAsyncTimer() and not localFallbackActive and localFallbackAttempt < 3 then
+            localFallbackActive = true
+            localFallbackAttempt = localFallbackAttempt + 1
+            local attempt = localFallbackAttempt
+            local retryGen = targetGeneration
+            pcall(_G.C_Timer.After, 0.6 * attempt, function()
+                if not initialized or retryGen ~= generation or retryGen ~= localFallbackGeneration then
+                    return
+                end
+                localFallbackActive = false
+                if next(pendingItems) == nil then
+                    return
+                end
+                for itemID, itemGen in pairs(pendingItems) do
+                    if type(itemID) == "number" and itemGen == retryGen then
+                        requestLoadItemDataThrottled(itemID)
                     end
-                    pendingItems._fallbackActive = false
-                    if next(pendingItems) == nil then
-                        return
-                    end
-                    for itemID, itemGen in pairs(pendingItems) do
-                        if type(itemID) == "number" and itemGen == retryGen then
-                            requestLoadItemDataThrottled(itemID)
-                        end
-                    end
-                    capture(retryGen)
-                end)
-            end
+                end
+                capture(retryGen)
+            end)
         end
         return
     end
+    localFallbackActive = false
+    localFallbackAttempt = 0
 
     local revision = {
         classToken = classToken,
@@ -3567,6 +3575,9 @@ end
 function Scanner.BeginGeneration(reason)
     generation = generation + 1
     pendingItems = {}
+    localFallbackGeneration = generation
+    localFallbackActive = false
+    localFallbackAttempt = 0
     transition({
         status = "pending",
         generation = generation,
@@ -3821,8 +3832,13 @@ end
 -- Core TacoTip's TacoTipConfig.recentCache). Builds the sorted worklist once
 -- per sweep and advances an O(1) cursor per slice, skipping P2P broadcasting so
 -- reloads never stall frames or flood addon chat.
+---@type table<string, number>
 local seededItemRevs = {}
+---@type string[]
+local seededItemRevOrder = {}
+local seededItemRevCursor = 1
 local seededItemRevCount = 0
+local SEEDED_ITEM_REVS_MAX = 512
 
 function Scanner.SeedFromInspectorCache(maxSlice)
     if not initialized
@@ -3954,11 +3970,17 @@ function Scanner.SeedFromInspectorCache(maxSlice)
             }
             snapshotRemoteMeta(meta, entry.guid, entry.guid)
 
-            if seededItemRevs[entry.guid] == nil then
-                if seededItemRevCount >= 512 then
-                    seededItemRevs = {}
-                    seededItemRevCount = 0
+            local existingRev = seededItemRevs[entry.guid]
+            if existingRev == nil then
+                if seededItemRevCount >= SEEDED_ITEM_REVS_MAX then
+                    local evict = seededItemRevOrder[seededItemRevCursor]
+                    if type(evict) == "string" and seededItemRevs[evict] ~= nil then
+                        seededItemRevs[evict] = nil
+                        seededItemRevCount = seededItemRevCount - 1
+                    end
                 end
+                seededItemRevOrder[seededItemRevCursor] = entry.guid
+                seededItemRevCursor = (seededItemRevCursor % SEEDED_ITEM_REVS_MAX) + 1
                 seededItemRevCount = seededItemRevCount + 1
             end
             seededItemRevs[entry.guid] = entry.itemsRev

@@ -1250,6 +1250,7 @@ local function recordIsSameRealm(record)
         end
     end
 
+    ---@type string?
     local localRealm = nil
     local getNormRealm = rawget(_G, "GetNormalizedRealmName")
     if type(getNormRealm) == "function" then
@@ -1900,13 +1901,58 @@ local function noteQueryAnswered(sender, requestId, now)
     recentQueryKeys[key] = now
 end
 
-local pendingCombatQuery = nil
-local pendingCombatGear = nil
+local PENDING_COMBAT_REQUEST_CAP = 16
+local PENDING_COMBAT_MAX_AGE = 120
+local pendingCombatQueries = {}
+local pendingCombatGears = {}
+local combatReplayScheduled = false
+
+local function enqueuePendingCombatQuery(requestId, chatType, sender)
+    local reqKey = (type(requestId) == "string" and not Core.IsSecretValue(requestId)) and requestId or ""
+    local senderKey = (type(sender) == "string" and not Core.IsSecretValue(sender)) and sender or ""
+    for i = 1, #pendingCombatQueries do
+        local item = pendingCombatQueries[i]
+        if item.requestId == reqKey and item.sender == senderKey then
+            return
+        end
+    end
+    if #pendingCombatQueries >= PENDING_COMBAT_REQUEST_CAP then
+        table.remove(pendingCombatQueries, 1)
+    end
+    pendingCombatQueries[#pendingCombatQueries + 1] = {
+        requestId = reqKey,
+        chatType = chatType,
+        sender = senderKey ~= "" and senderKey or sender,
+        queuedAt = getClock(),
+    }
+end
+
+local function enqueuePendingCombatGear(requestId, chatType, sender, guid)
+    local reqKey = (type(requestId) == "string" and not Core.IsSecretValue(requestId)) and requestId or ""
+    local senderKey = (type(sender) == "string" and not Core.IsSecretValue(sender)) and sender or ""
+    local guidKey = (type(guid) == "string" and not Core.IsSecretValue(guid)) and guid or ""
+    for i = 1, #pendingCombatGears do
+        local item = pendingCombatGears[i]
+        if item.requestId == reqKey and item.sender == senderKey and item.guid == guidKey then
+            return
+        end
+    end
+    if #pendingCombatGears >= PENDING_COMBAT_REQUEST_CAP then
+        table.remove(pendingCombatGears, 1)
+    end
+    pendingCombatGears[#pendingCombatGears + 1] = {
+        requestId = reqKey,
+        chatType = chatType,
+        sender = senderKey ~= "" and senderKey or sender,
+        guid = guidKey ~= "" and guidKey or guid,
+        queuedAt = getClock(),
+    }
+end
 
 local function respondToQuery(requestId, chatType, sender)
     if isInCombatLockdown() then
-        pendingCombatQuery = { requestId = requestId, chatType = chatType, sender = sender }
-        return false
+        enqueuePendingCombatQuery(requestId, chatType, sender)
+        return false, "combat"
     end
     if isOwnSender(sender) then
         countOutcome("querySelfSkipped")
@@ -1914,7 +1960,7 @@ local function respondToQuery(requestId, chatType, sender)
     end
     local now = getClock()
     if lastRespondAt > 0 and (now - lastRespondAt) < RESPOND_INTERVAL then
-        return false
+        return false, "cooldown"
     end
     -- Inbound ids are clamped at the door; this is the second gate for any
     -- path that hands us a request id directly.
@@ -2258,8 +2304,8 @@ end
 -- bucket, so a G storm can never suppress rank sync.
 local function respondToGear(requestId, chatType, sender, guid)
     if isInCombatLockdown() then
-        pendingCombatGear = { requestId = requestId, chatType = chatType, sender = sender, guid = guid }
-        return false
+        enqueuePendingCombatGear(requestId, chatType, sender, guid)
+        return false, "combat"
     end
     requestId = (type(requestId) == "string" and not Core.IsSecretValue(requestId) and requestId or ""):sub(1, 8)
     local senderKey = (type(sender) == "string" and not Core.IsSecretValue(sender) and sender ~= "") and sender or "?"
@@ -2309,7 +2355,7 @@ local function respondToGear(requestId, chatType, sender, guid)
 
     if gearAnswerRecent(senderKey) then
         countOutcome("gearCoalesced")
-        return false
+        return false, "cooldown"
     end
 
     -- The G answer's S drops (never evicts) at the cap, like every D
@@ -2895,15 +2941,92 @@ local function onEvent(_, event, arg1, arg2, arg3, arg4)
             syncNow()
         end
     elseif event == "PLAYER_REGEN_ENABLED" then
-        if pendingCombatQuery then
-            local q = pendingCombatQuery
-            pendingCombatQuery = nil
-            respondToQuery(q.requestId, q.chatType, q.sender)
+        local function flushPendingCombatRequests(fromTimer)
+            if fromTimer then
+                combatReplayScheduled = false
+            end
+            if isInCombatLockdown() then
+                return
+            end
+            local now = getClock()
+            local minWait = nil
+            if #pendingCombatQueries > 0 then
+                local qs = pendingCombatQueries
+                pendingCombatQueries = {}
+                local keepQ = {}
+                for i = 1, #qs do
+                    local q = qs[i]
+                    local age = (now > 0 and q.queuedAt and q.queuedAt > 0) and (now - q.queuedAt) or 0
+                    if age <= PENDING_COMBAT_MAX_AGE then
+                        local _, reason = respondToQuery(q.requestId, q.chatType, q.sender)
+                        if reason == "cooldown" or reason == "combat" then
+                            keepQ[#keepQ + 1] = q
+                            if reason == "cooldown" then
+                                local rem = (lastRespondAt > 0 and now > 0)
+                                    and (RESPOND_INTERVAL - (now - lastRespondAt))
+                                    or RESPOND_INTERVAL
+                                if rem < 0.5 then rem = 0.5 end
+                                if not minWait or rem < minWait then minWait = rem end
+                            end
+                        end
+                    end
+                end
+                if #keepQ > 0 then
+                    for i = 1, #pendingCombatQueries do
+                        keepQ[#keepQ + 1] = pendingCombatQueries[i]
+                    end
+                    while #keepQ > PENDING_COMBAT_REQUEST_CAP do
+                        table.remove(keepQ, 1)
+                    end
+                    pendingCombatQueries = keepQ
+                end
+            end
+            if #pendingCombatGears > 0 then
+                local gs = pendingCombatGears
+                pendingCombatGears = {}
+                local keepG = {}
+                for i = 1, #gs do
+                    local g = gs[i]
+                    local age = (now > 0 and g.queuedAt and g.queuedAt > 0) and (now - g.queuedAt) or 0
+                    if age <= PENDING_COMBAT_MAX_AGE then
+                        local _, reason = respondToGear(g.requestId, g.chatType, g.sender, g.guid)
+                        if reason == "cooldown" or reason == "combat" then
+                            keepG[#keepG + 1] = g
+                            if reason == "cooldown" then
+                                local senderKey = (type(g.sender) == "string" and not Core.IsSecretValue(g.sender) and g.sender ~= "")
+                                    and g.sender or "?"
+                                local at = lastGearAnswerAt[senderKey]
+                                local rem = (at and now > 0 and (now - at) < RESPOND_INTERVAL)
+                                    and (RESPOND_INTERVAL - (now - at))
+                                    or 2.0
+                                if rem < 0.5 then rem = 0.5 end
+                                if not minWait or rem < minWait then minWait = rem end
+                            end
+                        end
+                    end
+                end
+                if #keepG > 0 then
+                    for i = 1, #pendingCombatGears do
+                        keepG[#keepG + 1] = pendingCombatGears[i]
+                    end
+                    while #keepG > PENDING_COMBAT_REQUEST_CAP do
+                        table.remove(keepG, 1)
+                    end
+                    pendingCombatGears = keepG
+                end
+            end
+            if (#pendingCombatQueries > 0 or #pendingCombatGears > 0) and minWait and not combatReplayScheduled then
+                local cTimer = rawget(_G, "C_Timer")
+                if type(cTimer) == "table" and type(cTimer.After) == "function" then
+                    combatReplayScheduled = true
+                    cTimer.After(minWait + 0.05, function()
+                        flushPendingCombatRequests(true)
+                    end)
+                end
+            end
         end
-        if pendingCombatGear then
-            local g = pendingCombatGear
-            pendingCombatGear = nil
-            respondToGear(g.requestId, g.chatType, g.sender, g.guid)
+        if #pendingCombatQueries > 0 or #pendingCombatGears > 0 then
+            flushPendingCombatRequests(false)
         end
         if #deferredInspectBroadcasts > 0 then
             scheduleDeferredInspectFlush(0)
