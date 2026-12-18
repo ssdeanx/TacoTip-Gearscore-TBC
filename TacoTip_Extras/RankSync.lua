@@ -99,9 +99,20 @@ local function notifySyncProgress(isTerminal)
             pcall(browser.UpdateUI)
         end
     end
-    local dashRefresh = rawget(_G, "TacoTip_RefreshExtrasLeaderboardUI")
-    if type(dashRefresh) == "function" then
-        pcall(dashRefresh)
+    local dashProg = rawget(_G, "TacoTip_RefreshExtrasSyncProgress")
+    if type(dashProg) == "function" then
+        pcall(dashProg)
+        if isTerminal then
+            local dashRefresh = rawget(_G, "TacoTip_RefreshExtrasLeaderboardUI")
+            if type(dashRefresh) == "function" then
+                pcall(dashRefresh)
+            end
+        end
+    elseif isTerminal then
+        local dashRefresh = rawget(_G, "TacoTip_RefreshExtrasLeaderboardUI")
+        if type(dashRefresh) == "function" then
+            pcall(dashRefresh)
+        end
     end
 end
 
