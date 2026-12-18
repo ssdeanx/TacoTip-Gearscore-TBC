@@ -246,6 +246,13 @@ function TT:GetTrophyDefinitions()
     return TROPHY_DEFINITIONS
 end
 
+local function extractItemIDFromLink(link)
+    if (type(link) ~= "string" or isSecretValue(link) or link == "") then
+        return nil
+    end
+    return link:match("item:(%d+)")
+end
+
 local function matchesPlayerEquippedSnapshot(rec)
     if (type(rec) ~= "table" or type(rec.snapshots) ~= "table") then
         return false
@@ -257,24 +264,26 @@ local function matchesPlayerEquippedSnapshot(rec)
     local totalSnapSlots = 0
     local matchedSlots = 0
     local distinctMatched = 0
-    local seenMatchedLinks = {}
+    local seenMatchedIDs = {}
     for _, slotID in ipairs(GEAR_SLOTS_ORDERED) do
         local snap = rec.snapshots[slotID]
-        if (type(snap) == "table" and type(snap.link) == "string" and snap.link ~= "") then
+        local snapItemID = type(snap) == "table" and extractItemIDFromLink(snap.link) or nil
+        if (snapItemID) then
             totalSnapSlots = totalSnapSlots + 1
             local ok, liveLink = pcall(getLink, "player", slotID)
-            if (ok and type(liveLink) == "string" and not isSecretValue(liveLink) and safeEquals(liveLink, snap.link)) then
+            local liveItemID = ok and extractItemIDFromLink(liveLink) or nil
+            if (liveItemID and liveItemID == snapItemID) then
                 matchedSlots = matchedSlots + 1
-                if (not seenMatchedLinks[liveLink]) then
-                    seenMatchedLinks[liveLink] = true
+                if (not seenMatchedIDs[liveItemID]) then
+                    seenMatchedIDs[liveItemID] = true
                     distinctMatched = distinctMatched + 1
                 end
             end
         end
     end
-    -- Require at least 2 matching slots, at least 2 DISTINCT matching item links,
+    -- Require at least 2 matching slots, at least 2 DISTINCT matching item IDs,
     -- and at least half of snapped slots so duplicate rings/heirlooms can never
-    -- transfer another character's progression.
+    -- transfer another character's progression while level/spec link changes still match.
     return totalSnapSlots >= 2 and matchedSlots >= 2 and distinctMatched >= 2 and (matchedSlots * 2) >= totalSnapSlots
 end
 

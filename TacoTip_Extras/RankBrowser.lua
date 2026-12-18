@@ -2260,34 +2260,48 @@ function RankBrowser.UpdateUI()
     data = data or {}
     totalCount = totalCount or 0
 
-    -- The GearScore-rank map is built from the GearScore order regardless of
-    -- how the list is currently sorted, so the `#` column always means the same
-    -- thing.
-    local gsRanks = buildGearScoreRanks(data)
-    -- The display order follows the current column AND direction (A2/G2).
-    -- GearScore-descending is what RankDB already hands back, so the common
-    -- case passes that array straight through.
-    local view
-    if currentSort == "gs" and not sortAsc then
-        view = data
-    else
-        view = sortEntries(data, currentSort, sortAsc)
-    end
-
     -- Best-in-view, so a colour means "how good is this HERE". Computed from
     -- the whole filtered set, not the visible page, so scrolling does not
-    -- re-colour the same player. `totalCount` is the pool the percentile rank
-    -- is measured against.
+    -- re-colour the same player. Also verify GS-descending order in the same
+    -- single pass so the default GS-desc view skips allocating a 42k-entry
+    -- gsRanks hash map (~4 MB GC per refresh on large realms).
     viewBestGS, viewBestILVL, viewTotal = 0, 0, totalCount
     local viewSumGS = 0
+    local isGSDescending = true
+    ---@type number?
+    local prevGS = nil
     for index = 1, #data do
         local entry = data[index]
         if type(entry) == "table" then
             local gs = tonumber(entry.gs)
             local ilvl = tonumber(entry.ilvl)
-            if gs and gs > viewBestGS then viewBestGS = gs end
+            if gs then
+                if gs > viewBestGS then viewBestGS = gs end
+                viewSumGS = viewSumGS + gs
+            end
             if ilvl and ilvl > viewBestILVL then viewBestILVL = ilvl end
-            if gs then viewSumGS = viewSumGS + gs end
+            local gsVal = gs or 0
+            if prevGS ~= nil and gsVal > prevGS then
+                isGSDescending = false
+            end
+            prevGS = gsVal
+        end
+    end
+
+    -- The display order follows the current column AND direction (A2/G2).
+    -- GearScore-descending is what RankDB already hands back, so the common
+    -- case passes that array straight through with zero gsRanks allocation.
+    local view
+    ---@type table<string, number>?
+    local gsRanks = nil
+    if currentSort == "gs" and not sortAsc and isGSDescending then
+        view = data
+    else
+        gsRanks = buildGearScoreRanks(data)
+        if currentSort == "gs" and not sortAsc then
+            view = data
+        else
+            view = sortEntries(data, currentSort, sortAsc)
         end
     end
 
@@ -2364,7 +2378,7 @@ function RankBrowser.UpdateUI()
         if row then
             local entry = view[index]
             if entry then
-                renderRow(row, entry, index, gsRanks[entry.guid], myGUID)
+                renderRow(row, entry, index, gsRanks and gsRanks[entry.guid] or index, myGUID)
             else
                 row.isPlayer = false
                 row.focused = false

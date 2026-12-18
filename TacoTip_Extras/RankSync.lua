@@ -1371,6 +1371,8 @@ end
 local INSPECT_BROADCAST_DEDUP_SECONDS = 300
 local INSPECT_BROADCAST_DEDUP_MAX = 500
 local LIVE_REFRESH_COALESCE_SECONDS = 0.20
+local LIVE_REFRESH_COALESCE_LARGE_SECONDS = 2.50
+local LIVE_REFRESH_LARGE_REALM_THRESHOLD = 500
 local DEFERRED_INSPECT_INTERVAL = 2.0
 local DEFERRED_INSPECT_CAP = 16
 local recentInspectBroadcasts = {}
@@ -1409,6 +1411,12 @@ local function hasVisibleLeaderboardUI()
 end
 
 local function scheduleLiveLeaderboardRefresh()
+    -- During an active Sync session, incoming peer bursts arrive over ~3.8s;
+    -- finishSyncSession() refreshes the leaderboard once when complete while
+    -- notifySyncProgress(false) keeps the progress bar live with zero sorts.
+    if syncSession.active then
+        return
+    end
     if not hasVisibleLeaderboardUI() then
         return
     end
@@ -1418,7 +1426,15 @@ local function scheduleLiveLeaderboardRefresh()
             return
         end
         liveRefreshPending = true
-        pcall(cTimer.After, LIVE_REFRESH_COALESCE_SECONDS, function()
+        local delay = LIVE_REFRESH_COALESCE_SECONDS
+        local db = namespace.RankDB
+        if type(db) == "table" and type(db.GetCachedRealmRowCount) == "function" then
+            local okCnt, rowCount = pcall(db.GetCachedRealmRowCount)
+            if okCnt and type(rowCount) == "number" and rowCount > LIVE_REFRESH_LARGE_REALM_THRESHOLD then
+                delay = LIVE_REFRESH_COALESCE_LARGE_SECONDS
+            end
+        end
+        pcall(cTimer.After, delay, function()
             liveRefreshPending = false
             refreshAllLeaderboardUI()
         end)
@@ -1933,7 +1949,7 @@ local function enqueuePendingCombatQuery(requestId, chatType, sender)
     pendingCombatQueries[#pendingCombatQueries + 1] = {
         requestId = reqKey,
         chatType = chatType,
-        sender = senderKey ~= "" and senderKey or sender,
+        sender = senderKey,
         queuedAt = getClock(),
     }
 end
@@ -1942,6 +1958,9 @@ local function enqueuePendingCombatGear(requestId, chatType, sender, guid)
     local reqKey = (type(requestId) == "string" and not Core.IsSecretValue(requestId)) and requestId or ""
     local senderKey = (type(sender) == "string" and not Core.IsSecretValue(sender)) and sender or ""
     local guidKey = (type(guid) == "string" and not Core.IsSecretValue(guid)) and guid or ""
+    if guidKey == "" then
+        return
+    end
     for i = 1, #pendingCombatGears do
         local item = pendingCombatGears[i]
         if item.requestId == reqKey and item.sender == senderKey and item.guid == guidKey then
@@ -1954,8 +1973,8 @@ local function enqueuePendingCombatGear(requestId, chatType, sender, guid)
     pendingCombatGears[#pendingCombatGears + 1] = {
         requestId = reqKey,
         chatType = chatType,
-        sender = senderKey ~= "" and senderKey or sender,
-        guid = guidKey ~= "" and guidKey or guid,
+        sender = senderKey,
+        guid = guidKey,
         queuedAt = getClock(),
     }
 end
@@ -2960,6 +2979,7 @@ local function onEvent(_, event, arg1, arg2, arg3, arg4)
                 return
             end
             local now = getClock()
+            ---@type number?
             local minWait = nil
             if #pendingCombatQueries > 0 then
                 local qs = pendingCombatQueries
@@ -2970,15 +2990,13 @@ local function onEvent(_, event, arg1, arg2, arg3, arg4)
                     local age = (now > 0 and q.queuedAt and q.queuedAt > 0) and (now - q.queuedAt) or 0
                     if age <= PENDING_COMBAT_MAX_AGE then
                         local _, reason = respondToQuery(q.requestId, q.chatType, q.sender)
-                        if reason == "cooldown" or reason == "combat" then
+                        if reason == "cooldown" then
                             keepQ[#keepQ + 1] = q
-                            if reason == "cooldown" then
-                                local rem = (lastRespondAt > 0 and now > 0)
-                                    and (RESPOND_INTERVAL - (now - lastRespondAt))
-                                    or RESPOND_INTERVAL
-                                if rem < 0.5 then rem = 0.5 end
-                                if not minWait or rem < minWait then minWait = rem end
-                            end
+                            local rem = (lastRespondAt > 0 and now > 0)
+                                and (RESPOND_INTERVAL - (now - lastRespondAt))
+                                or RESPOND_INTERVAL
+                            if rem < 0.5 then rem = 0.5 end
+                            if not minWait or rem < minWait then minWait = rem end
                         end
                     end
                 end
@@ -3001,18 +3019,16 @@ local function onEvent(_, event, arg1, arg2, arg3, arg4)
                     local age = (now > 0 and g.queuedAt and g.queuedAt > 0) and (now - g.queuedAt) or 0
                     if age <= PENDING_COMBAT_MAX_AGE then
                         local _, reason = respondToGear(g.requestId, g.chatType, g.sender, g.guid)
-                        if reason == "cooldown" or reason == "combat" then
+                        if reason == "cooldown" then
                             keepG[#keepG + 1] = g
-                            if reason == "cooldown" then
-                                local senderKey = (type(g.sender) == "string" and not Core.IsSecretValue(g.sender) and g.sender ~= "")
-                                    and g.sender or "?"
-                                local at = lastGearAnswerAt[senderKey]
-                                local rem = (at and now > 0 and (now - at) < RESPOND_INTERVAL)
-                                    and (RESPOND_INTERVAL - (now - at))
-                                    or 2.0
-                                if rem < 0.5 then rem = 0.5 end
-                                if not minWait or rem < minWait then minWait = rem end
-                            end
+                            local senderKey = (type(g.sender) == "string" and not Core.IsSecretValue(g.sender) and g.sender ~= "")
+                                and g.sender or "?"
+                            local at = lastGearAnswerAt[senderKey]
+                            local rem = (at and now > 0 and (now - at) < RESPOND_INTERVAL)
+                                and (RESPOND_INTERVAL - (now - at))
+                                or 2.0
+                            if rem < 0.5 then rem = 0.5 end
+                            if not minWait or rem < minWait then minWait = rem end
                         end
                     end
                 end
