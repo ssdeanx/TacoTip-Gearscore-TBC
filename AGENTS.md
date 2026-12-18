@@ -337,6 +337,12 @@ proves nothing — force them with `addonCombatRestrictionsForced` and
 missed the sites now at `main.lua:4518`/`:4521`, so it supplements the rules
 here; it does not replace them.
 
+- **never mix `false` sentinel and `nil` in the same local (`lua-language-server` / `wowlua_ls`).**
+  Initializing `local x = false` and later assigning `nil` raises `Cannot convert its type to nil`
+  in the editor and `always falsy` hints. Use a separate `---@type boolean` resolved flag plus a
+  `---@type string?` (or `---@type <T>?`) value local, and annotate `---@type <T>?` on `nil`-initialized
+  locals and `---@secret-guard v is-secret` on every file-local `isSecretValue` wrapper.
+
 ## do not
 
 - never change anything the player can see — bars, frames, anchors, colors,
@@ -354,3 +360,9 @@ here; it does not replace them.
   specific to FojjiCore, load-bearing, and an operator invariant — see
   `workshop.md` and `hands-up.md`.
 - never report "done" with a red tree.
+- never call `SetGuildRosterShowOffline` to read guild data (`GetNumGuildMembers()` +
+  `GetGuildRosterInfo(1..numTotal)` returns all members; filter `isOnline == true` in memory).
+- never read `TacoTipConfig.recentCache[guid].items` — `LibForeverInspector:ExportRecentEntry`
+  stores equipped slots under `.i` (`t`, `i`, `ir`, `tp`, `ag`, `sn`, `si`, `sd`, `sx`, `sg`, `ap`, `ft`, `nm`, `rm`, `cl`, `lv`, `fa`, `gu`).
+- never treat test-suite passes as a substitute for a code-level audit when asked for deep polish —
+  inspect actual runtime code paths, IDE warnings, and `wow-ui-source` contracts first, then run verification once at the end.

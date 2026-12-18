@@ -809,7 +809,7 @@ REALG.C_Timer = {
     After = function(_, _, fn) if fn then fn() end end,
     NewTimer = function(...)
         local a = { ... }; local fn = a[#a]
-        local h = { Cancel = function() end, func = fn }; TIMERS[#TIMERS + 1] = h; return h
+        local h = { Cancel = function() end, func = fn, delay = a[1] }; TIMERS[#TIMERS + 1] = h; return h
     end,
     NewTicker = function(...)
         local a = { ... }; local fn = a[#a]
@@ -8254,6 +8254,26 @@ do
         GT.__unit, GT.__shown = savedUnit, savedShown
         GT.GetUnit, GT.GetOwner = savedGetUnit, savedGetOwner
         if (REALG.TooltipUtil) then REALG.TooltipUtil.GetDisplayedUnit = savedDisp end
+    end
+
+    -- v1.2.5: Remaining-window trailing debounce in TT.schedulePendingUnitRefresh.
+    do
+        local savedClock = REALG.__testClock
+        local savedMouseover = UNITS.mouseover
+        UNITS.mouseover = { guid = "Player-125-DEBOUNCE", name = "DebounceUnit", class = "MAGE", level = 70, isPlayer = true }
+        TT.cancelPendingUnitRefresh(true)
+        REALG.__testClock = 2020.0
+        TT.schedulePendingUnitRefresh("mouseover", "Player-125-DEBOUNCE", true)
+        local timerCountBefore = #TIMERS
+        REALG.__testClock = 2020.15 -- 0.15s elapsed inside 0.25s REFRESH_WINDOW -> ~0.10s remaining
+        TT.schedulePendingUnitRefresh("mouseover", "Player-125-DEBOUNCE", true)
+        local recordedDelay = (#TIMERS > timerCountBefore) and TIMERS[#TIMERS].delay or nil
+        check("1.2.5 schedulePendingUnitRefresh waits only remaining REFRESH_WINDOW (~0.10s)",
+            type(recordedDelay) == "number" and recordedDelay >= 0.09 and recordedDelay <= 0.11,
+            "recordedDelay=" .. tostring(recordedDelay))
+        TT.cancelPendingUnitRefresh(true)
+        UNITS.mouseover = savedMouseover
+        REALG.__testClock = savedClock
     end
 end
 

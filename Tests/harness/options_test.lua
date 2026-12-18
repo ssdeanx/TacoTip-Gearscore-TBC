@@ -1744,6 +1744,116 @@ do
     TT.RefreshProgressionDashboard()
 end
 
+-- v1.2.5: Raid Audit dashboard tab & /tt raid slash command
+do
+    local slash = rawget(REALG, "SlashCmdList")
+    local hasSlash = type(slash) == "table" and type(slash.TACOTIP) == "function"
+    local okRaid = false
+    if (hasSlash) then
+        okRaid = pcall(slash.TACOTIP, "raid")
+    end
+    local dash = TT.GetDashboardFrame and TT:GetDashboardFrame() or nil
+    check("1.2.5 /tt raid opens Raid Audit dashboard tab cleanly",
+        okRaid == true and type(dash) == "table" and dash.activeTab == "raid"
+        and type(TT.RefreshRaidAuditDashboard) == "function",
+        "okRaid=" .. tostring(okRaid) .. " activeTab=" .. tostring(dash and dash.activeTab))
+
+    -- Verify solo + guildless paths run without error
+    local savedIsInGroup, savedIsInRaid, savedGetGuild = _G.IsInGroup, _G.IsInRaid, _G.GetGuildInfo
+    rawset(_G, "IsInGroup", function() return false end)
+    rawset(_G, "IsInRaid", function() return false end)
+    rawset(_G, "GetGuildInfo", function() return nil end)
+    local okSolo, errSolo = pcall(function()
+        if (dash and dash.RefreshRaidAudit) then dash:RefreshRaidAudit() end
+        if (dash and dash.RefreshEmbeddedLeaderboard) then dash.RefreshEmbeddedLeaderboard(true) end
+    end)
+    check("1.2.5 Raid Audit & Leaderboard handle solo + guildless cleanly",
+        okSolo == true, "err=" .. tostring(errSolo))
+    rawset(_G, "IsInGroup", savedIsInGroup)
+    rawset(_G, "IsInRaid", savedIsInRaid)
+    rawset(_G, "GetGuildInfo", savedGetGuild)
+end
+
+-- v1.2.6: Online-only Guild Roster tab (/tt guild) & Raid Audit enhancements
+do
+    local slash = rawget(REALG, "SlashCmdList")
+    local hasSlash = type(slash) == "table" and type(slash.TACOTIP) == "function"
+    local okGuild = false
+    if (hasSlash) then
+        okGuild = pcall(slash.TACOTIP, "guild")
+    end
+    local dash = TT.GetDashboardFrame and TT:GetDashboardFrame() or nil
+    check("1.2.6 /tt guild opens Online Guild Roster dashboard tab cleanly",
+        okGuild == true and type(dash) == "table" and dash.activeTab == "guild"
+        and type(TT.RefreshGuildDashboard) == "function",
+        "okGuild=" .. tostring(okGuild) .. " activeTab=" .. tostring(dash and dash.activeTab))
+
+    local savedIsInGuild = _G.IsInGuild
+    local savedGetNumGuild = _G.GetNumGuildMembers
+    local savedGetGuildInfo = _G.GetGuildRosterInfo
+    local savedGetGuild = _G.GetGuildInfo
+
+    rawset(_G, "IsInGuild", function() return false end)
+    local okGuildless, errGuildless = pcall(function()
+        if (dash and dash.RefreshGuildRoster) then dash:RefreshGuildRoster() end
+    end)
+    check("1.2.6 Guild tab handles guildless player cleanly",
+        okGuildless == true, "err=" .. tostring(errGuildless))
+
+    rawset(_G, "IsInGuild", function() return true end)
+    rawset(_G, "GetGuildInfo", function() return "Test Guild" end)
+    rawset(_G, "GetNumGuildMembers", function() return 0, 0 end)
+    local okLoading, errLoading = pcall(function()
+        if (dash and dash.RefreshGuildRoster) then dash:RefreshGuildRoster() end
+    end)
+    check("1.2.6 Guild tab handles fresh-login empty roster (0/0) cleanly",
+        okLoading == true, "err=" .. tostring(errLoading))
+
+    rawset(_G, "GetNumGuildMembers", function() return 2, 1 end)
+    rawset(_G, "GetGuildRosterInfo", function(idx)
+        if (idx == 1) then
+            return "OnlineHero", "Officer", 1, 70, "Warrior", "Shattrath", "Main", "", true, 0, "WARRIOR", 0, 0, false, false, 0, "Player-1-ONL"
+        elseif (idx == 2) then
+            return "OfflineAlt", "Initiate", 4, 12, "Mage", "Stormwind", "", "", false, 0, "MAGE", 0, 0, false, false, 0, "Player-1-OFF"
+        end
+        return nil
+    end)
+    local okOnline, errOnline = pcall(function()
+        if (dash and dash.RefreshGuildRoster) then dash:RefreshGuildRoster() end
+    end)
+    check("1.2.6 Guild tab scans online members only without error",
+        okOnline == true, "err=" .. tostring(errOnline))
+
+    rawset(_G, "IsInGuild", savedIsInGuild)
+    rawset(_G, "GetNumGuildMembers", savedGetNumGuild)
+    rawset(_G, "GetGuildRosterInfo", savedGetGuildInfo)
+    rawset(_G, "GetGuildInfo", savedGetGuild)
+
+    -- Verify Raid Audit handles raid roster with subgroup, self GUID in raid1 & partial iLvl cleanly
+    local savedIsInGroup, savedIsInRaid, savedGetRaidInfo = _G.IsInGroup, _G.IsInRaid, _G.GetRaidRosterInfo
+    local savedUnitGUID = _G.UnitGUID
+    rawset(_G, "IsInGroup", function() return true end)
+    rawset(_G, "IsInRaid", function() return true end)
+    rawset(_G, "GetRaidRosterInfo", function(idx)
+        return "Raider" .. tostring(idx), 1, 2, 70, "Warrior", "WARRIOR", "Black Temple", true, false, nil, false
+    end)
+    rawset(_G, "UnitGUID", function(u)
+        if (u == "player" or u == "raid1") then return "Player-1-SELF" end
+        if (type(savedUnitGUID) == "function") then return savedUnitGUID(u) end
+        return nil
+    end)
+    dash:SelectTab("raid")
+    local okRaidUp, errRaidUp = pcall(function()
+        if (dash and dash.RefreshRaidAudit) then dash:RefreshRaidAudit() end
+    end)
+    check("1.2.6 Raid Audit handles raid roster subgroups, self-in-raid & enhanced fields cleanly",
+        okRaidUp == true, "err=" .. tostring(errRaidUp))
+    rawset(_G, "IsInGroup", savedIsInGroup)
+    rawset(_G, "IsInRaid", savedIsInRaid)
+    rawset(_G, "GetRaidRosterInfo", savedGetRaidInfo)
+    rawset(_G, "UnitGUID", savedUnitGUID)
+end
+
 local fails = 0
 for _, r in ipairs(results) do
     if (not r[2]) then

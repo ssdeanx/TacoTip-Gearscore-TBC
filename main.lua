@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.2.4"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.2.6"
 
 
 
@@ -3499,8 +3499,9 @@ do
                 cancelTooltipTimer(GameTooltip, "lateRefreshTimer")
                 state.lateRefreshGUID = plainGUID
                 state.lateRefreshUseUpdater = (useUpdater == true) and true or nil
+                local remaining = math.max(0.05, REFRESH_WINDOW - (now - (state.lateRefreshAt or now)))
                 local timer
-                timer = NewTimer(REFRESH_WINDOW, function()
+                timer = NewTimer(remaining, function()
                     firePendingRefresh(timer)
                 end)
                 if (timer) then
@@ -5427,6 +5428,21 @@ local function onTooltipSetUnit(tooltip, data)
                             warmedThisRender = true
                         end
                     end
+                    if (gearscore == 0 and not isSelf and guid) then
+                        local rankDB = rawget(_G, "TacoTipExtrasRankDB")
+                        if (type(rankDB) == "table" and type(rankDB.GetRecord) == "function") then
+                            local okRec, dbRec = pcall(rankDB.GetRecord, guid)
+                            local dbTbl = (okRec and type(dbRec) == "table") and dbRec --[[@as table?]] or nil
+                            local recGS = dbTbl and tonumber(dbTbl.gs) or nil
+                            if (recGS and recGS > 0) then
+                                gearscore = math.floor(recGS + 0.5)
+                                local recIlvl = dbTbl and tonumber(dbTbl.ilvl)
+                                if (recIlvl and recIlvl > 0) then
+                                    avg_ilvl = math.floor(recIlvl + 0.5)
+                                end
+                            end
+                        end
+                    end
                 end
                 if (gearscore > 0) then
                     local r, g, b = GearScore:GetQuality(gearscore)
@@ -6940,8 +6956,7 @@ local function CreateMouseAnchor()
         local snapY = math.floor(cy + 0.5) / scale
         TacoTipMouseAnchor:SetPoint("CENTER", UIParent, "BOTTOMLEFT", snapX, snapY)
     end
-    TT.UpdateMouseAnchorPosition(true)
-    TacoTipMouseAnchor:SetScript("OnUpdate", function()
+    local function mouseAnchorOnUpdate()
         -- The anchor persists for the whole session once created; skip all
         -- work while mouse anchoring is disabled or the tooltip is hidden, and
         -- skip ClearAllPoints/SetPoint when cursor coordinates did not change.
@@ -6950,7 +6965,20 @@ local function CreateMouseAnchor()
             return
         end
         TT.UpdateMouseAnchorPosition(false)
-    end)
+    end
+    function TT.SyncMouseAnchorUpdate()
+        if (not TacoTipMouseAnchor or type(TacoTipMouseAnchor.SetScript) ~= "function") then
+            return
+        end
+        if (TacoTipConfig and TacoTipConfig.anchor_mouse) then
+            TacoTipMouseAnchor:SetScript("OnUpdate", mouseAnchorOnUpdate)
+        else
+            lastCX = nil
+            TacoTipMouseAnchor:SetScript("OnUpdate", nil)
+        end
+    end
+    TT.UpdateMouseAnchorPosition(true)
+    TT.SyncMouseAnchorUpdate()
 end
 
 stage("anchor-hook")
@@ -7038,6 +7066,9 @@ local function onGameTooltipSetDefaultAnchor(tooltip, parent)
                 mouseAnchor = TacoTipMouseAnchor
             end
             if (mouseAnchor) then
+                if (TT.SyncMouseAnchorUpdate) then
+                    TT.SyncMouseAnchorUpdate()
+                end
                 if (TT.UpdateMouseAnchorPosition) then
                     TT.UpdateMouseAnchorPosition(true)
                 end
@@ -7982,6 +8013,14 @@ local function onEvent(self, event, ...)
         if (TT.EvaluatePlayerEquipment) then
             TT:EvaluatePlayerEquipment(false)
         end
+    elseif (event == "TRAIT_CONFIG_UPDATED" or event == "ACTIVE_TALENT_GROUP_CHANGED" or event == "PLAYER_TALENT_UPDATE") then
+        TT._selfPawnMemo = nil
+        if (CI and rawget(CI, "foreverPlayerTalentMemo")) then
+            rawset(CI, "foreverPlayerTalentMemo", nil)
+        end
+        if (TT.RefreshRaidAuditDashboard) then
+            TT.RefreshRaidAuditDashboard()
+        end
     elseif (event == "PLAYER_REGEN_DISABLED") then
         if (TacoTipConfig and TacoTipConfig.hide_in_combat and not TT:IsCombatModifierDown()
                 and GameTooltip and GameTooltip:IsShown() and resolveTooltipUnit(GameTooltip)) then
@@ -8217,6 +8256,8 @@ local function onEvent(self, event, ...)
                 TT.clearGearScoreMemo(guid)
                 if (not (TacoTipConfig and TacoTipConfig.show_gs_player)) then
                     TT:WarmGearItemData(guid)
+                elseif (invData and not invData.incomplete and type(TT.WarmGearItemDataPaced) == "function") then
+                    TT:WarmGearItemDataPaced(guid)
                 end
                 if (invData and not invData.incomplete) then
                     TT:SaveRecentInspectEntry(guid)
@@ -8261,6 +8302,17 @@ local function onEvent(self, event, ...)
                     TT:RefreshInspectFrame()
                 end
             end
+            if (type(TT.RefreshRaidAuditDashboard) == "function") then
+                TT.RefreshRaidAuditDashboard()
+            end
+        end
+    elseif (event == "GROUP_ROSTER_UPDATE") then
+        if (type(TT.RefreshRaidAuditDashboard) == "function") then
+            TT.RefreshRaidAuditDashboard()
+        end
+    elseif (event == "GUILD_ROSTER_UPDATE" or event == "PLAYER_GUILD_UPDATE") then
+        if (type(TT.RefreshGuildDashboard) == "function") then
+            TT.RefreshGuildDashboard()
         end
     elseif (event == "PLAYER_LOGIN") then
         suppressBBFColorTooltips()
@@ -8286,8 +8338,14 @@ do
     f:RegisterEvent("ADDON_LOADED")
     f:RegisterEvent("PLAYER_LOGIN")
     f:RegisterEvent("PLAYER_LOGOUT")
+    f:RegisterEvent("GROUP_ROSTER_UPDATE")
+    pcall(f.RegisterEvent, f, "GUILD_ROSTER_UPDATE")
+    pcall(f.RegisterEvent, f, "PLAYER_GUILD_UPDATE")
     pcall(f.RegisterEvent, f, "UI_SCALE_CHANGED")
     pcall(f.RegisterEvent, f, "DISPLAY_SIZE_CHANGED")
+    pcall(f.RegisterEvent, f, "TRAIT_CONFIG_UPDATED")
+    pcall(f.RegisterEvent, f, "ACTIVE_TALENT_GROUP_CHANGED")
+    pcall(f.RegisterEvent, f, "PLAYER_TALENT_UPDATE")
     CI.RegisterCallback(addOnName, "INVENTORY_READY", function(...) return safeCall(onEvent, f, ...) end)
     CI.RegisterCallback(addOnName, "TALENTS_READY", function(...) return safeCall(onEvent, f, ...) end)
     TT.frame = f
@@ -8356,7 +8414,7 @@ do
                     end
                     local clientTag = (CI and CI.GetClientLabel and CI:GetClientLabel()) or "WoW"
                     tooltip:AddLine(string.format("|cff59f0dcTacoTip|r |cffffb81cv%s|r",
-                        tostring(addOnVersion or "1.2.4")))
+                        tostring(addOnVersion or "1.2.6")))
                     tooltip:AddLine("|cff9ca3af" .. tostring(clientTag) .. "|r", 0.7, 0.72, 0.75)
                     if (TT.GetPlayerProgression) then
                         local okProg, rec = pcall(TT.GetPlayerProgression, TT)

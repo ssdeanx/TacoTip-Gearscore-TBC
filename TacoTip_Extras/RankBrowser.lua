@@ -2117,29 +2117,43 @@ function RankBrowser.ShowGear(entry)
         end
     end
 
+    local noteText = ""
     if anyItem then
-        gearFrame.note:SetText("")
+        noteText = ""
     elseif anyPersisted then
         -- English literal with the existing relative-time fallback: Stage 4
         -- adds zero locale keys, and slot labels already localize through
         -- the client globals.
         if persistedT > 0 then
-            gearFrame.note:SetText("Last synced "
-                .. formatRelativeTime(persistedT) .. " (item IDs only)")
+            noteText = "Last synced "
+                .. formatRelativeTime(persistedT) .. " (item IDs only)"
         else
-            gearFrame.note:SetText("Synced gear (item IDs only)")
+            noteText = "Synced gear (item IDs only)"
         end
     elseif cached ~= nil then
         -- The session saw this player but yielded no renderable gear (scan in
         -- flight, failed, or uncached) and nothing persisted exists. That is
         -- "unavailable right now", not "never scanned" -- the old text claimed
         -- the latter and read as a verdict on the player.
-        gearFrame.note:SetText(L["GEAR_DATA_UNAVAILABLE"]
-            or "Gear data is unavailable for this player right now. Press Scan now in the leaderboard, then try again.")
+        noteText = L["GEAR_DATA_UNAVAILABLE"]
+            or "Gear data is unavailable for this player right now. Press Scan now in the leaderboard, then try again."
     else
-        gearFrame.note:SetText(L["GEAR_NOT_SCANNED"]
-            or "This player has not been scanned yet, so no gear is available.")
+        noteText = L["GEAR_NOT_SCANNED"]
+            or "This player has not been scanned yet, so no gear is available."
     end
+
+    local dbRec = (rankDB and type(rankDB.GetRecord) == "function" and entry.guid)
+        and rankDB.GetRecord(entry.guid) or nil
+    local peakGs = tonumber(entry.peakGs) or (dbRec and tonumber(dbRec.peakGs)) or 0
+    local peakIlvl = tonumber(entry.peakIlvl) or (dbRec and tonumber(dbRec.peakIlvl)) or 0
+    if peakGs > 0 then
+        local peakPart = string.format("All-Time Peak: %d GS", math.floor(peakGs + 0.5))
+        if peakIlvl > 0 then
+            peakPart = peakPart .. string.format(" (%.1f iLvl)", peakIlvl)
+        end
+        noteText = (noteText ~= "") and (noteText .. "  |  " .. peakPart) or peakPart
+    end
+    gearFrame.note:SetText(noteText)
 
     applyTopmost(gearFrame, GEAR_STRATA, GEAR_LEVEL)
     gearFrame:Show()
@@ -2836,9 +2850,57 @@ function RankBrowser.CreateUI()
     guildLabel:SetPoint("RIGHT", guildSearch, "LEFT", -8, 0)
     guildLabel:SetText(L["LB_GUILD"] or "Guild:")
 
+    local myGuildBtn = g.CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    myGuildBtn:SetSize(74, 22)
+    myGuildBtn:SetPoint("RIGHT", guildLabel, "LEFT", -8, 0)
+    myGuildBtn:SetText("My Guild")
+    myGuildBtn:SetScript("OnClick", function()
+        local apiGuild = rawget(g, "GetGuildInfo")
+        local pGuild = nil
+        if type(apiGuild) == "function" then
+            local okG, gn = pcall(apiGuild, "player")
+            if okG and type(gn) == "string" and not Core.IsSecretValue(gn) and gn ~= "" then
+                pGuild = gn
+            end
+        end
+        if not pGuild then return end
+        if string.lower(currentGuild or "") == string.lower(pGuild) then
+            guildSearch:SetText("")
+        else
+            guildSearch:SetText(pGuild)
+        end
+    end)
+    myGuildBtn:SetScript("OnEnter", function(self)
+        local tip = rawget(g, "GameTooltip")
+        if type(tip) ~= "table" or type(tip.SetOwner) ~= "function" then return end
+        local apiGuild = rawget(g, "GetGuildInfo")
+        local pGuild = nil
+        if type(apiGuild) == "function" then
+            local okG, gn = pcall(apiGuild, "player")
+            if okG and type(gn) == "string" and not Core.IsSecretValue(gn) and gn ~= "" then
+                pGuild = gn
+            end
+        end
+        tip:SetOwner(self, "ANCHOR_TOP")
+        tip:ClearLines()
+        tip:AddLine("Filter by My Guild", 1, 0.82, 0)
+        if pGuild then
+            tip:AddLine("Toggle filter for <" .. pGuild .. ">", 0.8, 0.9, 1)
+        else
+            tip:AddLine("Not currently in a guild", 0.65, 0.65, 0.65)
+        end
+        tip:Show()
+    end)
+    myGuildBtn:SetScript("OnLeave", function()
+        local tip = rawget(g, "GameTooltip")
+        if type(tip) == "table" and type(tip.Hide) == "function" then
+            tip:Hide()
+        end
+    end)
+
     -- Class filter dropdown, between the tabs and the guild filter box.
     local classDD = g.CreateFrame("Frame", "TacoTipRankClassFilter", f, "UIDropDownMenuTemplate")
-    classDD:SetPoint("RIGHT", guildLabel, "LEFT", -24, 0)
+    classDD:SetPoint("RIGHT", myGuildBtn, "LEFT", -16, 0)
     classFilterButton = classDD
     if type(g.UIDropDownMenu_Initialize) == "function" and type(g.UIDropDownMenu_AddButton) == "function" then
         -- Canonical UIDropDownMenu pattern: build a FRESH info table per entry

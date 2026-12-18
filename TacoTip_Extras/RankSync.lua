@@ -38,6 +38,11 @@ local RESULT_CHANNEL_THROTTLE = 8
 local sendQueue = {}
 local tokens = MAX_BURST
 local lastTokenTime = 0
+local transportRetryAfter = {}
+local queueWakeupScheduled = false
+local inProcessQueue = false
+local prefixRegistered = false
+local prefixResult = "unregistered"
 
 -- Channel transport state machine. "channelID is a number" used to be the only
 -- fact carried (one global, set once at join); but on the Classic family the
@@ -147,9 +152,41 @@ end
 local function registerPrefix()
     local cChat = rawget(_G, "C_ChatInfo")
     if type(cChat) == "table" and type(cChat.RegisterAddonMessagePrefix) == "function" then
-        pcall(cChat.RegisterAddonMessagePrefix, PREFIX)
+        local ok, res = pcall(cChat.RegisterAddonMessagePrefix, PREFIX)
+        if not ok then
+            prefixRegistered = false
+            prefixResult = "error"
+        elseif res == true or res == 0 then
+            prefixRegistered = true
+            prefixResult = "ok"
+        elseif res == 1 then
+            prefixRegistered = true
+            prefixResult = "duplicate"
+        elseif res == 2 then
+            prefixRegistered = false
+            prefixResult = "invalid"
+        elseif res == 3 then
+            prefixRegistered = false
+            prefixResult = "max_prefixes"
+        elseif res == false then
+            prefixRegistered = false
+            prefixResult = "refused"
+        else
+            prefixRegistered = true
+            prefixResult = tostring(res or "ok")
+        end
     elseif type(rawget(_G, "RegisterAddonMessagePrefix")) == "function" then
-        pcall(_G["RegisterAddonMessagePrefix"], PREFIX)
+        local ok, res = pcall(_G["RegisterAddonMessagePrefix"], PREFIX)
+        if not ok then
+            prefixRegistered = false
+            prefixResult = "error"
+        elseif res == false then
+            prefixRegistered = false
+            prefixResult = "refused"
+        else
+            prefixRegistered = true
+            prefixResult = "ok"
+        end
     end
 end
 
@@ -376,6 +413,47 @@ local function removeSyncChannelIfMade()
     return removed
 end
 
+local function isGuildOnlySync()
+    local s = Core.GetSettings and Core.GetSettings()
+    return type(s) == "table" and type(s.sync) == "table" and s.sync.guildOnly == true
+end
+
+function RankSync.IsGuildOnly()
+    return isGuildOnlySync()
+end
+
+function RankSync.SetGuildOnly(enabled)
+    local s = Core.GetSettings and Core.GetSettings()
+    if type(s) == "table" then
+        if type(s.sync) ~= "table" then
+            s.sync = {}
+        end
+        s.sync.guildOnly = enabled == true
+    end
+    if enabled == true then
+        if channel.id and not isChatRestricted() then
+            local leaveByName = rawget(_G, "LeaveChannelByName")
+            if type(leaveByName) == "function" then
+                pcall(leaveByName, CHANNEL_NAME)
+            end
+        end
+        channel.id = nil
+        channel.state = "guild_only"
+        transportRetryAfter["CHANNEL"] = nil
+        for i = #sendQueue, 1, -1 do
+            if type(sendQueue[i]) == "table" and sendQueue[i].chatType == "CHANNEL" then
+                table.remove(sendQueue, i)
+            end
+        end
+    elseif channel.state == "guild_only" then
+        channel.state = "unknown"
+    end
+    return isGuildOnlySync()
+end
+
+rawset(_G, "TacoTipExtrasSetGuildOnlySync", RankSync.SetGuildOnly)
+rawset(_G, "TacoTipExtrasIsGuildOnlySync", RankSync.IsGuildOnly)
+
 local function joinSyncChannel()
     local g = _G
     local leaveByName = rawget(g, "LeaveChannelByName")
@@ -391,6 +469,18 @@ local function joinSyncChannel()
         return false
     end
     channel.restricted = nil
+
+    if isGuildOnlySync() then
+        channel.id = nil
+        channel.state = "guild_only"
+        transportRetryAfter["CHANNEL"] = nil
+        for i = #sendQueue, 1, -1 do
+            if type(sendQueue[i]) == "table" and sendQueue[i].chatType == "CHANNEL" then
+                table.remove(sendQueue, i)
+            end
+        end
+        return true
+    end
 
     -- If the channel was already made before or purged, remove it and do not rejoin
     if removeSyncChannelIfMade() or channelRemovedByUser then
@@ -441,6 +531,7 @@ end
 -- The channel participates only while its id is known and the state machine
 -- has not killed it. Every send site routes through this one gate.
 local function channelSendTarget()
+    if isGuildOnlySync() then return nil end
     if not (channel.id and channel.id > 0) then return nil end
     if channel.state == "dead" then return nil end
     return tostring(channel.id)
@@ -806,6 +897,7 @@ end
 -- handlePayload. It never evicts queued real traffic, and it is skipped
 -- while a queue cap is already full.
 local onQueueUpdate
+local processQueue
 
 local function disarmQueueDriver()
     if syncFrame and type(syncFrame.SetScript) == "function" then
@@ -819,6 +911,55 @@ local function armQueueDriver()
     end
 end
 
+local function scheduleQueueWakeup(delaySeconds)
+    local cTimer = rawget(_G, "C_Timer")
+    if type(cTimer) == "table" and type(cTimer.After) == "function" then
+        disarmQueueDriver()
+        if queueWakeupScheduled then
+            return
+        end
+        queueWakeupScheduled = true
+        local delay = math.max(0.05, tonumber(delaySeconds) or THROTTLE_INTERVAL)
+        local okTimer = pcall(cTimer.After, delay, function()
+            queueWakeupScheduled = false
+            if inProcessQueue then
+                return
+            end
+            if #sendQueue > 0 then
+                processQueue()
+            end
+        end)
+        if not okTimer then
+            queueWakeupScheduled = false
+            armQueueDriver()
+        end
+    else
+        armQueueDriver()
+    end
+end
+
+local function queueItemPriority(item)
+    if type(item) ~= "table" then
+        return 1
+    end
+    if item.isProbe then
+        return 3
+    end
+    local ct = item.chatType or "GUILD"
+    local isGroupOrGuild = (ct == "GUILD" or ct == "PARTY" or ct == "RAID" or ct == "INSTANCE_CHAT")
+    local kind = type(item.msg) == "string" and item.msg:sub(1, 1) or ""
+    if isGroupOrGuild and not item.isGear then
+        return 3
+    end
+    if kind == "Q" then
+        return 3
+    end
+    if isGroupOrGuild or (not item.isGear and kind ~= "R") then
+        return 2
+    end
+    return 1
+end
+
 local function enqueueChannelProbe()
     probeCounter = probeCounter + 1
     countOutcome("probes")
@@ -829,7 +970,7 @@ local function enqueueChannelProbe()
         target = tostring(channel.id),
         isProbe = true,
     }
-    armQueueDriver()
+    scheduleQueueWakeup(0.05)
 end
 
 local function armChannelProbe()
@@ -841,54 +982,94 @@ local function armChannelProbe()
     enqueueChannelProbe()
 end
 
-local function processQueue()
+processQueue = function()
+    if inProcessQueue then
+        return
+    end
+    inProcessQueue = true
     local now = getClock()
     local elapsed = now - lastTokenTime
-    if elapsed > THROTTLE_INTERVAL then
+    if elapsed >= THROTTLE_INTERVAL then
         local newTokens = math.floor(elapsed / THROTTLE_INTERVAL)
         tokens = math.min(MAX_BURST, tokens + newTokens)
-        lastTokenTime = now
+        if tokens >= MAX_BURST then
+            lastTokenTime = now
+        else
+            lastTokenTime = lastTokenTime + (newTokens * THROTTLE_INTERVAL)
+        end
     end
 
+    -- Per-transport non-blocking scan: a throttled CHANNEL message must never
+    -- head-of-line block GUILD / PARTY / RAID traffic (and vice versa). Within
+    -- each transport, strict FIFO order is preserved (e.g., S before D, probe
+    -- before regular CHANNEL payloads).
     while tokens > 0 and #sendQueue > 0 do
-        local item = sendQueue[1]
-        -- F1: a client-refused head carries a retryAfter deadline. The OnUpdate
-        -- driver fires ~60 Hz, so re-attempting on every tick is a busy-retry
-        -- that hammers the client throttle and floods the outcome counters.
-        -- Wait one full THROTTLE_INTERVAL before trying this item again. The
-        -- head stays head (S before D, probe proof before detail), so a not-yet-
-        -- due item blocks the queue rather than being re-sent or reordered.
-        if item.retryAfter and now < item.retryAfter then
+        local chosenIdx = nil
+        local blockedTypes = {}
+        for idx = 1, #sendQueue do
+            local candidate = sendQueue[idx]
+            local ct = (type(candidate) == "table" and candidate.chatType) or "GUILD"
+            if not blockedTypes[ct] then
+                local tRetry = transportRetryAfter[ct]
+                local iRetry = type(candidate) == "table" and candidate.retryAfter or nil
+                if (tRetry and now < tRetry) or (iRetry and now < iRetry) then
+                    blockedTypes[ct] = true
+                else
+                    chosenIdx = idx
+                    break
+                end
+            end
+        end
+        if not chosenIdx then
             break
         end
+        local item = sendQueue[chosenIdx]
+        local ct = item.chatType or "GUILD"
         local countsAsQuery = not (item.isProbe or item.isGear)
         local outcome = rawSend(item.msg, item.chatType, item.target, countsAsQuery)
         if outcome == "sendThrottle" or outcome == "sendChannelThrottle" then
-            -- The client refused to put this message on the wire, so it lives
-            -- on in the queue: the pre-Stage-1 code popped the item and lost it
-            -- (a permanent, silent send loss -- audit §6.2, "a throttled send
-            -- is counted and re-queued"). No token is spent; arm a full
-            -- interval of backoff so the ~60 Hz queue driver cannot retry it
-            -- until the deadline, then break (head-of-line preserved).
-            item.retryAfter = now + THROTTLE_INTERVAL
+            local nextAt = now + THROTTLE_INTERVAL
+            item.retryAfter = nextAt
+            transportRetryAfter[ct] = nextAt
             countOutcome("requeued")
-            break
-        end
-        table.remove(sendQueue, 1)
-        tokens = tokens - 1
-        if item.isProbe then
-            noteProbeOutcome(outcome, now)
-        elseif item.chatType == "CHANNEL"
-            and outcome == "sendInvalidChannel" then
-            -- A real send also learns the channel is dead; react like a probe.
-            markChannelDead(now)
+        else
+            table.remove(sendQueue, chosenIdx)
+            tokens = tokens - 1
+            if item.isProbe then
+                noteProbeOutcome(outcome, now)
+            elseif ct == "CHANNEL"
+                and outcome == "sendInvalidChannel" then
+                markChannelDead(now)
+            end
         end
     end
 
+    inProcessQueue = false
     if #sendQueue == 0 then
         disarmQueueDriver()
     else
-        armQueueDriver()
+        local wakeAt = nil
+        if tokens <= 0 then
+            wakeAt = lastTokenTime + THROTTLE_INTERVAL
+        else
+            for idx = 1, #sendQueue do
+                local item = sendQueue[idx]
+                local ct = (type(item) == "table" and item.chatType) or "GUILD"
+                local tAt = transportRetryAfter[ct]
+                local iAt = type(item) == "table" and item.retryAfter or nil
+                local candAt = nil
+                if tAt and iAt then
+                    candAt = math.max(tAt, iAt)
+                else
+                    candAt = tAt or iAt
+                end
+                if candAt and (not wakeAt or candAt < wakeAt) then
+                    wakeAt = candAt
+                end
+            end
+        end
+        local delay = wakeAt and math.max(0.05, wakeAt - now) or THROTTLE_INTERVAL
+        scheduleQueueWakeup(delay)
     end
 end
 
@@ -910,11 +1091,22 @@ function RankSync.Enqueue(msg, chatType, target)
         return
     end
     if #sendQueue >= 50 then
-        -- M-6: the 50-message cap used to evict the oldest queued message
-        -- with nothing said and nothing counted -- a peer that never appears
-        -- was undiagnosable. Counted, with the kind of the evicted message
-        -- kept so the loss can be named.
-        local evicted = table.remove(sendQueue, 1)
+        -- Priority-aware eviction: shed the oldest lowest-priority message
+        -- (ambient CHANNEL / gear detail) before dropping probes, Q queries,
+        -- or GUILD/GROUP traffic.
+        local evictIdx = 1
+        local minPrio = queueItemPriority(sendQueue[1])
+        for i = 2, #sendQueue do
+            local p = queueItemPriority(sendQueue[i])
+            if p < minPrio then
+                minPrio = p
+                evictIdx = i
+                if minPrio <= 1 then
+                    break
+                end
+            end
+        end
+        local evicted = table.remove(sendQueue, evictIdx)
         countOutcome("queueEvicted")
         lastEvictedKind = (evicted and evicted.chatType) or "unknown"
     end
@@ -1947,7 +2139,11 @@ local function parseGearMessage(payload)
     if blob == "" then
         return nil
     end
-    return { guid = guid, t = stamp, blob = blob }
+    return {
+        guid = guid,
+        t = stamp,
+        blob = blob,
+    }
 end
 
 local function ingestGearMessage(parsed)
@@ -2559,6 +2755,10 @@ function RankSync.GetDebugState()
         lastRecordRejectedReason = lastRecordRejectedReason,
         lastEvictedKind = lastEvictedKind,
     }
+end
+
+function RankSync.GetPrefixStatus()
+    return prefixRegistered, prefixResult
 end
 
 -- CHAT_MSG_ADDON argument order (source:

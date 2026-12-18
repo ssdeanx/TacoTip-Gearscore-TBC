@@ -825,6 +825,10 @@ local function normalizeSettings(runtime)
         runtime.minimap = {}
     end
     defaultBoolean(runtime.minimap, "show", true)
+    if type(runtime.sync) ~= "table" then
+        runtime.sync = {}
+    end
+    defaultBoolean(runtime.sync, "guildOnly", false)
     if not isFiniteNumber(runtime.minimap.angle) then
         runtime.minimap.angle = DEFAULT_MINIMAP_ANGLE
     else
@@ -1693,6 +1697,13 @@ local function collectDebugSnapshotLines(emit)
         .. tostring(syncState and syncState.lastRecordRejectedReason))
     emit("queue-evicted=" .. outcomeCount(counts, "queueEvicted")
         .. " last-evicted-kind=" .. tostring(syncState and syncState.lastEvictedKind))
+    if type(rankSync) == "table" and type(rankSync.GetPrefixStatus) == "function" then
+        local okPref, pReg, pRes = pcall(rankSync.GetPrefixStatus)
+        if okPref then
+            emit("sync-prefix-registered=" .. tostring(pReg)
+                .. " sync-prefix-result=" .. tostring(pRes))
+        end
+    end
     local initializeFailures = Core.GetInitializeFailures()
     local initializeDetails = Core.GetInitializeFailureDetails()
     emit("initialize-failures=" .. tostring(#initializeFailures)
@@ -1740,7 +1751,7 @@ local function buildExtrasDiagnosticsReport()
         end
     end
 
-    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.4.5") .. ") ===")
+    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.4.7") .. ") ===")
 
     local adapter = namespace.TacoTipAdapter
     if type(adapter) == "table" and type(adapter.GetCapabilityReport) == "function" then

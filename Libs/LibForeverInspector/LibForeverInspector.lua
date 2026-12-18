@@ -4718,6 +4718,32 @@ local function cacheUnitData(unit, guid, isRetry)
         data.incomplete = true
         data.retryCount = (data.retryCount or 0) + 1
         data.retryPending = true
+        -- Overlap client item-data warming for already-resolved slots with the
+        -- short inspect retry timer via the shared 2.0s per-item throttle.
+        local reqItem = rawget(_G, "TacoTip_RequestItemDataThrottled")
+        if (type(reqItem) == "function") then
+            local cItem = rawget(_G, "C_Item")
+            local isCachedByID = type(cItem) == "table" and type(cItem.IsItemDataCachedByID) == "function"
+                and cItem.IsItemDataCachedByID or nil
+            for slot = 1, 18 do
+                if (slot ~= 4) then
+                    local link = staged[slot]
+                    if (type(link) == "string") then
+                        local itemID = tonumber(string.match(link, "item:(%d+)"))
+                        if (itemID) then
+                            local alreadyCached = false
+                            if (isCachedByID) then
+                                local okCached, cached = pcall(isCachedByID, itemID)
+                                alreadyCached = (okCached and cached == true)
+                            end
+                            if (not alreadyCached) then
+                                reqItem(itemID)
+                            end
+                        end
+                    end
+                end
+            end
+        end
         if (type(_G.C_Timer) == "table" and type(_G.C_Timer.After) == "function") then
             local delay = CACHE_RETRY_DELAYS[data.retryCount] or CACHE_RETRY_DELAYS[CACHE_RETRY_LIMIT]
             if (now > 0 and (data.retryCount == 1 or (data.retryCount == 2 and (unit == "mouseover" or unit == "target")))) then
@@ -6412,7 +6438,10 @@ end
 
 local function isScanPendingPreemptable(newGUID)
     local p = inspectPendingUnit
-    if (type(p) ~= "string" or isSecretValue(p) or not p:find("^nameplate")) then return false end
+    if (type(p) ~= "string" or isSecretValue(p)) then return false end
+    if (not (p:find("^nameplate") or p:find("^party%d+$") or p:find("^raid%d+$"))) then
+        return false
+    end
     if (not newGUID or isSecretValue(newGUID)) then return false end
     if (inspectPendingGUID and safeEquals(newGUID, inspectPendingGUID)) then return false end
     return true

@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.2.4"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.2.6"
 local addOnTitle = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Title")) or
     (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Title")) or addOnName
 local LoadAddOn = _G.LoadAddOn
@@ -356,6 +356,9 @@ local function resetCfg()
     if (TT.ApplyTooltipScale) then
         TT:ApplyTooltipScale()
     end
+    if (TT.SyncMouseAnchorUpdate) then
+        TT.SyncMouseAnchorUpdate()
+    end
     if (TT.SetMinimapIconShown) then
         TacoTipConfig.minimap = { hide = false }
         TT:SetMinimapIconShown(true)
@@ -464,6 +467,7 @@ local function registerSlashCommands()
             end
         elseif (cmd == "help") then
             print("|cff59f0dcTacoTip:|r /tacotip - open TacoTip options")
+            print("|cff59f0dcTacoTip:|r /tacotip raid - open Group/Raid Readiness & Gear Audit")
             print("|cff59f0dcTacoTip:|r /tacotip profile - open Profile Import/Export")
             print("|cff59f0dcTacoTip:|r /tacotip changelog - show What's New release notes")
             print("|cff59f0dcTacoTip:|r /tacotip minimap - toggle TacoTip minimap icon")
@@ -502,6 +506,14 @@ local function registerSlashCommands()
                 print("|cff59f0dcTacoTip:|r " .. L["Custom position anchor set"] .. ": 'CENTER'")
             else
                 print("|cff59f0dcTacoTip:|r " .. L["TEXT_HELP_ANCHOR"])
+            end
+        elseif (cmd == "raid" or cmd == "group" or cmd == "audit") then
+            if (TT and TT.ShowStandaloneDashboard) then
+                pcall(TT.ShowStandaloneDashboard, TT, "raid")
+            end
+        elseif (cmd == "guild" or cmd == "g") then
+            if (TT and TT.ShowStandaloneDashboard) then
+                pcall(TT.ShowStandaloneDashboard, TT, "guild")
             end
         elseif (cmd == "lb" or cmd == "rank" or cmd == "ranks" or cmd == "leaderboard") then
             if (type(_G.TacoTipExtrasToggleLeaderboard) == "function") then
@@ -2257,7 +2269,7 @@ local function buildRootPage()
         addOnTitle .. " v" .. addOnVersion .. "|r")
 
     local description = createWrappedText(panel, "GameFontHighlightSmall", 540,
-        "|cffffd100600,000+ Downloads Milestone!|r Thank you to our community! " ..
+        "|cffffd100700,000+ Downloads Milestone!|r Thank you to our community! " ..
         (L["OPTIONS_ROOT_DESCRIPTION"] or L["TEXT_OPT_DESC"] or ""))
     description:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
 
@@ -3315,6 +3327,7 @@ local function buildPositioningPage()
             TacoTipConfig.custom_pos = value and (TacoTipConfig.custom_pos or { anchor, anchor, 0, 0 }) or nil
             if (value) then
                 TacoTipConfig.anchor_mouse = false
+                if (TT and TT.SyncMouseAnchorUpdate) then TT.SyncMouseAnchorUpdate() end
                 if (TacoTip_CustomPosEnable) then TacoTip_CustomPosEnable(false) end
             else
                 local dragBtn = TacoTipDragButton --[[@as TacoTipDragButtonFrame?]]
@@ -3336,6 +3349,7 @@ local function buildPositioningPage()
             else
                 TacoTipConfig.anchor_mouse_world = false
             end
+            if (TT and TT.SyncMouseAnchorUpdate) then TT.SyncMouseAnchorUpdate() end
             modernGetConfig()
         end)
     controls.anchorMouse:SetPoint("TOPLEFT", content, "TOPLEFT", 274, builder.y)

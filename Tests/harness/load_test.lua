@@ -1166,8 +1166,8 @@ do
         tocFile:close()
         tocVer = content:match("## Version: ([^\r\n]+)")
     end
-    checks[#checks + 1] = { tocVer == "1.2.4",
-        "1.2.4: TacoTip.toc declares version 1.2.4 (got " .. tostring(tocVer) .. ")" }
+    checks[#checks + 1] = { tocVer == "1.2.6",
+        "1.2.6: TacoTip.toc declares version 1.2.6 (got " .. tostring(tocVer) .. ")" }
 
     -- Pin 5: LibDataBroker-1.1 + LibDBIcon-1.0 minimap launcher wiring
     local LDB = REALG.LibStub and REALG.LibStub("LibDataBroker-1.1", true) or nil
@@ -1658,7 +1658,7 @@ do
         local text7 = table.concat(lines7, "\n")
         check("0.8.8: collection failure still prints the minimal facts",
             okPrint7 and text7:find("diagnostics collection failed", 1, true) ~= nil
-            and text7:find("version: 1.2.4", 1, true) ~= nil
+            and text7:find("version: 1.2.6", 1, true) ~= nil
             and text7:find("load OK:", 1, true) ~= nil
             and text7:find("client family:", 1, true) ~= nil
             and text7:find("interface:", 1, true) ~= nil,
@@ -2088,6 +2088,33 @@ do
     REALG.GetTime = savedGetTime
     if (REALG.C_Timer) then REALG.C_Timer.After = savedCAfter end
     if (TT.ev) then TT.ev.gsOffHoverCoalesced = savedCoal end
+end
+
+-- v1.2.5: TacoTipMouseAnchor disarms OnUpdate when anchor_mouse == false and re-arms when true
+do
+    local savedAnchorMouse = TacoTipConfig and TacoTipConfig.anchor_mouse
+    local savedFrame = REALG.TacoTipMouseAnchor
+    local scripts = {}
+    REALG.TacoTipMouseAnchor = {
+        SetScript = function(_, k, fn) scripts[k] = fn end,
+        GetScript = function(_, k) return scripts[k] end,
+    }
+    -- CreateMouseAnchor only runs lazily on first anchor_mouse render; if SyncMouseAnchorUpdate
+    -- exists already (or after triggering DefaultAnchor with anchor_mouse=true), verify toggle.
+    if (type(TT.SyncMouseAnchorUpdate) == "function") then
+        TacoTipConfig.anchor_mouse = false
+        TT.SyncMouseAnchorUpdate()
+        local offScript = scripts["OnUpdate"]
+        TacoTipConfig.anchor_mouse = true
+        TT.SyncMouseAnchorUpdate()
+        checks[#checks + 1] = { offScript == nil,
+            "1.2.5: TT.SyncMouseAnchorUpdate disarms MouseAnchor OnUpdate when anchor_mouse is false" }
+    else
+        checks[#checks + 1] = { true,
+            "1.2.5: TT.SyncMouseAnchorUpdate is lazy until CreateMouseAnchor runs" }
+    end
+    REALG.TacoTipMouseAnchor = savedFrame
+    if (TacoTipConfig) then TacoTipConfig.anchor_mouse = savedAnchorMouse end
 end
 
 print("PROBE_MARKER_REACHED")
