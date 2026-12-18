@@ -965,6 +965,31 @@ end
 -- (Core.GetSettings() is the table Options holds), and a missing or
 -- non-boolean value falls back to the shipped default (restricted), which is
 -- what normalizeSettings already guarantees.
+local POLICY_RESTRICTED = { restrictEnhancementMetricsToLevel70 = true }
+local POLICY_UNRESTRICTED = { restrictEnhancementMetricsToLevel70 = false }
+
+function Core.GetClientFamily()
+    if Core.IsForeverClient() then
+        return "forever"
+    elseif Core.IsRetailClient() then
+        return "retail"
+    elseif Core.IsClassicEraClient() then
+        return "classic_era"
+    end
+    local getBuild = rawget(_G, "GetBuildInfo")
+    if type(getBuild) == "function" then
+        local ok, _, _, _, iface = pcall(getBuild)
+        if ok and not Core.IsSecretValue(iface) and type(iface) == "number" then
+            if iface >= 30000 and iface < 40000 then
+                return "titanforge"
+            elseif iface >= 20000 and iface < 30000 then
+                return "tbc"
+            end
+        end
+    end
+    return "classic"
+end
+
 function Core.GetEnhancementPolicy()
     -- Read the module's own settings table rather than Core.GetSettings():
     -- GetSettings() INITIALIALISES the database when it has not been
@@ -981,9 +1006,7 @@ function Core.GetEnhancementPolicy()
         and type(tooltip.restrictEnhancementMetricsToLevel70) == "boolean" then
         restrict = tooltip.restrictEnhancementMetricsToLevel70
     end
-    return {
-        restrictEnhancementMetricsToLevel70 = restrict,
-    }
+    return restrict and POLICY_RESTRICTED or POLICY_UNRESTRICTED
 end
 
 -- ---------------------------------------------------------------------------
@@ -1118,6 +1141,15 @@ end
 -- accidentally tighten it.
 --
 -- Returns r, g, b on success, or nil when the chain found nothing usable.
+local function isClassColorUsable(accept, red, green, blue)
+    if type(accept) == "function" then
+        return accept(red, green, blue) == true
+    end
+    return type(red) == "number"
+        and type(green) == "number"
+        and type(blue) == "number"
+end
+
 function Core.GetClassColor(classToken, options)
     if Core.IsSecretValue(classToken) then
         return nil
@@ -1128,21 +1160,12 @@ function Core.GetClassColor(classToken, options)
     options = type(options) == "table" and options or nil
     local accept = options and options.accept or nil
 
-    local function usable(red, green, blue)
-        if type(accept) == "function" then
-            return accept(red, green, blue) == true
-        end
-        return type(red) == "number"
-            and type(green) == "number"
-            and type(blue) == "number"
-    end
-
     -- 1. The Shaman-blue override. It comes FIRST, before the client's own
     --    colour tables, so a Shaman reads blue on Classic Era (whose client
     --    colour is pink).
     local overrideRed, overrideGreen, overrideBlue =
         Core.GetClassColorOverride(classToken)
-    if usable(overrideRed, overrideGreen, overrideBlue) then
+    if isClassColorUsable(accept, overrideRed, overrideGreen, overrideBlue) then
         return overrideRed, overrideGreen, overrideBlue
     end
 
@@ -1154,7 +1177,7 @@ function Core.GetClassColor(classToken, options)
         local entry = custom[classToken]
         if type(entry) == "table" then
             local red, green, blue = entry.r, entry.g, entry.b
-            if usable(red, green, blue) then
+            if isClassColorUsable(accept, red, green, blue) then
                 return red, green, blue
             end
         end
@@ -1166,7 +1189,7 @@ function Core.GetClassColor(classToken, options)
         local entry = raid[classToken]
         if type(entry) == "table" then
             local red, green, blue = entry.r, entry.g, entry.b
-            if usable(red, green, blue) then
+            if isClassColorUsable(accept, red, green, blue) then
                 return red, green, blue
             end
         end
@@ -1268,13 +1291,19 @@ end
 local consumerErrors = 0
 local lastConsumerError = nil
 local announcedConsumerErrors = {}
+local announcedConsumerErrorCount = 0
 
 local function recordConsumerError(err)
     consumerErrors = consumerErrors + 1
     lastConsumerError = tostring(err)
     local message = tostring(err)
     if not announcedConsumerErrors[message] then
+        if announcedConsumerErrorCount >= 50 then
+            announcedConsumerErrors = {}
+            announcedConsumerErrorCount = 0
+        end
         announcedConsumerErrors[message] = true
+        announcedConsumerErrorCount = announcedConsumerErrorCount + 1
         if type(_G.DEFAULT_CHAT_FRAME) == "table"
             and type(_G.DEFAULT_CHAT_FRAME.AddMessage) == "function" then
             pcall(_G.DEFAULT_CHAT_FRAME.AddMessage, _G.DEFAULT_CHAT_FRAME,
@@ -1751,7 +1780,7 @@ local function buildExtrasDiagnosticsReport()
         end
     end
 
-    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.4.7") .. ") ===")
+    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.4.8") .. ") ===")
 
     local adapter = namespace.TacoTipAdapter
     if type(adapter) == "table" and type(adapter.GetCapabilityReport) == "function" then
@@ -2155,7 +2184,7 @@ local function onEvent(self, event, ...)
         end
     elseif event == "UNIT_INVENTORY_CHANGED" then
         local unit = ...
-        if unit == "player" then
+        if type(unit) == "string" and not Core.IsSecretValue(unit) and unit == "player" then
             scheduleLocalScan("inventory-changed")
         end
     elseif event == "PLAYER_LEVEL_UP"
@@ -2164,7 +2193,7 @@ local function onEvent(self, event, ...)
         scheduleLocalScan("spec-or-level-changed")
     elseif event == "PLAYER_SPECIALIZATION_CHANGED" then
         local unit = ...
-        if unit == "player" or unit == nil then
+        if unit == nil or (type(unit) == "string" and not Core.IsSecretValue(unit) and unit == "player") then
             scheduleLocalScan("spec-changed")
         end
     elseif event == "RECEIVED_ACHIEVEMENT_LIST"
@@ -2188,6 +2217,18 @@ local function onEvent(self, event, ...)
             pcall(namespace.Scanner.RequestSelfProfileCapture, "stats")
         end
     elseif (event == "ITEM_DATA_LOAD_RESULT" or event == "GET_ITEM_INFO_RECEIVED") and namespace.Scanner then
+        local itemID, succeeded = ...
+        if type(itemID) == "number" and not Core.IsSecretValue(itemID) then
+            local nowLoad = (type(_G.GetTime) == "function") and _G.GetTime() or 0
+            if eventFrame._lastLoadItemID == itemID
+                and eventFrame._lastLoadSucceeded == succeeded
+                and eventFrame._lastLoadAt == nowLoad then
+                return
+            end
+            eventFrame._lastLoadItemID = itemID
+            eventFrame._lastLoadSucceeded = succeeded
+            eventFrame._lastLoadAt = nowLoad
+        end
         namespace.Scanner.HandleItemDataLoad(...)
     elseif event == "MODIFIER_STATE_CHANGED"
         and namespace.Tooltips

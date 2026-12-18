@@ -1930,8 +1930,8 @@ end
 check(REALG.io.open(ROOT .. "/" .. ADDON_NAME .. ".toc", "r") ~= nil,
     "TOC filename equals add-on folder name",
     "WoW requires it; a mismatch means the add-on never loads at all")
-check(tocMeta.Version == "1.4.7",
-    "TOC ## Version is 1.4.7", "got " .. tostring(tocMeta.Version))
+check(tocMeta.Version == "1.4.8",
+    "TOC ## Version is 1.4.8", "got " .. tostring(tocMeta.Version))
 check(tocMeta.Dependencies == "TacoTip",
     "TOC ## Dependencies is TacoTip", "got " .. tostring(tocMeta.Dependencies))
 check(tocMeta.SavedVariables == "TacoTipExtrasDB",
@@ -15634,6 +15634,42 @@ end)()
         if type(RankDB.PurgeDatabase) == "function" then
             RankDB.PurgeDatabase(rReuse)
         end
+    end
+
+    -- v1.4.8: Core.GetClientFamily() returns non-empty family string
+    if type(Core) == "table" and type(Core.GetClientFamily) == "function" then
+        local fam = Core.GetClientFamily()
+        check(type(fam) == "string" and fam ~= "",
+            "v1.4.8 Core.GetClientFamily() returns non-empty family string",
+            "fam=" .. tostring(fam))
+    end
+
+    -- v1.4.8: RankSync throttle retry eviction caps persistently throttled items
+    if type(RankSync) == "table" and type(RankSync.Enqueue) == "function"
+        and type(RankSync.GetDebugState) == "function" then
+        channelResult = 0
+        guildResult = 0
+        for _ = 1, 5 do
+            if #scheduledTimers == 0 then break end
+            fakeNow = fakeNow + 60
+            local t = table.remove(scheduledTimers, 1)
+            if t and type(t.fn) == "function" then t.fn() end
+        end
+        guildResult = 3
+        fakeNow = fakeNow + 60
+        scheduledTimers = {}
+        local beforeDrop = ((RankSync.GetDebugState() or {}).outcomes or {}).dropped or 0
+        RankSync.Enqueue("R;2;v148drop", "GUILD")
+        for _ = 1, 5 do
+            if #scheduledTimers == 0 then break end
+            fakeNow = fakeNow + 2
+            local t = table.remove(scheduledTimers, 1)
+            if t and type(t.fn) == "function" then t.fn() end
+        end
+        local afterDrop = ((RankSync.GetDebugState() or {}).outcomes or {}).dropped or 0
+        check(afterDrop > beforeDrop,
+            "v1.4.8 RankSync: persistently throttled item is evicted after max retries",
+            "before=" .. tostring(beforeDrop) .. " after=" .. tostring(afterDrop))
     end
 
     -- Restore globals

@@ -103,8 +103,17 @@ end
 local GUIDIsPlayer = (_G.C_PlayerInfo and _G.C_PlayerInfo.GUIDIsPlayer) or fallbackGUIDIsPlayer
 local rawRequestLoadItemDataByID = _G.C_Item and _G.C_Item.RequestLoadItemDataByID
 local ITEM_REQUEST_COOLDOWN = 2.0
+local ITEM_REQUEST_MAX_CACHE = 256
 local function RequestLoadItemDataByID(itemID)
-    if (not rawRequestLoadItemDataByID or not itemID) then
+    if (not itemID) then
+        return
+    end
+    local sharedWarm = rawget(_G, "TacoTip_RequestItemDataThrottled")
+    if (type(sharedWarm) == "function") then
+        sharedWarm(itemID)
+        return
+    end
+    if (not rawRequestLoadItemDataByID) then
         return
     end
     local TT_GS = rawget(_G, "TT_GS")
@@ -114,6 +123,14 @@ local function RequestLoadItemDataByID(itemID)
         local now = (type(GetTime) == "function") and GetTime() or 0
         if (last and now >= last and (now - last) < ITEM_REQUEST_COOLDOWN) then
             return
+        end
+        if (last == nil) then
+            local count = (TT_GS._itemRequestCount or 0) + 1
+            if (count > ITEM_REQUEST_MAX_CACHE) then
+                TT_GS._itemRequestTime = {}
+                count = 1
+            end
+            TT_GS._itemRequestCount = count
         end
         TT_GS._itemRequestTime[itemID] = now
     end
@@ -284,9 +301,12 @@ local function getPlayerGUID(arg)
     -- that exists to reject it ever runs. Unit tokens and GUIDs are strings, so
     -- the type test is also the tighter contract.
     if (type(arg) == "string" and not isSecretValue(arg)) then
-        if (GUIDIsPlayer(arg)) then
+        local okG, isPG = pcall(GUIDIsPlayer, arg)
+        if (okG and not isSecretValue(isPG) and isPG) then
             return arg
-        elseif (UnitIsPlayer(arg)) then
+        end
+        local okP, isPl = pcall(UnitIsPlayer, arg)
+        if (okP and not isSecretValue(isPl) and isPl) then
             local okUG, ug = pcall(UnitGUID, arg)
             if (okUG and type(ug) ~= "nil" and not isSecretValue(ug)) then
                 return ug
@@ -527,7 +547,7 @@ function TT_GS:GetScore(unitorguid, useCallback)
         end
 
         local ppOk, _, PlayerEnglishClass = pcall(GetPlayerInfoByGUID, guid)
-        if (not ppOk) then
+        if (not ppOk or isSecretValue(PlayerEnglishClass) or type(PlayerEnglishClass) ~= "string") then
             PlayerEnglishClass = ""
         end
         -- A hunter's melee weapon is a stat stick only while a ranged weapon is

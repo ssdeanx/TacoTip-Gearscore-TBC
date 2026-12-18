@@ -330,12 +330,14 @@ local function tooltipDataReadable(data)
     return true
 end
 
+local RESOLVE_PRIORITY_UNITS = { "mouseover", "target", "player", "focus" }
+
 local function resolveUnitFromGUID(guid)
     if type(guid) ~= "string" or Core.IsSecretValue(guid) or guid == "" then
         return nil
     end
     if type(_G.UnitGUID) == "function" then
-        for _, u in ipairs({ "mouseover", "target", "player", "focus" }) do
+        for _, u in ipairs(RESOLVE_PRIORITY_UNITS) do
             local okUG, ug = pcall(_G.UnitGUID, u)
             if okUG and ug and not Core.IsSecretValue(ug) and Core.SafeEquals(ug, guid) then
                 return u
@@ -684,6 +686,8 @@ local function validColor(red, green, blue)
         and blue >= 0 and blue <= 1
 end
 
+local CLASS_COLOR_OPTIONS = { accept = validColor }
+
 local function playerClassColor(unit)
     if type(_G.UnitClass) == "function" then
         local ok, _, classToken = pcall(_G.UnitClass, unit)
@@ -700,9 +704,7 @@ local function playerClassColor(unit)
             local core = namespace.Core
             if type(core) == "table"
                 and type(core.GetClassColor) == "function" then
-                local red, green, blue = core.GetClassColor(classToken, {
-                    accept = validColor,
-                })
+                local red, green, blue = core.GetClassColor(classToken, CLASS_COLOR_OPTIONS)
                 if validColor(red, green, blue) then
                     return red, green, blue, classToken
                 end

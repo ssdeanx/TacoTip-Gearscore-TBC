@@ -1028,10 +1028,20 @@ processQueue = function()
         local countsAsQuery = not (item.isProbe or item.isGear)
         local outcome = rawSend(item.msg, item.chatType, item.target, countsAsQuery)
         if outcome == "sendThrottle" or outcome == "sendChannelThrottle" then
-            local nextAt = now + THROTTLE_INTERVAL
-            item.retryAfter = nextAt
-            transportRetryAfter[ct] = nextAt
-            countOutcome("requeued")
+            if item.isProbe then
+                noteProbeOutcome(outcome, now)
+            end
+            local retries = (item.throttleRetries or 0) + 1
+            if retries >= 4 then
+                table.remove(sendQueue, chosenIdx)
+                countOutcome("dropped")
+            else
+                item.throttleRetries = retries
+                local nextAt = now + THROTTLE_INTERVAL
+                item.retryAfter = nextAt
+                transportRetryAfter[ct] = nextAt
+                countOutcome("requeued")
+            end
         else
             table.remove(sendQueue, chosenIdx)
             tokens = tokens - 1
@@ -1263,7 +1273,7 @@ local function recordIsSameRealm(record)
         local sameServer = rawget(_G, "UnitIsSameServer")
         if type(sameServer) == "function" then
             local okSame, verdict = pcall(sameServer, unit)
-            if (not okSame or verdict == nil) and targetName then
+            if (not okSame or type(verdict) == "nil") and targetName then
                 okSame, verdict = pcall(sameServer, targetName)
             end
             if okSame and type(verdict) == "boolean" and not Core.IsSecretValue(verdict) then
@@ -1410,7 +1420,7 @@ local function isInCombatLockdown()
     return false
 end
 
-local function scheduleDeferredInspectFlush()
+local function scheduleDeferredInspectFlush(delayOverride)
     if deferredInspectScheduled or #deferredInspectBroadcasts == 0 then
         return
     end
@@ -1419,13 +1429,13 @@ local function scheduleDeferredInspectFlush()
         return
     end
     deferredInspectScheduled = true
-    pcall(cTimer.After, DEFERRED_INSPECT_INTERVAL, function()
+    pcall(cTimer.After, delayOverride or DEFERRED_INSPECT_INTERVAL, function()
         deferredInspectScheduled = false
         if #deferredInspectBroadcasts == 0 then
             return
         end
         if isInCombatLockdown() or #sendQueue >= 12 then
-            scheduleDeferredInspectFlush()
+            scheduleDeferredInspectFlush(5.0)
             return
         end
         local item = table.remove(deferredInspectBroadcasts, 1)
@@ -1756,7 +1766,7 @@ local function inboundWindowAllows()
 end
 
 local function isOwnSender(sender)
-    if type(sender) ~= "string" or sender == "" or Core.IsSecretValue(sender) then
+    if type(sender) ~= "string" or Core.IsSecretValue(sender) or sender == "" then
         return false
     end
     local uName = rawget(_G, "UnitName")
@@ -1764,7 +1774,7 @@ local function isOwnSender(sender)
         return false
     end
     local okName, myName, myRealm = pcall(uName, "player")
-    if not okName or type(myName) ~= "string" or myName == "" or Core.IsSecretValue(myName) then
+    if not okName or type(myName) ~= "string" or Core.IsSecretValue(myName) or myName == "" then
         return false
     end
     local shortSender = sender:match("^([^%-]+)%-?") or sender
@@ -1775,12 +1785,12 @@ local function isOwnSender(sender)
     if not senderRealm or senderRealm == "" then
         return true
     end
-    if type(myRealm) == "string" and myRealm ~= "" and not Core.IsSecretValue(myRealm) then
+    if type(myRealm) == "string" and not Core.IsSecretValue(myRealm) and myRealm ~= "" then
         return senderRealm == myRealm
     end
     local getNormRealm = rawget(_G, "GetNormalizedRealmName")
     local localRealm = (type(getNormRealm) == "function" and getNormRealm()) or nil
-    if type(localRealm) == "string" and localRealm ~= "" and not Core.IsSecretValue(localRealm) then
+    if type(localRealm) == "string" and not Core.IsSecretValue(localRealm) and localRealm ~= "" then
         return senderRealm == localRealm
     end
     return true
@@ -1823,6 +1833,9 @@ local function noteQueryAnswered(sender, requestId, now)
 end
 
 local function respondToQuery(requestId, chatType, sender)
+    if isInCombatLockdown() then
+        return false
+    end
     if isOwnSender(sender) then
         countOutcome("querySelfSkipped")
         return false
@@ -2172,8 +2185,11 @@ end
 -- gear answers pace through per-sender coalescing plus the shared token
 -- bucket, so a G storm can never suppress rank sync.
 local function respondToGear(requestId, chatType, sender, guid)
-    requestId = (type(requestId) == "string" and requestId or ""):sub(1, 8)
-    local senderKey = (type(sender) == "string" and sender ~= "") and sender or "?"
+    if isInCombatLockdown() then
+        return false
+    end
+    requestId = (type(requestId) == "string" and not Core.IsSecretValue(requestId) and requestId or ""):sub(1, 8)
+    local senderKey = (type(sender) == "string" and not Core.IsSecretValue(sender) and sender ~= "") and sender or "?"
     local cleanGuid = cleanGearGuid(guid)
     if not cleanGuid then
         countOutcome("gearBadGuid")
@@ -2774,7 +2790,9 @@ local function onEvent(_, event, arg1, arg2, arg3, arg4)
     if event == "CHAT_MSG_ADDON" then
         if not Core.IsSecretValue(arg1) and arg1 == PREFIX
             and not Core.IsSecretValue(arg2) and type(arg2) == "string" then
-            handlePayload(arg2, arg3, arg4)
+            local safeChat = (not Core.IsSecretValue(arg3) and type(arg3) == "string") and arg3 or nil
+            local safeSender = (not Core.IsSecretValue(arg4) and type(arg4) == "string") and arg4 or nil
+            handlePayload(arg2, safeChat, safeSender)
         end
     elseif event == "PLAYER_LOGIN" then
         registerPrefix()

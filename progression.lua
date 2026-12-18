@@ -71,13 +71,58 @@ local TROPHY_DEFINITIONS = {
     { id = "century_club",   name = "Century Club",       desc = "Record 100 equipment upgrades in your chronicle", icon = 133582 },
 }
 
-local function getProgressionCharKey()
-    local name = (type(UnitName) == "function" and UnitName("player")) or nil
-    local realm = (type(GetRealmName) == "function" and GetRealmName()) or nil
-    if (name and not isSecretValue(name) and realm and not isSecretValue(realm) and name ~= "" and realm ~= "") then
-        return name .. "-" .. realm
+local function isUsableIdentityPart(val)
+    if (type(val) ~= "string" or isSecretValue(val) or val == "" or val == "Unknown") then
+        return false
     end
-    return "Default-Character"
+    local unk = rawget(_G, "UNKNOWNOBJECT")
+    if (type(unk) == "string" and not isSecretValue(unk) and val == unk) then
+        return false
+    end
+    return true
+end
+
+local function getProgressionCharKey()
+    local name, realm, playerGUID
+    local uName = rawget(_G, "UnitName")
+    if (type(uName) == "function") then
+        local ok, n = pcall(uName, "player")
+        if (ok and isUsableIdentityPart(n)) then
+            name = n
+        end
+    end
+    local getRealm = rawget(_G, "GetRealmName")
+    if (type(getRealm) == "function") then
+        local ok, r = pcall(getRealm)
+        if (ok and isUsableIdentityPart(r)) then
+            realm = r
+        end
+    end
+    if (not realm) then
+        local getNormRealm = rawget(_G, "GetNormalizedRealmName")
+        if (type(getNormRealm) == "function") then
+            local ok, nr = pcall(getNormRealm)
+            if (ok and isUsableIdentityPart(nr)) then
+                realm = nr
+            end
+        end
+    end
+    local uGUID = rawget(_G, "UnitGUID")
+    if (type(uGUID) == "function") then
+        local ok, g = pcall(uGUID, "player")
+        if (ok and isUsableIdentityPart(g)) then
+            playerGUID = g
+        end
+    end
+
+    if (name and realm) then
+        return name .. "-" .. realm, playerGUID
+    elseif (name) then
+        return name, playerGUID
+    elseif (playerGUID) then
+        return playerGUID, playerGUID
+    end
+    return nil, nil
 end
 
 function TT:GetGearLevelStepSize()
@@ -166,7 +211,19 @@ function TT:GetPlayerProgression()
     if (type(TacoTipConfig.progression) ~= "table") then
         TacoTipConfig.progression = {}
     end
-    local key = getProgressionCharKey()
+    local key, playerGUID = getProgressionCharKey()
+    if (not key) then
+        return {
+            currentScore = 0,
+            peakScore = 0,
+            peakDate = 0,
+            currentLevel = 1,
+            snapshots = {},
+            history = {},
+            timeline = {},
+            trophies = {},
+        }, nil
+    end
     local rec = TacoTipConfig.progression[key]
     if (type(rec) ~= "table") then
         rec = {
@@ -176,9 +233,14 @@ function TT:GetPlayerProgression()
             currentLevel = 1,
             snapshots = {},
             history = {},
+            timeline = {},
             trophies = {},
         }
         TacoTipConfig.progression[key] = rec
+    end
+    rec.charKey = key
+    if (playerGUID) then
+        rec.charGUID = playerGUID
     end
     if (type(rec.snapshots) ~= "table") then rec.snapshots = {} end
     if (type(rec.history) ~= "table") then rec.history = {} end
@@ -350,15 +412,18 @@ end
 
 function TT:EvaluatePlayerEquipment(isSilent, forceBaseline)
     if (not TT_GS or type(TT_GS.GetScore) ~= "function") then
-        return
+        return false
     end
 
-    local rec, _ = TT:GetPlayerProgression()
+    local rec, charKey = TT:GetPlayerProgression()
+    if (not charKey) then
+        return false
+    end
     local currentScore, avgILvl = TT_GS:GetScore("player")
     currentScore = tonumber(currentScore) or 0
     avgILvl = tonumber(avgILvl) or 0
     if (currentScore <= 0) then
-        return
+        return false
     end
 
     local levelInfo = TT:GetGearLevelInfo(currentScore)
@@ -373,6 +438,10 @@ function TT:EvaluatePlayerEquipment(isSilent, forceBaseline)
     local rawGetItemInfo = rawget(_G, "GetItemInfo")
     local getItemInfoFn = (type(cItem) == "table" and type(cItem.GetItemInfo) == "function" and cItem.GetItemInfo)
         or (type(rawGetItemInfo) == "function" and rawGetItemInfo) or nil
+    local getItemInstantFn = (type(cItem) == "table" and type(cItem.GetItemInfoInstant) == "function" and cItem.GetItemInfoInstant)
+        or (type(rawget(_G, "GetItemInfoInstant")) == "function" and rawget(_G, "GetItemInfoInstant")) or nil
+    local isItemCachedByIDFn = (type(cItem) == "table" and type(cItem.IsItemDataCachedByID) == "function" and cItem.IsItemDataCachedByID)
+        or nil
 
     local chat = _G.DEFAULT_CHAT_FRAME
     local playSound = _G.PlaySound
@@ -380,6 +449,7 @@ function TT:EvaluatePlayerEquipment(isSilent, forceBaseline)
 
     local historyCountBefore = #rec.history
     local lastChangedSlotName, lastChangedLink, lastDeltaGS
+    local hadUncachedSlot = false
 
     for _, slotID in ipairs(GEAR_SLOTS_ORDERED) do
         local link = nil
@@ -391,8 +461,9 @@ function TT:EvaluatePlayerEquipment(isSilent, forceBaseline)
         end
         local oldSnap = rec.snapshots[slotID]
         local oldLink = oldSnap and oldSnap.link
+        local oldGSZero = (oldSnap and (tonumber(oldSnap.gs) or 0) == 0)
 
-        local isChange = (link and not isSecretValue(link) and not safeEquals(link, oldLink))
+        local isChange = (link and not isSecretValue(link) and (not safeEquals(link, oldLink) or oldGSZero))
         local isBaseline = (not isSilent and (forceBaseline or historyCountBefore == 0) and link and not isSecretValue(link))
 
         if (isChange or isBaseline) then
@@ -402,66 +473,80 @@ function TT:EvaluatePlayerEquipment(isSilent, forceBaseline)
                 slotGS = tonumber(gs) or 0
                 slotILvl = tonumber(ilvl) or 0
             end
-            if (getItemInfoFn and type(link) == "string" and not isSecretValue(link)) then
-                local okInfo, _, _, r = pcall(getItemInfoFn, link)
-                if (okInfo and not isSecretValue(r) and type(r) == "number") then
-                    itemRarity = r
+            local itemUncached = false
+            if (slotGS == 0 and isItemCachedByIDFn and getItemInstantFn and type(link) == "string" and not isSecretValue(link)) then
+                local okInst, itemID = pcall(getItemInstantFn, link)
+                if (okInst and type(itemID) == "number" and itemID > 0) then
+                    local okCached, cachedFlag = pcall(isItemCachedByIDFn, itemID)
+                    if (okCached and cachedFlag == false) then
+                        itemUncached = true
+                    end
                 end
             end
-
-            local oldGS = (oldSnap and not isBaseline) and oldSnap.gs or 0
-            local oldILvl = (oldSnap and not isBaseline) and oldSnap.ilvl or 0
-            if (isChange or isBaseline) then
-                lastChangedSlotName = GEAR_SLOT_NAMES[slotID] or ("Slot " .. slotID)
-                lastChangedLink = link
-                lastDeltaGS = (oldSnap and oldGS > 0 and not isBaseline) and (slotGS - oldGS) or slotGS
-            end
-
-            if (not isSilent and ((oldSnap and slotGS > oldGS) or (not oldSnap and slotGS > 0) or isBaseline)) then
-                local deltaGS = (oldSnap and oldGS > 0 and not isBaseline) and (slotGS - oldGS) or slotGS
-                local deltaILvl = (oldSnap and oldILvl > 0 and not isBaseline) and math.max(0, slotILvl - oldILvl) or
-                    slotILvl
-                table.insert(rec.history, 1, {
-                    time = now,
-                    slotID = slotID,
-                    slotName = GEAR_SLOT_NAMES[slotID] or ("Slot " .. slotID),
-                    oldLink = (not isBaseline) and oldLink or nil,
-                    newLink = link,
-                    oldILvl = oldILvl,
-                    newILvl = slotILvl,
-                    oldGS = oldGS,
-                    newGS = slotGS,
-                    deltaGS = deltaGS,
-                    deltaILvl = deltaILvl,
-                    totalGS = currentScore,
-                    level = levelInfo.level,
-                })
-
-                if (deltaGS >= 40 and not isBaseline and not rec.trophies["giant_leap"]) then
-                    rec.trophies["giant_leap"] = {
-                        unlockedAt = now,
-                        score = currentScore,
-                        level = levelInfo.level,
-                    }
-                    if (TacoTipConfig.progression_chat ~= false and chat and chat.AddMessage) then
-                        chat:AddMessage(string.format(
-                            "|cFFFFB81C[TacoTip]|r |cFFB4E634🏆 Achievement Unlocked:|r |cFFFFD100Giant Leap|r (+%d GearScore upgrade)!",
-                            deltaGS))
+            if (itemUncached) then
+                hadUncachedSlot = true
+            else
+                if (getItemInfoFn and type(link) == "string" and not isSecretValue(link)) then
+                    local okInfo, _, _, r = pcall(getItemInfoFn, link)
+                    if (okInfo and not isSecretValue(r) and type(r) == "number") then
+                        itemRarity = r
                     end
                 end
 
-                local maxHist = TacoTipConfig.progression_history_cap or 500
-                while (#rec.history > maxHist) do
-                    table.remove(rec.history)
+                local oldGS = (oldSnap and not isBaseline) and oldSnap.gs or 0
+                local oldILvl = (oldSnap and not isBaseline) and oldSnap.ilvl or 0
+                if (isChange or isBaseline) then
+                    lastChangedSlotName = GEAR_SLOT_NAMES[slotID] or ("Slot " .. slotID)
+                    lastChangedLink = link
+                    lastDeltaGS = (oldSnap and oldGS > 0 and not isBaseline) and (slotGS - oldGS) or slotGS
                 end
-            end
 
-            rec.snapshots[slotID] = {
-                link = link,
-                gs = slotGS,
-                ilvl = slotILvl,
-                rarity = itemRarity,
-            }
+                if (not isSilent and ((oldSnap and slotGS > oldGS) or (not oldSnap and slotGS > 0) or isBaseline)) then
+                    local deltaGS = (oldSnap and oldGS > 0 and not isBaseline) and (slotGS - oldGS) or slotGS
+                    local deltaILvl = (oldSnap and oldILvl > 0 and not isBaseline) and math.max(0, slotILvl - oldILvl) or
+                        slotILvl
+                    table.insert(rec.history, 1, {
+                        time = now,
+                        slotID = slotID,
+                        slotName = GEAR_SLOT_NAMES[slotID] or ("Slot " .. slotID),
+                        oldLink = (not isBaseline) and oldLink or nil,
+                        newLink = link,
+                        oldILvl = oldILvl,
+                        newILvl = slotILvl,
+                        oldGS = oldGS,
+                        newGS = slotGS,
+                        deltaGS = deltaGS,
+                        deltaILvl = deltaILvl,
+                        totalGS = currentScore,
+                        level = levelInfo.level,
+                    })
+
+                    if (deltaGS >= 40 and not isBaseline and not rec.trophies["giant_leap"]) then
+                        rec.trophies["giant_leap"] = {
+                            unlockedAt = now,
+                            score = currentScore,
+                            level = levelInfo.level,
+                        }
+                        if (TacoTipConfig.progression_chat ~= false and chat and chat.AddMessage) then
+                            chat:AddMessage(string.format(
+                                "|cFFFFB81C[TacoTip]|r |cFFB4E634🏆 Achievement Unlocked:|r |cFFFFD100Giant Leap|r (+%d GearScore upgrade)!",
+                                deltaGS))
+                        end
+                    end
+
+                    local maxHist = TacoTipConfig.progression_history_cap or 500
+                    while (#rec.history > maxHist) do
+                        table.remove(rec.history)
+                    end
+                end
+
+                rec.snapshots[slotID] = {
+                    link = link,
+                    gs = slotGS,
+                    ilvl = slotILvl,
+                    rarity = itemRarity,
+                }
+            end
         elseif (not link and oldLink and not isBaseline) then
             rec.snapshots[slotID] = nil
         end
@@ -564,6 +649,86 @@ function TT:EvaluatePlayerEquipment(isSilent, forceBaseline)
 
     if (TT.RefreshProgressionDashboard) then
         TT:RefreshProgressionDashboard()
+    end
+    return not hadUncachedSlot
+end
+
+do
+    local evalSeq = 0
+    local pendingNonSilent = false
+    local PROG_RETRY_DELAYS = { 0.5, 1.0, 2.0 }
+
+    local function warmPlayerEquippedItems()
+        local getLink = rawget(_G, "GetInventoryItemLink")
+        if (type(getLink) ~= "function") then return end
+        local cItem = rawget(_G, "C_Item")
+        local getInst = (type(cItem) == "table" and type(cItem.GetItemInfoInstant) == "function" and cItem.GetItemInfoInstant)
+            or (type(rawget(_G, "GetItemInfoInstant")) == "function" and rawget(_G, "GetItemInfoInstant")) or nil
+        local isCached = (type(cItem) == "table" and type(cItem.IsItemDataCachedByID) == "function" and cItem.IsItemDataCachedByID)
+            or nil
+        local reqItem = rawget(_G, "TacoTip_RequestItemDataThrottled")
+            or (type(cItem) == "table" and type(cItem.RequestLoadItemDataByID) == "function" and cItem.RequestLoadItemDataByID)
+            or nil
+        if (type(getInst) ~= "function" or type(reqItem) ~= "function") then return end
+
+        for _, slotID in ipairs(GEAR_SLOTS_ORDERED) do
+            local okL, link = pcall(getLink, "player", slotID)
+            if (okL and type(link) == "string" and not isSecretValue(link) and link ~= "") then
+                local okI, itemID = pcall(getInst, link)
+                if (okI and type(itemID) == "number" and itemID > 0) then
+                    local needWarm = true
+                    if (isCached) then
+                        local okC, cachedFlag = pcall(isCached, itemID)
+                        if (okC and cachedFlag == true) then
+                            needWarm = false
+                        end
+                    end
+                    if (needWarm) then
+                        pcall(reqItem, itemID)
+                    end
+                end
+            end
+        end
+    end
+
+    local function runScheduledEvaluation(expectedSeq, retryIndex, effectiveSilent)
+        if (expectedSeq ~= evalSeq) then
+            return
+        end
+        local done = TT:EvaluatePlayerEquipment(effectiveSilent)
+        if (done) then
+            pendingNonSilent = false
+            return
+        end
+        local nextIdx = retryIndex + 1
+        local delay = PROG_RETRY_DELAYS[nextIdx]
+        local cTimer = rawget(_G, "C_Timer")
+        if (delay and type(cTimer) == "table" and type(cTimer.After) == "function") then
+            warmPlayerEquippedItems()
+            pcall(cTimer.After, delay, function()
+                runScheduledEvaluation(expectedSeq, nextIdx, effectiveSilent)
+            end)
+        else
+            pendingNonSilent = false
+        end
+    end
+
+    function TT:SchedulePlayerEquipmentEvaluation(isSilent)
+        if (not isSilent) then
+            pendingNonSilent = true
+        end
+        local effectiveSilent = not pendingNonSilent
+        evalSeq = evalSeq + 1
+        local mySeq = evalSeq
+        local cTimer = rawget(_G, "C_Timer")
+        if (type(cTimer) == "table" and type(cTimer.After) == "function") then
+            local delay = effectiveSilent and 0.15 or 0.35
+            pcall(cTimer.After, delay, function()
+                runScheduledEvaluation(mySeq, 0, effectiveSilent)
+            end)
+        else
+            runScheduledEvaluation(mySeq, 0, effectiveSilent)
+        end
     end
 end
 

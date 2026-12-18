@@ -3729,31 +3729,27 @@ local function readInspectGroupPoints(unit, groupIndex, treeCount)
     if (not (C_SpecializationInfo and C_SpecializationInfo.GetTalentInfo)) then return nil end
     if (not unit) then return nil end
 
-    local function query(q)
-        local ok, info = pcall(C_SpecializationInfo.GetTalentInfo, q)
-        if (not ok) then return nil end
-        return info
-    end
-
-    local linear = query({
+    local q = {
         specializationIndex = 1,
         talentIndex = 1,
         isInspect = true,
         isPet = false,
         groupIndex = groupIndex,
         target = unit,
-    })
+    }
+    local function query()
+        local ok, info = pcall(C_SpecializationInfo.GetTalentInfo, q)
+        if (not ok) then return nil end
+        return info
+    end
+
+    local linear = query()
     local grid = nil
     if (not linear) then
-        grid = query({
-            specializationIndex = 1,
-            tier = 1,
-            column = 1,
-            isInspect = true,
-            isPet = false,
-            groupIndex = groupIndex,
-            target = unit,
-        })
+        q.talentIndex = nil
+        q.tier = 1
+        q.column = 1
+        grid = query()
     end
     if (not linear and not grid) then return nil end
 
@@ -3761,40 +3757,43 @@ local function readInspectGroupPoints(unit, groupIndex, treeCount)
     for t = 1, math.min(treeCount, 3) do
         local total = 0
         local seen = false
+        q.specializationIndex = t
         if (linear) then
+            q.tier = nil
+            q.column = nil
             for i = 1, MAX_FOREVER_TALENT_INDEX do
-                local info = (i == 1 and t == 1) and linear or query({
-                    specializationIndex = t,
-                    talentIndex = i,
-                    isInspect = true,
-                    isPet = false,
-                    groupIndex = groupIndex,
-                    target = unit,
-                })
-                if (not info or isSecretValue(info)) then break end
+                local info
+                if (i == 1 and t == 1) then
+                    info = linear
+                else
+                    q.talentIndex = i
+                    info = query()
+                end
+                if (type(info) ~= "table" or isSecretValue(info)) then break end
                 seen = true
-                local rankN = tonumber(info.rank)
-                if (rankN and not isSecretValue(rankN)) then
-                    total = total + rankN
+                local rawRank = info.rank
+                if (not isSecretValue(rawRank)) then
+                    local rankN = tonumber(rawRank)
+                    if (rankN and not isSecretValue(rankN)) then
+                        total = total + rankN
+                    end
                 end
             end
         else
+            q.talentIndex = nil
             for tier = 1, MAX_FOREVER_TALENT_TIERS do
+                q.tier = tier
                 for column = 1, MAX_FOREVER_TALENT_COLUMNS do
-                    local info = query({
-                        specializationIndex = t,
-                        tier = tier,
-                        column = column,
-                        isInspect = true,
-                        isPet = false,
-                        groupIndex = groupIndex,
-                        target = unit,
-                    })
-                    if (info and not isSecretValue(info)) then
+                    q.column = column
+                    local info = query()
+                    if (type(info) == "table" and not isSecretValue(info)) then
                         seen = true
-                        local rankN = tonumber(info.rank)
-                        if (rankN and not isSecretValue(rankN)) then
-                            total = total + rankN
+                        local rawRank = info.rank
+                        if (not isSecretValue(rawRank)) then
+                            local rankN = tonumber(rawRank)
+                            if (rankN and not isSecretValue(rankN)) then
+                                total = total + rankN
+                            end
                         end
                     end
                 end
@@ -4558,6 +4557,10 @@ local noteInspectTimeout
 local isPendingUnitDead
 local safeCacheUnitData
 
+local function isBackgroundScanUnit(unit)
+    return type(unit) == "string" and unit:match("^nameplate%d+$") ~= nil
+end
+
 local function cacheUnitData(unit, guid, isRetry)
     if (not unit or not guid or isSecretValue(guid)) then return end
     local now = uptimeSeconds()
@@ -4618,8 +4621,15 @@ local function cacheUnitData(unit, guid, isRetry)
     -- The GUID the client's single inspect trait config belongs to right now.
     -- GetForeverTalentData uses it to retry the talent read when the trait
     -- data was not yet loaded at INSPECT_READY, without ever reading a
-    -- different unit's config.
-    lib.lastInspectGUID = guid
+    -- different unit's config. A late background scan INSPECT_READY must not
+    -- clobber an active interactive inspect.
+    local activeInteractiveDifferent = (inspectPendingUnit ~= nil
+        and not isBackgroundScanUnit(inspectPendingUnit)
+        and inspectPendingGUID ~= nil
+        and not safeEquals(inspectPendingGUID, guid))
+    if (not activeInteractiveDifferent) then
+        lib.lastInspectGUID = guid
+    end
     -- Every call supersedes any retry scheduled by an older call. A timer
     -- cannot be cancelled on every client, so the closure checks this and
     -- no-ops instead of resurrecting an incomplete read over newer data.
@@ -4746,7 +4756,8 @@ local function cacheUnitData(unit, guid, isRetry)
         end
         if (type(_G.C_Timer) == "table" and type(_G.C_Timer.After) == "function") then
             local delay = CACHE_RETRY_DELAYS[data.retryCount] or CACHE_RETRY_DELAYS[CACHE_RETRY_LIMIT]
-            if (now > 0 and (data.retryCount == 1 or (data.retryCount == 2 and (unit == "mouseover" or unit == "target")))) then
+            if (not activeInteractiveDifferent and now > 0
+                    and (data.retryCount == 1 or (data.retryCount == 2 and (unit == "mouseover" or unit == "target")))) then
                 local holdUntil = now + math.min(delay + 0.05, 0.35)
                 if (holdUntil > inspectBufferHoldUntil) then
                     inspectBufferHoldUntil = holdUntil
@@ -4808,54 +4819,43 @@ local function cacheUnitData(unit, guid, isRetry)
     -- INSPECT_READY handler. An uncaught throw here would abort cacheUnitData
     -- before it fires the INVENTORY_READY / TALENTS_READY callbacks below, so
     -- the tooltip's spec and achievement lines would silently never populate.
-    if (C_SpecializationInfo and C_SpecializationInfo.GetInspectSpecialization) then
-        -- Retail & WoW Forever. getModernSpecData handles the pcall for
-        -- GetInspectSpecialization (Retail marks it secret-restricted, and this
-        -- runs straight from the INSPECT_READY handler -- an uncaught throw
-        -- would abort cacheUnitData before it fires the callbacks below, so the
-        -- tooltip's spec and talent lines would silently never populate).
-        --
-        -- It also supplies the real specIndex. The old code hardcoded 1, which
-        -- happened to be right for a class whose first spec is active and wrong
-        -- for every other case, and it left data.talentPoints unset so the
-        -- [p1/p2/p3] readout was always 0/0/0 here.
-        local modern = getModernSpecData(unit, 1)
-        if (modern) then
-            data.specID = modern.specID
-            data.specName = modern.specName
-            data.specIcon = modern.specIcon
-            data.specIndex = modern.specIndex
-            -- Cached per group: talentPoints[group][tabIndex].
-            if (isForever) then
-                -- Forever has one specialization and no talent tabs. The
-                -- Classic tab helper returns 0/0/0 there, which used to leave
-                -- specIndexByGroup at 1 and made Pawn score the wrong spec.
-                data.talentPoints = {
-                    [1] = {
-                        modern.points[1] or 0,
-                        modern.points[2] or 0,
-                        modern.points[3] or 0,
-                    },
-                }
-                data.specIndexByGroup = { [1] = modern.specIndex }
-            else
-                data.talentPoints = buildGroupTalentPoints(true, unit)
-                data.specIndexByGroup = buildSpecIndexByGroup(unit)
+    local skipRetryTalentRead = (isRetry and not committedComplete and (data.talentPoints ~= nil or data.specID ~= nil))
+    if (not skipRetryTalentRead) then
+        if (C_SpecializationInfo and C_SpecializationInfo.GetInspectSpecialization) then
+            local modern = getModernSpecData(unit, 1)
+            if (modern) then
+                data.specID = modern.specID
+                data.specName = modern.specName
+                data.specIcon = modern.specIcon
+                data.specIndex = modern.specIndex
+                if (isForever) then
+                    data.talentPoints = {
+                        [1] = {
+                            modern.points[1] or 0,
+                            modern.points[2] or 0,
+                            modern.points[3] or 0,
+                        },
+                    }
+                    data.specIndexByGroup = { [1] = modern.specIndex }
+                else
+                    data.talentPoints = buildGroupTalentPoints(true, unit)
+                    data.specIndexByGroup = buildSpecIndexByGroup(unit)
+                end
+                data.activeGroup = GetActiveSpecGroupFor(true)
             end
+        elseif (getNumTalentTabs() or _G.GetNumTalents) then
+            -- Classic Era, SoD, TBC Anniversary, WotLK talent tabs
+            data.talentPoints = buildGroupTalentPoints(true, unit)
+            data.specIndexByGroup = buildSpecIndexByGroup(unit)
             data.activeGroup = GetActiveSpecGroupFor(true)
         end
-    elseif (getNumTalentTabs() or _G.GetNumTalents) then
-        -- Classic Era, SoD, TBC Anniversary, WotLK talent tabs
-        data.talentPoints = buildGroupTalentPoints(true, unit)
-        data.specIndexByGroup = buildSpecIndexByGroup(unit)
-        data.activeGroup = GetActiveSpecGroupFor(true)
-    end
 
-    -- Achievements (WotLK / Retail)
-    if (GetComparisonAchievementPoints) then
-        local ok, pts = pcall(GetComparisonAchievementPoints)
-        if (ok and not isSecretValue(pts) and type(pts) == "number" and pts > 0) then
-            data.achievements = pts
+        -- Achievements (WotLK / Retail)
+        if (GetComparisonAchievementPoints) then
+            local ok, pts = pcall(GetComparisonAchievementPoints)
+            if (ok and not isSecretValue(pts) and type(pts) == "number" and pts > 0) then
+                data.achievements = pts
+            end
         end
     end
 
@@ -4887,7 +4887,9 @@ local function cacheUnitData(unit, guid, isRetry)
         lib.inspectStats.ready = (lib.inspectStats.ready or 0) + 1
     end
     lib.callbacks:Fire("INVENTORY_READY", guid, true, unit)
-    lib.callbacks:Fire("TALENTS_READY", guid, unit)
+    if (not skipRetryTalentRead) then
+        lib.callbacks:Fire("TALENTS_READY", guid, unit)
+    end
 end
 
 -- Every cacheUnitData call site goes through here: a raise in the cache
@@ -4913,10 +4915,6 @@ local BACKGROUND_INSPECT_DELAY = (isRetail or isForever) and 1.2 or 1.8
 local HOVER_GRACE_WINDOW = (isRetail or isForever) and 0.8 or 1.0
 local nextBackgroundInspectTime = 0
 local lastInteractiveInspectTime = 0
-
-local function isBackgroundScanUnit(unit)
-    return type(unit) == "string" and unit:match("^nameplate%d+$") ~= nil
-end
 
 -- How long a request may stay outstanding before the watchdog gives up on it.
 -- Declared above OnEvent so lifecycle recovery (PLAYER_REGEN_ENABLED) shares
@@ -5140,6 +5138,8 @@ queue = {}
 -- holds that player's links) without issuing duplicate NotifyInspect requests.
 local hookedInspectFrameShow = false
 local hookedInspectUnit = false
+local lastBlizzInspectTriggerGUID = nil
+local lastBlizzInspectTriggerAt = 0
 
 local function onBlizzardInspectTrigger(unit)
     local insFrame = rawget(_G, "InspectFrame")
@@ -5155,6 +5155,22 @@ local function onBlizzardInspectTrigger(unit)
     if (not guid or isSecretValue(guid)) then
         return
     end
+    local now = uptimeSeconds()
+    if (lastBlizzInspectTriggerGUID and safeEquals(lastBlizzInspectTriggerGUID, guid)
+            and now > 0 and (now - lastBlizzInspectTriggerAt) >= 0 and (now - lastBlizzInspectTriggerAt) < 0.15) then
+        return
+    end
+    lastBlizzInspectTriggerGUID = guid
+    lastBlizzInspectTriggerAt = now
+
+    if (type(insFrame) == "table") then
+        local shown = (type(insFrame.IsShown) == "function") and insFrame:IsShown() or false
+        local unitMatch = safeEquals(insFrame.unit, targetUnit)
+        if (not shown and not unitMatch) then
+            return
+        end
+    end
+
     if (lib.inspectRejected) then lib.inspectRejected[guid] = nil end
     if (lib.inspectOutOfRange) then lib.inspectOutOfRange[guid] = nil end
     if (lib.inspectTimedOut) then lib.inspectTimedOut[guid] = nil end
@@ -5163,14 +5179,16 @@ local function onBlizzardInspectTrigger(unit)
         cached.failedUntil = nil
         cached.failedCount = nil
     end
-    local now = uptimeSeconds()
     if (now > 0) then
         local throttleEnd = now + INSPECT_DELAY
         if (throttleEnd > nextInspectTime) then
             nextInspectTime = throttleEnd
         end
     end
-    if (not (isCacheFresh and isCacheFresh(cached)) and safeEquals(lib.lastInspectGUID, guid)) then
+    if (isCacheFresh and isCacheFresh(cached)) then
+        return
+    end
+    if (safeEquals(lib.lastInspectGUID, guid)) then
         for slot = 1, 18 do
             if (inventoryItemLink(targetUnit, slot)) then
                 -- Do not arm inspectPendingUnit when reusing Blizzard's existing
@@ -5419,6 +5437,11 @@ function lib:CanInspect(unit)
     return true
 end
 
+local RAID_TOKENS = {}
+for i = 1, 40 do RAID_TOKENS[i] = "raid" .. i end
+local PARTY_TOKENS = {}
+for i = 1, 4 do PARTY_TOKENS[i] = "party" .. i end
+
 function lib:PlayerGUIDToUnitToken(guid)
     if (not guid or isSecretValue(guid)) then return nil end
     if (type(UnitGUID) == "function") then
@@ -5440,11 +5463,13 @@ function lib:PlayerGUIDToUnitToken(guid)
         if (type(IsInGroup) == "function" and IsInGroup()) then
             if (type(IsInRaid) == "function" and IsInRaid()) then
                 for i = 1, 40 do
-                    if (safeEquals(safeUnitGUID("raid" .. i), guid)) then return "raid" .. i end
+                    local tok = RAID_TOKENS[i]
+                    if (safeEquals(safeUnitGUID(tok), guid)) then return tok end
                 end
             else
                 for i = 1, 4 do
-                    if (safeEquals(safeUnitGUID("party" .. i), guid)) then return "party" .. i end
+                    local tok = PARTY_TOKENS[i]
+                    if (safeEquals(safeUnitGUID(tok), guid)) then return tok end
                 end
             end
         end
@@ -6468,6 +6493,13 @@ local function doInspectInternal(unitorguid, gateAlreadyChecked)
         return true
     end
 
+    -- Deduplicate against an already in-flight inspect for this exact GUID.
+    if (inspectPendingUnit and inspectPendingGUID and safeEquals(inspectPendingGUID, guid)
+            and not isPendingUnitDead()
+            and (inspectPendingSince == 0 or (uptimeSeconds() - inspectPendingSince) <= INSPECT_PENDING_TIMEOUT)) then
+        return true
+    end
+
     -- Distance pre-filter and CanInspect gate (skipped when caller just verified them).
     if (not gateAlreadyChecked) then
         if (not isCloseEnoughToAsk(unit)) then
@@ -6929,6 +6961,8 @@ local function scanNearbySlice(remaining)
     scanNearbyContinuePending = false
     if (not lib.scanEnabled) then return end
     if (type(InCombatLockdown) == "function" and InCombatLockdown()) then return end
+    local insFrame = rawget(_G, "InspectFrame")
+    if (type(insFrame) == "table" and type(insFrame.IsShown) == "function" and insFrame:IsShown()) then return end
     if (isHoldingRetryBuffer(uptimeSeconds())) then return end
     local nowSlice = uptimeSeconds()
     if (lastInteractiveInspectTime > 0 and (nowSlice - lastInteractiveInspectTime) < HOVER_GRACE_WINDOW) then return end
@@ -6963,6 +6997,13 @@ local function scanNearby()
         lib.inspectStats.scanTicks = (lib.inspectStats.scanTicks or 0) + 1
     end
     if (type(InCombatLockdown) == "function" and InCombatLockdown()) then return end
+    local insFrame = rawget(_G, "InspectFrame")
+    if (type(insFrame) == "table" and type(insFrame.IsShown) == "function" and insFrame:IsShown()) then
+        if (lib.inspectStats) then
+            lib.inspectStats.scanGuarded = (lib.inspectStats.scanGuarded or 0) + 1
+        end
+        return
+    end
     if (isHoldingRetryBuffer(uptimeSeconds())) then return end
     local nowScan = uptimeSeconds()
     if ((lastInteractiveInspectTime > 0 and (nowScan - lastInteractiveInspectTime) < HOVER_GRACE_WINDOW)
@@ -7634,7 +7675,7 @@ function lib:GetForeverTalentData(unitorguid)
     -- The trait config can become valid a moment after INSPECT_READY. Only
     -- retry when this GUID is the record the inspect config belongs to; a
     -- stale GUID never reads another player's config.
-    if (lib.lastInspectGUID == guid) then
+    if (safeEquals(lib.lastInspectGUID, guid)) then
         local unit = unitorguid
         if (type(unit) ~= "string" or string.find(unit, "Player-", 1, true) == 1) then
             unit = lib.PlayerGUIDToUnitToken and lib:PlayerGUIDToUnitToken(guid) or nil

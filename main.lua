@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.2.6"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.2.7"
 
 
 
@@ -472,6 +472,7 @@ local safeUnitIsPVP = TT.safeUnitIsPVP
 -- All handles are cleared or invalidated by clearTooltipVisuals on every
 -- clear/hide transition.
 ---@class tacoTipTooltipState
+---@field lateRefreshPendingGS nil
 ---@field restrictedUnit nil
 ---@field currentUnitToken any
 ---@field itemBorderColor nil
@@ -2157,7 +2158,8 @@ local function applyTooltipBackdrop(tooltip)
     end
 
     local rawTile = tonumber(TacoTipConfig and TacoTipConfig.tooltip_background_tile_size)
-    local tileSize = (rawTile == 0 or rawTile == 16 or rawTile == 32 or rawTile == 64 or rawTile == 128) and rawTile or 16
+    local tileSize = (rawTile == 0 or rawTile == 16 or rawTile == 32 or rawTile == 64 or rawTile == 128) and rawTile or
+    16
     local useTile = (tileSize > 0)
 
     local signature = tostring(edgeFile) .. "|" .. tostring(edgeSize)
@@ -3401,7 +3403,7 @@ local function refreshUnitTooltip(ttUnit, useTooltipUpdater)
     end
     local owner = (GameTooltip and type(GameTooltip.GetOwner) == "function") and GameTooltip:GetOwner() or nil
     local unitUpdater = _G.UnitFrame_UpdateTooltip
-    if (owner and owner.unit == ttUnit and type(unitUpdater) == "function" and owner.UpdateTooltip == unitUpdater) then
+    if (owner and safeEquals(rawget(owner, "unit"), ttUnit) and type(unitUpdater) == "function" and owner.UpdateTooltip == unitUpdater) then
         return unitUpdater(owner)
     end
     if (useTooltipUpdater and GameTooltip.UpdateTooltip) then
@@ -3476,7 +3478,7 @@ do
         end
     end
 
-    function TT.schedulePendingUnitRefresh(ttUnit, guid, useUpdater)
+    function TT.schedulePendingUnitRefresh(ttUnit, guid, useUpdater, forceImmediate)
         -- useUpdater preserves each caller's original refresh path: the
         -- GearScore callback re-drives UpdateTooltip, the inspect event goes
         -- through RefreshData/SetUnit. Only the timing is coalesced.
@@ -3484,7 +3486,7 @@ do
         local now = (type(GetTime) == "function") and GetTime() or 0
         local validNow = (type(now) == "number" and now > 0)
         local plainGUID = (type(guid) ~= "nil" and not TT.isSecretValue(guid)) and guid or nil
-        if (plainGUID ~= nil and type(NewTimer) == "function") then
+        if (not forceImmediate and plainGUID ~= nil and type(NewTimer) == "function") then
             if (state.lateRefreshTimer ~= nil and safeEquals(state.lateRefreshGUID, plainGUID)) then
                 if (useUpdater == true) then
                     state.lateRefreshUseUpdater = true
@@ -3700,7 +3702,10 @@ do
         -- scheduler coalesces GearScore/Pawn/inspect arrivals landing in the
         -- same burst into one trailing render; an isolated completion renders
         -- immediately (warming branches above are unchanged).
-        TT.schedulePendingUnitRefresh(ttUnit, ttGUID, true)
+        local state = getTooltipState(GameTooltip)
+        local forceNow = (state.lateRefreshPendingGS == true)
+        state.lateRefreshPendingGS = nil
+        TT.schedulePendingUnitRefresh(ttUnit, ttGUID, true, forceNow)
     end
 
     function TacoTip_GSCallback(guid)
@@ -4235,6 +4240,7 @@ do
         end
         return false
     end
+
     rawset(_G, "TacoTip_RequestItemDataThrottled", TT.RequestItemDataThrottled)
 
     function TT.AreGearItemsCached(guid)
@@ -5486,23 +5492,6 @@ local function onTooltipSetUnit(tooltip, data)
                         if (type(pawnScore) == "number" and pawnScore > 0) then
                             TT.clearPawnRetry(guid)
                             TT.setPawnScoreMemo(guid, items, activeGroup, pawnScore, specName, specColor)
-
-                            -- Dual-spec pre-calculation: if the character has a secondary spec group,
-                            -- pre-compute and memoize it without callbacks so switching specs is instantaneous.
-                            local numGroups = (CI and CI.GetNumSpecGroups and CI:GetNumSpecGroups(guid)) or 1
-                            if (numGroups > 1 and type(TT_PAWN.GetScore) == "function") then
-                                local altGroup = (activeGroup == 1) and 2 or 1
-                                local altScore = TT.getPawnScoreMemo(guid, items, altGroup)
-                                if (altScore == nil) then
-                                    local okAlt, aScore, aSpec, aColor, aReady = pcall(TT_PAWN.GetScore, TT_PAWN,
-                                        guid, false, altGroup)
-                                    if (okAlt and aScore and aScore > 0) then
-                                        TT.setPawnScoreMemo(guid, items, altGroup, aScore, aSpec, aColor)
-                                    elseif (okAlt and aReady == true) then
-                                        TT.setPawnScoreMemo(guid, items, altGroup, 0, aSpec or "", aColor or "|cffffffff")
-                                    end
-                                end
-                            end
                         elseif (pReady == false) then
                             if (not skipUnpopulatedCache) then
                                 TT.notePawnRetry(guid, scoreNow)
@@ -6966,16 +6955,32 @@ local function CreateMouseAnchor()
         end
         TT.UpdateMouseAnchorPosition(false)
     end
+    local function armMouseAnchor()
+        if (TacoTipMouseAnchor and type(TacoTipMouseAnchor.SetScript) == "function"
+                and TacoTipConfig and TacoTipConfig.anchor_mouse) then
+            TacoTipMouseAnchor:SetScript("OnUpdate", mouseAnchorOnUpdate)
+        end
+    end
+    local function disarmMouseAnchor()
+        lastCX = nil
+        if (TacoTipMouseAnchor and type(TacoTipMouseAnchor.SetScript) == "function") then
+            TacoTipMouseAnchor:SetScript("OnUpdate", nil)
+        end
+    end
     function TT.SyncMouseAnchorUpdate()
         if (not TacoTipMouseAnchor or type(TacoTipMouseAnchor.SetScript) ~= "function") then
             return
         end
-        if (TacoTipConfig and TacoTipConfig.anchor_mouse) then
+        if (TacoTipConfig and TacoTipConfig.anchor_mouse and GameTooltip and GameTooltip:IsShown()) then
             TacoTipMouseAnchor:SetScript("OnUpdate", mouseAnchorOnUpdate)
         else
-            lastCX = nil
-            TacoTipMouseAnchor:SetScript("OnUpdate", nil)
+            disarmMouseAnchor()
         end
+    end
+
+    if (GameTooltip and type(GameTooltip.HookScript) == "function") then
+        pcall(GameTooltip.HookScript, GameTooltip, "OnShow", armMouseAnchor)
+        pcall(GameTooltip.HookScript, GameTooltip, "OnHide", disarmMouseAnchor)
     end
     TT.UpdateMouseAnchorPosition(true)
     TT.SyncMouseAnchorUpdate()
@@ -8010,7 +8015,9 @@ local function onEvent(self, event, ...)
         if (PaperDollFrame and PaperDollFrame:IsShown()) then
             TT:RefreshCharacterFrame()
         end
-        if (TT.EvaluatePlayerEquipment) then
+        if (TT.SchedulePlayerEquipmentEvaluation) then
+            TT:SchedulePlayerEquipmentEvaluation(false)
+        elseif (TT.EvaluatePlayerEquipment) then
             TT:EvaluatePlayerEquipment(false)
         end
     elseif (event == "TRAIT_CONFIG_UPDATED" or event == "ACTIVE_TALENT_GROUP_CHANGED" or event == "PLAYER_TALENT_UPDATE") then
@@ -8254,18 +8261,28 @@ local function onEvent(self, event, ...)
                 TT.clearGearScoreRetry(guid)
                 TT.clearPawnRetry(guid)
                 TT.clearGearScoreMemo(guid)
+                local ttUnit = TT.IsTooltipActiveForRefresh(GameTooltip) and resolveTooltipUnit(GameTooltip) or nil
+                local isHoveredUnit = (ttUnit ~= nil and TT.safeEquals(TT.safeUnitGUID(ttUnit), guid))
                 if (not (TacoTipConfig and TacoTipConfig.show_gs_player)) then
                     TT:WarmGearItemData(guid)
-                elseif (invData and not invData.incomplete and type(TT.WarmGearItemDataPaced) == "function") then
+                elseif (not isHoveredUnit and invData and not invData.incomplete
+                        and type(TT.WarmGearItemDataPaced) == "function") then
                     TT:WarmGearItemDataPaced(guid)
                 end
                 if (invData and not invData.incomplete) then
                     TT:SaveRecentInspectEntry(guid)
+                    TT._lastRecentSaveGUID = guid
+                    TT._lastRecentSaveTime = (type(GetTime) == "function") and GetTime() or 0
                 end
             elseif (event == "TALENTS_READY") then
                 TT.clearPawnRetry(guid)
                 if (invData and not invData.incomplete) then
-                    TT:SaveRecentInspectEntry(guid)
+                    local nowSave = (type(GetTime) == "function") and GetTime() or 0
+                    local justSaved = (TT._lastRecentSaveGUID and TT.safeEquals(TT._lastRecentSaveGUID, guid)
+                        and TT._lastRecentSaveTime and (nowSave - TT._lastRecentSaveTime) < 0.05)
+                    if (not justSaved) then
+                        TT:SaveRecentInspectEntry(guid)
+                    end
                 end
             end
             local ttUnit = TT.IsTooltipActiveForRefresh(GameTooltip) and resolveTooltipUnit(GameTooltip) or nil
@@ -8287,11 +8304,13 @@ local function onEvent(self, event, ...)
                     and sameRev
                     and (st.inspectRenderComplete == true or not isCompleteSnapshot))
                 if (not duplicate) then
+                    local becameComplete = (isCompleteSnapshot and st.inspectRenderComplete ~= true)
                     st.inspectRenderGUID = guid
                     st.inspectRenderTime = now
                     st.inspectRenderRev = rev
                     st.inspectRenderComplete = isCompleteSnapshot
-                    TT.schedulePendingUnitRefresh(ttUnit, guid)
+                    st.lateRefreshPendingGS = (not isCompleteSnapshot) and true or nil
+                    TT.schedulePendingUnitRefresh(ttUnit, guid, false, becameComplete)
                 end
             elseif (event == "INVENTORY_READY" and invData and not invData.incomplete and invData.items
                     and type(TT.warmBackgroundScoresForGUID) == "function") then
@@ -8316,7 +8335,9 @@ local function onEvent(self, event, ...)
         end
     elseif (event == "PLAYER_LOGIN") then
         suppressBBFColorTooltips()
-        if (TT.EvaluatePlayerEquipment) then
+        if (TT.SchedulePlayerEquipmentEvaluation) then
+            TT:SchedulePlayerEquipmentEvaluation(true)
+        elseif (TT.EvaluatePlayerEquipment) then
             TT:EvaluatePlayerEquipment(true)
         end
     elseif (event == "PLAYER_LOGOUT") then
@@ -8414,7 +8435,7 @@ do
                     end
                     local clientTag = (CI and CI.GetClientLabel and CI:GetClientLabel()) or "WoW"
                     tooltip:AddLine(string.format("|cff59f0dcTacoTip|r |cffffb81cv%s|r",
-                        tostring(addOnVersion or "1.2.6")))
+                        tostring(addOnVersion or "1.2.7")))
                     tooltip:AddLine("|cff9ca3af" .. tostring(clientTag) .. "|r", 0.7, 0.72, 0.75)
                     if (TT.GetPlayerProgression) then
                         local okProg, rec = pcall(TT.GetPlayerProgression, TT)

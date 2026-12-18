@@ -4071,7 +4071,8 @@ local function createDashboard()
                 end
             end
             if (curGS <= 0 or (liveGS and liveGS ~= curGS)) then
-                pcall(TT.EvaluatePlayerEquipment, TT, true)
+                local hasBaseline = (type(rec.snapshots) == "table" and next(rec.snapshots) ~= nil)
+                pcall(TT.EvaluatePlayerEquipment, TT, not hasBaseline)
                 rec = TT:GetPlayerProgression()
                 curGS = tonumber(rec.currentScore) or 0
             end
@@ -5234,6 +5235,11 @@ local function createDashboard()
         if (tabs[id]) then selectTab(id) end
     end
 
+    local topTabCount = hasExtras and 10 or 9
+    local lastTopBottom = -42 - (topTabCount - 1) * 34 - 30
+    local sideDivY = lastTopBottom - 8
+    local bottomStartY = lastTopBottom - 16
+
     local function addTab(id, label, order, isBottom)
         local page = CreateFrame("Frame", nil, content)
         page:SetAllPoints(content)
@@ -5243,8 +5249,7 @@ local function createDashboard()
 
         local yPos
         if (isBottom) then
-            local bottomStart = hasExtras and -360 or -326
-            yPos = bottomStart - (order - 1) * 34
+            yPos = bottomStartY - (order - 1) * 34
         else
             yPos = -42 - (order - 1) * 34
         end
@@ -5271,7 +5276,7 @@ local function createDashboard()
     local sideDiv = sidebar:CreateTexture(nil, "BORDER")
     setSolidColor(sideDiv, 0.24, 0.28, 0.34, 0.8)
     sideDiv:SetSize(156, 1)
-    sideDiv:SetPoint("TOPLEFT", sidebar, "TOPLEFT", 11, hasExtras and -352 or -318)
+    sideDiv:SetPoint("TOPLEFT", sidebar, "TOPLEFT", 11, sideDivY)
 
     local function createScrollCategory(id, label, titleText, descText, order, isBottom)
         local page = addTab(id, label, order, isBottom)
@@ -8355,7 +8360,9 @@ local function createDashboard()
 
     frame:SetScript("OnShow", function(self)
         if (TT and TT.EvaluatePlayerEquipment) then
-            pcall(TT.EvaluatePlayerEquipment, TT, true)
+            local rec = TT.GetPlayerProgression and TT:GetPlayerProgression()
+            local hasBaseline = (type(rec) == "table" and type(rec.snapshots) == "table" and next(rec.snapshots) ~= nil)
+            pcall(TT.EvaluatePlayerEquipment, TT, not hasBaseline)
         end
         if (self.RefreshAll) then self:RefreshAll() end
         if (type(_G.C_Timer) == "table" and type(_G.C_Timer.After) == "function") then
@@ -8378,6 +8385,29 @@ end
 
 local whatsNewFrame
 local WHATS_NEW_RELEASES = {
+    {
+        version = "1.2.7",
+        date = "2026-12-18",
+        headline = "WoW Forever Inspect Pipeline Hardening, Progression Fix & Sidebar Polish",
+        summary = "Fixed dashboard sidebar overlap with TacoTip Extras enabled, fixed per-character Progression isolation & debounced gear snapshotting, eliminated hover GearScore popup delay, and hardened Forever inspect/secret-value safety.",
+        items = {
+            {
+                tag = "FIX",
+                title = "Dashboard Sidebar & Per-Character Progression",
+                desc = "Fixed bottom utility tabs overlapping Guild/Leaderboard when Extras is loaded, isolated Progression records per character (including Forever regional names without realm), and added debounced/retried gear snapshotting on equipment swaps.",
+            },
+            {
+                tag = "PERF",
+                title = "Inspect Pipeline & Zero-Delay Hover Popups",
+                desc = "Eliminated double-fired manual inspect hooks, deduplicated in-flight inspects, prevented preempted background scans from clobbering active inspects, and bypassed the 0.25s debounce on first GearScore completion.",
+            },
+            {
+                tag = "FIX",
+                title = "Forever Secret-Value & Performance Hardening",
+                desc = "Guarded owner.unit, Forever trait rank reads, lastInspectGUID, and gearscore.lua unit/class checks against secret values; disarmed MouseAnchor OnUpdate when hidden; and unified shared item-load throttling.",
+            },
+        },
+    },
     {
         version = "1.2.6",
         date = "2026-12-17",

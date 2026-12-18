@@ -151,6 +151,8 @@ end
 -- flag goes with it: there is nothing left for an index rebuild to see.
 local function forgetRealm(realmKey)
     dirtyFlags[realmKey] = nil
+    dirtyCount[realmKey] = nil
+    dirtyRebuildScheduled[realmKey] = nil
     cachedIndices[realmKey] = nil
     cachedLookups[realmKey] = nil
     removeRealmIndexOrder(realmKey)
@@ -1904,6 +1906,14 @@ function RankDB.StoreSelfProfile(realmKey, guid, profile)
         return false, "bad-profile"
     end
     local cleanStats, cleanNames, cleanDerived = rebuildSelfProfileFields(profile)
+    local db = getSelfProfileDB(realmKey)
+    if profile.preserveExistingStats and not cleanStats and not cleanNames then
+        local prev = db[cleanGuid]
+        if type(prev) == "table" then
+            if type(prev.stats) == "table" then cleanStats = prev.stats end
+            if type(prev.statNames) == "table" then cleanNames = prev.statNames end
+        end
+    end
     if not cleanStats and not cleanNames and not cleanDerived then
         return false, "empty"
     end
@@ -1925,7 +1935,6 @@ function RankDB.StoreSelfProfile(realmKey, guid, profile)
     if cleanStats then record.stats = cleanStats end
     if cleanNames then record.statNames = cleanNames end
     if cleanDerived then record.derived = cleanDerived end
-    local db = getSelfProfileDB(realmKey)
     db[cleanGuid] = record
     return true
 end

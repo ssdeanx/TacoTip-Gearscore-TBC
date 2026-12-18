@@ -50,6 +50,7 @@
 /logo.jpeg export-ignore
 /logo2.jpeg export-ignore
 /logo3.jpeg export-ignore
+/logo4.jpeg export-ignore
 
 # Dot files: editor, agent and tooling state.
 /.agents/** export-ignore

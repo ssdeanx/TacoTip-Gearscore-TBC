@@ -223,7 +223,8 @@
         "clearGearScoreRetry",
         "clearGearScoreMemo",
         "midX",
-        "Core"
+        "Core",
+        "rankDB"
     ],
     "Lua.runtime.builtin": {
         "basic": "disable",

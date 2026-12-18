@@ -756,7 +756,7 @@ end
 -- The API does not exist on the Classic family, where GetInspectHonorData
 -- above supplies the honor dataset instead.
 local function captureHonorLevel(unit)
-    if type(unit) ~= "string" or unit == "" or isSecretValue(unit) then
+    if type(unit) ~= "string" or isSecretValue(unit) or unit == "" then
         return nil
     end
     local fn = rawget(_G, "UnitHonorLevel")
@@ -778,7 +778,7 @@ end
 -- answer plainly. Same secrecy shape as UnitHonorLevel: secret argument
 -- refused, secret boolean return rejected by the test before any use.
 local function capturePvPFlagged(unit)
-    if type(unit) ~= "string" or unit == "" or isSecretValue(unit) then
+    if type(unit) ~= "string" or isSecretValue(unit) or unit == "" then
         return nil
     end
     local fn = rawget(_G, "UnitIsPVP")
@@ -1927,15 +1927,12 @@ local function captureSelfProfile(mode)
         if now ~= nil then
             lastSelfStatsAt = now
         end
-    elseif type(rankDB.GetSelfProfile) == "function" then
-        local okOld, existing = pcall(rankDB.GetSelfProfile, nil, guid)
-        if okOld and type(existing) == "table" then
-            stats = existing.stats
-            statNames = existing.statNames
-        end
     end
     local derived = captureSelfDerived()
-    if stats == nil and statNames == nil and derived == nil then
+    if needStats and stats == nil and statNames == nil and derived == nil then
+        return false
+    end
+    if not needStats and derived == nil then
         return false
     end
     -- A nil realm resolves through RankDB's getRealmKey (the
@@ -1945,6 +1942,7 @@ local function captureSelfProfile(mode)
         t = selfServerTime(),
         stats = stats,
         statNames = statNames,
+        preserveExistingStats = (not needStats) and true or nil,
         derived = derived,
     })
     return ok and stored == true
@@ -2701,6 +2699,29 @@ local function capture(targetGeneration)
             generation = targetGeneration,
             reason = "item-data-pending",
         })
+        if canScheduleAsyncTimer() then
+            local retryGen = targetGeneration
+            local function scheduleLocalFallback(attempt)
+                if attempt > 3 or targetGeneration ~= generation or next(pendingItems) == nil then
+                    return
+                end
+                pcall(_G.C_Timer.After, 0.6 * attempt, function()
+                    if not initialized or retryGen ~= generation or next(pendingItems) == nil then
+                        return
+                    end
+                    for itemID, itemGen in pairs(pendingItems) do
+                        if itemGen == retryGen then
+                            requestLoadItemDataThrottled(itemID)
+                        end
+                    end
+                    capture(retryGen)
+                    if retryGen == generation and next(pendingItems) ~= nil then
+                        scheduleLocalFallback(attempt + 1)
+                    end
+                end)
+            end
+            scheduleLocalFallback(1)
+        end
         return
     end
 
@@ -2785,8 +2806,10 @@ end
 
 local function unitMatchesRemoteGUID(unit, guid)
     if type(unit) ~= "string"
+        or isSecretValue(unit)
         or unit == ""
         or type(guid) ~= "string"
+        or isSecretValue(guid)
         or guid == "" then
         return false
     end
@@ -2938,7 +2961,7 @@ local function captureRemote(context)
     return published
 end
 
-local REMOTE_ITEM_RETRY_DELAYS = { 0.15, 0.45, 1.20 }
+local REMOTE_ITEM_RETRY_DELAYS = { 0.25, 0.75, 2.05 }
 
 local function scheduleRemoteItemRetry(context)
     if type(context) ~= "table"
@@ -3212,8 +3235,8 @@ local function isInteractiveGUID(guid)
     local inspectFrame = rawget(_G, "InspectFrame")
     local inspectUnitToken = type(inspectFrame) == "table" and inspectFrame.unit or nil
     if type(inspectUnitToken) == "string"
-        and inspectUnitToken ~= ""
-        and not isSecretValue(inspectUnitToken) then
+        and not isSecretValue(inspectUnitToken)
+        and inspectUnitToken ~= "" then
         local ok, ig = pcall(UnitGUID, inspectUnitToken)
         if ok and not isSecretValue(ig) and ig ~= nil and Core.SafeEquals(ig, guid) then
             return true
@@ -3381,8 +3404,8 @@ function Scanner.HandleInventoryReady(event, guid, isInspect, unit)
                 local talentPending = existingRec ~= nil and existingRec.talentPoints == nil
                     and cachedForGate ~= nil and type(cachedForGate.talentPoints) == "table"
                 local specPending = existingRec ~= nil and existingRec.inspSpecID == nil
-                    and cachedForGate ~= nil and type(cachedForGate.specID) ~= "nil"
-                    and not isSecretValue(cachedForGate.specID)
+                    and cachedForGate ~= nil and not isSecretValue(cachedForGate.specID)
+                    and type(cachedForGate.specID) == "number" and cachedForGate.specID > 0
                 local needsUpgrade = (existingRec == nil)
                     or (seededRecordGUIDs[guid] == true)
                     or ((tonumber(existingRec.ilvl) or 0) <= 0)
@@ -3495,8 +3518,8 @@ function Scanner.HandleTalentsReady(_, guid, unit)
     local talentPending = existing ~= nil and existing.talentPoints == nil
         and cachedForGate ~= nil and type(cachedForGate.talentPoints) == "table"
     local specPending = existing ~= nil and existing.inspSpecID == nil
-        and cachedForGate ~= nil and type(cachedForGate.specID) ~= "nil"
-        and not isSecretValue(cachedForGate.specID)
+        and cachedForGate ~= nil and not isSecretValue(cachedForGate.specID)
+        and type(cachedForGate.specID) == "number" and cachedForGate.specID > 0
     if not existing or seededRecordGUIDs[guid] == true
             or (tonumber(existing.ilvl) or 0) <= 0
             or (tonumber(existing.classID) or 0) == 0
@@ -3791,6 +3814,8 @@ function Scanner.SeedFromInspectorCache(maxSlice)
             selfGUID = nil
         end
 
+        local cacheMax = (type(Cache.MAX_ENTRIES) == "number" and Cache.MAX_ENTRIES > 0) and Cache.MAX_ENTRIES or 128
+        local cacheSaturated = (type(Cache.Count) == "function" and Cache.Count() >= cacheMax)
         local eligible = {}
         for guid, cached in pairs(inspector.cache) do
             if isRemotePlayerGUID(guid)
@@ -3811,7 +3836,7 @@ function Scanner.SeedFromInspectorCache(maxSlice)
                 local dbMissingOrOlder = (existingRec == nil)
                     or (savedAt > 0 and type(existingRec.timestamp) == "number" and existingRec.timestamp < savedAt)
 
-                if (not cacheHasRev) or dbMissingOrOlder then
+                if dbMissingOrOlder or (not cacheHasRev and not cacheSaturated) then
                     eligible[#eligible + 1] = {
                         guid = guid,
                         cached = cached,
@@ -3829,6 +3854,11 @@ function Scanner.SeedFromInspectorCache(maxSlice)
             end
             return a.guid < b.guid
         end)
+        if #eligible > cacheMax then
+            for i = #eligible, cacheMax + 1, -1 do
+                eligible[i] = nil
+            end
+        end
         queue = eligible
         seedQueue = queue
         seedCursor = 1
