@@ -502,6 +502,61 @@ local function migrateLegacyDefaultRealm(root, realmKey)
     end
 end
 
+-- O(1) fallback for a specific GUID when a matching-server row was added in place
+-- to an already-memoized "DefaultRealm" table (avoids re-scanning 42k rows with pairs()).
+local function migrateSingleLegacyGUID(root, section, realmKey, guid)
+    if type(root) ~= "table" or type(guid) ~= "string" then
+        return false
+    end
+    local targetServerID = realmKey:match("^Realm%-(%d+)$")
+    if not targetServerID then
+        return false
+    end
+    local bucket = root[section]
+    if type(bucket) ~= "table" then
+        return false
+    end
+    local legacy = bucket["DefaultRealm"]
+    if type(legacy) ~= "table" or legacy[guid] == nil then
+        return false
+    end
+    local entryServerID = guid:match("^Player%-(%d+)%-")
+    if not entryServerID or entryServerID ~= targetServerID then
+        return false
+    end
+    local fallbackKey, myGUID = getForeverFallbackRealmKey()
+    if fallbackKey ~= realmKey or not myGUID then
+        return false
+    end
+    local myServerID = myGUID:match("^Player%-(%d+)%-")
+    if myServerID and myServerID ~= targetServerID then
+        return false
+    end
+    local dest = bucket[realmKey]
+    if type(dest) ~= "table" then
+        dest = {}
+        bucket[realmKey] = dest
+    end
+    if dest[guid] == nil then
+        dest[guid] = legacy[guid]
+    else
+        dest[guid] = mergeLegacyRow(section, dest[guid], legacy[guid])
+    end
+    legacy[guid] = nil
+    if next(legacy) == nil then
+        bucket["DefaultRealm"] = nil
+        migratedLegacyTables[section .. "\0" .. realmKey] = nil
+    end
+    if section == "ranks" then
+        forgetRealm(realmKey)
+        forgetRealm("DefaultRealm")
+    elseif section == "gear" then
+        forgetGearBookkeeping(realmKey)
+        forgetGearBookkeeping("DefaultRealm")
+    end
+    return true
+end
+
 local function getDB(realm)
     local realmKey = getRealmKey(realm)
     local g = _G
@@ -1619,8 +1674,14 @@ function RankDB.GetRecord(guid, realm)
     if Core.IsSecretValue(guid) or type(guid) ~= "string" or guid == "" then
         return nil
     end
-    local db = getDB(realm)
+    local db, realmKey = getDB(realm)
     local entry = db[guid]
+    if type(entry) ~= "table" then
+        local root = rawget(_G, "TacoTipExtrasDB")
+        if migrateSingleLegacyGUID(root, "ranks", realmKey, guid) then
+            entry = db[guid]
+        end
+    end
     if type(entry) ~= "table" then
         return nil
     end
@@ -1910,6 +1971,10 @@ function RankDB.GetGear(guid, realm)
     local resolvedRealm = getRealmKey(realm)
     migrateLegacyDefaultRealm(g["TacoTipExtrasDB"], resolvedRealm)
     local db = gear[resolvedRealm]
+    if (type(db) ~= "table" or type(db[guid]) ~= "table")
+        and migrateSingleLegacyGUID(g["TacoTipExtrasDB"], "gear", resolvedRealm, guid) then
+        db = gear[resolvedRealm]
+    end
     if type(db) ~= "table" then
         return nil
     end
@@ -2183,6 +2248,10 @@ function RankDB.GetSelfProfile(realmKey, guid)
     local resolvedRealm = getRealmKey(realmKey)
     migrateLegacyDefaultRealm(g["TacoTipExtrasDB"], resolvedRealm)
     local db = selfProfile[resolvedRealm]
+    if (type(db) ~= "table" or type(db[guid]) ~= "table")
+        and migrateSingleLegacyGUID(g["TacoTipExtrasDB"], "selfProfile", resolvedRealm, guid) then
+        db = selfProfile[resolvedRealm]
+    end
     if type(db) ~= "table" then
         return nil
     end

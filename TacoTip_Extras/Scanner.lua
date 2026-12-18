@@ -1492,7 +1492,7 @@ local function capturePlayerCells(unit, guid, meta)
     if not classToken and type(guid) == "string" and guid ~= ""
             and namespace.RankDB and type(namespace.RankDB.GetRecord) == "function" then
         local okR, rec = pcall(namespace.RankDB.GetRecord, guid)
-        if okR and type(rec) == "table" and type(rec.class) == "string"
+        if okR and rec and type(rec) == "table" and type(rec.class) == "string"
                 and not isSecretValue(rec.class) and rec.class ~= "" and rec.class ~= "UNKNOWN" then
             classToken = rec.class
         end
