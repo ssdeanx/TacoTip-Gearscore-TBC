@@ -250,20 +250,29 @@ local function ensureOldestHeap(realmKey, db)
     return heap
 end
 
+---@type string?
 local lastForeverRealmKey = nil
+
+-- Safe unit-GUID boundary helper for this module (mirrors LibForeverInspector.safeUnitGUID
+-- so UnitGUID("player") never leaks a secret token or raises into callers).
+local function safeUnitGUID(unit)
+    local uGUID = rawget(_G, "UnitGUID")
+    if type(uGUID) ~= "function" then
+        return nil
+    end
+    local okG, gVal = pcall(uGUID, unit)
+    if okG and not Core.IsSecretValue(gVal) and type(gVal) == "string" and gVal ~= "" then
+        return gVal
+    end
+    return nil
+end
 
 local function getForeverFallbackRealmKey()
     if not (type(Core.IsForeverClient) == "function" and Core.IsForeverClient()) then
         return "DefaultRealm", nil
     end
-    local myGUID = nil
-    local uGUID = rawget(_G, "UnitGUID")
-    if type(uGUID) == "function" then
-        local okG, gVal = pcall(uGUID, "player")
-        if okG and not Core.IsSecretValue(gVal) and type(gVal) == "string" and gVal ~= "" then
-            myGUID = gVal
-        end
-    end
+    ---@type string?
+    local myGUID = safeUnitGUID("player")
     local getRealmID = rawget(_G, "GetRealmID")
     if type(getRealmID) == "function" then
         local okID, id = pcall(getRealmID)
@@ -307,6 +316,86 @@ local function getRealmKey(customRealm)
     return fallbackKey
 end
 
+local gearEntryCount = {}
+local gearOldestHeap = {}
+
+-- Drop every trace of one realm's gear bookkeeping. Called whenever the gear
+-- table is emptied wholesale or the realm key itself is deleted; the next
+-- store into that realm re-seeds a correct count from the table it finds.
+local function forgetGearBookkeeping(realmKey)
+    gearEntryCount[realmKey] = nil
+    gearOldestHeap[realmKey] = nil
+end
+
+-- Migrate only entries whose GUID server ID matches targetServerID from
+-- bucket["DefaultRealm"] into bucket[realmKey], leaving other ruleset servers'
+-- records intact in "DefaultRealm". Removes "DefaultRealm" only when emptied.
+local function migrateLegacyRealmEntries(root, section, realmKey, targetServerID)
+    local bucket = root[section]
+    if type(bucket) ~= "table" then
+        return false
+    end
+    local legacy = bucket["DefaultRealm"]
+    if type(legacy) ~= "table" then
+        return false
+    end
+    local moved = false
+    local dest = bucket[realmKey]
+    for k, v in pairs(legacy) do
+        if type(k) == "string" then
+            local entryServerID = k:match("^Player%-(%d+)%-")
+            if entryServerID and entryServerID == targetServerID then
+                if type(dest) ~= "table" then
+                    dest = {}
+                    bucket[realmKey] = dest
+                end
+                if dest[k] == nil then
+                    dest[k] = v
+                end
+                legacy[k] = nil
+                moved = true
+            end
+        end
+    end
+    if next(legacy) == nil then
+        bucket["DefaultRealm"] = nil
+    end
+    return moved
+end
+
+local function migrateLegacyDefaultRealm(root, realmKey)
+    local targetServerID = realmKey:match("^Realm%-(%d+)$")
+    if not targetServerID then
+        return
+    end
+    local hasLegacyRanks = type(root["ranks"]) == "table" and type(root["ranks"]["DefaultRealm"]) == "table"
+    local hasLegacyGear = type(root["gear"]) == "table" and type(root["gear"]["DefaultRealm"]) == "table"
+    local hasLegacySelf = type(root["selfProfile"]) == "table" and type(root["selfProfile"]["DefaultRealm"]) == "table"
+    if not hasLegacyRanks and not hasLegacyGear and not hasLegacySelf then
+        return
+    end
+    local fallbackKey, myGUID = getForeverFallbackRealmKey()
+    if fallbackKey ~= realmKey or not myGUID then
+        return
+    end
+    local myServerID = myGUID:match("^Player%-(%d+)%-")
+    if myServerID and myServerID ~= targetServerID then
+        return
+    end
+    -- Migrate each section independently, strictly per GUID matching targetServerID.
+    if hasLegacyRanks and migrateLegacyRealmEntries(root, "ranks", realmKey, targetServerID) then
+        forgetRealm(realmKey)
+        forgetRealm("DefaultRealm")
+    end
+    if hasLegacyGear and migrateLegacyRealmEntries(root, "gear", realmKey, targetServerID) then
+        forgetGearBookkeeping(realmKey)
+        forgetGearBookkeeping("DefaultRealm")
+    end
+    if hasLegacySelf then
+        migrateLegacyRealmEntries(root, "selfProfile", realmKey, targetServerID)
+    end
+end
+
 local function getDB(realm)
     local realmKey = getRealmKey(realm)
     local g = _G
@@ -317,29 +406,11 @@ local function getDB(realm)
     if type(root["ranks"]) ~= "table" then
         root["ranks"] = {}
     end
+    -- Runs even if root["ranks"][realmKey] was already created while UnitGUID("player")
+    -- was temporarily unavailable.
+    migrateLegacyDefaultRealm(root, realmKey)
     if type(root["ranks"][realmKey]) ~= "table" then
-        -- Safely migrate legacy "DefaultRealm" on WoW Forever only when the player's
-        -- own GUID proves that bucket belongs to this ruleset server (PvE/RPPvE/PvP/RPPvP).
-        if type(root["ranks"]["DefaultRealm"]) == "table" and realmKey:match("^Realm%-%d+$") then
-            local _, myGUID = getForeverFallbackRealmKey()
-            if myGUID and type(root["ranks"]["DefaultRealm"][myGUID]) == "table" then
-                root["ranks"][realmKey] = root["ranks"]["DefaultRealm"]
-                root["ranks"]["DefaultRealm"] = nil
-                if type(root["gear"]) == "table" and type(root["gear"]["DefaultRealm"]) == "table"
-                    and root["gear"][realmKey] == nil then
-                    root["gear"][realmKey] = root["gear"]["DefaultRealm"]
-                    root["gear"]["DefaultRealm"] = nil
-                end
-                if type(root["selfProfile"]) == "table" and type(root["selfProfile"]["DefaultRealm"]) == "table"
-                    and root["selfProfile"][realmKey] == nil then
-                    root["selfProfile"][realmKey] = root["selfProfile"]["DefaultRealm"]
-                    root["selfProfile"]["DefaultRealm"] = nil
-                end
-            end
-        end
-        if type(root["ranks"][realmKey]) ~= "table" then
-            root["ranks"][realmKey] = {}
-        end
+        root["ranks"][realmKey] = {}
     end
     return root["ranks"][realmKey], realmKey
 end
@@ -1647,17 +1718,6 @@ end
 -- table on every insert. The heap is built at most once per realm per
 -- session, and only when a realm is actually over its cap -- a settlement
 -- that never nears the cap never builds it at all.
-local gearEntryCount = {}
-local gearOldestHeap = {}
-
--- Drop every trace of one realm's gear bookkeeping. Called whenever the gear
--- table is emptied wholesale or the realm key itself is deleted; the next
--- store into that realm re-seeds a correct count from the table it finds.
-local function forgetGearBookkeeping(realmKey)
-    gearEntryCount[realmKey] = nil
-    gearOldestHeap[realmKey] = nil
-end
-
 -- Build the gear heap from the live rows: one pairs() walk, at most once per
 -- session per realm plus once after each wholesale removal.
 local function ensureGearOldestHeap(realmKey, db)

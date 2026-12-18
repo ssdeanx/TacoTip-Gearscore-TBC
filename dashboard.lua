@@ -2050,9 +2050,9 @@ local function dashIsForeverRegionalNames()
     local regFn = rawget(_G, "RegionalUniqueNamesEnabled")
     if (type(regFn) == "function") then
         local okR, res = pcall(regFn)
-        if (okR and res == true) then return true end
+        return okR and not isSecretValue(res) and res == true
     end
-    return (CI and type(CI.IsForever) == "function" and CI:IsForever()) == true
+    return false
 end
 
 local function dashFormatMemberName(rawName, localRealm, isForeverNames)

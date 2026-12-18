@@ -367,13 +367,18 @@ do
         and rFull.currentScore == 777 and env.TacoTipConfig.progression["MigrateHero"] == nil,
         "kFull=" .. tostring(kFull) .. " score=" .. tostring(rFull.currentScore))
 
-    -- 8) v1.2.7: Default-Character migrates only to matching-gear character, not to alt
+    -- 8) v1.2.7: Default-Character requires GUID match OR >=2 matching equipped items (never overrides non-matching charGUID)
     local mainHelm = "|cffa335ee|Hitem:40001::::::::60:::::|h[Main Helm]|h|r"
+    local mainNeck = "|cffa335ee|Hitem:40003::::::::60:::::|h[Main Neck]|h|r"
     local altHelm = "|cff1eff00|Hitem:40002::::::::60:::::|h[Alt Helm]|h|r"
+    local altNeck = "|cff1eff00|Hitem:40004::::::::60:::::|h[Alt Neck]|h|r"
     env.TacoTipConfig.progression["Default-Character"] = {
         currentScore = 999,
         peakScore = 999,
-        snapshots = { [1] = { link = mainHelm, gs = 999 } },
+        snapshots = {
+            [1] = { link = mainHelm, gs = 500 },
+            [2] = { link = mainNeck, gs = 499 },
+        },
         history = { { slotName = "Head", newLink = mainHelm, deltaGS = 999 } },
         timeline = {},
         trophies = {},
@@ -381,20 +386,56 @@ do
     curName = "AltChar"
     curRealm = "Camelot"
     env.UnitGUID = function(u) return u == "player" and "Player-18-00000088" or nil end
-    env._testSlots[1] = altHelm
+    env._testSlots[1] = mainHelm -- shares 1 item link only
+    env._testSlots[2] = altNeck
     local rAltNoSteal = TT:GetPlayerProgression()
-    check("v1.2.7 Default-Character does NOT migrate to alt with different equipped gear",
+    check("v1.2.7 Default-Character does NOT migrate on a single shared item link",
         rAltNoSteal.currentScore == 0 and env.TacoTipConfig.progression["Default-Character"] ~= nil,
         "altScore=" .. tostring(rAltNoSteal.currentScore))
 
+    -- Known non-matching charGUID blocks gear-based migration even if both items match
+    env.TacoTipConfig.progression["Default-Character"].charGUID = "Player-18-00000077"
+    curName = "WrongGuidChar"
+    env.UnitGUID = function(u) return u == "player" and "Player-18-00000098" or nil end
+    env._testSlots[1] = mainHelm
+    env._testSlots[2] = mainNeck
+    local rWrongGuid = TT:GetPlayerProgression()
+    check("v1.2.7 Default-Character does NOT migrate when charGUID is known and differs",
+        rWrongGuid.currentScore == 0 and env.TacoTipConfig.progression["Default-Character"] ~= nil,
+        "wrongScore=" .. tostring(rWrongGuid.currentScore))
+
+    -- Without charGUID, 2/2 matching equipped items migrates cleanly
+    env.TacoTipConfig.progression["Default-Character"].charGUID = nil
     curName = "MainChar"
     env.UnitGUID = function(u) return u == "player" and "Player-18-00000099" or nil end
     env._testSlots[1] = mainHelm
+    env._testSlots[2] = mainNeck
     local rMainMigrate = TT:GetPlayerProgression()
-    check("v1.2.7 Default-Character migrates to MainChar when equipped gear matches",
+    check("v1.2.7 Default-Character migrates to MainChar when >=2 equipped items match",
         rMainMigrate.currentScore == 999 and #rMainMigrate.history == 1
         and env.TacoTipConfig.progression["Default-Character"] == nil,
         "mainScore=" .. tostring(rMainMigrate.currentScore))
+
+    -- Name-only legacy key without charGUID or matching gear is NOT adopted by another character
+    env.TacoTipConfig.progression["SharedName"] = {
+        currentScore = 444,
+        snapshots = {
+            [1] = { link = mainHelm, gs = 222 },
+            [2] = { link = mainNeck, gs = 222 },
+        },
+        history = {},
+        timeline = {},
+        trophies = {},
+    }
+    curName = "SharedName"
+    curRealm = "OtherRealm"
+    env._testSlots[1] = altHelm
+    env._testSlots[2] = altNeck
+    local rSharedNoSteal = TT:GetPlayerProgression()
+    check("v1.2.7 name-only legacy key without charGUID or matching gear is NOT stolen",
+        rSharedNoSteal.currentScore == 0 and env.TacoTipConfig.progression["SharedName"] ~= nil,
+        "sharedScore=" .. tostring(rSharedNoSteal.currentScore))
+    env.TacoTipConfig.progression["SharedName"] = nil
 
     -- 9) v1.2.7: WoW Forever two-name (firstName, surname) isolates shared first names
     env.RegionalUniqueNamesEnabled = function() return true end

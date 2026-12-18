@@ -104,7 +104,14 @@ local function getSurnameSeparator()
 end
 
 local function getProgressionCharKey()
-    local name, firstName, realm, playerGUID
+    ---@type string?
+    local name = nil
+    ---@type string?
+    local firstName = nil
+    ---@type string?
+    local realm = nil
+    ---@type string?
+    local playerGUID = nil
     local regionalNames = isRegionalUniqueNames()
     local uName = rawget(_G, "UnitName")
     if (type(uName) == "function") then
@@ -247,16 +254,21 @@ local function matchesPlayerEquippedSnapshot(rec)
     if (type(getLink) ~= "function") then
         return false
     end
+    local totalSnapSlots = 0
+    local matchedSlots = 0
     for _, slotID in ipairs(GEAR_SLOTS_ORDERED) do
         local snap = rec.snapshots[slotID]
         if (type(snap) == "table" and type(snap.link) == "string" and snap.link ~= "") then
+            totalSnapSlots = totalSnapSlots + 1
             local ok, liveLink = pcall(getLink, "player", slotID)
             if (ok and type(liveLink) == "string" and not isSecretValue(liveLink) and safeEquals(liveLink, snap.link)) then
-                return true
+                matchedSlots = matchedSlots + 1
             end
         end
     end
-    return false
+    -- Require at least 2 matching equipped slots (and at least half of snapped slots)
+    -- so a single shared BoE/heirloom link can never transfer another character's progression.
+    return totalSnapSlots >= 2 and matchedSlots >= 2 and (matchedSlots * 2) >= totalSnapSlots
 end
 
 function TT:GetPlayerProgression()
@@ -289,7 +301,8 @@ function TT:GetPlayerProgression()
             prog[playerGUID] = nil
         elseif (playerName and playerName ~= key and type(prog[playerName]) == "table") then
             local candidate = prog[playerName]
-            if (candidate.charGUID == nil or (playerGUID and safeEquals(candidate.charGUID, playerGUID))) then
+            local guidMatch = (playerGUID and candidate.charGUID and safeEquals(candidate.charGUID, playerGUID))
+            if (guidMatch or (candidate.charGUID == nil and matchesPlayerEquippedSnapshot(candidate))) then
                 rec = candidate
                 prog[key] = rec
                 prog[playerName] = nil
@@ -305,11 +318,12 @@ function TT:GetPlayerProgression()
                 prog[firstName] = nil
             end
         end
-        -- 2. Migrate legacy "Default-Character" only when GUID or equipped gear proves ownership.
+        -- 2. Migrate legacy "Default-Character" only when GUID matches, or (with no known charGUID)
+        -- when equipped gear strongly matches. Never override a known non-matching charGUID.
         if (type(rec) ~= "table" and type(prog["Default-Character"]) == "table") then
             local legacy = prog["Default-Character"]
             local guidMatch = (playerGUID and legacy.charGUID and safeEquals(legacy.charGUID, playerGUID))
-            if (guidMatch or matchesPlayerEquippedSnapshot(legacy)) then
+            if (guidMatch or (legacy.charGUID == nil and matchesPlayerEquippedSnapshot(legacy))) then
                 rec = legacy
                 prog[key] = rec
                 prog["Default-Character"] = nil

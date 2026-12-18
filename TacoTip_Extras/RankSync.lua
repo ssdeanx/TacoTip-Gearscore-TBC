@@ -1250,6 +1250,7 @@ local function recordIsSameRealm(record)
         end
     end
 
+    ---@type string?
     local localRealm = nil
     local getNormRealm = rawget(_G, "GetNormalizedRealmName")
     if type(getNormRealm) == "function" then
@@ -1900,12 +1901,53 @@ local function noteQueryAnswered(sender, requestId, now)
     recentQueryKeys[key] = now
 end
 
-local pendingCombatQuery = nil
-local pendingCombatGear = nil
+local PENDING_COMBAT_REQUEST_CAP = 16
+local pendingCombatQueries = {}
+local pendingCombatGears = {}
+
+local function enqueuePendingCombatQuery(requestId, chatType, sender)
+    local reqKey = (type(requestId) == "string" and not Core.IsSecretValue(requestId)) and requestId or ""
+    local senderKey = (type(sender) == "string" and not Core.IsSecretValue(sender)) and sender or ""
+    for i = 1, #pendingCombatQueries do
+        local item = pendingCombatQueries[i]
+        if item.requestId == reqKey and item.sender == senderKey then
+            return
+        end
+    end
+    if #pendingCombatQueries >= PENDING_COMBAT_REQUEST_CAP then
+        table.remove(pendingCombatQueries, 1)
+    end
+    pendingCombatQueries[#pendingCombatQueries + 1] = {
+        requestId = reqKey,
+        chatType = chatType,
+        sender = senderKey ~= "" and senderKey or sender,
+    }
+end
+
+local function enqueuePendingCombatGear(requestId, chatType, sender, guid)
+    local reqKey = (type(requestId) == "string" and not Core.IsSecretValue(requestId)) and requestId or ""
+    local senderKey = (type(sender) == "string" and not Core.IsSecretValue(sender)) and sender or ""
+    local guidKey = (type(guid) == "string" and not Core.IsSecretValue(guid)) and guid or ""
+    for i = 1, #pendingCombatGears do
+        local item = pendingCombatGears[i]
+        if item.requestId == reqKey and item.sender == senderKey and item.guid == guidKey then
+            return
+        end
+    end
+    if #pendingCombatGears >= PENDING_COMBAT_REQUEST_CAP then
+        table.remove(pendingCombatGears, 1)
+    end
+    pendingCombatGears[#pendingCombatGears + 1] = {
+        requestId = reqKey,
+        chatType = chatType,
+        sender = senderKey ~= "" and senderKey or sender,
+        guid = guidKey ~= "" and guidKey or guid,
+    }
+end
 
 local function respondToQuery(requestId, chatType, sender)
     if isInCombatLockdown() then
-        pendingCombatQuery = { requestId = requestId, chatType = chatType, sender = sender }
+        enqueuePendingCombatQuery(requestId, chatType, sender)
         return false
     end
     if isOwnSender(sender) then
@@ -2258,7 +2300,7 @@ end
 -- bucket, so a G storm can never suppress rank sync.
 local function respondToGear(requestId, chatType, sender, guid)
     if isInCombatLockdown() then
-        pendingCombatGear = { requestId = requestId, chatType = chatType, sender = sender, guid = guid }
+        enqueuePendingCombatGear(requestId, chatType, sender, guid)
         return false
     end
     requestId = (type(requestId) == "string" and not Core.IsSecretValue(requestId) and requestId or ""):sub(1, 8)
@@ -2895,15 +2937,21 @@ local function onEvent(_, event, arg1, arg2, arg3, arg4)
             syncNow()
         end
     elseif event == "PLAYER_REGEN_ENABLED" then
-        if pendingCombatQuery then
-            local q = pendingCombatQuery
-            pendingCombatQuery = nil
-            respondToQuery(q.requestId, q.chatType, q.sender)
+        if #pendingCombatQueries > 0 then
+            local qs = pendingCombatQueries
+            pendingCombatQueries = {}
+            for i = 1, #qs do
+                local q = qs[i]
+                respondToQuery(q.requestId, q.chatType, q.sender)
+            end
         end
-        if pendingCombatGear then
-            local g = pendingCombatGear
-            pendingCombatGear = nil
-            respondToGear(g.requestId, g.chatType, g.sender, g.guid)
+        if #pendingCombatGears > 0 then
+            local gs = pendingCombatGears
+            pendingCombatGears = {}
+            for i = 1, #gs do
+                local g = gs[i]
+                respondToGear(g.requestId, g.chatType, g.sender, g.guid)
+            end
         end
         if #deferredInspectBroadcasts > 0 then
             scheduleDeferredInspectFlush(0)
