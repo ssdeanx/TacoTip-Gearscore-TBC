@@ -2,7 +2,7 @@
 
 <p style="text-align:center;">![TacoTip Extras](https://media.forgecdn.net/attachments/2065/485/2-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-20,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Version](https://img.shields.io/badge/Release-v1.4.8-d4a84b?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Dependency](https://img.shields.io/badge/Requires-TacoTip-2ecc71?style=for-the-badge&logo=curseforge&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-20,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Version](https://img.shields.io/badge/Release-v1.4.9-d4a84b?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Dependency](https://img.shields.io/badge/Requires-TacoTip-2ecc71?style=for-the-badge&logo=curseforge&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
 <p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![Harness 14/14 Lua 5.1](<https://img.shields.io/badge/Verification-14/14 Lua-5.1 Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
@@ -62,6 +62,17 @@
 
 ***
 
+## 🆕 <span style="color:#d4a84b">What's New in v1.4.9</span>
+
+_Current build status: offline verification gates passed (Lua 5.1 harness 14/14, `wowlua_ls` 0 errors); in-game verification pending._
+
+⚡ **<span style="color:#b4e634">Normal-Gameplay CPU Spike &amp; Open-UI Lag Elimination (`RankBrowser.lua`, `RankDB.lua`, `RankSync.lua`, `Tooltips.lua`, `Scanner.lua`, `Core.lua`):</span>**
+
+* **60-day-eligible counts &amp; O(16) scrolling:** Added `RankDB.GetEligibleRowCount()` (O(1) when `cachedIndices` is clean, O(N) non-sorting 60-day-eligible count otherwise) for `RankBrowser.AnnounceSyncReceived`, `announceScanComplete`, and filtered `/tt` Leaderboard totals while keeping `IsScanAvailable() == false`; `RankBrowser` `OnVerticalScroll` now renders only the 16 visible rows from `lastView` without re-calling `GetLeaderboard`.
+* **Mega-realm pacing &amp; background CPU fixes:** Raised `RankSync` live-refresh coalescing to `8.0s` (`>500` rows) / `20.0s` (`>10,000` rows) with `syncSession.active` callback guarding; `RankDB.GetTopRecords` uses an O(N) top-K pass on cold realms (`30.0s` / `1000` idle rebuild); `Tooltips` disarms `OnUpdate` polling on non-unit tooltips when `AddTooltipPostCall` is hooked; `Scanner` caches `GetAchievementInfo` stat names (`180s` interval); and `Core` throttles `PLAYER_REGEN_ENABLED` `RequestInspectorSeed` to `15s` with trailing coalescing. Ships alongside **TacoTip v1.2.9**.
+
+### Included from v1.4.8
+
 ## 🆕 <span style="color:#d4a84b">What's New in v1.4.8</span>
 
 _Current build status: offline verification gates passed (Lua 5.1 harness 14/14, `wowlua_ls` 0 errors); in-game verification pending._
@@ -71,8 +82,7 @@ _Current build status: offline verification gates passed (Lua 5.1 harness 14/14,
 * **Forever two-name &amp; multi-ruleset realm support:** When `GetRealmName()` returns `""`, `RankDB` separates PvE/RPPvE/PvP/RPPvP via `Realm-<serverID>` (`GetRealmID()` / `UnitGUID("player")`, cached per session in `lastForeverRealmKey`) with GUID-gated `DefaultRealm` migration; gated on `RegionalUniqueNamesEnabled() == true`, `Scanner` and `RankSync` preserve `"FirstName Surname"` across captures, `isOwnSender`, and `recordIsSameRealm`.
 * **Zero combat-exit cache thrashing &amp; reliable retries:** `SeedFromInspectorCache` tracks `seededItemRevs` for same-second updates, avoids truncating `dbNeedsSeed` rows above 128, and sorts oldest-first when `> 128` so newest rows stay hot in `Cache`; `REMOTE_ITEM_RETRY_DELAYS` (`{ 0.25, 0.75, 2.05 }`) clears the `2.0s` warm cooldown; local `"player"` pending states use a single-chain 3-step fallback timer; `specID == 0` re-queue churn is fixed; and `captureSelfProfile("derived")` preserves existing 600-stat tables via session-validated `preserveExistingStats`.
 * **Sync backoff, deferred combat replies &amp; performance:** `RankSync` tracks probe throttle strikes, retries throttles with exponential backoff (`1.5s–12.0s`, evicting on attempt 6), defers combat `Q`/`G` replies to `PLAYER_REGEN_ENABLED`, memoizes `TacoTipAdapter` capability audits (`1.0s`), reuses static `Core`/`Tooltips` tables, deduplicates same-tick item-load events, and adds `Core.GetClientFamily()`.
-* **Normal-gameplay CPU spike elimination (`RankBrowser.lua`, `RankDB.lua`, `Tooltips.lua`, `Scanner.lua`, `Core.lua`, `RankSync.lua`):** Eliminated full 42k-row sorts during `AnnounceSyncReceived` / `announceScanComplete` (O(1) `GetCachedRealmRowCount()` + `IsShown()` gate) and cold `GetTopRecords` queries (O(N) top-K pass + `30s`/`1000` mega-realm idle rebuild pacing); disarmed `Tooltips` `OnUpdate` polling on non-unit tooltips; cached `Scanner` achievement stat names (`cachedSelfStatNames`, `180s` interval); added a `15s` `PLAYER_REGEN_ENABLED` seed cooldown; and guarded `RankSync` idle-refresh callbacks on `syncSession.active`.
-* **Forever secret-value hardening:** Closed comparison-before-guard traps across `Scanner`, `RankSync`, `Frames`, and `Core`. Ships alongside **TacoTip v1.2.8**.
+* **Forever secret-value hardening:** Closed comparison-before-guard traps across `Scanner`, `RankSync`, `Frames`, and `Core`. Ships alongside **TacoTip v1.2.7**.
 
 ### Included from v1.4.7
 
@@ -295,7 +305,7 @@ Character and Inspect windows share one summary mode (`Disabled`, `Basic`, `Deta
 
 ## ⚠️ <span style="color:#d4a84b">Known Limitations &amp; Technical Contracts</span>
 
-* **Release Status:** **v1.4.8** is the current repository build (offline verification passed; in-game verification pending).
+* **Release Status:** **v1.4.9** is the current repository build (offline verification passed; in-game verification pending).
 * **Partial English Status Lines:** While all core UI, columns, tooltips, class names, options controls, and 11 locales are translated, the three Options diagnostic status strings (`TacoTip integration: …`, `Remote enhancement analysis: …`, `Remote enhancement blocker: …`), `Reset summary positions`, `How these scores work`, the `Drag` handle label, and gear panel `Last synced …` notes remain English-only.
 * **`GetItemStats` & Socket Contract:** Classic Era, TBC Anniversary, and Titanforge lack `GetItemStats`, so gem bonuses still score from item links while empty sockets / Potential GS / Completion stay omitted rather than guessed. On Retail & WoW Forever, `C_Item.GetItemNumSockets` is cross-checked in both directions against parsed link gems; contradictory items withhold socket-based metrics instead of guessing.
 * **Capability Gating (`TacoTipAdapter`):** Enforces TacoTip `>= 0.8.0` and probes required `LibForeverInspector` capabilities rather than hardcoding inspector versions (`Adapter.GetCapabilityReport()` exposes every probe).
@@ -348,5 +358,5 @@ TacoTip Extras is released under the **MIT License** — see [LICENSE](LICENSE) 
 
 <!--
 release-metadata (verified by Tools/verify_release_extras.sh --worktree)
-version: 1.4.8
+version: 1.4.9
 -->

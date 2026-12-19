@@ -80,6 +80,7 @@ local lastBindingRefreshAt = nil
 local driverMode = "none"
 local pollArmed = false
 local postCallRenderedThisShow = false
+local postCallHooked = false
 local renderAttempts = 0
 local renderRows = 0
 local pollTicks = 0
@@ -2211,7 +2212,9 @@ local function onTooltipUpdatePoll(target)
     end
     local unit = tooltipUnit(target)
     if not unit then
-        pollArmed = false
+        if postCallHooked then
+            pollArmed = false
+        end
         return
     end
     -- A trailing debounce refresh is pending: staged generations render
@@ -2239,6 +2242,7 @@ function Tooltips.GetDriverState()
     return {
         mode = driverMode,
         pollArmed = pollArmed,
+        postCallHooked = postCallHooked,
         initialized = initialized,
         bound = binding ~= nil,
         renders = renderAttempts,
@@ -2438,7 +2442,7 @@ function Tooltips.Initialize(runtimeSettings)
         and type(_G.Enum) == "table"
         and type(_G.Enum.TooltipDataType) == "table"
         and _G.Enum.TooltipDataType.Unit then
-        pcall(
+        local okPostCall = pcall(
             _G.TooltipDataProcessor.AddTooltipPostCall,
             _G.Enum.TooltipDataType.Unit,
             function(tip, data)
@@ -2450,6 +2454,9 @@ function Tooltips.Initialize(runtimeSettings)
                 end
             end
         )
+        if okPostCall then
+            postCallHooked = true
+        end
     end
 
     Tooltips.ApplySettings()
