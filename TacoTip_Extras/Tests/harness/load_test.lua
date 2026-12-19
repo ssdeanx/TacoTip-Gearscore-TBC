@@ -15890,6 +15890,94 @@ end)()
                 and topList[1].guid == "Player-4621-00RANKED",
                 "v1.4.8 RankDB: GetTopRecords returns highest ranked record cleanly",
                 "top1=" .. tostring(topList and topList[1] and topList[1].guid))
+
+            -- Cold realm GetTopRecords must not trigger BuildSortedIndices
+            local coldRealm = "ColdTopRealm"
+            dbAfter.ranks[coldRealm] = {
+                ["Player-99-1"] = { guid = "Player-99-1", name = "Low", faction = "Alliance", class = "MAGE", classID = 8, gs = 400, ilvl = 50, timestamp = freshTs },
+                ["Player-99-2"] = { guid = "Player-99-2", name = "High", faction = "Horde", class = "WARRIOR", classID = 1, gs = 1200, ilvl = 80, timestamp = freshTs },
+                ["Player-99-3"] = { guid = "Player-99-3", name = "Mid", faction = "Alliance", class = "PRIEST", classID = 5, gs = 800, ilvl = 65, timestamp = freshTs },
+            }
+            local savedBuildSorted = RankDB.BuildSortedIndices
+            local buildSortedCalls = 0
+            RankDB.BuildSortedIndices = function(...)
+                buildSortedCalls = buildSortedCalls + 1
+                return savedBuildSorted(...)
+            end
+            local coldTop = RankDB.GetTopRecords(2, coldRealm)
+            RankDB.BuildSortedIndices = savedBuildSorted
+            check(buildSortedCalls == 0 and #coldTop == 2
+                and coldTop[1].guid == "Player-99-2" and coldTop[2].guid == "Player-99-3",
+                "v1.4.8 RankDB: cold GetTopRecords returns exact top N without BuildSortedIndices",
+                ("calls=%d top1=%s top2=%s"):format(buildSortedCalls, tostring(coldTop[1] and coldTop[1].guid), tostring(coldTop[2] and coldTop[2].guid)))
+            dbAfter.ranks[coldRealm] = nil
+
+            -- RankSync: idle coalesced refresh callback skips UI refresh if syncSession.active became true,
+            -- and preserves terminal notifySyncProgress(true) refresh when sync ends.
+            do
+                local savedDashVis = rawget(REALG, "TacoTip_IsExtrasLeaderboardVisible")
+                local savedDashRef = rawget(REALG, "TacoTip_RefreshExtrasLeaderboardUI")
+                local savedTimerSync = rawget(REALG, "C_Timer")
+                local savedInGuildSync = rawget(REALG, "IsInGuild")
+                local pendingCbs = {}
+                local dashRefCount = 0
+                rawset(REALG, "IsInGuild", function() return true end)
+                rawset(REALG, "TacoTip_IsExtrasLeaderboardVisible", function() return true end)
+                rawset(REALG, "TacoTip_RefreshExtrasLeaderboardUI", function() dashRefCount = dashRefCount + 1 end)
+                rawset(REALG, "C_Timer", { After = function(_, fn) pendingCbs[#pendingCbs + 1] = fn; return true end })
+                -- Trigger an idle live refresh via HandlePayload("R;...") while syncSession is idle
+                RankSync.HandlePayload("R;2;Player-4620-00LIVE;LivePeer;Alliance;MAGE;8;0;;60;900;70;0;0", "GUILD", "LivePeer")
+                local idleCb = pendingCbs[#pendingCbs]
+                -- Start a sync session before idleCb fires
+                RankSync.SyncNow(true)
+                local refBeforeIdleCb = dashRefCount
+                if type(idleCb) == "function" then idleCb() end
+                local refAfterIdleCb = dashRefCount
+                -- Drain all remaining session timers (including chained finishSyncSession timers)
+                local guard = 0
+                while #pendingCbs > 0 and guard < 20 do
+                    guard = guard + 1
+                    local cb = table.remove(pendingCbs, 1)
+                    if cb ~= idleCb and type(cb) == "function" then
+                        cb()
+                    end
+                end
+                check(refAfterIdleCb == refBeforeIdleCb and dashRefCount > refAfterIdleCb,
+                    "v1.4.8 RankSync: idle refresh callback skips when syncSession.active is true and preserves terminal refresh",
+                    ("before=%d afterIdle=%d afterFinish=%d"):format(refBeforeIdleCb, refAfterIdleCb, dashRefCount))
+                rawset(REALG, "IsInGuild", savedInGuildSync)
+                rawset(REALG, "TacoTip_IsExtrasLeaderboardVisible", savedDashVis)
+                rawset(REALG, "TacoTip_RefreshExtrasLeaderboardUI", savedDashRef)
+                rawset(REALG, "C_Timer", savedTimerSync)
+            end
+
+            -- RankBrowser: AnnounceSyncReceived does not call GetLeaderboard when GetCachedRealmRowCount is present
+            if RankBrowser and type(RankBrowser.AnnounceSyncReceived) == "function" then
+                local savedGetLb = RankDB.GetLeaderboard
+                local lbCalls = 0
+                RankDB.GetLeaderboard = function(...)
+                    lbCalls = lbCalls + 1
+                    return savedGetLb(...)
+                end
+                RankBrowser.AnnounceSyncReceived(1)
+                RankDB.GetLeaderboard = savedGetLb
+                check(lbCalls == 0,
+                    "v1.4.8 RankBrowser: AnnounceSyncReceived avoids full GetLeaderboard sort",
+                    "lbCalls=" .. tostring(lbCalls))
+            end
+
+            -- Tooltips: OnUpdate poll disarms pollArmed on non-unit tooltips
+            if EXPECTED_DRIVER == "poll" and Tooltips and type(Tooltips.GetDriverState) == "function" then
+                GameTooltipFrame:SetUnit(nil)
+                GameTooltipFrame:Show()
+                fireScript(GameTooltipFrame, "OnShow")
+                local armedBefore = Tooltips.GetDriverState().pollArmed
+                fireScript(GameTooltipFrame, "OnUpdate")
+                local armedAfter = Tooltips.GetDriverState().pollArmed
+                check(armedBefore == true and armedAfter == false,
+                    "v1.4.8 Tooltips: non-unit OnUpdate poll disarms pollArmed after 1 tick",
+                    ("before=%s after=%s"):format(tostring(armedBefore), tostring(armedAfter)))
+            end
         end
         if type(dbAfter) == "table" then
             if type(dbAfter.ranks) == "table" then

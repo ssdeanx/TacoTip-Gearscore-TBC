@@ -533,6 +533,62 @@ do
         kRealJaina == "Jaina Proudmoore" and rRealJaina.currentScore == 555
         and env.TacoTipConfig.progression["Jaina"] == nil,
         "kReal=" .. tostring(kRealJaina) .. " score=" .. tostring(rRealJaina.currentScore))
+
+    -- 11) v1.2.8: firstName .. "-" .. realm legacy key with nonempty realm migrates only when GUID/gear matches
+    env.GetRealmName = function() return "ForeverPvP" end
+    env.TacoTipConfig.progression["Varian-ForeverPvP"] = {
+        currentScore = 777,
+        charGUID = "Player-4620-00000301",
+        snapshots = {},
+        history = {},
+        timeline = {},
+        trophies = {},
+    }
+    curName = "Varian"
+    curSurname = "Impostor"
+    env.UnitGUID = function(u) return u == "player" and "Player-4620-00000302" or nil end
+    local rOtherVarian = TT:GetPlayerProgression()
+    check("v1.2.8 firstName-realm key is NOT stolen when charGUID conflicts",
+        rOtherVarian.currentScore == 0 and env.TacoTipConfig.progression["Varian-ForeverPvP"] ~= nil,
+        "otherScore=" .. tostring(rOtherVarian.currentScore))
+
+    curSurname = "Wrynn"
+    env.UnitGUID = function(u) return u == "player" and "Player-4620-00000301" or nil end
+    local rRealVarian, kRealVarian = TT:GetPlayerProgression()
+    check("v1.2.8 firstName-realm key with nonempty realm migrates to matching GUID full name",
+        kRealVarian == "Varian Wrynn-ForeverPvP" and rRealVarian.currentScore == 777
+        and env.TacoTipConfig.progression["Varian-ForeverPvP"] == nil,
+        "kReal=" .. tostring(kRealVarian) .. " score=" .. tostring(rRealVarian.currentScore))
+
+    -- 12) v1.2.8: rejected full-name candidate still falls through to firstName-realm lookup
+    env.TacoTipConfig.progression["Anduin Wrynn-ForeverPvP"] = nil
+    env.TacoTipConfig.progression["Anduin Wrynn"] = {
+        currentScore = 999,
+        charGUID = "Player-4620-00000499",
+        snapshots = {},
+        history = {},
+        timeline = {},
+        trophies = {},
+    }
+    env.TacoTipConfig.progression["Anduin-ForeverPvP"] = {
+        currentScore = 888,
+        charGUID = "Player-4620-00000401",
+        snapshots = {},
+        history = {},
+        timeline = {},
+        trophies = {},
+    }
+    curName = "Anduin"
+    curSurname = "Wrynn"
+    env.UnitGUID = function(u) return u == "player" and "Player-4620-00000401" or nil end
+    local rFallbackAnduin, kFallbackAnduin = TT:GetPlayerProgression()
+    check("v1.2.8 rejected full-name candidate falls through to firstName-realm migration",
+        kFallbackAnduin == "Anduin Wrynn-ForeverPvP" and rFallbackAnduin.currentScore == 888
+        and env.TacoTipConfig.progression["Anduin-ForeverPvP"] == nil
+        and env.TacoTipConfig.progression["Anduin Wrynn"] ~= nil,
+        "kFallback=" .. tostring(kFallbackAnduin) .. " score=" .. tostring(rFallbackAnduin.currentScore))
+
+    env.GetRealmName = function() return "" end
     env.RegionalUniqueNamesEnabled = nil
 end
 

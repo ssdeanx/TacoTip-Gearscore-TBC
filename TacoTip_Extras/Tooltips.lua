@@ -2211,6 +2211,7 @@ local function onTooltipUpdatePoll(target)
     end
     local unit = tooltipUnit(target)
     if not unit then
+        pollArmed = false
         return
     end
     -- A trailing debounce refresh is pending: staged generations render

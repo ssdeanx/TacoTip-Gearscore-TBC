@@ -691,6 +691,8 @@ end
 local seedScheduleToken = 0
 local SEED_SLICE_SIZE = 2
 local SEED_SLICE_INTERVAL = 0.15
+local REGEN_SEED_COOLDOWN_SECONDS = 15
+local lastRegenSeedAt = 0
 
 local function scheduleSeedFromInspector(initialDelay)
     local scanner = namespace.Scanner
@@ -2173,7 +2175,13 @@ local function onEvent(self, event, ...)
         scheduleLocalScan("entering-world")
         Core.RequestInspectorSeed(0.25)
     elseif event == "PLAYER_REGEN_ENABLED" then
-        Core.RequestInspectorSeed(0.15)
+        local nowRegen = (type(_G.GetTime) == "function") and _G.GetTime() or 0
+        if nowRegen <= 0 or lastRegenSeedAt <= 0 or (nowRegen - lastRegenSeedAt) >= REGEN_SEED_COOLDOWN_SECONDS then
+            if nowRegen > 0 then
+                lastRegenSeedAt = nowRegen
+            end
+            Core.RequestInspectorSeed(0.15)
+        end
     elseif event == "PLAYER_EQUIPMENT_CHANGED" then
         scheduleLocalScan("equipment-changed")
         -- Derived self stats ride the same equipment change; the

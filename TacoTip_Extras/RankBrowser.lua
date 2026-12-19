@@ -1359,9 +1359,13 @@ local function announceScanComplete()
         -- reports, so the two lines can never disagree about realm coverage.
         local total = 0
         local db = namespace.RankDB
-        if type(db) == "table" and type(db.GetLeaderboard) == "function" then
-            local _, count = db.GetLeaderboard(nil, "All", "ALL", "")
-            total = tonumber(count) or 0
+        if type(db) == "table" then
+            if type(db.GetCachedRealmRowCount) == "function" then
+                total = tonumber(db.GetCachedRealmRowCount()) or 0
+            elseif type(db.GetLeaderboard) == "function" then
+                local _, count = db.GetLeaderboard(nil, "All", "ALL", "")
+                total = tonumber(count) or 0
+            end
         end
         f.scanStatus:SetText(string.format(
             L["LB_SCAN_COMPLETE"] or "Scan complete - %d players tracked", total))
@@ -1395,14 +1399,21 @@ function RankBrowser.AnnounceSyncReceived(count)
     if not f or type(f.scanStatus) ~= "table" then
         return
     end
+    if type(f.IsShown) == "function" and not f:IsShown() then
+        return
+    end
     if isSecretValue(count) then return end
     local num = tonumber(count) or 0
     if num <= 0 then return end
     local total = 0
     local db = namespace.RankDB
-    if type(db) == "table" and type(db.GetLeaderboard) == "function" then
-        local _, c = db.GetLeaderboard(nil, "All", "ALL", "")
-        total = tonumber(c) or 0
+    if type(db) == "table" then
+        if type(db.GetCachedRealmRowCount) == "function" then
+            total = tonumber(db.GetCachedRealmRowCount()) or 0
+        elseif type(db.GetLeaderboard) == "function" then
+            local _, c = db.GetLeaderboard(nil, "All", "ALL", "")
+            total = tonumber(c) or 0
+        end
     end
     local msg = string.format("Sync received: %d record%s (%d total)", num, num == 1 and "" or "s", total)
     if type(f.scanStatus.SetTextColor) == "function" then

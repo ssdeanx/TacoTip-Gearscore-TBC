@@ -1436,6 +1436,9 @@ local function scheduleLiveLeaderboardRefresh()
         end
         pcall(cTimer.After, delay, function()
             liveRefreshPending = false
+            if syncSession.active then
+                return
+            end
             refreshAllLeaderboardUI()
         end)
     else

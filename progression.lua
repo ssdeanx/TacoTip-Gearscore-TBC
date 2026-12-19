@@ -323,7 +323,7 @@ function TT:GetPlayerProgression()
     if (type(TacoTipConfig.progression) ~= "table") then
         TacoTipConfig.progression = {}
     end
-    local key, playerGUID, playerName, firstName = getProgressionCharKey()
+    local key, playerGUID, playerName, firstName, realm = getProgressionCharKey()
     if (not key) then
         return {
             currentScore = 0,
@@ -357,15 +357,30 @@ function TT:GetPlayerProgression()
                 prog[key] = migrated
                 prog[playerName] = nil
             end
-        elseif (firstName and firstName ~= key and firstName ~= playerName and type(prog[firstName]) == "table") then
-            -- Forever two-name migration: only adopt a bare firstName record if GUID or gear proves ownership,
-            -- so "Thrall Frostwolf" never steals "Thrall Doomhammer"'s progression.
-            local candidate = prog[firstName]
-            local guidMatch = (playerGUID and candidate.charGUID and safeEquals(candidate.charGUID, playerGUID))
-            if (guidMatch or (candidate.charGUID == nil and matchesPlayerEquippedSnapshot(candidate))) then
-                migrated = candidate
-                prog[key] = migrated
-                prog[firstName] = nil
+        end
+        if (type(migrated) ~= "table" and firstName and firstName ~= key and firstName ~= playerName) then
+            -- Forever two-name migration: only adopt a pre-surname firstName[-realm] record
+            -- if GUID or gear proves ownership, so "Thrall Frostwolf" never steals
+            -- "Thrall Doomhammer"'s progression.
+            local firstRealmKey = (type(realm) == "string" and realm ~= "") and (firstName .. "-" .. realm) or nil
+            if (firstRealmKey and firstRealmKey ~= key and firstRealmKey ~= playerName
+                    and type(prog[firstRealmKey]) == "table") then
+                local candidate = prog[firstRealmKey]
+                local guidMatch = (playerGUID and candidate.charGUID and safeEquals(candidate.charGUID, playerGUID))
+                if (guidMatch or (candidate.charGUID == nil and matchesPlayerEquippedSnapshot(candidate))) then
+                    migrated = candidate
+                    prog[key] = migrated
+                    prog[firstRealmKey] = nil
+                end
+            end
+            if (type(migrated) ~= "table" and type(prog[firstName]) == "table") then
+                local candidate = prog[firstName]
+                local guidMatch = (playerGUID and candidate.charGUID and safeEquals(candidate.charGUID, playerGUID))
+                if (guidMatch or (candidate.charGUID == nil and matchesPlayerEquippedSnapshot(candidate))) then
+                    migrated = candidate
+                    prog[key] = migrated
+                    prog[firstName] = nil
+                end
             end
         end
         -- 2. Migrate legacy "Default-Character" only when GUID matches, or (with no known charGUID)
