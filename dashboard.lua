@@ -544,9 +544,18 @@ local DASH_LB_CLASSES = {
 }
 
 local DASH_LB_CLASS_BY_ID = {
-    [1] = "WARRIOR", [2] = "PALADIN", [3] = "HUNTER", [4] = "ROGUE",
-    [5] = "PRIEST", [6] = "DEATHKNIGHT", [7] = "SHAMAN", [8] = "MAGE",
-    [9] = "WARLOCK", [10] = "MONK", [11] = "DRUID", [12] = "DEMONHUNTER",
+    [1] = "WARRIOR",
+    [2] = "PALADIN",
+    [3] = "HUNTER",
+    [4] = "ROGUE",
+    [5] = "PRIEST",
+    [6] = "DEATHKNIGHT",
+    [7] = "SHAMAN",
+    [8] = "MAGE",
+    [9] = "WARLOCK",
+    [10] = "MONK",
+    [11] = "DRUID",
+    [12] = "DEMONHUNTER",
     [13] = "EVOKER",
 }
 
@@ -1016,7 +1025,8 @@ local function buildDashboardLeaderboard(parent, frame, cardWidth, helpers)
                         GameTooltip:AddDoubleLine("Level:", tostring(self.entry.level), 0.65, 0.70, 0.78, 1, 1, 1)
                     end
                     local pctTop = (viewBestGS > 0 and (tonumber(self.entry.gs) or 0) > 0)
-                        and string.format(" (%d%% of #1)", math.floor(((tonumber(self.entry.gs) or 0) / viewBestGS) * 100 + 0.5))
+                        and string.format(" (%d%% of #1)",
+                            math.floor(((tonumber(self.entry.gs) or 0) / viewBestGS) * 100 + 0.5))
                         or ""
                     GameTooltip:AddDoubleLine("GearScore:",
                         lbFormatComma(self.entry.gs or 0) .. pctTop, 0.65, 0.70, 0.78, gr, gg, gb)
@@ -1025,7 +1035,8 @@ local function buildDashboardLeaderboard(parent, frame, cardWidth, helpers)
                         ilvlV > 0 and string.format("%.1f", ilvlV) or "--",
                         0.65, 0.70, 0.78, gr, gg, gb)
                     if (self._gsRank) then
-                        GameTooltip:AddDoubleLine("GS Rank:", "#" .. tostring(self._gsRank), 0.65, 0.70, 0.78, 1, 0.84, 0.15)
+                        GameTooltip:AddDoubleLine("GS Rank:", "#" .. tostring(self._gsRank), 0.65, 0.70, 0.78, 1, 0.84,
+                            0.15)
                     end
                     GameTooltip:AddDoubleLine("Last Seen:", lbFormatRelativeTime(self.entry.timestamp),
                         0.65, 0.70, 0.78, 0.8, 0.84, 0.88)
@@ -1148,7 +1159,8 @@ local function buildDashboardLeaderboard(parent, frame, cardWidth, helpers)
             if (kpiSelfTitle and kpiSelfTitle.SetTextColor) then
                 kpiSelfTitle:SetTextColor(DASH_THEME.lime[1], DASH_THEME.lime[2], DASH_THEME.lime[3])
             end
-            showHoverTooltip(self, "Jump to Your Rank", "Click to scroll the Realm Leaderboard directly to your character's current standing.")
+            showHoverTooltip(self, "Jump to Your Rank",
+                "Click to scroll the Realm Leaderboard directly to your character's current standing.")
         end)
         kpiSelfBtn:SetScript("OnLeave", function()
             if (kpiSelfTitle and kpiSelfTitle.SetTextColor) then
@@ -1316,12 +1328,14 @@ local function buildDashboardLeaderboard(parent, frame, cardWidth, helpers)
                     lbEmptyText:SetText("No guild members recorded yet.\nInspect guildmates or click Sync Now.")
                     statusStrip:SetText("|cff888888No guild members recorded yet — click Sync Now.|r")
                 else
-                    lbEmptyText:SetText("You are not currently in a guild.\nJoin a guild or switch back to All / Alliance / Horde.")
+                    lbEmptyText:SetText(
+                    "You are not currently in a guild.\nJoin a guild or switch back to All / Alliance / Horde.")
                     statusStrip:SetText("|cff888888You are not currently in a guild.|r")
                 end
             else
                 if (searchQuery ~= "" or currentClassFilter ~= "ALL") then
-                    lbEmptyText:SetText("No players match the current filters.\nClear the search box or reset Class filter to All.")
+                    lbEmptyText:SetText(
+                    "No players match the current filters.\nClear the search box or reset Class filter to All.")
                 else
                     lbEmptyText:SetText("No ranked players recorded yet on " ..
                         realmName .. ".\nInspect players in-world or trigger a peer sync.")
@@ -1767,10 +1781,19 @@ local function dashSafeGuildName(unit)
 end
 
 local DASH_ARMOR_BY_CLASS = {
-    MAGE = "Cloth", PRIEST = "Cloth", WARLOCK = "Cloth",
-    ROGUE = "Leather", DRUID = "Leather", MONK = "Leather", DEMONHUNTER = "Leather",
-    HUNTER = "Mail", SHAMAN = "Mail", EVOKER = "Mail",
-    WARRIOR = "Plate", PALADIN = "Plate", DEATHKNIGHT = "Plate",
+    MAGE = "Cloth",
+    PRIEST = "Cloth",
+    WARLOCK = "Cloth",
+    ROGUE = "Leather",
+    DRUID = "Leather",
+    MONK = "Leather",
+    DEMONHUNTER = "Leather",
+    HUNTER = "Mail",
+    SHAMAN = "Mail",
+    EVOKER = "Mail",
+    WARRIOR = "Plate",
+    PALADIN = "Plate",
+    DEATHKNIGHT = "Plate",
 }
 
 local function dashSummarizeTierSets(items)
@@ -1810,7 +1833,8 @@ local function dashSummarizeTierSets(items)
                     setName = sName
                 end
             end
-            tipParts[#tipParts + 1] = setName and string.format("%dpc %s", count, setName) or string.format("%dpc Set #%d", count, setID)
+            tipParts[#tipParts + 1] = setName and string.format("%dpc %s", count, setName) or
+            string.format("%dpc Set #%d", count, setID)
         end
     end
     if (#shortParts == 0) then
@@ -1842,14 +1866,34 @@ end
 
 local DASH_FLASK_SPELL_IDS = {
     -- Classic Era / Forever
-    [17624] = true, [17626] = true, [17627] = true, [17628] = true, [17629] = true,
+    [17624] = true,
+    [17626] = true,
+    [17627] = true,
+    [17628] = true,
+    [17629] = true,
     -- TBC
-    [28518] = true, [28519] = true, [28520] = true, [28521] = true, [28540] = true, [42735] = true,
+    [28518] = true,
+    [28519] = true,
+    [28520] = true,
+    [28521] = true,
+    [28540] = true,
+    [42735] = true,
     -- WotLK
-    [53755] = true, [53758] = true, [53760] = true, [54212] = true, [62380] = true,
+    [53755] = true,
+    [53758] = true,
+    [53760] = true,
+    [54212] = true,
+    [62380] = true,
     -- Retail / Modern
-    [370652] = true, [371339] = true, [373257] = true, [374000] = true,
-    [432021] = true, [431971] = true, [431972] = true, [431973] = true, [431974] = true,
+    [370652] = true,
+    [371339] = true,
+    [373257] = true,
+    [374000] = true,
+    [432021] = true,
+    [431971] = true,
+    [431972] = true,
+    [431973] = true,
+    [431974] = true,
 }
 
 local DASH_FOOD_ICON_IDS = {
@@ -1999,13 +2043,13 @@ local function dashComputeRaidUtilitySummary(members)
         if (tok) then has[tok] = true end
     end
     local tags = {
-        { label = "Fort", ok = has.PRIEST == true },
-        { label = "Int", ok = has.MAGE == true },
-        { label = "MotW", ok = has.DRUID == true },
+        { label = "Fort",  ok = has.PRIEST == true },
+        { label = "Int",   ok = has.MAGE == true },
+        { label = "MotW",  ok = has.DRUID == true },
         { label = "Bless", ok = has.PALADIN == true },
-        { label = "Lust", ok = (has.SHAMAN == true or has.MAGE == true or has.EVOKER == true) },
+        { label = "Lust",  ok = (has.SHAMAN == true or has.MAGE == true or has.EVOKER == true) },
         { label = "Shout", ok = has.WARRIOR == true },
-        { label = "HS", ok = has.WARLOCK == true },
+        { label = "HS",    ok = has.WARLOCK == true },
     }
     local colored, plainMissing = {}, {}
     for i = 1, #tags do
@@ -2092,7 +2136,9 @@ local function dashIsForeverRegionalNames()
     local regFn = rawget(_G, "RegionalUniqueNamesEnabled")
     if (type(regFn) == "function") then
         local okR, res = pcall(regFn)
-        return okR and not isSecretValue(res) and res == true
+        if (okR and not isSecretValue(res)) then
+            return res == true
+        end
     end
     return false
 end
@@ -2400,62 +2446,63 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
 
         row:SetScript("OnEnter", ---@param self TacoTipRaidAuditRow
             function(self)
-            self.bg:SetColorTexture(0.66, 1.00, 0.16, 0.14)
-            local d = self.data
-            if (d and GameTooltip) then
-                local cr, cg, cb = dashClassColor(d.classToken)
-                local gr, gg, gb = dashGsColor(d.gs)
-                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                GameTooltip:ClearLines()
-                local titleSuffix = d.subgroup and string.format(" (Group %d)", d.subgroup) or ""
-                GameTooltip:AddLine((d.name or "Unknown") .. titleSuffix, cr, cg, cb)
-                GameTooltip:AddDoubleLine("Role / Armor:",
-                    string.format("%s · %s", ROLE_PLAIN[d.role] or "None", d.armor or "-"),
-                    0.65, 0.70, 0.78, 1, 1, 1)
-                if (d.specText and d.specText ~= "") then
-                    GameTooltip:AddDoubleLine("Spec / Class:", d.specText, 0.65, 0.70, 0.78, cr, cg, cb)
+                self.bg:SetColorTexture(0.66, 1.00, 0.16, 0.14)
+                local d = self.data
+                if (d and GameTooltip) then
+                    local cr, cg, cb = dashClassColor(d.classToken)
+                    local gr, gg, gb = dashGsColor(d.gs)
+                    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                    GameTooltip:ClearLines()
+                    local titleSuffix = d.subgroup and string.format(" (Group %d)", d.subgroup) or ""
+                    GameTooltip:AddLine((d.name or "Unknown") .. titleSuffix, cr, cg, cb)
+                    GameTooltip:AddDoubleLine("Role / Armor:",
+                        string.format("%s · %s", ROLE_PLAIN[d.role] or "None", d.armor or "-"),
+                        0.65, 0.70, 0.78, 1, 1, 1)
+                    if (d.specText and d.specText ~= "") then
+                        GameTooltip:AddDoubleLine("Spec / Class:", d.specText, 0.65, 0.70, 0.78, cr, cg, cb)
+                    end
+                    if (d.guildName) then
+                        GameTooltip:AddDoubleLine("Guild:",
+                            d.isPug and (d.guildName .. " (PUG)") or d.guildName,
+                            0.65, 0.70, 0.78, d.isPug and 1 or 0.71, d.isPug and 0.82 or 0.90, d.isPug and 0.25 or 0.20)
+                    elseif (d.isPug) then
+                        GameTooltip:AddDoubleLine("Guild:", "Unguilded (PUG)", 0.65, 0.70, 0.78, 1, 0.82, 0.25)
+                    end
+                    if (d.zone) then
+                        GameTooltip:AddDoubleLine("Zone:", d.zone, 0.65, 0.70, 0.78, 0.9, 0.9, 0.9)
+                    end
+                    if ((d.gs or 0) > 0) then
+                        local gsValStr = d.deltaGs > 0
+                            and string.format("%s (+%d pot)", dashFmtComma(d.gs), d.deltaGs)
+                            or dashFmtComma(d.gs)
+                        GameTooltip:AddDoubleLine("GearScore:", gsValStr, 0.65, 0.70, 0.78, gr, gg, gb)
+                    end
+                    if ((d.ilvl or 0) > 0) then
+                        GameTooltip:AddDoubleLine("Average iLvl:", string.format("%.1f", d.ilvl), 0.65, 0.70, 0.78, 1, 1,
+                            1)
+                    end
+                    if (d.tierTooltip) then
+                        GameTooltip:AddDoubleLine("Tier Sets:", d.tierTooltip, 0.65, 0.70, 0.78, 0.64, 0.21, 0.93)
+                    end
+                    if (d.comp and d.comp > 0) then
+                        GameTooltip:AddDoubleLine("Enhancements:", string.format("%d%% (Ench %s · Gems %s)",
+                                d.comp, tostring(d.ench or "-"), tostring(d.gems or "-")),
+                            0.65, 0.70, 0.78, 0.71, 0.90, 0.20)
+                    end
+                    if (d.hasFood ~= nil or d.hasFlask ~= nil) then
+                        local consText = string.format("Flask: %s · Food: %s",
+                            d.hasFlask and "Yes" or "No", d.hasFood and "Yes" or "No")
+                        GameTooltip:AddDoubleLine("Consumables:", consText, 0.65, 0.70, 0.78, 0.9, 0.9, 0.9)
+                    end
+                    GameTooltip:AddDoubleLine("Status:", d.statusPlain or "Unknown", 0.65, 0.70, 0.78, 1, 0.82, 0)
+                    if (d.guid and type(rawget(_G, "TacoTipExtrasShowGear")) == "function") then
+                        GameTooltip:AddLine("Left-click: Inspect gear · Right-click: Whisper", 0.55, 0.94, 0.86)
+                    elseif (not d.isMe) then
+                        GameTooltip:AddLine("Right-click to whisper", 0.55, 0.94, 0.86)
+                    end
+                    GameTooltip:Show()
                 end
-                if (d.guildName) then
-                    GameTooltip:AddDoubleLine("Guild:",
-                        d.isPug and (d.guildName .. " (PUG)") or d.guildName,
-                        0.65, 0.70, 0.78, d.isPug and 1 or 0.71, d.isPug and 0.82 or 0.90, d.isPug and 0.25 or 0.20)
-                elseif (d.isPug) then
-                    GameTooltip:AddDoubleLine("Guild:", "Unguilded (PUG)", 0.65, 0.70, 0.78, 1, 0.82, 0.25)
-                end
-                if (d.zone) then
-                    GameTooltip:AddDoubleLine("Zone:", d.zone, 0.65, 0.70, 0.78, 0.9, 0.9, 0.9)
-                end
-                if ((d.gs or 0) > 0) then
-                    local gsValStr = d.deltaGs > 0
-                        and string.format("%s (+%d pot)", dashFmtComma(d.gs), d.deltaGs)
-                        or dashFmtComma(d.gs)
-                    GameTooltip:AddDoubleLine("GearScore:", gsValStr, 0.65, 0.70, 0.78, gr, gg, gb)
-                end
-                if ((d.ilvl or 0) > 0) then
-                    GameTooltip:AddDoubleLine("Average iLvl:", string.format("%.1f", d.ilvl), 0.65, 0.70, 0.78, 1, 1, 1)
-                end
-                if (d.tierTooltip) then
-                    GameTooltip:AddDoubleLine("Tier Sets:", d.tierTooltip, 0.65, 0.70, 0.78, 0.64, 0.21, 0.93)
-                end
-                if (d.comp and d.comp > 0) then
-                    GameTooltip:AddDoubleLine("Enhancements:", string.format("%d%% (Ench %s · Gems %s)",
-                        d.comp, tostring(d.ench or "-"), tostring(d.gems or "-")),
-                        0.65, 0.70, 0.78, 0.71, 0.90, 0.20)
-                end
-                if (d.hasFood ~= nil or d.hasFlask ~= nil) then
-                    local consText = string.format("Flask: %s · Food: %s",
-                        d.hasFlask and "Yes" or "No", d.hasFood and "Yes" or "No")
-                    GameTooltip:AddDoubleLine("Consumables:", consText, 0.65, 0.70, 0.78, 0.9, 0.9, 0.9)
-                end
-                GameTooltip:AddDoubleLine("Status:", d.statusPlain or "Unknown", 0.65, 0.70, 0.78, 1, 0.82, 0)
-                if (d.guid and type(rawget(_G, "TacoTipExtrasShowGear")) == "function") then
-                    GameTooltip:AddLine("Left-click: Inspect gear · Right-click: Whisper", 0.55, 0.94, 0.86)
-                elseif (not d.isMe) then
-                    GameTooltip:AddLine("Right-click to whisper", 0.55, 0.94, 0.86)
-                end
-                GameTooltip:Show()
-            end
-        end)
+            end)
         row:SetScript("OnLeave", function(self)
             self.bg:SetColorTexture(self._baseBg[1], self._baseBg[2], self._baseBg[3], self._baseBg[4])
             if (GameTooltip) then GameTooltip:Hide() end
@@ -2465,25 +2512,25 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
         end
         row:SetScript("OnClick", ---@param self TacoTipRaidAuditRow
             function(self, button)
-            local d = self.data
-            if (not d) then return end
-            if (button == "RightButton") then
-                if (not d.isMe) then
-                    dashOpenWhisper(d.whisperTarget or d.name)
+                local d = self.data
+                if (not d) then return end
+                if (button == "RightButton") then
+                    if (not d.isMe) then
+                        dashOpenWhisper(d.whisperTarget or d.name)
+                    end
+                    return
                 end
-                return
-            end
-            local showGear = rawget(_G, "TacoTipExtrasShowGear")
-            if (d.guid and type(showGear) == "function") then
-                pcall(showGear, {
-                    guid = d.guid,
-                    name = d.name,
-                    class = d.classToken,
-                    gs = d.gs,
-                    ilvl = d.ilvl,
-                })
-            end
-        end)
+                local showGear = rawget(_G, "TacoTipExtrasShowGear")
+                if (d.guid and type(showGear) == "function") then
+                    pcall(showGear, {
+                        guid = d.guid,
+                        name = d.name,
+                        class = d.classToken,
+                        gs = d.gs,
+                        ilvl = d.ilvl,
+                    })
+                end
+            end)
 
         row:Hide()
         rows[r] = row
@@ -2835,9 +2882,13 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
 
         for i = 1, #allMembers do
             local m = allMembers[i]
-            if (m.role == "TANK") then tanks = tanks + 1
-            elseif (m.role == "HEALER") then heals = heals + 1
-            elseif (m.role == "DAMAGER") then dps = dps + 1 end
+            if (m.role == "TANK") then
+                tanks = tanks + 1
+            elseif (m.role == "HEALER") then
+                heals = heals + 1
+            elseif (m.role == "DAMAGER") then
+                dps = dps + 1
+            end
             if (armorCounts[m.armor] ~= nil) then
                 armorCounts[m.armor] = armorCounts[m.armor] + 1
             end
@@ -3255,48 +3306,50 @@ local function buildGuildRosterPanel(parent, frame, cardWidth)
 
         row:SetScript("OnEnter", ---@param self TacoTipGuildRow
             function(self)
-            self.bg:SetColorTexture(0.66, 1.00, 0.16, 0.14)
-            local d = self.data
-            if (d and GameTooltip) then
-                local cr, cg, cb = dashClassColor(d.classToken)
-                local gr, gg, gb = dashGsColor(d.gs)
-                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                GameTooltip:ClearLines()
-                GameTooltip:AddLine(string.format("%s (Lv.%d)", d.name or "Unknown", d.level or 0), cr, cg, cb)
-                GameTooltip:AddDoubleLine("Guild Rank:", d.rankName or "-", 0.65, 0.70, 0.78, 1, 1, 1)
-                if (d.zone and d.zone ~= "") then
-                    GameTooltip:AddDoubleLine("Zone:", d.zone, 0.65, 0.70, 0.78, 0.9, 0.9, 0.9)
+                self.bg:SetColorTexture(0.66, 1.00, 0.16, 0.14)
+                local d = self.data
+                if (d and GameTooltip) then
+                    local cr, cg, cb = dashClassColor(d.classToken)
+                    local gr, gg, gb = dashGsColor(d.gs)
+                    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                    GameTooltip:ClearLines()
+                    GameTooltip:AddLine(string.format("%s (Lv.%d)", d.name or "Unknown", d.level or 0), cr, cg, cb)
+                    GameTooltip:AddDoubleLine("Guild Rank:", d.rankName or "-", 0.65, 0.70, 0.78, 1, 1, 1)
+                    if (d.zone and d.zone ~= "") then
+                        GameTooltip:AddDoubleLine("Zone:", d.zone, 0.65, 0.70, 0.78, 0.9, 0.9, 0.9)
+                    end
+                    if ((d.gs or 0) > 0) then
+                        GameTooltip:AddDoubleLine("GearScore:", dashFmtComma(d.gs), 0.65, 0.70, 0.78, gr, gg, gb)
+                    end
+                    if ((d.peakGs or 0) > (d.gs or 0)) then
+                        GameTooltip:AddDoubleLine("All-Time Peak GS:", dashFmtComma(d.peakGs), 0.65, 0.70, 0.78, 1, 0.82,
+                            0.15)
+                    end
+                    if ((d.ilvl or 0) > 0) then
+                        GameTooltip:AddDoubleLine("Average iLvl:", string.format("%.1f", d.ilvl), 0.65, 0.70, 0.78, 1, 1,
+                            1)
+                    end
+                    if (d.comp and d.comp > 0) then
+                        GameTooltip:AddDoubleLine("Enhancements:", string.format("%d%% (Ench %s · Gems %s)",
+                                d.comp, tostring(d.ench or "-"), tostring(d.gems or "-")),
+                            0.65, 0.70, 0.78, 0.71, 0.90, 0.20)
+                    end
+                    if (d.publicNote and d.publicNote ~= "") then
+                        GameTooltip:AddDoubleLine("Public Note:", d.publicNote, 0.65, 0.70, 0.78, 0.85, 0.88, 0.92)
+                    end
+                    if (d.officerNote and d.officerNote ~= "") then
+                        GameTooltip:AddDoubleLine("Officer Note:", d.officerNote, 0.65, 0.70, 0.78, 0.55, 0.94, 0.86)
+                    end
+                    if (d.guid and type(rawget(_G, "TacoTipExtrasShowGear")) == "function") then
+                        GameTooltip:AddLine("Left-click: Inspect gear · Right-click: Whisper", 0.55, 0.94, 0.86)
+                    elseif (not d.isMe) then
+                        GameTooltip:AddLine("Hover or group to inspect · Right-click to whisper", 0.55, 0.94, 0.86)
+                    else
+                        GameTooltip:AddLine("Click to refresh · Hover players to cache scores", 0.55, 0.94, 0.86)
+                    end
+                    GameTooltip:Show()
                 end
-                if ((d.gs or 0) > 0) then
-                    GameTooltip:AddDoubleLine("GearScore:", dashFmtComma(d.gs), 0.65, 0.70, 0.78, gr, gg, gb)
-                end
-                if ((d.peakGs or 0) > (d.gs or 0)) then
-                    GameTooltip:AddDoubleLine("All-Time Peak GS:", dashFmtComma(d.peakGs), 0.65, 0.70, 0.78, 1, 0.82, 0.15)
-                end
-                if ((d.ilvl or 0) > 0) then
-                    GameTooltip:AddDoubleLine("Average iLvl:", string.format("%.1f", d.ilvl), 0.65, 0.70, 0.78, 1, 1, 1)
-                end
-                if (d.comp and d.comp > 0) then
-                    GameTooltip:AddDoubleLine("Enhancements:", string.format("%d%% (Ench %s · Gems %s)",
-                        d.comp, tostring(d.ench or "-"), tostring(d.gems or "-")),
-                        0.65, 0.70, 0.78, 0.71, 0.90, 0.20)
-                end
-                if (d.publicNote and d.publicNote ~= "") then
-                    GameTooltip:AddDoubleLine("Public Note:", d.publicNote, 0.65, 0.70, 0.78, 0.85, 0.88, 0.92)
-                end
-                if (d.officerNote and d.officerNote ~= "") then
-                    GameTooltip:AddDoubleLine("Officer Note:", d.officerNote, 0.65, 0.70, 0.78, 0.55, 0.94, 0.86)
-                end
-                if (d.guid and type(rawget(_G, "TacoTipExtrasShowGear")) == "function") then
-                    GameTooltip:AddLine("Left-click: Inspect gear · Right-click: Whisper", 0.55, 0.94, 0.86)
-                elseif (not d.isMe) then
-                    GameTooltip:AddLine("Hover or group to inspect · Right-click to whisper", 0.55, 0.94, 0.86)
-                else
-                    GameTooltip:AddLine("Click to refresh · Hover players to cache scores", 0.55, 0.94, 0.86)
-                end
-                GameTooltip:Show()
-            end
-        end)
+            end)
         row:SetScript("OnLeave", function(self)
             self.bg:SetColorTexture(self._baseBg[1], self._baseBg[2], self._baseBg[3], self._baseBg[4])
             if (GameTooltip) then GameTooltip:Hide() end
@@ -3306,26 +3359,26 @@ local function buildGuildRosterPanel(parent, frame, cardWidth)
         end
         row:SetScript("OnClick", ---@param self TacoTipGuildRow
             function(self, button)
-            local d = self.data
-            if (not d) then return end
-            if (button == "RightButton") then
-                if (not d.isMe) then
-                    dashOpenWhisper(d.whisperTarget or d.name)
+                local d = self.data
+                if (not d) then return end
+                if (button == "RightButton") then
+                    if (not d.isMe) then
+                        dashOpenWhisper(d.whisperTarget or d.name)
+                    end
+                    return
                 end
-                return
-            end
-            local showGear = rawget(_G, "TacoTipExtrasShowGear")
-            if (d.guid and type(showGear) == "function") then
-                pcall(showGear, {
-                    guid = d.guid,
-                    name = d.name,
-                    class = d.classToken,
-                    gs = d.gs,
-                    ilvl = d.ilvl,
-                    peakGs = d.peakGs,
-                })
-            end
-        end)
+                local showGear = rawget(_G, "TacoTipExtrasShowGear")
+                if (d.guid and type(showGear) == "function") then
+                    pcall(showGear, {
+                        guid = d.guid,
+                        name = d.name,
+                        class = d.classToken,
+                        gs = d.gs,
+                        ilvl = d.ilvl,
+                        peakGs = d.peakGs,
+                    })
+                end
+            end)
 
         row:Hide()
         rows[r] = row
@@ -3408,7 +3461,8 @@ local function buildGuildRosterPanel(parent, frame, cardWidth)
 
         if (total == 0) then
             if (not st.guildName) then
-                emptyMsg:SetText("You are not currently in a guild.\nJoin a guild to track online members, GearScore, ranks, and zones.")
+                emptyMsg:SetText(
+                "You are not currently in a guild.\nJoin a guild to track online members, GearScore, ranks, and zones.")
             elseif (st.numTotal == 0) then
                 emptyMsg:SetText("Loading guild roster from server...")
             elseif (st.search ~= "" or st.maxLevelOnly) then
@@ -3497,17 +3551,21 @@ local function buildGuildRosterPanel(parent, frame, cardWidth)
         if (type(getInfo) == "function" and numTotal > 0) then
             for i = 1, numTotal do
                 local okI, rawName, rankName, rankIndex, level, _, zone, publicNote, officerNote,
-                    isOnline, status, classFileName, _, _, _, _, _, guid = pcall(getInfo, i)
+                isOnline, status, classFileName, _, _, _, _, _, guid = pcall(getInfo, i)
                 if (okI and isOnline == true) then
                     local lvlNum = (not isSecretValue(level)) and (tonumber(level) or 0) or 0
                     if (lvlNum > highestLevel) then highestLevel = lvlNum end
                     local cleanGuid = (type(guid) == "string" and not isSecretValue(guid) and guid ~= "") and guid or nil
                     local cleanName, _, whisperTarget = dashFormatMemberName(rawName, localRealm, isForeverNames)
-                    local cleanRank = (type(rankName) == "string" and not isSecretValue(rankName) and rankName ~= "") and rankName or "-"
+                    local cleanRank = (type(rankName) == "string" and not isSecretValue(rankName) and rankName ~= "") and
+                    rankName or "-"
                     local cleanZone = (type(zone) == "string" and not isSecretValue(zone) and zone ~= "") and zone or "-"
-                    local cleanClass = (type(classFileName) == "string" and not isSecretValue(classFileName)) and classFileName or nil
-                    local cleanPub = (type(publicNote) == "string" and not isSecretValue(publicNote)) and publicNote or ""
-                    local cleanOff = (canViewOfficer and type(officerNote) == "string" and not isSecretValue(officerNote)) and officerNote or ""
+                    local cleanClass = (type(classFileName) == "string" and not isSecretValue(classFileName)) and
+                    classFileName or nil
+                    local cleanPub = (type(publicNote) == "string" and not isSecretValue(publicNote)) and publicNote or
+                    ""
+                    local cleanOff = (canViewOfficer and type(officerNote) == "string" and not isSecretValue(officerNote)) and
+                    officerNote or ""
                     local rIdx = (not isSecretValue(rankIndex)) and (tonumber(rankIndex) or 99) or 99
                     local statusCode = (not isSecretValue(status)) and (tonumber(status) or 0) or 0
 
@@ -3636,7 +3694,8 @@ local function buildGuildRosterPanel(parent, frame, cardWidth)
         local avgIlvl = ilvlCount > 0 and (sumIlvl / ilvlCount) or 0
         local pctScored = shownOnline > 0 and math.floor((scoredCount / shownOnline) * 100 + 0.5) or 0
 
-        kpiOnlineVal:SetText(string.format("|cffb4e634%d|r / %d online", #onlineMembers > 0 and #onlineMembers or numOnline, numTotal))
+        kpiOnlineVal:SetText(string.format("|cffb4e634%d|r / %d online",
+            #onlineMembers > 0 and #onlineMembers or numOnline, numTotal))
         if (avgGs > 0) then
             local agr, agg, agb = dashGsColor(avgGs)
             kpiAvgGsVal:SetText(string.format("|cff%s%s|r |cff9ba3ae(%s–%s)|r",
@@ -5890,17 +5949,20 @@ local function createDashboard()
                 or TacoTipConfig.tooltip_background_texture or "Interface\\Tooltips\\UI-Tooltip-Background"
             local borderTex = (TT.GetResolvedTooltipBorder and TT:GetResolvedTooltipBorder())
             if (borderTex == nil) then
-                borderTex = TacoTipConfig.tooltip_border_texture or "Interface\\AddOns\\TacoTip\\Media\\Borders\\Tooltip-BigBorder.blp"
+                borderTex = TacoTipConfig.tooltip_border_texture or
+                "Interface\\AddOns\\TacoTip\\Media\\Borders\\Tooltip-BigBorder.blp"
             end
             local hasBorder = (borderTex ~= nil and borderTex ~= "")
             local edgeFile = hasBorder and borderTex or nil
-            local edgeSize = hasBorder and ((TT.GetResolvedTooltipBorderEdgeSize and TT:GetResolvedTooltipBorderEdgeSize())
+            local edgeSize = hasBorder and
+            ((TT.GetResolvedTooltipBorderEdgeSize and TT:GetResolvedTooltipBorderEdgeSize())
                 or TacoTipConfig.tooltip_border_edge_size or 12) or 0
             local rawInset = tonumber(TacoTipConfig and TacoTipConfig.tooltip_border_inset) or 0
             local clampedInset = math.max(-16, math.min(16, math.floor(rawInset + 0.5)))
             local previewInset = math.max(-10, math.min(10, clampedInset))
             local rawTile = tonumber(TacoTipConfig and TacoTipConfig.tooltip_background_tile_size)
-            local tileSize = (rawTile == 0 or rawTile == 16 or rawTile == 32 or rawTile == 64 or rawTile == 128) and rawTile or 16
+            local tileSize = (rawTile == 0 or rawTile == 16 or rawTile == 32 or rawTile == 64 or rawTile == 128) and
+            rawTile or 16
             local useTile = (tileSize > 0)
             local bgInset = hasBorder and math.max(0, math.min(math.floor(edgeSize * 0.25), 8)) or 0
 
@@ -5911,7 +5973,9 @@ local function createDashboard()
                 previewBox:SetPoint("BOTTOMRIGHT", previewAnchor, "BOTTOMRIGHT", -previewInset, previewInset)
             end
 
-            local sig = tostring(bgTex) .. "|" .. tostring(edgeFile) .. "|" .. tostring(edgeSize) .. "|" .. tostring(bgInset) .. "|" .. tostring(tileSize)
+            local sig = tostring(bgTex) ..
+            "|" ..
+            tostring(edgeFile) .. "|" .. tostring(edgeSize) .. "|" .. tostring(bgInset) .. "|" .. tostring(tileSize)
             if (lastPreviewSig ~= sig and type(previewBox.SetBackdrop) == "function") then
                 lastPreviewSig = sig
                 pcall(previewBox.SetBackdrop, previewBox, {
@@ -5977,7 +6041,8 @@ local function createDashboard()
             end
 
             local edgeStr = hasBorder and ("Edge: " .. tostring(edgeSize) .. "px") or "Borderless"
-            local insetStr = "Inset: " .. (clampedInset > 0 and ("+" .. tostring(clampedInset)) or tostring(clampedInset)) .. "px"
+            local insetStr = "Inset: " ..
+            (clampedInset > 0 and ("+" .. tostring(clampedInset)) or tostring(clampedInset)) .. "px"
             local fillStr = useTile and ("Tile " .. tostring(tileSize) .. "px") or "Stretch"
             previewMeta:SetText(edgeStr .. "  |  " .. insetStr .. "  |  " .. fillStr)
         end
@@ -6017,8 +6082,12 @@ local function createDashboard()
                     tooltip_background_tile_size = 16,
                     tooltip_border_alpha = 0.9,
                     tooltip_background_alpha = 0.85,
-                    tooltip_border_color_r = 1, tooltip_border_color_g = 1, tooltip_border_color_b = 1,
-                    tooltip_background_color_r = 0, tooltip_background_color_g = 0, tooltip_background_color_b = 0,
+                    tooltip_border_color_r = 1,
+                    tooltip_border_color_g = 1,
+                    tooltip_border_color_b = 1,
+                    tooltip_background_color_r = 0,
+                    tooltip_background_color_g = 0,
+                    tooltip_background_color_b = 0,
                     tooltip_background_use_class = false,
                 },
             },
@@ -6032,7 +6101,9 @@ local function createDashboard()
                     tooltip_border_inset = -2,
                     tooltip_background_tile_size = 0,
                     tooltip_background_alpha = 0.92,
-                    tooltip_background_color_r = 0.05, tooltip_background_color_g = 0.06, tooltip_background_color_b = 0.08,
+                    tooltip_background_color_r = 0.05,
+                    tooltip_background_color_g = 0.06,
+                    tooltip_background_color_b = 0.08,
                     tooltip_background_use_class = false,
                 },
             },
@@ -6048,8 +6119,12 @@ local function createDashboard()
                     tooltip_background_tile_size = 0,
                     tooltip_border_alpha = 0.75,
                     tooltip_background_alpha = 0.72,
-                    tooltip_border_color_r = 0.45, tooltip_border_color_g = 0.70, tooltip_border_color_b = 0.95,
-                    tooltip_background_color_r = 0.05, tooltip_background_color_g = 0.08, tooltip_background_color_b = 0.13,
+                    tooltip_border_color_r = 0.45,
+                    tooltip_border_color_g = 0.70,
+                    tooltip_border_color_b = 0.95,
+                    tooltip_background_color_r = 0.05,
+                    tooltip_background_color_g = 0.08,
+                    tooltip_background_color_b = 0.13,
                     tooltip_border_use_class = false,
                     tooltip_background_use_class = false,
                 },
@@ -6066,8 +6141,12 @@ local function createDashboard()
                     tooltip_background_tile_size = 0,
                     tooltip_border_alpha = 0.95,
                     tooltip_background_alpha = 0.90,
-                    tooltip_border_color_r = 1.0, tooltip_border_color_g = 0.82, tooltip_border_color_b = 0.25,
-                    tooltip_background_color_r = 0.08, tooltip_background_color_g = 0.07, tooltip_background_color_b = 0.06,
+                    tooltip_border_color_r = 1.0,
+                    tooltip_border_color_g = 0.82,
+                    tooltip_border_color_b = 0.25,
+                    tooltip_background_color_r = 0.08,
+                    tooltip_background_color_g = 0.07,
+                    tooltip_background_color_b = 0.06,
                     tooltip_border_use_class = false,
                     tooltip_background_use_class = false,
                 },
@@ -6100,8 +6179,12 @@ local function createDashboard()
                     tooltip_background_tile_size = 0,
                     tooltip_border_alpha = 0.95,
                     tooltip_background_alpha = 0.92,
-                    tooltip_border_color_r = 0.659, tooltip_border_color_g = 1.000, tooltip_border_color_b = 0.157,
-                    tooltip_background_color_r = 0.06, tooltip_background_color_g = 0.07, tooltip_background_color_b = 0.08,
+                    tooltip_border_color_r = 0.659,
+                    tooltip_border_color_g = 1.000,
+                    tooltip_border_color_b = 0.157,
+                    tooltip_background_color_r = 0.06,
+                    tooltip_background_color_g = 0.07,
+                    tooltip_background_color_b = 0.08,
                     tooltip_border_use_class = false,
                     tooltip_background_use_class = false,
                 },
@@ -6228,10 +6311,10 @@ local function createDashboard()
         syncControls.tooltip_background_tile_size = createFlatChoiceRow(appChild, "Background Fill Mode",
             "Stretch smooth textures or tile repeating patterns at a chosen pixel size.",
             {
-                { value = 0, label = "Stretch" },
-                { value = 16, label = "16px" },
-                { value = 32, label = "32px" },
-                { value = 64, label = "64px" },
+                { value = 0,   label = "Stretch" },
+                { value = 16,  label = "16px" },
+                { value = 32,  label = "32px" },
+                { value = 64,  label = "64px" },
                 { value = 128, label = "128px" },
             },
             TacoTipConfig.tooltip_background_tile_size ~= nil and TacoTipConfig.tooltip_background_tile_size or 16,
@@ -6295,7 +6378,8 @@ local function createDashboard()
             math.floor((TacoTipConfig.tooltip_border_alpha or 0.9) * 100 + 0.5), function(v)
                 TacoTipConfig.tooltip_border_alpha = v / 100
                 onSettingChanged()
-            end, function(v) return tostring(v) .. "%" end, math.floor((DEFAULTS.tooltip_border_alpha or 0.9) * 100 + 0.5))
+            end, function(v) return tostring(v) .. "%" end,
+            math.floor((DEFAULTS.tooltip_border_alpha or 0.9) * 100 + 0.5))
         ay = registerRow(appChild, syncControls.tooltip_border_alpha, "appearance", ay, 48)
 
         syncControls.tooltip_background_alpha = createDashboardSlider(appChild, "Background Opacity",
@@ -6303,7 +6387,8 @@ local function createDashboard()
             math.floor((TacoTipConfig.tooltip_background_alpha or 0.85) * 100 + 0.5), function(v)
                 TacoTipConfig.tooltip_background_alpha = v / 100
                 onSettingChanged()
-            end, function(v) return tostring(v) .. "%" end, math.floor((DEFAULTS.tooltip_background_alpha or 0.85) * 100 + 0.5))
+            end, function(v) return tostring(v) .. "%" end,
+            math.floor((DEFAULTS.tooltip_background_alpha or 0.85) * 100 + 0.5))
         ay = registerRow(appChild, syncControls.tooltip_background_alpha, "appearance", ay, 48)
 
         ay = addSectionHeader(appChild, "Typography & Dimensions", ay, "appearance")
@@ -6331,7 +6416,8 @@ local function createDashboard()
             TacoTipConfig.tooltip_max_width or 0, function(v)
                 TacoTipConfig.tooltip_max_width = v
                 onSettingChanged()
-            end, function(v) return (v == 0 and "Uncapped") or (tostring(v) .. " px") end, DEFAULTS.tooltip_max_width or 0)
+            end, function(v) return (v == 0 and "Uncapped") or (tostring(v) .. " px") end,
+            DEFAULTS.tooltip_max_width or 0)
         ay = registerRow(appChild, syncControls.tooltip_max_width, "appearance", ay, 48)
         tabDefaultHeights.appearance = math.abs(ay) + 20
         appChild:SetHeight(tabDefaultHeights.appearance)
@@ -6688,7 +6774,8 @@ local function createDashboard()
 
             local function nudge(k, delta)
                 if (isDisabled) then return end
-                local stepMult = (delta ~= nil and type(_G.IsShiftKeyDown) == "function" and _G.IsShiftKeyDown()) and 1 or 5
+                local stepMult = (delta ~= nil and type(_G.IsShiftKeyDown) == "function" and _G.IsShiftKeyDown()) and 1 or
+                5
                 local signed = (delta == nil) and 0 or (delta > 0 and stepMult or -stepMult)
                 local nextVal = (delta == nil) and 0 or ((tonumber(TacoTipConfig[k]) or 0) + signed)
                 setOffsetValue(k, nextVal, false)
@@ -8456,25 +8543,47 @@ end
 local whatsNewFrame
 local WHATS_NEW_RELEASES = {
     {
+        version = "1.2.8",
+        date = "2026-12-19",
+        headline = "WoW Forever Regional Name Gate & Progression Migration + Extras CPU Fix",
+        summary = "Kept dashIsForeverRegionalNames() strictly gated on RegionalUniqueNamesEnabled() == true, hardened nonempty-realm firstName-realm progression migration (including fall-through after a rejected full-name candidate), and shipped alongside TacoTip Extras v1.4.8's CPU spike elimination.",
+        items = {
+            {
+                tag = "FIX",
+                title = "WoW Forever Regional Names & Progression Migration",
+                desc = "dashIsForeverRegionalNames() strictly gates two-name handling on RegionalUniqueNamesEnabled() == true (returning false when false, absent, or errored); progression.lua migrates nonempty-realm firstName-realm records even when a full-name candidate fails ownership, only when charGUID matches or charGUID is nil with matching equipped gear.",
+            },
+            {
+                tag = "PERF",
+                title = "TacoTip Extras v1.4.8 CPU Spike Elimination",
+                desc = "Eliminated 10%+ CPU spikes in companion TacoTip Extras via O(1) RankBrowser row counts, O(N) cold GetTopRecords top-K scans, non-unit OnUpdate poll disarm, cached SelfProfile stat names, 15s combat-exit seed cooldown, and syncSession.active refresh guarding.",
+            },
+        },
+    },
+    {
         version = "1.2.7",
         date = "2026-12-18",
         headline = "WoW Forever Inspect Pipeline Hardening, Progression Fix & Sidebar Polish",
-        summary = "Fixed dashboard sidebar overlap with TacoTip Extras enabled, fixed per-character Progression isolation & debounced gear snapshotting, eliminated hover GearScore popup delay, and hardened Forever inspect/secret-value safety.",
+        summary =
+        "Fixed dashboard sidebar overlap with TacoTip Extras enabled, fixed per-character Progression isolation & debounced gear snapshotting, eliminated hover GearScore popup delay, and hardened Forever inspect/secret-value safety.",
         items = {
             {
                 tag = "FIX",
                 title = "Dashboard Sidebar, Progression & Forever Two-Name Identity",
-                desc = "Fixed bottom utility tabs overlapping Guild/Leaderboard when Extras is loaded, isolated Progression per character with safe legacy migration, preserved Forever FirstName Surname names via RegionalUniqueNamesEnabled(), and added debounced/retried gear snapshotting.",
+                desc =
+                "Fixed bottom utility tabs overlapping Guild/Leaderboard when Extras is loaded, isolated Progression per character with safe legacy migration, preserved Forever FirstName Surname names via RegionalUniqueNamesEnabled(), and added debounced/retried gear snapshotting.",
             },
             {
                 tag = "PERF",
                 title = "Inspect Pipeline & Zero-Delay Hover Popups",
-                desc = "Fixed manual inspect trigger dedup ordering, deduplicated in-flight inspects, protected active inspects from preempted background scans, and bypassed the 0.25s debounce on first GearScore completion.",
+                desc =
+                "Fixed manual inspect trigger dedup ordering, deduplicated in-flight inspects, protected active inspects from preempted background scans, and bypassed the 0.25s debounce on first GearScore completion.",
             },
             {
                 tag = "FIX",
                 title = "Forever Secret-Value & Performance Hardening",
-                desc = "Guarded owner.unit, Forever trait rank reads, lastInspectGUID, cacheUnitData uName, and gearscore.lua unit/class checks against secret values; disarmed MouseAnchor OnUpdate when hidden; and unified shared item-load throttling.",
+                desc =
+                "Guarded owner.unit, Forever trait rank reads, lastInspectGUID, cacheUnitData uName, and gearscore.lua unit/class checks against secret values; disarmed MouseAnchor OnUpdate when hidden; and unified shared item-load throttling.",
             },
         },
     },
@@ -8482,22 +8591,26 @@ local WHATS_NEW_RELEASES = {
         version = "1.2.6",
         date = "2026-12-17",
         headline = "Online Guild Roster (/tt guild) & Enterprise Raid Audit",
-        summary = "Added a lazy, online-only Guild Roster dashboard tab (/tt guild) and upgraded Raid Audit (/tt raid) with subgroup tags, Tier Set counters, armor-type distribution, and consumables checks.",
+        summary =
+        "Added a lazy, online-only Guild Roster dashboard tab (/tt guild) and upgraded Raid Audit (/tt raid) with subgroup tags, Tier Set counters, armor-type distribution, and consumables checks.",
         items = {
             {
                 tag = "FEAT",
                 title = "Online-Only Guild Roster Tab (/tt guild)",
-                desc = "Scans only online guild members without touching Guild UI offline settings, with Forever regional-name safety, Max Level & search filters, Officer Note gating, and Discord export.",
+                desc =
+                "Scans only online guild members without touching Guild UI offline settings, with Forever regional-name safety, Max Level & search filters, Officer Note gating, and Discord export.",
             },
             {
                 tag = "FEAT",
                 title = "Raid Audit: Tier Sets, Subgroups, Armor & Consumables",
-                desc = "Added raid subgroup badges, PUG tags, native C_Item.GetItemSetInfo Tier Set counters, Needs Audit filter, armor distribution, out-of-combat Flask/Food checks, and accurate avg iLvl.",
+                desc =
+                "Added raid subgroup badges, PUG tags, native C_Item.GetItemSetInfo Tier Set counters, Needs Audit filter, armor distribution, out-of-combat Flask/Food checks, and accurate avg iLvl.",
             },
             {
                 tag = "OPT",
                 title = "Cached-Item Skip During Inspect Retries",
-                desc = "LibForeverInspector skips already-cached items via C_Item.IsItemDataCachedByID during incomplete retry pre-warming.",
+                desc =
+                "LibForeverInspector skips already-cached items via C_Item.IsItemDataCachedByID during incomplete retry pre-warming.",
             },
         },
     },
@@ -8505,27 +8618,32 @@ local WHATS_NEW_RELEASES = {
         version = "1.2.5",
         date = "2026-12-16",
         headline = "700,000+ Downloads & Faster Hover Inspect Pipeline",
-        summary = "Active mouseover hovers now preempt background party/raid pre-scans, complete inspect snapshots pre-warm uncached item IDs immediately, and trailing tooltip refreshes wait only the remaining burst window.",
+        summary =
+        "Active mouseover hovers now preempt background party/raid pre-scans, complete inspect snapshots pre-warm uncached item IDs immediately, and trailing tooltip refreshes wait only the remaining burst window.",
         items = {
             {
                 tag = "FEAT",
                 title = "Group & Raid Readiness Audit (/tt raid)",
-                desc = "Added a dedicated Raid Audit dashboard tab with Tank/Healer/DPS KPIs, average GS & iLvl, enhancement readiness, sortable roster, Inspect Missing, and 1-click Discord/Markdown summary export.",
+                desc =
+                "Added a dedicated Raid Audit dashboard tab with Tank/Healer/DPS KPIs, average GS & iLvl, enhancement readiness, sortable roster, Inspect Missing, and 1-click Discord/Markdown summary export.",
             },
             {
                 tag = "FEAT",
                 title = "Guild Filter, Guild-Only Sync & All-Time Peak Badges",
-                desc = "Added a Guild filter pill and Guild-Only P2P sync toggle to the Leaderboard tab, plus All-Time Peak and Realm Percentile badges in Progression.",
+                desc =
+                "Added a Guild filter pill and Guild-Only P2P sync toggle to the Leaderboard tab, plus All-Time Peak and Realm Percentile badges in Progression.",
             },
             {
                 tag = "OPT",
                 title = "0ms Hover Score Fallback, Early Item Pre-Warming & Idle Disarm",
-                desc = "Instant Frame-1 GearScore/iLvl fallback from RankDB while inspects are in flight, early item pre-warming during incomplete retries, raid/party scan preemption, and idle MouseAnchor OnUpdate disarm.",
+                desc =
+                "Instant Frame-1 GearScore/iLvl fallback from RankDB while inspects are in flight, early item pre-warming during incomplete retries, raid/party scan preemption, and idle MouseAnchor OnUpdate disarm.",
             },
             {
                 tag = "OPT",
                 title = "INVENTORY_READY Item Pre-Warming & Remaining-Window Debounce",
-                desc = "Complete inspect snapshots pre-warm uncached item IDs immediately via WarmGearItemDataPaced, and schedulePendingUnitRefresh waits only the remaining burst window.",
+                desc =
+                "Complete inspect snapshots pre-warm uncached item IDs immediately via WarmGearItemDataPaced, and schedulePendingUnitRefresh waits only the remaining burst window.",
             },
             {
                 tag = "MILESTONE",
@@ -8538,12 +8656,14 @@ local WHATS_NEW_RELEASES = {
         version = "1.2.4",
         date = "2026-12-16",
         headline = "Balanced Wide Tooltip Bottom Spacing",
-        summary = "Removed the redundant 4px wide_style bottom padding now that the continuation anchor stays aligned across Show() and OnShow.",
+        summary =
+        "Removed the redundant 4px wide_style bottom padding now that the continuation anchor stays aligned across Show() and OnShow.",
         items = {
             {
                 tag = "FIX",
                 title = "Removed Extra Wide-Style Bottom Space",
-                desc = "Cleared wideBottomPad in wide_style so the bottom border matches Blizzard's native margin and Compact mode without leaving an extra blank gap.",
+                desc =
+                "Cleared wideBottomPad in wide_style so the bottom border matches Blizzard's native margin and Compact mode without leaving an extra blank gap.",
             },
         },
     },
@@ -8551,37 +8671,44 @@ local WHATS_NEW_RELEASES = {
         version = "1.2.3",
         date = "2026-12-15",
         headline = "Crowded-City Network Burst & Inspect Pacing Hardening",
-        summary = "Eliminated duplicate item-load bursts across GearScore, Pawn, and Extras, paced ambient city nameplate scans behind active hovers, and fixed InitInspectFrame and recentCache overhead.",
+        summary =
+        "Eliminated duplicate item-load bursts across GearScore, Pawn, and Extras, paced ambient city nameplate scans behind active hovers, and fixed InitInspectFrame and recentCache overhead.",
         items = {
             {
                 tag = "OPT",
                 title = "Zero-Duplicate 2s Item-Load Cooldown",
-                desc = "Shared a 2.0s per-item warm ledger across GearScore, Pawn, and TacoTip Extras (TacoTip_RequestItemDataThrottled / MarkGearItemsWarmed) and removed redundant INVENTORY_READY warm bursts.",
+                desc =
+                "Shared a 2.0s per-item warm ledger across GearScore, Pawn, and TacoTip Extras (TacoTip_RequestItemDataThrottled / MarkGearItemsWarmed) and removed redundant INVENTORY_READY warm bursts.",
             },
             {
                 tag = "OPT",
                 title = "Crowded-City Inspect Pacing",
-                desc = "LibForeverInspector now gives active hovers/targets a 0.8s grace window and paces ambient nameplate scans at 1.2s (Forever/Retail) without slowing interactive tooltips.",
+                desc =
+                "LibForeverInspector now gives active hovers/targets a 0.8s grace window and paces ambient nameplate scans at 1.2s (Forever/Retail) without slowing interactive tooltips.",
             },
             {
                 tag = "OPT",
                 title = "Adaptive City Scan & Off-Hover Coalescing",
-                desc = "Scales nameplate scan slices in crowded cities (>25/>40 plates), coalesces rapid off-hover GSCallback completions, and skips unchanged leaderboard row redraws.",
+                desc =
+                "Scales nameplate scan slices in crowded cities (>25/>40 plates), coalesces rapid off-hover GSCallback completions, and skips unchanged leaderboard row redraws.",
             },
             {
                 tag = "UI",
                 title = "Leaderboard Tab Rename & Visual Polish",
-                desc = "Renamed the Extras sidebar tab to Leaderboard, modernized the leaderboard search box, added KPI/hover polish, panel hairlines, and a live footer engine status pill.",
+                desc =
+                "Renamed the Extras sidebar tab to Leaderboard, modernized the leaderboard search box, added KPI/hover polish, panel hairlines, and a live footer engine status pill.",
             },
             {
                 tag = "FIX",
                 title = "Wide Tooltip Layout & Rapid Re-Hover Fix",
-                desc = "Restored the wide_style continuation anchor across Show()/OnShow to remove the blank gap below the level line and keep bottom padding balanced, and snapped mid-FadeOut re-hovers back to full opacity.",
+                desc =
+                "Restored the wide_style continuation anchor across Show()/OnShow to remove the blank gap below the level line and keep bottom padding balanced, and snapped mid-FadeOut re-hovers back to full opacity.",
             },
             {
                 tag = "FIX",
                 title = "InitInspectFrame & Recent-Cache Fixes",
-                desc = "Fixed TT:InitInspectFrame returning true from the OnHide hook instead of function exit, and replaced O(N) recentCache table scans with O(1) entry tracking.",
+                desc =
+                "Fixed TT:InitInspectFrame returning true from the OnHide hook instead of function exit, and replaced O(N) recentCache table scans with O(1) entry tracking.",
             },
         },
     },
@@ -8589,17 +8716,20 @@ local WHATS_NEW_RELEASES = {
         version = "1.2.2",
         date = "2026-12-14",
         headline = "Clean Hover Height & Hardened Refresh Debounce",
-        summary = "Removed the blank bottom-padding reserve introduced in v1.2.1 so tooltips fit tightly from the first frame while keeping late item/inspect coalescing smooth and race-free.",
+        summary =
+        "Removed the blank bottom-padding reserve introduced in v1.2.1 so tooltips fit tightly from the first frame while keeping late item/inspect coalescing smooth and race-free.",
         items = {
             {
                 tag = "FIX",
                 title = "No Blank Bottom Gap While Loading",
-                desc = "Dropped the pending-row bottom padding reserve so hovering a player no longer shows an empty gap inside the tooltip border while inspect or item data is in flight.",
+                desc =
+                "Dropped the pending-row bottom padding reserve so hovering a player no longer shows an empty gap inside the tooltip border while inspect or item data is in flight.",
             },
             {
                 tag = "OPT",
                 title = "Hardened Coalesced Late Refreshes",
-                desc = "Active burst timers are reused for the same player instead of cancelled and reallocated per item, cross-GUID timers stay isolated, and hide/fadeout/recycle clears pending refresh state immediately.",
+                desc =
+                "Active burst timers are reused for the same player instead of cancelled and reallocated per item, cross-GUID timers stay isolated, and hide/fadeout/recycle clears pending refresh state immediately.",
             },
         },
     },
@@ -8607,12 +8737,14 @@ local WHATS_NEW_RELEASES = {
         version = "1.2.1",
         date = "2026-12-14",
         headline = "Tooltip Smoothing: Coalesced Late Refreshes",
-        summary = "Bursts of late item-load and inspect completions rebuild once instead of on every arrival (the experimental pending height reserve from this build was removed in v1.2.2).",
+        summary =
+        "Bursts of late item-load and inspect completions rebuild once instead of on every arrival (the experimental pending height reserve from this build was removed in v1.2.2).",
         items = {
             {
                 tag = "FIX",
                 title = "Coalesced Late Refreshes",
-                desc = "Item-load and inspect completions landing in a burst rebuild the tooltip once after a short trailing pause instead of once per arrival. A single completion still renders immediately, exactly as before.",
+                desc =
+                "Item-load and inspect completions landing in a burst rebuild the tooltip once after a short trailing pause instead of once per arrival. A single completion still renders immediately, exactly as before.",
             },
         },
     },
@@ -8620,22 +8752,26 @@ local WHATS_NEW_RELEASES = {
         version = "1.2.0",
         date = "2026-12-13",
         headline = "600,000+ Downloads & Diagnostics Format v4",
-        summary = "Diagnostics now surface hover preemptions, retry-displaced requeues, and queue-overflow drops, and the release package is trimmed of vendored-but-unwired libraries.",
+        summary =
+        "Diagnostics now surface hover preemptions, retry-displaced requeues, and queue-overflow drops, and the release package is trimmed of vendored-but-unwired libraries.",
         items = {
             {
                 tag = "NEW",
                 title = "Diagnostics Surface Inspect Contention",
-                desc = "The /tt diag inspect section now reports hover preemptions of scan inspects and retry-displaced requeues, and queue-overflow drops raise a warning problem (cap 25). Report format bumped to v4; no settings or saved data changed.",
+                desc =
+                "The /tt diag inspect section now reports hover preemptions of scan inspects and retry-displaced requeues, and queue-overflow drops raise a warning problem (cap 25). Report format bumped to v4; no settings or saved data changed.",
             },
             {
                 tag = "UI/UX",
                 title = "600,000+ Downloads Milestone",
-                desc = "Thank you to over 600,000 players — the milestone is now reflected across the dashboard, options, and project pages.",
+                desc =
+                "Thank you to over 600,000 players — the milestone is now reflected across the dashboard, options, and project pages.",
             },
             {
                 tag = "FIX",
                 title = "Leaner Release Package",
-                desc = "The vendored RGX-Framework library and source logo images are excluded from the release archive until they are wired in, keeping the shipped package lean and the linter model accurate.",
+                desc =
+                "The vendored RGX-Framework library and source logo images are excluded from the release archive until they are wired in, keeping the shipped package lean and the linter model accurate.",
             },
         },
     },
@@ -8643,22 +8779,26 @@ local WHATS_NEW_RELEASES = {
         version = "1.1.9",
         date = "2026-12-12",
         headline = "Two-Column Dashboard Toggle Grids & Clearer Section Headers",
-        summary = "Toggle-only sections now lay out in two columns so tabs are far shorter to scan, every scroll tab's sections carry prominent lime headers, and search packs grid matches two-per-row while filtering.",
+        summary =
+        "Toggle-only sections now lay out in two columns so tabs are far shorter to scan, every scroll tab's sections carry prominent lime headers, and search packs grid matches two-per-row while filtering.",
         items = {
             {
                 tag = "UI/UX",
                 title = "Two-Column Toggle Grids",
-                desc = "Unit Content, Character & Inspect, and the toggle groups in General, Appearance & Bars, Portrait & Icons, Positioning, and Progression now use paired half-width pill toggles (43 toggles) instead of one full-width card per row. Settings, callbacks, and search behavior are unchanged.",
+                desc =
+                "Unit Content, Character & Inspect, and the toggle groups in General, Appearance & Bars, Portrait & Icons, Positioning, and Progression now use paired half-width pill toggles (43 toggles) instead of one full-width card per row. Settings, callbacks, and search behavior are unchanged.",
             },
             {
                 tag = "UI/UX",
                 title = "Prominent Section Headers Everywhere",
-                desc = "Section headers gained a full-width lime presence band and stronger type, plus the missing Theme Presets (Appearance & Bars) and Mouse Cursor Anchoring (Positioning) group headers, so each tab's groups read at a glance.",
+                desc =
+                "Section headers gained a full-width lime presence band and stronger type, plus the missing Theme Presets (Appearance & Bars) and Mouse Cursor Anchoring (Positioning) group headers, so each tab's groups read at a glance.",
             },
             {
                 tag = "FIX",
                 title = "Search Reflow Knows the Grid",
-                desc = "Dashboard search now packs matching grid toggles two per row and restores exact grid positions when the query clears; fixed a harness blind spot where the search pin never actually executed.",
+                desc =
+                "Dashboard search now packs matching grid toggles two per row and restores exact grid positions when the query clears; fixed a harness blind spot where the search pin never actually executed.",
             },
         },
     },
@@ -8666,32 +8806,38 @@ local WHATS_NEW_RELEASES = {
         version = "1.1.8",
         date = "2026-12-11",
         headline = "Enterprise Obsidian & Lime Neon Dashboard + Interactive Widgets",
-        summary = "Complete visual and UX overhaul of the /tt Dashboard with electric lime neon accents, custom progress-bar sliders, flat scrollbars, LibAnimate transitions, and this first-login What's New dialog.",
+        summary =
+        "Complete visual and UX overhaul of the /tt Dashboard with electric lime neon accents, custom progress-bar sliders, flat scrollbars, LibAnimate transitions, and this first-login What's New dialog.",
         items = {
             {
                 tag = "UI/UX",
                 title = "Obsidian & Electric Lime Neon Theme",
-                desc = "Unified DASH_THEME around deep obsidian surfaces and #a8ff28 electric lime accents with a 2px header glow strip, active lime sidebar bars, lime section rules, flat search input, and a new Neon Lime tooltip preset.",
+                desc =
+                "Unified DASH_THEME around deep obsidian surfaces and #a8ff28 electric lime accents with a 2px header glow strip, active lime sidebar bars, lime section rules, flat search input, and a new Neon Lime tooltip preset.",
             },
             {
                 tag = "NEW",
                 title = "Progress-Bar Sliders with Inline Editing",
-                desc = "Replaced Blizzard OptionsSliderTemplate with custom lime StatusBar sliders featuring drag + wheel stepping (Shift for 5x), clickable numeric EditBox input, modified-from-default dots, and right-click reset.",
+                desc =
+                "Replaced Blizzard OptionsSliderTemplate with custom lime StatusBar sliders featuring drag + wheel stepping (Shift for 5x), clickable numeric EditBox input, modified-from-default dots, and right-click reset.",
             },
             {
                 tag = "UI/UX",
                 title = "Custom Flat Scrollbars, Animated Toggles & Pinned Preview",
-                desc = "Added a custom 6px flat scrollbar with lime drag thumb, CreateAnimationGroup pill toggle slides, connected segmented controls, Shift-click 1px offset nudging, and a pinned Live Tooltip Preview on Appearance & Bars.",
+                desc =
+                "Added a custom 6px flat scrollbar with lime drag thumb, CreateAnimationGroup pill toggle slides, connected segmented controls, Shift-click 1px offset nudging, and a pinned Live Tooltip Preview on Appearance & Bars.",
             },
             {
                 tag = "NEW",
                 title = "LibAnimate Engine & First-Login What's New Dialog",
-                desc = "Hardened and integrated LibAnimate for smooth dashboard/modal transitions, plus this version-aware changelog popup (/tt changelog) with version history tabs.",
+                desc =
+                "Hardened and integrated LibAnimate for smooth dashboard/modal transitions, plus this version-aware changelog popup (/tt changelog) with version history tabs.",
             },
             {
                 tag = "FIX",
                 title = "Extras Lease Badge, Header Bar & Color Reset Fixes",
-                desc = "Added [MANAGED BY EXTRAS] badge on Show Player GearScore when TacoTip Extras owns the tooltip line, elevated header progress stage labels above the fill cursor, fixed createFlatColorRow Reset, and debounced search.",
+                desc =
+                "Added [MANAGED BY EXTRAS] badge on Show Player GearScore when TacoTip Extras owns the tooltip line, elevated header progress stage labels above the fill cursor, fixed createFlatColorRow Reset, and debounced search.",
             },
         },
     },
@@ -8699,22 +8845,26 @@ local WHATS_NEW_RELEASES = {
         version = "1.1.7",
         date = "2026-12-10",
         headline = "500,000+ Downloads, Modular dashboard.lua & Pixel-Perfect Scaling",
-        summary = "Extracted the standalone /tt dashboard into dashboard.lua, expanded the window to 1120x680, fixed the header GearScore progress bar, and added physical pixel-grid snapping.",
+        summary =
+        "Extracted the standalone /tt dashboard into dashboard.lua, expanded the window to 1120x680, fixed the header GearScore progress bar, and added physical pixel-grid snapping.",
         items = {
             {
                 tag = "NEW",
                 title = "Expanded 1120x680 Dashboard & Modular Architecture",
-                desc = "Separated dashboard.lua from options.lua, widened cards to 864px with 12-row Leaderboard and 8-row Progression Chronicle.",
+                desc =
+                "Separated dashboard.lua from options.lua, widened cards to 864px with 12-row Leaderboard and 8-row Progression Chronicle.",
             },
             {
                 tag = "UI/UX",
                 title = "Physical Pixel-Grid Snapping",
-                desc = "Added TT:GetPixelSize / TT:SnapToPixel / TT:SnapBackdropToPixelGrid across borders, 3:4 portraits, mouse anchor, and scale/display events.",
+                desc =
+                "Added TT:GetPixelSize / TT:SnapToPixel / TT:SnapBackdropToPixelGrid across borders, 3:4 portraits, mouse anchor, and scale/display events.",
             },
             {
                 tag = "FIX",
                 title = "Header GearScore Progress Bar & BigBorder Default",
-                desc = "Fixed header progress bar layout/refresh timing and set Tooltip-BigBorder.blp (12px) as the default tooltip border.",
+                desc =
+                "Fixed header progress bar layout/refresh timing and set Tooltip-BigBorder.blp (12px) as the default tooltip border.",
             },
         },
     },
@@ -8722,17 +8872,20 @@ local WHATS_NEW_RELEASES = {
         version = "1.1.6",
         date = "2026-12-09",
         headline = "Unified Tooltip Backdrop, Adjustable Inset & Live Preview",
-        summary = "Replaced the NineSlice border overlay with a single BackdropTemplate frame behind tooltip text, enabling custom backgrounds, independent alphas, and theme presets.",
+        summary =
+        "Replaced the NineSlice border overlay with a single BackdropTemplate frame behind tooltip text, enabling custom backgrounds, independent alphas, and theme presets.",
         items = {
             {
                 tag = "UI/UX",
                 title = "Single Clean Border & Custom Backdrops",
-                desc = "Suppressed native NineSlice cleanly while preserving native Forever loot tooltips, and shipped 7 bundled Media/Background/*.tga textures.",
+                desc =
+                "Suppressed native NineSlice cleanly while preserving native Forever loot tooltips, and shipped 7 bundled Media/Background/*.tga textures.",
             },
             {
                 tag = "NEW",
                 title = "Border/Backdrop Inset & Theme Presets",
-                desc = "Added -16 to +16 px border inset slider, borderless mode, and Classic/Minimal/Glass/Storm Gold/Class Glow presets.",
+                desc =
+                "Added -16 to +16 px border inset slider, borderless mode, and Classic/Minimal/Glass/Storm Gold/Class Glow presets.",
             },
         },
     },
@@ -8853,7 +9006,8 @@ local function createWhatsNewPopup()
             btn:SetFlatColors(active and DASH_THEME.cardActiveBg or DASH_THEME.cardBg,
                 active and DASH_THEME.borderAccent or DASH_THEME.borderSubtle)
             if (btn.text) then
-                btn.text:SetText((active and "|cffa8ff28" or "|cffb0b8c4") .. "v" .. WHATS_NEW_RELEASES[bIdx].version .. "|r")
+                btn.text:SetText((active and "|cffa8ff28" or "|cffb0b8c4") ..
+                "v" .. WHATS_NEW_RELEASES[bIdx].version .. "|r")
             end
         end
 
@@ -9024,4 +9178,3 @@ function TT:ToggleStandaloneDashboard()
         TT:ShowStandaloneDashboard()
     end
 end
-

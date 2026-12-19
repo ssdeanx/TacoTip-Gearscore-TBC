@@ -1541,7 +1541,9 @@ local SELF_STAT_MAX_CATEGORIES = 64
 local SELF_STAT_MAX_PER_CATEGORY = 512
 local SELF_STAT_MAX_TOTAL = 600
 local SELF_CAPTURE_INTERVAL_SECONDS = 10
-local SELF_STATS_INTERVAL_SECONDS = 60
+local SELF_STATS_INTERVAL_SECONDS = 180
+---@type table<number, string>
+local cachedSelfStatNames = {}
 
 local function selfPlainFiniteNumber(v)
     if type(v) ~= "number" or isSecretValue(v) then
@@ -1671,12 +1673,18 @@ local function captureSelfStatistics()
                             totalSeen = totalSeen + 1
                             -- Name first: kept even for text-valued stats.
                             if statNames[idNum] == nil then
-                                local okInfo, _, statName =
-                                    pcall(getAchievementInfo, idNum)
-                                if okInfo then
-                                    local cleanName = cleanSelfStatName(statName)
-                                    if cleanName then
-                                        statNames[idNum] = cleanName
+                                local cachedName = cachedSelfStatNames[idNum]
+                                if type(cachedName) == "string" then
+                                    statNames[idNum] = cachedName
+                                elseif cachedName == nil then
+                                    local okInfo, _, statName =
+                                        pcall(getAchievementInfo, idNum)
+                                    if okInfo then
+                                        local cleanName = cleanSelfStatName(statName)
+                                        if cleanName then
+                                            cachedSelfStatNames[idNum] = cleanName
+                                            statNames[idNum] = cleanName
+                                        end
                                     end
                                 end
                             end

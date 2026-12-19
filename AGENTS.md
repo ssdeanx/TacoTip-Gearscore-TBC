@@ -5,7 +5,7 @@ edit. this file is an index, not a second copy.
 
 ## what this repo is
 
-two addons, one repo: **TacoTip** (root, v1.2.7) and **TacoTip Extras**
+two addons, one repo: **TacoTip** (root, v1.2.8) and **TacoTip Extras**
 (`TacoTip_Extras/`, v1.4.8), for five client families (era 11509, tbc
 20506, titanforge 38002, forever 16001, retail 120105 / 120107).
 both READMEs carry a pending in-game verification status. the root doubles
@@ -73,7 +73,7 @@ the five clients are two API worlds. never cross them.
   (`ChatFrameEditBox.lua:85`). **Always gate two-name handling strictly on
   `RegionalUniqueNamesEnabled() == true`** (never assume from `isForever` alone
   when the global is absent/false). On Forever, `GetRealmName()` returns `""`
-  and there are four ruleset servers per region (PvE, RPPvE, PvP, RPPvP);
+  and there are five ruleset servers per region (PvE, RPPvE, PvP, RPPvP, and upcoming Hardcore);
   `RankDB` separates them via `Realm-<serverID>` from `GetRealmID()`
   (`ConnectionDocumentation.lua:60-68`) or `UnitGUID("player")`
   (`^Player%-(%d+)%-`), cached per session in `lastForeverRealmKey`.

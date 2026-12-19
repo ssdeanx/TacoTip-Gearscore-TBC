@@ -2,7 +2,7 @@
 
 <p style="text-align:center;">![tbc-ss1](https://media.forgecdn.net/attachments/2178/795/1-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-700,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.2.7-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-700,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.2.8-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
 <p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![wowlua_ls Clean](<https://img.shields.io/badge/Quality-0 Errors-success?style=flat-square&logo=checkmarx&logoColor=white>) ![Automated harness 82/82 (offline pins, not in-game verification)](<https://img.shields.io/badge/Verification-82/82 Automated Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
@@ -74,7 +74,18 @@
 
 ***
 
-## <span style="color:#a8ff28">What's New in v1.2.7</span>
+## <span style="color:#a8ff28">What's New in v1.2.8</span>
+
+_Current build status: offline verification gates passed (82/82 Lua 5.1 harness invocations, 0 warnings across main TacoTip + `LibForeverInspector`); in-game verification pending._
+
+⚡ **<span style="color:#a8ff28">WoW Forever Regional Name Gate, `firstName-realm` Progression Migration &amp; Extras CPU Fix (`dashboard.lua`, `progression.lua`):</span>**
+* **Regional Name Gate (`dashboard.lua`):** `dashIsForeverRegionalNames()` strictly gates two-name handling on `RegionalUniqueNamesEnabled() == true` (returning `false` when `false`, absent, or errored).
+* **Nonempty-Realm `firstName-realm` Migration (`progression.lua`):** `TT:GetPlayerProgression()` falls through to `firstName .. "-" .. realm` and bare `firstName` whenever no earlier candidate was accepted (including after a rejected full-name candidate), and enforces strict `charGUID` ownership (gear-snapshot matching allowed only when `charGUID == nil`).
+* **Companion TacoTip Extras v1.4.8:** Eliminates 10%+ normal-gameplay CPU spikes via O(1) `RankBrowser` counts, O(N) cold `RankDB.GetTopRecords`, non-unit `Tooltips` poll disarm, cached `Scanner` achievement stat names, `15s` combat-exit seed cooldown, and `RankSync` `syncSession.active` idle-refresh guarding.
+
+### Included from v1.2.7
+
+### What's New in v1.2.7
 
 _Current build status: offline verification gates passed (82/82 Lua 5.1 harness invocations, 0 warnings across main TacoTip + `LibForeverInspector`); in-game verification pending._
 
@@ -337,6 +348,6 @@ Full attribution and license notices are available in [THIRD\_PARTY\_NOTICES.md]
 
 <!--
 release-metadata (verified by Tools/verify_release.sh --worktree)
-version: 1.2.7
+version: 1.2.8
 linter: wowlua_ls check . — 0 errors, 6 warnings (0 in main TacoTip + LibForeverInspector; 6 unused-function warnings in TacoTip_Extras runtime files)
 -->

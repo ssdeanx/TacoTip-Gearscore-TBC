@@ -1581,7 +1581,7 @@ local function lazyRebuildThreshold(total)
     if n <= 5000 then
         return LAZY_REBUILD_DIRTY_BATCH
     end
-    return math.min(250, math.max(LAZY_REBUILD_DIRTY_BATCH, math.floor(n / 200)))
+    return math.min(1000, math.max(LAZY_REBUILD_DIRTY_BATCH, math.floor(n / 50)))
 end
 
 local function scheduleIdleRebuild(realmKey, total)
@@ -1592,7 +1592,7 @@ local function scheduleIdleRebuild(realmKey, total)
     if type(cTimer) ~= "table" or type(cTimer.After) ~= "function" then
         return
     end
-    local delay = (tonumber(total) or 0) > 10000 and 12.0 or 5.0
+    local delay = (tonumber(total) or 0) > 10000 and 30.0 or 5.0
     dirtyRebuildScheduled[realmKey] = true
     pcall(cTimer.After, delay, function()
         dirtyRebuildScheduled[realmKey] = false
@@ -1694,7 +1694,7 @@ function RankDB.GetTopRecords(limit, realm)
     end
     local db, realmKey = getDB(realm)
     local cachedIdx = cachedIndices[realmKey]
-    if dirtyFlags[realmKey] and cachedIdx and (cachedIdx.total or 0) > LARGE_REALM_THRESHOLD then
+    if cachedIdx and (not dirtyFlags[realmKey] or (cachedIdx.total or 0) > LARGE_REALM_THRESHOLD) then
         local allList = cachedIdx.all or {}
         local top = {}
         for index = 1, #allList do
@@ -1708,12 +1708,21 @@ function RankDB.GetTopRecords(limit, realm)
         end
         return top
     end
-    local list = RankDB.GetLeaderboard(realm, "All", "ALL", nil)
+    local now = GetServerTime and GetServerTime() or 0
+    local cutoff = now > MAX_AGE_SECONDS and (now - MAX_AGE_SECONDS) or 0
     local top = {}
-    for index = 1, math.min(count, #(list or {})) do
-        local entry = list[index]
-        if type(entry) == "table" then
-            top[#top + 1] = entry
+    for _, entry in pairs(db) do
+        if type(entry) == "table" and type(entry.gs) == "number" and (entry.timestamp or 0) >= cutoff then
+            if #top < count or sortComparator(entry, top[#top]) then
+                local pos = #top + 1
+                while pos > 1 and sortComparator(entry, top[pos - 1]) do
+                    pos = pos - 1
+                end
+                table.insert(top, pos, entry)
+                if #top > count then
+                    top[count + 1] = nil
+                end
+            end
         end
     end
     return top
