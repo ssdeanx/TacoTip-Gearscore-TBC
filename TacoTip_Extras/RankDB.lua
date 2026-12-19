@@ -2755,6 +2755,25 @@ function RankDB.GetCachedRealmRowCount(realm)
     return 0
 end
 
+-- Exact count of rows eligible under GetLeaderboard's 60-day expiration rule
+-- without sorting or mutating cachedIndices. O(1) when cachedIndices is clean.
+function RankDB.GetEligibleRowCount(realm)
+    local db, realmKey = getDB(realm)
+    local idx = cachedIndices[realmKey]
+    if type(idx) == "table" and not dirtyFlags[realmKey] and type(idx.total) == "number" then
+        return idx.total
+    end
+    local now = GetServerTime and GetServerTime() or 0
+    local cutoff = now > MAX_AGE_SECONDS and (now - MAX_AGE_SECONDS) or 0
+    local eligible = 0
+    for _, entry in pairs(db) do
+        if type(entry) == "table" and type(entry.gs) == "number" and (entry.timestamp or 0) >= cutoff then
+            eligible = eligible + 1
+        end
+    end
+    return eligible
+end
+
 function RankDB.GetMemoryStats()
     local trackedRealms = 0
     local totalRows = 0

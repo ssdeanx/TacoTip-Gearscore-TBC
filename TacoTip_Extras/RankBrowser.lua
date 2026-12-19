@@ -284,6 +284,8 @@ local searchFlushPending = false
 -- index-based handler is the exact bug the click handler avoids) plus the last
 -- rendered view it is anchored against.
 local lastView = {}
+---@type table<string, number>?
+local lastGsRanks = nil
 local focusedEntry = nil
 
 -- ---------------------------------------------------------------------------
@@ -1360,8 +1362,8 @@ local function announceScanComplete()
         local total = 0
         local db = namespace.RankDB
         if type(db) == "table" then
-            if type(db.GetCachedRealmRowCount) == "function" then
-                total = tonumber(db.GetCachedRealmRowCount()) or 0
+            if type(db.GetEligibleRowCount) == "function" then
+                total = tonumber(db.GetEligibleRowCount()) or 0
             elseif type(db.GetLeaderboard) == "function" then
                 local _, count = db.GetLeaderboard(nil, "All", "ALL", "")
                 total = tonumber(count) or 0
@@ -1408,8 +1410,8 @@ function RankBrowser.AnnounceSyncReceived(count)
     local total = 0
     local db = namespace.RankDB
     if type(db) == "table" then
-        if type(db.GetCachedRealmRowCount) == "function" then
-            total = tonumber(db.GetCachedRealmRowCount()) or 0
+        if type(db.GetEligibleRowCount) == "function" then
+            total = tonumber(db.GetEligibleRowCount()) or 0
         elseif type(db.GetLeaderboard) == "function" then
             local _, c = db.GetLeaderboard(nil, "All", "ALL", "")
             total = tonumber(c) or 0
@@ -2253,6 +2255,48 @@ function RankBrowser.IsShown()
     return (rankFrame and type(rankFrame.IsShown) == "function" and rankFrame:IsShown()) == true
 end
 
+local function renderVisibleRows()
+    if not rankFrame or not rankFrame:IsShown() then return end
+    if type(lastView) ~= "table" then
+        RankBrowser.UpdateUI()
+        return
+    end
+    local view = lastView
+    local totalCount = #view
+    local scrollFrame = rankFrame.scrollFrame
+    local maxOffset = getMaxOffset(totalCount)
+    local offset = 0
+    if scrollFrame and type(_G.FauxScrollFrame_GetOffset) == "function" then
+        offset = _G.FauxScrollFrame_GetOffset(scrollFrame)
+    elseif scrollFrame and type(scrollFrame.offset) == "number" then
+        offset = scrollFrame.offset
+    end
+    offset = math.min(math.max(0, offset), maxOffset)
+    if scrollFrame and type(_G.FauxScrollFrame_Update) == "function" then
+        _G.FauxScrollFrame_Update(scrollFrame, totalCount, NUM_ROWS, rowHeight())
+    end
+    local myGUID = getPlayerGUID()
+    local gsRanks = lastGsRanks
+    for i = 1, NUM_ROWS do
+        local index = offset + i
+        local row = rowFrames[i]
+        if row then
+            local entry = view[index]
+            if entry then
+                renderRow(row, entry, index, gsRanks and gsRanks[entry.guid] or index, myGUID)
+            else
+                row.isPlayer = false
+                row.focused = false
+                row.entry = nil
+                row:Hide()
+            end
+        end
+    end
+    refreshFocusFlags()
+end
+
+RankBrowser.RenderVisibleRows = renderVisibleRows
+
 function RankBrowser.UpdateUI()
     if not rankFrame or not rankFrame:IsShown() then return end
 
@@ -2354,16 +2398,6 @@ function RankBrowser.UpdateUI()
             setFooterNotice(L["LB_NOT_ESTABLISHED"] or "Not ranked yet")
         end
         scrollToOffset(scrollFrame, offset)
-    else
-        offset = 0
-        if scrollFrame and type(_G.FauxScrollFrame_GetOffset) == "function" then
-            offset = _G.FauxScrollFrame_GetOffset(scrollFrame)
-        end
-        offset = math.min(math.max(0, offset), maxOffset)
-    end
-
-    if scrollFrame and type(_G.FauxScrollFrame_Update) == "function" then
-        _G.FauxScrollFrame_Update(scrollFrame, totalCount, NUM_ROWS, rowHeight())
     end
 
     local myGUID = getPlayerGUID()
@@ -2372,6 +2406,7 @@ function RankBrowser.UpdateUI()
     -- and a re-sort re-anchors the focused ENTRY by guid (or clears it when
     -- the entry left the view) -- never a stale row index.
     lastView = view
+    lastGsRanks = gsRanks
     if focusedEntry then
         local found = nil
         for i = 1, #view do
@@ -2383,22 +2418,7 @@ function RankBrowser.UpdateUI()
         focusedEntry = found
     end
 
-    for i = 1, NUM_ROWS do
-        local index = offset + i
-        local row = rowFrames[i]
-        if row then
-            local entry = view[index]
-            if entry then
-                renderRow(row, entry, index, gsRanks and gsRanks[entry.guid] or index, myGUID)
-            else
-                row.isPlayer = false
-                row.focused = false
-                row.entry = nil
-                row:Hide()
-            end
-        end
-    end
-    refreshFocusFlags()
+    renderVisibleRows()
 
     -- State line under the list. First-run and no-match are different stories
     -- and now say different things; a database holding only the player gets
@@ -3070,7 +3090,7 @@ function RankBrowser.CreateUI()
     sf:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -40, tableBottom())
     sf:SetScript("OnVerticalScroll", function(self, ofs)
         if type(g.FauxScrollFrame_OnVerticalScroll) == "function" then
-            g.FauxScrollFrame_OnVerticalScroll(self, ofs, rowHeight(), RankBrowser.UpdateUI)
+            g.FauxScrollFrame_OnVerticalScroll(self, ofs, rowHeight(), RankBrowser.RenderVisibleRows)
         end
     end)
     f.scrollFrame = sf

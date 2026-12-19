@@ -1371,8 +1371,10 @@ end
 local INSPECT_BROADCAST_DEDUP_SECONDS = 300
 local INSPECT_BROADCAST_DEDUP_MAX = 500
 local LIVE_REFRESH_COALESCE_SECONDS = 0.20
-local LIVE_REFRESH_COALESCE_LARGE_SECONDS = 2.50
+local LIVE_REFRESH_COALESCE_LARGE_SECONDS = 8.00
+local LIVE_REFRESH_COALESCE_MEGA_SECONDS = 20.00
 local LIVE_REFRESH_LARGE_REALM_THRESHOLD = 500
+local LIVE_REFRESH_MEGA_REALM_THRESHOLD = 10000
 local DEFERRED_INSPECT_INTERVAL = 2.0
 local DEFERRED_INSPECT_CAP = 16
 local recentInspectBroadcasts = {}
@@ -1430,8 +1432,12 @@ local function scheduleLiveLeaderboardRefresh()
         local db = namespace.RankDB
         if type(db) == "table" and type(db.GetCachedRealmRowCount) == "function" then
             local okCnt, rowCount = pcall(db.GetCachedRealmRowCount)
-            if okCnt and type(rowCount) == "number" and rowCount > LIVE_REFRESH_LARGE_REALM_THRESHOLD then
-                delay = LIVE_REFRESH_COALESCE_LARGE_SECONDS
+            if okCnt and type(rowCount) == "number" then
+                if rowCount > LIVE_REFRESH_MEGA_REALM_THRESHOLD then
+                    delay = LIVE_REFRESH_COALESCE_MEGA_SECONDS
+                elseif rowCount > LIVE_REFRESH_LARGE_REALM_THRESHOLD then
+                    delay = LIVE_REFRESH_COALESCE_LARGE_SECONDS
+                end
             end
         end
         pcall(cTimer.After, delay, function()

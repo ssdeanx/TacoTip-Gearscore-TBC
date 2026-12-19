@@ -1474,8 +1474,15 @@ local function buildDashboardLeaderboard(parent, frame, cardWidth, helpers)
         -- paths, so the KPI total needs an unfiltered call when filtered.
         local totalAll = viewTotal
         if (currentTab ~= "all" or currentClassFilter ~= "ALL" or searchQuery ~= "") then
-            local _, unfilteredTotal = rankDB.GetLeaderboard(nil, "all", "ALL", "", nil)
-            totalAll = tonumber(unfilteredTotal) or viewTotal
+            if (type(rankDB.GetEligibleRowCount) == "function") then
+                local okCnt, eligCnt = pcall(rankDB.GetEligibleRowCount)
+                if (okCnt and type(eligCnt) == "number") then
+                    totalAll = eligCnt
+                end
+            else
+                local _, unfilteredTotal = rankDB.GetLeaderboard(nil, "all", "ALL", "", nil)
+                totalAll = tonumber(unfilteredTotal) or viewTotal
+            end
         end
 
         viewBestGS = 1
@@ -8543,10 +8550,10 @@ end
 local whatsNewFrame
 local WHATS_NEW_RELEASES = {
     {
-        version = "1.2.8",
+        version = "1.2.9",
         date = "2026-12-19",
-        headline = "WoW Forever Regional Name Gate & Progression Migration + Extras CPU Fix",
-        summary = "Kept dashIsForeverRegionalNames() strictly gated on RegionalUniqueNamesEnabled() == true, hardened nonempty-realm firstName-realm progression migration (including fall-through after a rejected full-name candidate), and shipped alongside TacoTip Extras v1.4.8's CPU spike elimination.",
+        headline = "WoW Forever Regional Name Gate, Progression & Dashboard Lag Fix + Extras v1.4.9",
+        summary = "Kept dashIsForeverRegionalNames() strictly gated on RegionalUniqueNamesEnabled() == true, hardened nonempty-realm firstName-realm progression migration (including fall-through after a rejected full-name candidate), eliminated duplicate filtered GetLeaderboard calls in dashboard Leaderboard KPIs, and shipped alongside TacoTip Extras v1.4.9's CPU & open-UI lag elimination.",
         items = {
             {
                 tag = "FIX",
@@ -8555,8 +8562,8 @@ local WHATS_NEW_RELEASES = {
             },
             {
                 tag = "PERF",
-                title = "TacoTip Extras v1.4.8 CPU Spike Elimination",
-                desc = "Eliminated 10%+ CPU spikes in companion TacoTip Extras via O(1) RankBrowser row counts, O(N) cold GetTopRecords top-K scans, non-unit OnUpdate poll disarm, cached SelfProfile stat names, 15s combat-exit seed cooldown, and syncSession.active refresh guarding.",
+                title = "TacoTip Extras v1.4.9 CPU & Open-UI Lag Elimination",
+                desc = "Eliminated 10%+ CPU spikes and open-dashboard/leaderboard lag via 60-day-eligible O(1) RankDB.GetEligibleRowCount(), O(16) RankBrowser scrolling, O(N) cold GetTopRecords top-K scans, non-unit OnUpdate poll disarm, cached SelfProfile stat names, 15s combat-exit seed cooldown, and 20s mega-realm live-refresh pacing.",
             },
         },
     },

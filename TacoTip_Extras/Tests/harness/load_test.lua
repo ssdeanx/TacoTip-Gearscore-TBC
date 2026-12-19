@@ -1211,7 +1211,8 @@ local function baseEnv()
             end
             return true
         end,
-        NewTicker = function() return { Cancel = noop } end,
+        NewTicker =
+            function() return { Cancel = noop } end,
     }
     REALG.hooksecurefunc = function(target, method)
         HOOK_LOG[#HOOK_LOG + 1] = "secure:" .. tostring(method or target)
@@ -1930,8 +1931,8 @@ end
 check(REALG.io.open(ROOT .. "/" .. ADDON_NAME .. ".toc", "r") ~= nil,
     "TOC filename equals add-on folder name",
     "WoW requires it; a mismatch means the add-on never loads at all")
-check(tocMeta.Version == "1.4.8",
-    "TOC ## Version is 1.4.8", "got " .. tostring(tocMeta.Version))
+check(tocMeta.Version == "1.4.9",
+    "TOC ## Version is 1.4.9", "got " .. tostring(tocMeta.Version))
 check(tocMeta.Dependencies == "TacoTip",
     "TOC ## Dependencies is TacoTip", "got " .. tostring(tocMeta.Dependencies))
 check(tocMeta.SavedVariables == "TacoTipExtrasDB",
@@ -5589,17 +5590,49 @@ do
 
     -- Populate remaining players
     RankDB.StoreRecord(
-    { guid = "Player-1-002", name = "Uther", faction = "Alliance", class = "PALADIN", gs = 5200, ilvl = 150, timestamp =
-    testNow - 100 }, testRealm)
+        {
+            guid = "Player-1-002",
+            name = "Uther",
+            faction = "Alliance",
+            class = "PALADIN",
+            gs = 5200,
+            ilvl = 150,
+            timestamp =
+                testNow - 100
+        }, testRealm)
     RankDB.StoreRecord(
-    { guid = "Player-1-003", name = "Thrall", faction = "Horde", class = "SHAMAN", gs = 5100, ilvl = 148, timestamp =
-    testNow - 100 }, testRealm)
+        {
+            guid = "Player-1-003",
+            name = "Thrall",
+            faction = "Horde",
+            class = "SHAMAN",
+            gs = 5100,
+            ilvl = 148,
+            timestamp =
+                testNow - 100
+        }, testRealm)
     RankDB.StoreRecord(
-    { guid = "Player-1-004", name = "Sylvanas", faction = "Horde", class = "HUNTER", gs = 5300, ilvl = 155, timestamp =
-    testNow - 100 }, testRealm)
+        {
+            guid = "Player-1-004",
+            name = "Sylvanas",
+            faction = "Horde",
+            class = "HUNTER",
+            gs = 5300,
+            ilvl = 155,
+            timestamp =
+                testNow - 100
+        }, testRealm)
     RankDB.StoreRecord(
-    { guid = "Player-1-005", name = "Jaina", faction = "Alliance", class = "MAGE", gs = 4900, ilvl = 145, timestamp =
-    testNow - 100 }, testRealm)
+        {
+            guid = "Player-1-005",
+            name = "Jaina",
+            faction = "Alliance",
+            class = "MAGE",
+            gs = 4900,
+            ilvl = 145,
+            timestamp =
+                testNow - 100
+        }, testRealm)
 
     local allLeaderboard, allCount = RankDB.GetLeaderboard(testRealm, "all")
     check(allCount == 5, "RankDB.GetLeaderboard('all') returns all 5 players", "got " .. tostring(allCount))
@@ -6279,7 +6312,7 @@ do
         isolationSweep()
         setSendResult(3)
         RankSync.Enqueue("Q;backoff1", "GUILD")
-        drainSends()                            -- the one refused attempt; item stays at the head
+        drainSends()                                -- the one refused attempt; item stays at the head
         setSendResult(0)
         RankSync.Enqueue(";-backoffprobe", "GUILD") -- SAME clock: no tick()
         local backoffImmediate = drain()
@@ -7652,14 +7685,35 @@ do
         end
 
         RankDB.StoreRecord(
-        { guid = "Player-21-A1", name = "StaleA", faction = "Horde", class = "WARRIOR", gs = 1000, timestamp = testNow -
-        70 * DAY }, "PruneA")
+            {
+                guid = "Player-21-A1",
+                name = "StaleA",
+                faction = "Horde",
+                class = "WARRIOR",
+                gs = 1000,
+                timestamp = testNow -
+                    70 * DAY
+            }, "PruneA")
         RankDB.StoreRecord(
-        { guid = "Player-21-A2", name = "FreshA", faction = "Horde", class = "WARRIOR", gs = 1500, timestamp = testNow -
-        10 * DAY }, "PruneA")
+            {
+                guid = "Player-21-A2",
+                name = "FreshA",
+                faction = "Horde",
+                class = "WARRIOR",
+                gs = 1500,
+                timestamp = testNow -
+                    10 * DAY
+            }, "PruneA")
         RankDB.StoreRecord(
-        { guid = "Player-21-B1", name = "Doomed", faction = "Horde", class = "WARRIOR", gs = 1000, timestamp = testNow -
-        70 * DAY }, "PruneB")
+            {
+                guid = "Player-21-B1",
+                name = "Doomed",
+                faction = "Horde",
+                class = "WARRIOR",
+                gs = 1000,
+                timestamp = testNow -
+                    70 * DAY
+            }, "PruneB")
 
         fireEvent("PLAYER_ENTERING_WORLD")
 
@@ -7678,8 +7732,15 @@ do
         -- Once per session: a second PLAYER_ENTERING_WORLD must not re-walk the
         -- database -- the arm is set by the first callback that actually runs.
         RankDB.StoreRecord(
-        { guid = "Player-21-C1", name = "Late", faction = "Horde", class = "WARRIOR", gs = 1000, timestamp = testNow -
-        70 * DAY }, "PruneC")
+            {
+                guid = "Player-21-C1",
+                name = "Late",
+                faction = "Horde",
+                class = "WARRIOR",
+                gs = 1000,
+                timestamp = testNow -
+                    70 * DAY
+            }, "PruneC")
         fireEvent("PLAYER_ENTERING_WORLD")
         check(type(RankDB.GetRecord("Player-21-C1", "PruneC")) == "table",
             "Stage2: the login prune runs once per session (second event does not re-prune)",
@@ -7727,8 +7788,15 @@ do
         end
 
         RankDB.StoreRecord(
-        { guid = "Player-31-J1", name = "NewOne", faction = "Alliance", class = "MAGE", gs = 9000, timestamp = testNow -
-        6 * DAY }, capRealm)
+            {
+                guid = "Player-31-J1",
+                name = "NewOne",
+                faction = "Alliance",
+                class = "MAGE",
+                gs = 9000,
+                timestamp = testNow -
+                    6 * DAY
+            }, capRealm)
         check(RankDB.GetRecord("Player-31-0", capRealm) == nil,
             "Stage2: crossing the cap evicts exactly the oldest timestamped row",
             "row0=" .. tostring(RankDB.GetRecord("Player-31-0", capRealm)))
@@ -7782,8 +7850,15 @@ do
             timestamp = testNow - 3 * DAY, -- very non-decreasing bump of row 10
         }, capRealm)
         RankDB.StoreRecord(
-        { guid = "Player-31-J11", name = "NewEleven", faction = "Alliance", class = "MAGE", gs = 8100, timestamp =
-        testNow - 5 * DAY + 11 }, capRealm)
+            {
+                guid = "Player-31-J11",
+                name = "NewEleven",
+                faction = "Alliance",
+                class = "MAGE",
+                gs = 8100,
+                timestamp =
+                    testNow - 5 * DAY + 11
+            }, capRealm)
         check(RankDB.GetRecord("Player-31-11", capRealm) == nil,
             "Stage2: the crossing after a forward-replace re-files the stale candidate and evicts the next-oldest row",
             "row11=" .. tostring(RankDB.GetRecord("Player-31-11", capRealm)))
@@ -7792,8 +7867,15 @@ do
             "row10=" .. tostring(type(RankDB.GetRecord("Player-31-10", capRealm))))
 
         RankDB.StoreRecord(
-        { guid = "Player-31-J12", name = "NewTwelve", faction = "Alliance", class = "MAGE", gs = 8100, timestamp =
-        testNow - 5 * DAY + 12 }, capRealm)
+            {
+                guid = "Player-31-J12",
+                name = "NewTwelve",
+                faction = "Alliance",
+                class = "MAGE",
+                gs = 8100,
+                timestamp =
+                    testNow - 5 * DAY + 12
+            }, capRealm)
         check(RankDB.GetRecord("Player-31-12", capRealm) == nil,
             "Stage2: the next crossing keeps evicting the next-oldest live row in timestamp order",
             "row12=" .. tostring(RankDB.GetRecord("Player-31-12", capRealm)))
@@ -8035,8 +8117,15 @@ do
         -- 10 days old: inside the 60-day window but past the aggressive 7-day one,
         -- so ONLY the TOO_LARGE pass could take it.
         RankDB.StoreRecord(
-        { guid = "Player-61-A", name = "Aggro", faction = "Horde", class = "WARRIOR", gs = 2000, timestamp = testNow -
-        10 * DAY }, "AggroRealm")
+            {
+                guid = "Player-61-A",
+                name = "Aggro",
+                faction = "Horde",
+                class = "WARRIOR",
+                gs = 2000,
+                timestamp = testNow -
+                    10 * DAY
+            }, "AggroRealm")
         fireEvent("SAVED_VARIABLES_TOO_LARGE", ADDON_NAME)
         -- The key check must precede any GetRecord against the realm: getDB
         -- re-creates an emptied realm key on read, so reading the row first would
@@ -8049,25 +8138,53 @@ do
             "survived=" .. tostring(RankDB.GetRecord("Player-61-A", "AggroRealm")))
 
         RankDB.StoreRecord(
-        { guid = "Player-61-F", name = "Kept", faction = "Horde", class = "WARRIOR", gs = 2000, timestamp = testNow -
-        2 * DAY }, "Aggro2Realm")
+            {
+                guid = "Player-61-F",
+                name = "Kept",
+                faction = "Horde",
+                class = "WARRIOR",
+                gs = 2000,
+                timestamp = testNow -
+                    2 * DAY
+            }, "Aggro2Realm")
         fireEvent("SAVED_VARIABLES_TOO_LARGE", ADDON_NAME)
         check(type(RankDB.GetRecord("Player-61-F", "Aggro2Realm")) == "table",
             "Stage2: the TOO_LARGE prune keeps rows inside its 7-day window")
 
         RankDB.StoreRecord(
-        { guid = "Player-61-B", name = "NotOurProblem", faction = "Horde", class = "WARRIOR", gs = 2000, timestamp =
-        testNow - 10 * DAY }, "Aggro3Realm")
+            {
+                guid = "Player-61-B",
+                name = "NotOurProblem",
+                faction = "Horde",
+                class = "WARRIOR",
+                gs = 2000,
+                timestamp =
+                    testNow - 10 * DAY
+            }, "Aggro3Realm")
         fireEvent("SAVED_VARIABLES_TOO_LARGE", "SomeOtherAddOn")
         check(type(RankDB.GetRecord("Player-61-B", "Aggro3Realm")) == "table",
             "Stage2: a TOO_LARGE event for another add-on does not prune")
 
         RankDB.StoreRecord(
-        { guid = "Player-61-C", name = "Again", faction = "Horde", class = "WARRIOR", gs = 2000, timestamp = testNow -
-        10 * DAY }, "Aggro4Realm")
+            {
+                guid = "Player-61-C",
+                name = "Again",
+                faction = "Horde",
+                class = "WARRIOR",
+                gs = 2000,
+                timestamp = testNow -
+                    10 * DAY
+            }, "Aggro4Realm")
         RankDB.StoreRecord(
-        { guid = "Player-61-C2", name = "AgainTwo", faction = "Horde", class = "WARRIOR", gs = 2000, timestamp = testNow -
-        10 * DAY }, "Aggro4Realm")
+            {
+                guid = "Player-61-C2",
+                name = "AgainTwo",
+                faction = "Horde",
+                class = "WARRIOR",
+                gs = 2000,
+                timestamp = testNow -
+                    10 * DAY
+            }, "Aggro4Realm")
         fireEvent("SAVED_VARIABLES_TOO_LARGE", ADDON_NAME)
 
         -- The junk-realm-key arm: a non-table value under ranks is deleted outright
@@ -11252,7 +11369,7 @@ do
         local savedGetInvLink = REALG.GetInventoryItemLink
         local savedGetItemInfo = REALG.C_Item and REALG.C_Item.GetItemInfo or REALG.GetItemInfo
         local savedGetDetailedIlvl = REALG.C_Item and REALG.C_Item.GetDetailedItemLevelInfo or
-        REALG.GetDetailedItemLevelInfo
+            REALG.GetDetailedItemLevelInfo
         local savedGetPlayerInfoByGUID = REALG.GetPlayerInfoByGUID
 
         local SEED_LINK = "|cffa335ee|Hitem:28773::::::::70|h[Gorehowl]|h|r"
@@ -11609,7 +11726,7 @@ do
                 and type(RankDBV130.GetGear(bgGuids.nameplate3)) == "table",
                 "v1.2.0: remote background captures persist gear rows to RankDB (web-app dataset)",
                 "np1=" .. tostring(type(RankDBV130.GetGear(bgGuids.nameplate1)))
-                    .. " np3=" .. tostring(type(RankDBV130.GetGear(bgGuids.nameplate3))))
+                .. " np3=" .. tostring(type(RankDBV130.GetGear(bgGuids.nameplate3))))
 
             -- v1.2.0 local-only talent dataset pins: spec ID + the active-group
             -- talent triple persist through every merge path and never appear
@@ -11617,9 +11734,15 @@ do
             local talGuid = "Player-41-TAL1"
             local talRealm = "TalentRealm"
             local talStored = RankDBV130.StoreRecord({
-                guid = talGuid, name = "TalentHero", class = "MAGE", classID = 4,
-                gs = 2500, ilvl = 130, timestamp = 1700004000,
-                inspSpecID = 64, talentPoints = { 51, 13, 4 },
+                guid = talGuid,
+                name = "TalentHero",
+                class = "MAGE",
+                classID = 4,
+                gs = 2500,
+                ilvl = 130,
+                timestamp = 1700004000,
+                inspSpecID = 64,
+                talentPoints = { 51, 13, 4 },
             }, talRealm)
             local talRow = RankDBV130.GetRecord(talGuid, talRealm)
             check(talStored and type(talRow) == "table"
@@ -11629,8 +11752,12 @@ do
                 "v1.2.0 RankDB persists inspSpecID and the 3-entry talentPoints triple")
             -- Minimal sync update (no talent fields) must preserve them.
             RankDBV130.StoreRecord({
-                guid = talGuid, name = "TalentHero", class = "MAGE",
-                gs = 2510, ilvl = 131, timestamp = 1700005000,
+                guid = talGuid,
+                name = "TalentHero",
+                class = "MAGE",
+                gs = 2510,
+                ilvl = 131,
+                timestamp = 1700005000,
             }, talRealm)
             local talMerged = RankDBV130.GetRecord(talGuid, talRealm)
             check(talMerged ~= nil and talMerged.inspSpecID == 64
@@ -11639,8 +11766,12 @@ do
             -- Same-ranking-state refresh (identical gs/ilvl/class, newer ts)
             -- takes the in-place overwrite path; fields must survive it too.
             RankDBV130.StoreRecord({
-                guid = talGuid, name = "TalentHero", class = "MAGE",
-                gs = 2510, ilvl = 131, timestamp = 1700009000,
+                guid = talGuid,
+                name = "TalentHero",
+                class = "MAGE",
+                gs = 2510,
+                ilvl = 131,
+                timestamp = 1700009000,
             }, talRealm)
             local talSameState = RankDBV130.GetRecord(talGuid, talRealm)
             check(talSameState ~= nil and talSameState.inspSpecID == 64
@@ -11649,9 +11780,16 @@ do
             -- The R;2 wire selects exactly its 13 fields: local-only dataset
             -- fields on a record must never serialize.
             local wireRecord = {
-                guid = talGuid, name = "TalentHero", class = "MAGE", classID = 4,
-                gs = 2510, ilvl = 131, timestamp = 1700009000,
-                baseGs = 987650, inspSpecID = 987654, talentPoints = { 987, 986, 985 },
+                guid = talGuid,
+                name = "TalentHero",
+                class = "MAGE",
+                classID = 4,
+                gs = 2510,
+                ilvl = 131,
+                timestamp = 1700009000,
+                baseGs = 987650,
+                inspSpecID = 987654,
+                talentPoints = { 987, 986, 985 },
             }
             local wirePayload = namespace.RankSync
                 and type(namespace.RankSync.SerializeRecord) == "function"
@@ -11685,7 +11823,10 @@ do
             for idx, bad in ipairs(badShapes) do
                 local payload = {
                     guid = "Player-41-BAD" .. tostring(idx),
-                    name = "Bad", class = "MAGE", gs = 2400, ilvl = 130,
+                    name = "Bad",
+                    class = "MAGE",
+                    gs = 2400,
+                    ilvl = 130,
                     timestamp = 1700006000,
                 }
                 for k, v in pairs(bad) do payload[k] = v end
@@ -11699,7 +11840,7 @@ do
             for idx = 1, #badShapes do
                 local badRow = RankDBV130.GetRecord("Player-41-BAD" .. tostring(idx), talRealm)
                 if type(badRow) ~= "table" or badRow.gs ~= 2400
-                        or badRow.inspSpecID ~= nil or badRow.talentPoints ~= nil then
+                    or badRow.inspSpecID ~= nil or badRow.talentPoints ~= nil then
                     badDegraded = false
                 end
             end
@@ -11771,7 +11912,7 @@ do
             local savedGetInvLink = REALG.GetInventoryItemLink
             local savedGetItemInfo = REALG.C_Item and REALG.C_Item.GetItemInfo or REALG.GetItemInfo
             local savedGetDetailedIlvl = REALG.C_Item and REALG.C_Item.GetDetailedItemLevelInfo or
-            REALG.GetDetailedItemLevelInfo
+                REALG.GetDetailedItemLevelInfo
             local savedGetPlayerInfo = REALG.GetPlayerInfoByGUID
             local savedUnitExists = REALG.UnitExists
             local savedUnitIsPlayer = REALG.UnitIsPlayer
@@ -12247,7 +12388,7 @@ do
                     REALG[fname] = fs
                 end
                 local scrollBox = prevScrollBox or
-                newRegion("Frame", "CharacterStatsPaneScrollBox", REALG.PaperDollFrame)
+                    newRegion("Frame", "CharacterStatsPaneScrollBox", REALG.PaperDollFrame)
                 REALG.CharacterStatsPaneScrollBox = scrollBox
                 local footer = newRegion("Frame", nil, scrollBox)
                 footer:Show()
@@ -12417,7 +12558,7 @@ do
         end
         REALG.GUIDIsPlayer = function(g)
             return g == FH_G1 or g == FH_G2 or g == FH_G3 or g == FH_G4 or g == FH_G5 or g == FH_G6 or g == FH_G7 or
-            g == HARNESS_PLAYER_GUID
+                g == HARNESS_PLAYER_GUID
         end
         REALG.UnitClass = MOCKC.unitClassMock(function() return "Warrior", "WARRIOR" end, function() return 1 end)
         REALG.UnitLevel = function() return 70 end
@@ -12444,8 +12585,10 @@ do
             REALG.C_Item = {
                 IsItemDataCachedByID = function() return fhItemCached end,
                 RequestLoadItemDataByID = function() return true end,
-                GetItemInfo = function() return "Gorehowl", FH_LINK, 4, 115, 70, "Weapon", "Two-Handed Axes", 1,
-                        "INVTYPE_2HWEAPON", 132394, 0, 2, 1 end,
+                GetItemInfo = function()
+                    return "Gorehowl", FH_LINK, 4, 115, 70, "Weapon", "Two-Handed Axes", 1,
+                        "INVTYPE_2HWEAPON", 132394, 0, 2, 1
+                end,
                 GetDetailedItemLevelInfo = function() return 115 end,
                 GetItemNumSockets = function() return 0 end,
             }
@@ -12905,7 +13048,7 @@ do
         -- Insert an expired entry, build indices without it, then refresh with same state
         local realmName134 = (type(REALG.GetRealmName) == "function" and REALG.GetRealmName()) or "DefaultRealm"
         local realmTbl = REALG.TacoTipExtrasDB and REALG.TacoTipExtrasDB.ranks and
-        REALG.TacoTipExtrasDB.ranks[realmName134]
+            REALG.TacoTipExtrasDB.ranks[realmName134]
         if type(realmTbl) == "table" then
             realmTbl["Player-1407-00008803"] = {
                 guid = "Player-1407-00008803",
@@ -13291,7 +13434,7 @@ do
                 RankSync134.HandlePayload(pWire or "", "GUILD", "WirePeer")
                 fireScript(GameTooltipFrame, "OnUpdate")
                 check(Tooltips134.GetDriverState().renders == pollRendersBefore
-                        and #GAME_TOOLTIP_ADDED == pollLinesBefore,
+                    and #GAME_TOOLTIP_ADDED == pollLinesBefore,
                     "v1.4.4 poll tick defers staged generations while a debounce refresh is pending",
                     ("rendersBefore=%s rendersNow=%s linesBefore=%s linesNow=%s pollArmed=%s"):format(
                         tostring(pollRendersBefore), tostring(Tooltips134.GetDriverState().renders),
@@ -13472,9 +13615,13 @@ do
                 local savedCInfo = rawget(REALG, "C_PlayerInfo")
                 local savedCGIP = type(savedCInfo) == "table" and savedCInfo.GUIDIsPlayer or nil
                 rawset(REALG, "InCombatLockdown", function() return false end)
-                rawset(REALG, "GUIDIsPlayer", function(g) return g == fbGuid or (type(savedGIP) == "function" and savedGIP(g)) end)
+                rawset(REALG, "GUIDIsPlayer",
+                    function(g) return g == fbGuid or (type(savedGIP) == "function" and savedGIP(g)) end)
                 if type(savedCInfo) == "table" then
-                    savedCInfo.GUIDIsPlayer = function(g) return g == fbGuid or (type(savedCGIP) == "function" and savedCGIP(g)) end
+                    savedCInfo.GUIDIsPlayer = function(g)
+                        return g == fbGuid or
+                            (type(savedCGIP) == "function" and savedCGIP(g))
+                    end
                 end
                 rawset(REALG, "UnitGUID", function(u) return u == "target" and fbGuid or nil end)
                 rawset(REALG, "UnitName", function(u) return u == "target" and "FallbackUnit" or nil end)
@@ -14083,7 +14230,7 @@ end)()
             classID = 8,
             gs = 800,
             ilvl = 62.5,
-            timestamp = tsNow - 30,                                     -- older ts backfill
+            timestamp = tsNow - 30, -- older ts backfill
         })
         local backfilled = RankDB38.GetRecord("Player-1407-00003803")
         RankDB38.StoreRecord({
@@ -14283,541 +14430,660 @@ end)()
 do
     local RankDB40 = namespace.RankDB
     local Cache40 = namespace.Cache
-        if type(RankDB40) == "table" and type(RankDB40.BuildSortedIndices) == "function" then
-            local r40 = "HarnessV140Realm"
-            RankDB40.PurgeDatabase(r40)
-            local now40 = 1776000000
-            local savedTime = rawget(REALG, "GetServerTime")
-            rawset(REALG, "GetServerTime", function() return now40 end)
+    if type(RankDB40) == "table" and type(RankDB40.BuildSortedIndices) == "function" then
+        local r40 = "HarnessV140Realm"
+        RankDB40.PurgeDatabase(r40)
+        local now40 = 1776000000
+        local savedTime = rawget(REALG, "GetServerTime")
+        rawset(REALG, "GetServerTime", function() return now40 end)
 
-            for i = 1, 50 do
-                local faction = (i % 2 == 0) and "Alliance" or "Horde"
-                local classTok = (i % 3 == 0) and "MAGE" or "WARRIOR"
-                RankDB40.StoreRecord({
-                    guid = "Player-140-" .. i,
-                    name = "Hero" .. i,
-                    class = classTok,
-                    classID = (classTok == "MAGE") and 8 or 1,
-                    faction = faction,
-                    gs = 3000 + i * 10,
-                    ilvl = 200,
-                    level = 70,
-                    timestamp = now40 - i,
-                    source = "inspect",
-                }, r40)
-            end
-
-            local idx1, lk1 = RankDB40.BuildSortedIndices(r40)
-            check(idx1 and idx1.total == 50
-                and type(lk1) == "table"
-                and type(lk1.overall) == "table"
-                and type(lk1.faction) == "table"
-                and type(lk1.class) == "table"
-                and lk1["Player-140-50"] == nil,
-                "v1.4.0 RankDB.BuildSortedIndices uses flat lookup maps (0 per-entry sub-tables)")
-
-            local ov50, fac50, cls50, tot50 = RankDB40.GetPlayerRank("Player-140-50", r40)
-            check(ov50 == 1 and fac50 == 1 and cls50 == 1 and tot50 == 50,
-                "v1.4.0 RankDB.GetPlayerRank resolves flat maps accurately",
-                ("ov=%s fac=%s cls=%s tot=%s"):format(tostring(ov50), tostring(fac50), tostring(cls50), tostring(tot50)))
-
-            -- Rebuilding after a store reuses the exact same flat lookup map tables
+        for i = 1, 50 do
+            local faction = (i % 2 == 0) and "Alliance" or "Horde"
+            local classTok = (i % 3 == 0) and "MAGE" or "WARRIOR"
             RankDB40.StoreRecord({
-                guid = "Player-140-51",
-                name = "Hero51",
-                class = "MAGE",
-                classID = 8,
-                faction = "Alliance",
-                gs = 4000,
-                ilvl = 220,
+                guid = "Player-140-" .. i,
+                name = "Hero" .. i,
+                class = classTok,
+                classID = (classTok == "MAGE") and 8 or 1,
+                faction = faction,
+                gs = 3000 + i * 10,
+                ilvl = 200,
                 level = 70,
-                timestamp = now40,
+                timestamp = now40 - i,
                 source = "inspect",
             }, r40)
-            local _, lk2 = RankDB40.BuildSortedIndices(r40)
-            check(lk2 == lk1 and lk2.overall == lk1.overall and lk2.overall["Player-140-51"] == 1,
-                "v1.4.0 RankDB.BuildSortedIndices reuses flat lookup map tables across rebuilds")
-
-            -- Multi-realm derived index cache evicts beyond 2 realms (raw rows stay intact)
-            local r40b = "HarnessV140RealmB"
-            local r40c = "HarnessV140RealmC"
-            RankDB40.PurgeDatabase(r40b)
-            RankDB40.PurgeDatabase(r40c)
-            RankDB40.StoreRecord({
-                guid = "Player-140B-1",
-                name = "B1",
-                class = "MAGE",
-                classID = 8,
-                faction = "Alliance",
-                gs = 2000,
-                ilvl = 150,
-                level = 70,
-                timestamp = now40,
-                source = "inspect",
-            }, r40b)
-            RankDB40.StoreRecord({
-                guid = "Player-140C-1",
-                name = "C1",
-                class = "MAGE",
-                classID = 8,
-                faction = "Horde",
-                gs = 2100,
-                ilvl = 155,
-                level = 70,
-                timestamp = now40,
-                source = "inspect",
-            }, r40c)
-            local idxA1 = RankDB40.BuildSortedIndices(r40)
-            RankDB40.BuildSortedIndices(r40b)
-            RankDB40.BuildSortedIndices(r40c)
-            -- r40 was evicted from derived index cache when r40c built, so next build returns a fresh index table
-            local idxA2 = RankDB40.BuildSortedIndices(r40)
-            check(idxA2 ~= idxA1 and idxA2.total == 51,
-                "v1.4.0 RankDB evicts inactive realm derived index caches beyond 2 realms while preserving raw rows")
-
-            local memStats = RankDB40.GetMemoryStats()
-            check(type(memStats) == "table"
-                and memStats.cachedIndexRealms == 2
-                and memStats.maxCachedIndexRealms == 2,
-                "v1.4.0 RankDB.GetMemoryStats reports bounded cached index realms",
-                ("cached=%s max=%s"):format(tostring(memStats and memStats.cachedIndexRealms), tostring(memStats and memStats.maxCachedIndexRealms)))
-
-            RankDB40.PurgeDatabase(r40)
-            RankDB40.PurgeDatabase(r40b)
-            RankDB40.PurgeDatabase(r40c)
-            rawset(REALG, "GetServerTime", savedTime)
         end
 
-        if type(Cache40) == "table" and type(Cache40.Peek) == "function" then
-            local g40 = "Player-140-CachePeek"
-            local slots = {}
-            for s = 1, 18 do
-                if s ~= 4 then
-                    slots[s] = { state = "occupied", itemID = 30000 + s }
-                end
+        local idx1, lk1 = RankDB40.BuildSortedIndices(r40)
+        check(idx1 and idx1.total == 50
+            and type(lk1) == "table"
+            and type(lk1.overall) == "table"
+            and type(lk1.faction) == "table"
+            and type(lk1.class) == "table"
+            and lk1["Player-140-50"] == nil,
+            "v1.4.0 RankDB.BuildSortedIndices uses flat lookup maps (0 per-entry sub-tables)")
+
+        local ov50, fac50, cls50, tot50 = RankDB40.GetPlayerRank("Player-140-50", r40)
+        check(ov50 == 1 and fac50 == 1 and cls50 == 1 and tot50 == 50,
+            "v1.4.0 RankDB.GetPlayerRank resolves flat maps accurately",
+            ("ov=%s fac=%s cls=%s tot=%s"):format(tostring(ov50), tostring(fac50), tostring(cls50), tostring(tot50)))
+
+        -- Rebuilding after a store reuses the exact same flat lookup map tables
+        RankDB40.StoreRecord({
+            guid = "Player-140-51",
+            name = "Hero51",
+            class = "MAGE",
+            classID = 8,
+            faction = "Alliance",
+            gs = 4000,
+            ilvl = 220,
+            level = 70,
+            timestamp = now40,
+            source = "inspect",
+        }, r40)
+        local _, lk2 = RankDB40.BuildSortedIndices(r40)
+        check(lk2 == lk1 and lk2.overall == lk1.overall and lk2.overall["Player-140-51"] == 1,
+            "v1.4.0 RankDB.BuildSortedIndices reuses flat lookup map tables across rebuilds")
+
+        -- Multi-realm derived index cache evicts beyond 2 realms (raw rows stay intact)
+        local r40b = "HarnessV140RealmB"
+        local r40c = "HarnessV140RealmC"
+        RankDB40.PurgeDatabase(r40b)
+        RankDB40.PurgeDatabase(r40c)
+        RankDB40.StoreRecord({
+            guid = "Player-140B-1",
+            name = "B1",
+            class = "MAGE",
+            classID = 8,
+            faction = "Alliance",
+            gs = 2000,
+            ilvl = 150,
+            level = 70,
+            timestamp = now40,
+            source = "inspect",
+        }, r40b)
+        RankDB40.StoreRecord({
+            guid = "Player-140C-1",
+            name = "C1",
+            class = "MAGE",
+            classID = 8,
+            faction = "Horde",
+            gs = 2100,
+            ilvl = 155,
+            level = 70,
+            timestamp = now40,
+            source = "inspect",
+        }, r40c)
+        local idxA1 = RankDB40.BuildSortedIndices(r40)
+        RankDB40.BuildSortedIndices(r40b)
+        RankDB40.BuildSortedIndices(r40c)
+        -- r40 was evicted from derived index cache when r40c built, so next build returns a fresh index table
+        local idxA2 = RankDB40.BuildSortedIndices(r40)
+        check(idxA2 ~= idxA1 and idxA2.total == 51,
+            "v1.4.0 RankDB evicts inactive realm derived index caches beyond 2 realms while preserving raw rows")
+
+        local memStats = RankDB40.GetMemoryStats()
+        check(type(memStats) == "table"
+            and memStats.cachedIndexRealms == 2
+            and memStats.maxCachedIndexRealms == 2,
+            "v1.4.0 RankDB.GetMemoryStats reports bounded cached index realms",
+            ("cached=%s max=%s"):format(tostring(memStats and memStats.cachedIndexRealms),
+                tostring(memStats and memStats.maxCachedIndexRealms)))
+
+        RankDB40.PurgeDatabase(r40)
+        RankDB40.PurgeDatabase(r40b)
+        RankDB40.PurgeDatabase(r40c)
+        rawset(REALG, "GetServerTime", savedTime)
+    end
+
+    if type(Cache40) == "table" and type(Cache40.Peek) == "function" then
+        local g40 = "Player-140-CachePeek"
+        local slots = {}
+        for s = 1, 18 do
+            if s ~= 4 then
+                slots[s] = { state = "occupied", itemID = 30000 + s }
             end
-            local rev = { classToken = { status = "complete", value = "MAGE" }, slots = slots }
-            local res = { metrics = { gearScore = { status = "complete", value = 3500 } }, items = {} }
-
-            local roSeen, cloneSeen
-            local roSub = function(guid, snap)
-                if guid == g40 and snap.state == "complete" then roSeen = snap end
-            end
-            local cloneSub = function(guid, snap)
-                if guid == g40 and snap.state == "complete" then
-                    cloneSeen = snap
-                    snap.result.metrics.gearScore.value = 999999
-                end
-            end
-            Cache40.Subscribe(roSub, true)
-            Cache40.Subscribe(cloneSub, false)
-
-            Cache40.Begin(g40, 14001, "v140-test")
-            Cache40.PublishComplete(g40, 14001, rev, res)
-
-            local peeked = Cache40.PeekFresh(g40)
-            local cloned = Cache40.GetFresh(g40)
-            check(peeked ~= nil and peeked.state == "complete"
-                and peeked.result.metrics.gearScore.value == 3500
-                and cloned ~= nil and cloned.result.metrics.gearScore.value == 3500,
-                "v1.4.0 Cache.PeekFresh shares immutable entry without letting clone-subscriber mutations corrupt cache")
-            check(roSeen ~= nil and roSeen.result == peeked.result
-                and cloneSeen ~= nil and cloneSeen.result ~= peeked.result,
-                "v1.4.0 Cache.Subscribe(fn, true) delivers zero-clone view while default subscriber stays isolated")
-
-            -- Allocation benchmark: Cache.Peek allocates orders of magnitude less than Cache.Get
-            collectgarbage("collect")
-            local memPeekBefore = collectgarbage("count")
-            for _ = 1, 200 do
-                local v = Cache40.Peek(g40)
-                if v then _ = v.revisionID end
-            end
-            local memPeekDelta = collectgarbage("count") - memPeekBefore
-
-            collectgarbage("collect")
-            local memGetBefore = collectgarbage("count")
-            for _ = 1, 200 do
-                local v = Cache40.Get(g40)
-                if v then _ = v.revisionID end
-            end
-            local memGetDelta = collectgarbage("count") - memGetBefore
-            check(memPeekDelta < memGetDelta,
-                "v1.4.0 Cache.Peek allocates strictly less memory than deep-cloning Cache.Get",
-                ("peek=%.1fKB get=%.1fKB"):format(memPeekDelta, memGetDelta))
-
-            Cache40.Unsubscribe(roSub)
-            Cache40.Unsubscribe(cloneSub)
         end
+        local rev = { classToken = { status = "complete", value = "MAGE" }, slots = slots }
+        local res = { metrics = { gearScore = { status = "complete", value = 3500 } }, items = {} }
 
-        -- v1.4.1 — 30,000-player cap & website-ready enriched storage pins
-        do
-            local RankDB = namespace.RankDB
-            check(RankDB.MAX_CAPACITY == 100000 and RankDB.GEAR_MAX_ENTRIES == 15000,
-                "v1.4.6 RankDB raises MAX_CAPACITY to 100000 and GEAR_MAX_ENTRIES to 15000",
-                "max=" .. tostring(RankDB.MAX_CAPACITY) .. " gear=" .. tostring(RankDB.GEAR_MAX_ENTRIES))
-
-            local webRealm = "WebExportRealm"
-            local webGuid = "Player-41-WEB1"
-            local okStoreWeb = RankDB.StoreRecord({
-                guid = webGuid,
-                name = "WebHero",
-                faction = "Alliance",
-                class = "PALADIN",
-                classID = 2,
-                guild = "Vanguard",
-                level = 70,
-                gs = 2400,
-                ilvl = 128.5,
-                timestamp = 1700001000,
-                race = "Human",
-                sex = 2,
-                guildRank = "Officer",
-                potGs = 2650,
-                baseGs = 2350,
-                comp = 88,
-                ench = "8/9",
-                gems = "10/12",
-            }, webRealm)
-            local webRow = RankDB.GetRecord(webGuid, webRealm)
-            check(okStoreWeb and type(webRow) == "table"
-                and webRow.race == "Human" and webRow.sex == 2
-                and webRow.guildRank == "Officer" and webRow.potGs == 2650 and webRow.baseGs == 2350
-                and webRow.comp == 88 and webRow.ench == "8/9" and webRow.gems == "10/12"
-                and webRow.firstSeen == 1700001000 and webRow.peakGs == 2400,
-                "v1.4.1 RankDB.StoreRecord persists additive website-ready fields")
-
-            local dbRoot41 = rawget(REALG, "TacoTipExtrasDB")
-            check(type(dbRoot41) == "table" and type(dbRoot41.meta) == "table"
-                and dbRoot41.meta.schemaVersion == 2
-                and type(dbRoot41.meta.realms) == "table"
-                and type(dbRoot41.meta.realms[webRealm]) == "table",
-                "v1.4.1 RankDB populates TacoTipExtrasDB.meta with schemaVersion=2 and realm metadata")
-
-            -- Minimal peer-sync update (no website fields) must NOT wipe existing website enrichment,
-            -- and peakGs / firstSeen must remain monotonic.
-            RankDB.StoreRecord({
-                guid = webGuid,
-                name = "WebHero",
-                class = "PALADIN",
-                gs = 2200,
-                ilvl = 120.0,
-                timestamp = 1700002000,
-            }, webRealm)
-            local mergedWebRow = RankDB.GetRecord(webGuid, webRealm)
-            check(mergedWebRow ~= nil and mergedWebRow.race == "Human"
-                and mergedWebRow.guildRank == "Officer" and mergedWebRow.ench == "8/9"
-                and mergedWebRow.firstSeen == 1700001000 and mergedWebRow.peakGs == 2400
-                and mergedWebRow.peakIlvl == 128.5 and mergedWebRow.baseGs == 2350,
-                "v1.4.1 minimal sync update preserves website enrichment and monotonic peaks")
-
-            local okGearWeb = RankDB.StoreGear(webGuid, 1700001000, "1=29011,5=29012", webRealm,
-                { ench = "1=3001,5=2661", gems = "1=24027:24028" })
-            local gotGearWeb = RankDB.GetGear(webGuid, webRealm)
-            check(okGearWeb and type(gotGearWeb) == "table"
-                and gotGearWeb.ench == "1=3001,5=2661" and gotGearWeb.gems == "1=24027:24028",
-                "v1.4.1 RankDB.StoreGear persists optional ench and gems blobs")
+        local roSeen, cloneSeen
+        local roSub = function(guid, snap)
+            if guid == g40 and snap.state == "complete" then roSeen = snap end
         end
-
-        -- v1.4.2 — 50,000-player cap & local-only PvP dataset pins
-        do
-            local RankDB = namespace.RankDB
-            local pvpGuid = "Player-41-PVP1"
-            local pvpRealm = "PvpRealm"
-            RankDB.StoreRecord({
-                guid = pvpGuid, name = "PvPHero", class = "WARRIOR", classID = 1,
-                gs = 2000, ilvl = 110.0, timestamp = 1700003000,
-                honorLevel = 120, honorKills = 5000, dishonorableKills = 12,
-                lastWeekStanding = 345, pvpFlagged = 1,
-            }, pvpRealm)
-            local pvpRow = RankDB.GetRecord(pvpGuid, pvpRealm)
-            check(type(pvpRow) == "table"
-                and pvpRow.honorLevel == 120 and pvpRow.honorKills == 5000
-                and pvpRow.dishonorableKills == 12 and pvpRow.lastWeekStanding == 345
-                and pvpRow.pvpFlagged == 1,
-                "v1.4.2 RankDB.StoreRecord persists the local-only PvP dataset fields")
-
-            RankDB.StoreRecord({
-                guid = pvpGuid, name = "PvPHero", class = "WARRIOR", classID = 1,
-                gs = 2100, ilvl = 112.0, timestamp = 1700004000,
-            }, pvpRealm)
-            local pvpMerged = RankDB.GetRecord(pvpGuid, pvpRealm)
-            check(pvpMerged ~= nil and pvpMerged.honorLevel == 120
-                and pvpMerged.honorKills == 5000 and pvpMerged.dishonorableKills == 12
-                and pvpMerged.lastWeekStanding == 345 and pvpMerged.pvpFlagged == 1,
-                "v1.4.2 minimal update preserves the PvP dataset fields")
-
-            RankDB.StoreRecord({
-                guid = pvpGuid, name = "PvPHero", class = "WARRIOR", classID = 1,
-                gs = 2100, ilvl = 112.0, timestamp = 1700002000,
-                honorLevel = 100, honorKills = 4000, dishonorableKills = 1,
-            }, pvpRealm)
-            local pvpOlder = RankDB.GetRecord(pvpGuid, pvpRealm)
-            check(pvpOlder ~= nil and pvpOlder.honorLevel == 120
-                and pvpOlder.honorKills == 5000 and pvpOlder.dishonorableKills == 12,
-                "v1.4.2 older packet cannot roll back monotonic PvP counters")
-
-            RankDB.StoreRecord({
-                guid = pvpGuid, name = "PvPHero", class = "WARRIOR", classID = 1,
-                gs = 2200, ilvl = 114.0, timestamp = 1700005000,
-                honorKills = 6000, lastWeekStanding = 200, pvpFlagged = 0,
-            }, pvpRealm)
-            local pvpNewer = RankDB.GetRecord(pvpGuid, pvpRealm)
-            check(pvpNewer ~= nil and pvpNewer.honorKills == 6000
-                and pvpNewer.lastWeekStanding == 200 and pvpNewer.pvpFlagged == 0,
-                "v1.4.2 newer packet grows counters and takes latest snapshot fields")
-
-            local savedSecret = rawget(REALG, "issecretvalue")
-            local SECRET_COUNT = 424242
-            rawset(REALG, "issecretvalue", function(v) return v == SECRET_COUNT end)
-            RankDB.StoreRecord({
-                guid = "Player-41-PVP2", name = "SecretHK", class = "MAGE", classID = 8,
-                gs = 1000, ilvl = 60.0, timestamp = 1700006000,
-                honorKills = SECRET_COUNT, pvpFlagged = SECRET_COUNT,
-            }, pvpRealm)
-            rawset(REALG, "issecretvalue", savedSecret)
-            local secretRow = RankDB.GetRecord("Player-41-PVP2", pvpRealm)
-            check(type(secretRow) == "table" and secretRow.honorKills == nil
-                and secretRow.pvpFlagged == nil,
-                "v1.4.2 secret PvP values are never stored")
+        local cloneSub = function(guid, snap)
+            if guid == g40 and snap.state == "complete" then
+                cloneSeen = snap
+                snap.result.metrics.gearScore.value = 999999
+            end
         end
+        Cache40.Subscribe(roSub, true)
+        Cache40.Subscribe(cloneSub, false)
 
-        -- v1.4.4 — Tier-1 local-only per-character storage pins:
-        -- achievements, talentPoints2 + activeGroup, foreverTrees, gear ils.
-        -- All local-only (never on the R;2 or D wire, never rendered);
-        -- absent on legacy/minimal rows and preserved across peer updates.
-        do
-            local RankDB = namespace.RankDB
-            local t1Realm = "Tier1Realm"
-            local t1Guid = "Player-44-T1A"
-            RankDB.StoreRecord({
-                guid = t1Guid, name = "TierHero", class = "SHAMAN", classID = 7,
-                gs = 3000, ilvl = 150.0, timestamp = 1700010000,
-                achievements = 15250,
-                talentPoints = { 5, 40, 0 }, talentPoints2 = { 45, 0, 0 },
-                activeGroup = 2,
-                foreverTrees = {
-                    active = 2,
-                    entries = {
-                        { index = 2, name = "Enhancement", icon = 136052, p1 = 40, p2 = 5, p3 = 0 },
-                        { index = 1, name = "Elemental", icon = "136075", p1 = 0, p2 = 10, p3 = 35 },
-                        { index = 1, name = "ExtraTree", p1 = 1, p2 = 1, p3 = 1 },
-                    },
+        Cache40.Begin(g40, 14001, "v140-test")
+        Cache40.PublishComplete(g40, 14001, rev, res)
+
+        local peeked = Cache40.PeekFresh(g40)
+        local cloned = Cache40.GetFresh(g40)
+        check(peeked ~= nil and peeked.state == "complete"
+            and peeked.result.metrics.gearScore.value == 3500
+            and cloned ~= nil and cloned.result.metrics.gearScore.value == 3500,
+            "v1.4.0 Cache.PeekFresh shares immutable entry without letting clone-subscriber mutations corrupt cache")
+        check(roSeen ~= nil and roSeen.result == peeked.result
+            and cloneSeen ~= nil and cloneSeen.result ~= peeked.result,
+            "v1.4.0 Cache.Subscribe(fn, true) delivers zero-clone view while default subscriber stays isolated")
+
+        -- Allocation benchmark: Cache.Peek allocates orders of magnitude less than Cache.Get
+        collectgarbage("collect")
+        local memPeekBefore = collectgarbage("count")
+        for _ = 1, 200 do
+            local v = Cache40.Peek(g40)
+            if v then _ = v.revisionID end
+        end
+        local memPeekDelta = collectgarbage("count") - memPeekBefore
+
+        collectgarbage("collect")
+        local memGetBefore = collectgarbage("count")
+        for _ = 1, 200 do
+            local v = Cache40.Get(g40)
+            if v then _ = v.revisionID end
+        end
+        local memGetDelta = collectgarbage("count") - memGetBefore
+        check(memPeekDelta < memGetDelta,
+            "v1.4.0 Cache.Peek allocates strictly less memory than deep-cloning Cache.Get",
+            ("peek=%.1fKB get=%.1fKB"):format(memPeekDelta, memGetDelta))
+
+        Cache40.Unsubscribe(roSub)
+        Cache40.Unsubscribe(cloneSub)
+    end
+
+    -- v1.4.1 — 30,000-player cap & website-ready enriched storage pins
+    do
+        local RankDB = namespace.RankDB
+        check(RankDB.MAX_CAPACITY == 100000 and RankDB.GEAR_MAX_ENTRIES == 15000,
+            "v1.4.6 RankDB raises MAX_CAPACITY to 100000 and GEAR_MAX_ENTRIES to 15000",
+            "max=" .. tostring(RankDB.MAX_CAPACITY) .. " gear=" .. tostring(RankDB.GEAR_MAX_ENTRIES))
+
+        local webRealm = "WebExportRealm"
+        local webGuid = "Player-41-WEB1"
+        local okStoreWeb = RankDB.StoreRecord({
+            guid = webGuid,
+            name = "WebHero",
+            faction = "Alliance",
+            class = "PALADIN",
+            classID = 2,
+            guild = "Vanguard",
+            level = 70,
+            gs = 2400,
+            ilvl = 128.5,
+            timestamp = 1700001000,
+            race = "Human",
+            sex = 2,
+            guildRank = "Officer",
+            potGs = 2650,
+            baseGs = 2350,
+            comp = 88,
+            ench = "8/9",
+            gems = "10/12",
+        }, webRealm)
+        local webRow = RankDB.GetRecord(webGuid, webRealm)
+        check(okStoreWeb and type(webRow) == "table"
+            and webRow.race == "Human" and webRow.sex == 2
+            and webRow.guildRank == "Officer" and webRow.potGs == 2650 and webRow.baseGs == 2350
+            and webRow.comp == 88 and webRow.ench == "8/9" and webRow.gems == "10/12"
+            and webRow.firstSeen == 1700001000 and webRow.peakGs == 2400,
+            "v1.4.1 RankDB.StoreRecord persists additive website-ready fields")
+
+        local dbRoot41 = rawget(REALG, "TacoTipExtrasDB")
+        check(type(dbRoot41) == "table" and type(dbRoot41.meta) == "table"
+            and dbRoot41.meta.schemaVersion == 2
+            and type(dbRoot41.meta.realms) == "table"
+            and type(dbRoot41.meta.realms[webRealm]) == "table",
+            "v1.4.1 RankDB populates TacoTipExtrasDB.meta with schemaVersion=2 and realm metadata")
+
+        -- Minimal peer-sync update (no website fields) must NOT wipe existing website enrichment,
+        -- and peakGs / firstSeen must remain monotonic.
+        RankDB.StoreRecord({
+            guid = webGuid,
+            name = "WebHero",
+            class = "PALADIN",
+            gs = 2200,
+            ilvl = 120.0,
+            timestamp = 1700002000,
+        }, webRealm)
+        local mergedWebRow = RankDB.GetRecord(webGuid, webRealm)
+        check(mergedWebRow ~= nil and mergedWebRow.race == "Human"
+            and mergedWebRow.guildRank == "Officer" and mergedWebRow.ench == "8/9"
+            and mergedWebRow.firstSeen == 1700001000 and mergedWebRow.peakGs == 2400
+            and mergedWebRow.peakIlvl == 128.5 and mergedWebRow.baseGs == 2350,
+            "v1.4.1 minimal sync update preserves website enrichment and monotonic peaks")
+
+        local okGearWeb = RankDB.StoreGear(webGuid, 1700001000, "1=29011,5=29012", webRealm,
+            { ench = "1=3001,5=2661", gems = "1=24027:24028" })
+        local gotGearWeb = RankDB.GetGear(webGuid, webRealm)
+        check(okGearWeb and type(gotGearWeb) == "table"
+            and gotGearWeb.ench == "1=3001,5=2661" and gotGearWeb.gems == "1=24027:24028",
+            "v1.4.1 RankDB.StoreGear persists optional ench and gems blobs")
+    end
+
+    -- v1.4.2 — 50,000-player cap & local-only PvP dataset pins
+    do
+        local RankDB = namespace.RankDB
+        local pvpGuid = "Player-41-PVP1"
+        local pvpRealm = "PvpRealm"
+        RankDB.StoreRecord({
+            guid = pvpGuid,
+            name = "PvPHero",
+            class = "WARRIOR",
+            classID = 1,
+            gs = 2000,
+            ilvl = 110.0,
+            timestamp = 1700003000,
+            honorLevel = 120,
+            honorKills = 5000,
+            dishonorableKills = 12,
+            lastWeekStanding = 345,
+            pvpFlagged = 1,
+        }, pvpRealm)
+        local pvpRow = RankDB.GetRecord(pvpGuid, pvpRealm)
+        check(type(pvpRow) == "table"
+            and pvpRow.honorLevel == 120 and pvpRow.honorKills == 5000
+            and pvpRow.dishonorableKills == 12 and pvpRow.lastWeekStanding == 345
+            and pvpRow.pvpFlagged == 1,
+            "v1.4.2 RankDB.StoreRecord persists the local-only PvP dataset fields")
+
+        RankDB.StoreRecord({
+            guid = pvpGuid,
+            name = "PvPHero",
+            class = "WARRIOR",
+            classID = 1,
+            gs = 2100,
+            ilvl = 112.0,
+            timestamp = 1700004000,
+        }, pvpRealm)
+        local pvpMerged = RankDB.GetRecord(pvpGuid, pvpRealm)
+        check(pvpMerged ~= nil and pvpMerged.honorLevel == 120
+            and pvpMerged.honorKills == 5000 and pvpMerged.dishonorableKills == 12
+            and pvpMerged.lastWeekStanding == 345 and pvpMerged.pvpFlagged == 1,
+            "v1.4.2 minimal update preserves the PvP dataset fields")
+
+        RankDB.StoreRecord({
+            guid = pvpGuid,
+            name = "PvPHero",
+            class = "WARRIOR",
+            classID = 1,
+            gs = 2100,
+            ilvl = 112.0,
+            timestamp = 1700002000,
+            honorLevel = 100,
+            honorKills = 4000,
+            dishonorableKills = 1,
+        }, pvpRealm)
+        local pvpOlder = RankDB.GetRecord(pvpGuid, pvpRealm)
+        check(pvpOlder ~= nil and pvpOlder.honorLevel == 120
+            and pvpOlder.honorKills == 5000 and pvpOlder.dishonorableKills == 12,
+            "v1.4.2 older packet cannot roll back monotonic PvP counters")
+
+        RankDB.StoreRecord({
+            guid = pvpGuid,
+            name = "PvPHero",
+            class = "WARRIOR",
+            classID = 1,
+            gs = 2200,
+            ilvl = 114.0,
+            timestamp = 1700005000,
+            honorKills = 6000,
+            lastWeekStanding = 200,
+            pvpFlagged = 0,
+        }, pvpRealm)
+        local pvpNewer = RankDB.GetRecord(pvpGuid, pvpRealm)
+        check(pvpNewer ~= nil and pvpNewer.honorKills == 6000
+            and pvpNewer.lastWeekStanding == 200 and pvpNewer.pvpFlagged == 0,
+            "v1.4.2 newer packet grows counters and takes latest snapshot fields")
+
+        local savedSecret = rawget(REALG, "issecretvalue")
+        local SECRET_COUNT = 424242
+        rawset(REALG, "issecretvalue", function(v) return v == SECRET_COUNT end)
+        RankDB.StoreRecord({
+            guid = "Player-41-PVP2",
+            name = "SecretHK",
+            class = "MAGE",
+            classID = 8,
+            gs = 1000,
+            ilvl = 60.0,
+            timestamp = 1700006000,
+            honorKills = SECRET_COUNT,
+            pvpFlagged = SECRET_COUNT,
+        }, pvpRealm)
+        rawset(REALG, "issecretvalue", savedSecret)
+        local secretRow = RankDB.GetRecord("Player-41-PVP2", pvpRealm)
+        check(type(secretRow) == "table" and secretRow.honorKills == nil
+            and secretRow.pvpFlagged == nil,
+            "v1.4.2 secret PvP values are never stored")
+    end
+
+    -- v1.4.4 — Tier-1 local-only per-character storage pins:
+    -- achievements, talentPoints2 + activeGroup, foreverTrees, gear ils.
+    -- All local-only (never on the R;2 or D wire, never rendered);
+    -- absent on legacy/minimal rows and preserved across peer updates.
+    do
+        local RankDB = namespace.RankDB
+        local t1Realm = "Tier1Realm"
+        local t1Guid = "Player-44-T1A"
+        RankDB.StoreRecord({
+            guid = t1Guid,
+            name = "TierHero",
+            class = "SHAMAN",
+            classID = 7,
+            gs = 3000,
+            ilvl = 150.0,
+            timestamp = 1700010000,
+            achievements = 15250,
+            talentPoints = { 5, 40, 0 },
+            talentPoints2 = { 45, 0, 0 },
+            activeGroup = 2,
+            foreverTrees = {
+                active = 2,
+                entries = {
+                    { index = 2, name = "Enhancement", icon = 136052,   p1 = 40, p2 = 5,  p3 = 0 },
+                    { index = 1, name = "Elemental",   icon = "136075", p1 = 0,  p2 = 10, p3 = 35 },
+                    { index = 1, name = "ExtraTree",   p1 = 1,          p2 = 1,  p3 = 1 },
                 },
-            }, t1Realm)
-            local t1Row = RankDB.GetRecord(t1Guid, t1Realm)
-            check(type(t1Row) == "table"
-                and t1Row.achievements == 15250
-                and t1Row.talentPoints[1] == 5 and t1Row.talentPoints[2] == 40
-                and t1Row.talentPoints2[1] == 45 and t1Row.talentPoints2[2] == 0
-                and t1Row.talentPoints2[3] == 0
-                and t1Row.activeGroup == 2
-                and type(t1Row.foreverTrees) == "table"
-                and t1Row.foreverTrees.active == 2
-                and #t1Row.foreverTrees.entries == 2
-                and t1Row.foreverTrees.entries[1].index == 2
-                and t1Row.foreverTrees.entries[1].name == "Enhancement"
-                and t1Row.foreverTrees.entries[1].icon == "136052"
-                and t1Row.foreverTrees.entries[1].p1 == 40
-                and t1Row.foreverTrees.entries[2].name == "Elemental"
-                and t1Row.foreverTrees.entries[2].p3 == 35,
-                "v1.4.4 RankDB persists Tier-1 achievements/talentPoints2/activeGroup/foreverTrees (icon stored as string, entries capped at 2)",
-                "ach=" .. tostring(t1Row and t1Row.achievements))
+            },
+        }, t1Realm)
+        local t1Row = RankDB.GetRecord(t1Guid, t1Realm)
+        check(type(t1Row) == "table"
+            and t1Row.achievements == 15250
+            and t1Row.talentPoints[1] == 5 and t1Row.talentPoints[2] == 40
+            and t1Row.talentPoints2[1] == 45 and t1Row.talentPoints2[2] == 0
+            and t1Row.talentPoints2[3] == 0
+            and t1Row.activeGroup == 2
+            and type(t1Row.foreverTrees) == "table"
+            and t1Row.foreverTrees.active == 2
+            and #t1Row.foreverTrees.entries == 2
+            and t1Row.foreverTrees.entries[1].index == 2
+            and t1Row.foreverTrees.entries[1].name == "Enhancement"
+            and t1Row.foreverTrees.entries[1].icon == "136052"
+            and t1Row.foreverTrees.entries[1].p1 == 40
+            and t1Row.foreverTrees.entries[2].name == "Elemental"
+            and t1Row.foreverTrees.entries[2].p3 == 35,
+            "v1.4.4 RankDB persists Tier-1 achievements/talentPoints2/activeGroup/foreverTrees (icon stored as string, entries capped at 2)",
+            "ach=" .. tostring(t1Row and t1Row.achievements))
 
-            -- Minimal peer update (no Tier-1 fields) preserves them all.
-            RankDB.StoreRecord({
-                guid = t1Guid, name = "TierHero", class = "SHAMAN", classID = 7,
-                gs = 3100, ilvl = 152.0, timestamp = 1700011000,
-            }, t1Realm)
-            local t1Merged = RankDB.GetRecord(t1Guid, t1Realm)
-            check(t1Merged ~= nil and t1Merged.achievements == 15250
-                and t1Merged.talentPoints2[1] == 45 and t1Merged.activeGroup == 2
-                and type(t1Merged.foreverTrees) == "table"
-                and t1Merged.foreverTrees.entries[1].name == "Enhancement",
-                "v1.4.4 minimal peer update preserves Tier-1 fields")
+        -- Minimal peer update (no Tier-1 fields) preserves them all.
+        RankDB.StoreRecord({
+            guid = t1Guid,
+            name = "TierHero",
+            class = "SHAMAN",
+            classID = 7,
+            gs = 3100,
+            ilvl = 152.0,
+            timestamp = 1700011000,
+        }, t1Realm)
+        local t1Merged = RankDB.GetRecord(t1Guid, t1Realm)
+        check(t1Merged ~= nil and t1Merged.achievements == 15250
+            and t1Merged.talentPoints2[1] == 45 and t1Merged.activeGroup == 2
+            and type(t1Merged.foreverTrees) == "table"
+            and t1Merged.foreverTrees.entries[1].name == "Enhancement",
+            "v1.4.4 minimal peer update preserves Tier-1 fields")
 
-            -- Older packet: achievements monotonic max holds, stored triples
-            -- and tree summary are not rolled back (fill-if-nil on this path).
-            RankDB.StoreRecord({
-                guid = t1Guid, name = "TierHero", class = "SHAMAN", classID = 7,
-                gs = 3200, ilvl = 154.0, timestamp = 1700009000,
-                achievements = 100, talentPoints2 = { 1, 1, 1 }, activeGroup = 1,
-                foreverTrees = { active = 1, entries = {
-                    { index = 1, name = "OldTree", p1 = 9, p2 = 9, p3 = 9 } } },
-            }, t1Realm)
-            local t1Older = RankDB.GetRecord(t1Guid, t1Realm)
-            check(t1Older ~= nil and t1Older.achievements == 15250
-                and t1Older.talentPoints2[1] == 45 and t1Older.activeGroup == 2
-                and t1Older.foreverTrees.entries[1].name == "Enhancement",
-                "v1.4.4 older packet cannot roll back achievements or Tier-1 fields")
+        -- Older packet: achievements monotonic max holds, stored triples
+        -- and tree summary are not rolled back (fill-if-nil on this path).
+        RankDB.StoreRecord({
+            guid = t1Guid,
+            name = "TierHero",
+            class = "SHAMAN",
+            classID = 7,
+            gs = 3200,
+            ilvl = 154.0,
+            timestamp = 1700009000,
+            achievements = 100,
+            talentPoints2 = { 1, 1, 1 },
+            activeGroup = 1,
+            foreverTrees = {
+                active = 1,
+                entries = {
+                    { index = 1, name = "OldTree", p1 = 9, p2 = 9, p3 = 9 } }
+            },
+        }, t1Realm)
+        local t1Older = RankDB.GetRecord(t1Guid, t1Realm)
+        check(t1Older ~= nil and t1Older.achievements == 15250
+            and t1Older.talentPoints2[1] == 45 and t1Older.activeGroup == 2
+            and t1Older.foreverTrees.entries[1].name == "Enhancement",
+            "v1.4.4 older packet cannot roll back achievements or Tier-1 fields")
 
-            -- Newer packet carrying fresh values: achievements grows and the
-            -- talent/tree fields take the newer reading, mirroring
-            -- talentPoints exactly (preserve-when-absent, newer-wins).
-            RankDB.StoreRecord({
-                guid = t1Guid, name = "TierHero", class = "SHAMAN", classID = 7,
-                gs = 3300, ilvl = 156.0, timestamp = 1700012000,
-                achievements = 16000, talentPoints = { 0, 45, 0 },
-                talentPoints2 = { 0, 41, 4 }, activeGroup = 1,
-                foreverTrees = { active = 1, entries = {
-                    { index = 1, name = "Restoration", icon = 136052, p1 = 5, p2 = 0, p3 = 46 } } },
-            }, t1Realm)
-            local t1Newer = RankDB.GetRecord(t1Guid, t1Realm)
-            check(t1Newer ~= nil and t1Newer.achievements == 16000
-                and t1Newer.talentPoints2[2] == 41 and t1Newer.activeGroup == 1
-                and t1Newer.foreverTrees.entries[1].name == "Restoration"
-                and t1Newer.foreverTrees.entries[1].p3 == 46,
-                "v1.4.4 newer packet grows achievements and refreshes talentPoints2/foreverTrees")
+        -- Newer packet carrying fresh values: achievements grows and the
+        -- talent/tree fields take the newer reading, mirroring
+        -- talentPoints exactly (preserve-when-absent, newer-wins).
+        RankDB.StoreRecord({
+            guid = t1Guid,
+            name = "TierHero",
+            class = "SHAMAN",
+            classID = 7,
+            gs = 3300,
+            ilvl = 156.0,
+            timestamp = 1700012000,
+            achievements = 16000,
+            talentPoints = { 0, 45, 0 },
+            talentPoints2 = { 0, 41, 4 },
+            activeGroup = 1,
+            foreverTrees = {
+                active = 1,
+                entries = {
+                    { index = 1, name = "Restoration", icon = 136052, p1 = 5, p2 = 0, p3 = 46 } }
+            },
+        }, t1Realm)
+        local t1Newer = RankDB.GetRecord(t1Guid, t1Realm)
+        check(t1Newer ~= nil and t1Newer.achievements == 16000
+            and t1Newer.talentPoints2[2] == 41 and t1Newer.activeGroup == 1
+            and t1Newer.foreverTrees.entries[1].name == "Restoration"
+            and t1Newer.foreverTrees.entries[1].p3 == 46,
+            "v1.4.4 newer packet grows achievements and refreshes talentPoints2/foreverTrees")
 
-            -- Same-ranking-state refresh (identical gs/ilvl/class, newer ts)
-            -- takes the in-place overwrite path; Tier-1 fields survive a
-            -- minimal refresh and take a fresh summary when one arrives.
-            RankDB.StoreRecord({
-                guid = t1Guid, name = "TierHero", class = "SHAMAN", classID = 7,
-                gs = 3300, ilvl = 156.0, timestamp = 1700013000,
-            }, t1Realm)
-            local t1SameState = RankDB.GetRecord(t1Guid, t1Realm)
-            check(t1SameState ~= nil and t1SameState.achievements == 16000
-                and t1SameState.talentPoints2[2] == 41
-                and t1SameState.foreverTrees.entries[1].name == "Restoration",
-                "v1.4.4 same-ranking-state minimal refresh preserves Tier-1 fields")
-            RankDB.StoreRecord({
-                guid = t1Guid, name = "TierHero", class = "SHAMAN", classID = 7,
-                gs = 3300, ilvl = 156.0, timestamp = 1700014000,
-                foreverTrees = { active = 1, entries = {
-                    { index = 1, name = "Guardian", p1 = 12, p2 = 12, p3 = 21 } } },
-            }, t1Realm)
-            local t1SameState2 = RankDB.GetRecord(t1Guid, t1Realm)
-            check(t1SameState2 ~= nil
-                and t1SameState2.foreverTrees.entries[1].name == "Guardian",
-                "v1.4.4 same-ranking-state refresh takes a fresh foreverTrees summary")
+        -- Same-ranking-state refresh (identical gs/ilvl/class, newer ts)
+        -- takes the in-place overwrite path; Tier-1 fields survive a
+        -- minimal refresh and take a fresh summary when one arrives.
+        RankDB.StoreRecord({
+            guid = t1Guid,
+            name = "TierHero",
+            class = "SHAMAN",
+            classID = 7,
+            gs = 3300,
+            ilvl = 156.0,
+            timestamp = 1700013000,
+        }, t1Realm)
+        local t1SameState = RankDB.GetRecord(t1Guid, t1Realm)
+        check(t1SameState ~= nil and t1SameState.achievements == 16000
+            and t1SameState.talentPoints2[2] == 41
+            and t1SameState.foreverTrees.entries[1].name == "Restoration",
+            "v1.4.4 same-ranking-state minimal refresh preserves Tier-1 fields")
+        RankDB.StoreRecord({
+            guid = t1Guid,
+            name = "TierHero",
+            class = "SHAMAN",
+            classID = 7,
+            gs = 3300,
+            ilvl = 156.0,
+            timestamp = 1700014000,
+            foreverTrees = {
+                active = 1,
+                entries = {
+                    { index = 1, name = "Guardian", p1 = 12, p2 = 12, p3 = 21 } }
+            },
+        }, t1Realm)
+        local t1SameState2 = RankDB.GetRecord(t1Guid, t1Realm)
+        check(t1SameState2 ~= nil
+            and t1SameState2.foreverTrees.entries[1].name == "Guardian",
+            "v1.4.4 same-ranking-state refresh takes a fresh foreverTrees summary")
 
-            -- Legacy/minimal rows: absent Tier-1 fields read nil and the
-            -- record still stores.
-            RankDB.StoreRecord({
-                guid = "Player-44-T1B", name = "LegacyHero", class = "MAGE",
-                gs = 1000, ilvl = 60.0, timestamp = 1700015000,
-            }, t1Realm)
-            local t1Legacy = RankDB.GetRecord("Player-44-T1B", t1Realm)
-            check(type(t1Legacy) == "table" and t1Legacy.gs == 1000
-                and t1Legacy.achievements == nil and t1Legacy.talentPoints2 == nil
-                and t1Legacy.activeGroup == nil and t1Legacy.foreverTrees == nil,
-                "v1.4.4 legacy rows without Tier-1 fields validate with nil fields")
+        -- Legacy/minimal rows: absent Tier-1 fields read nil and the
+        -- record still stores.
+        RankDB.StoreRecord({
+            guid = "Player-44-T1B",
+            name = "LegacyHero",
+            class = "MAGE",
+            gs = 1000,
+            ilvl = 60.0,
+            timestamp = 1700015000,
+        }, t1Realm)
+        local t1Legacy = RankDB.GetRecord("Player-44-T1B", t1Realm)
+        check(type(t1Legacy) == "table" and t1Legacy.gs == 1000
+            and t1Legacy.achievements == nil and t1Legacy.talentPoints2 == nil
+            and t1Legacy.activeGroup == nil and t1Legacy.foreverTrees == nil,
+            "v1.4.4 legacy rows without Tier-1 fields validate with nil fields")
 
-            -- Invalid shapes degrade to nil (core record still stores), never
-            -- raise: out-of-bound achievements, short triple, activeGroup
-            -- outside 1|2, and a foreverTrees entry with an invalid index.
-            local t1BadOK = pcall(RankDB.StoreRecord, {
-                guid = "Player-44-T1C", name = "BadTier", class = "MAGE",
-                gs = 1100, ilvl = 62.0, timestamp = 1700016000,
-                achievements = 10000000, talentPoints = { 10, 10, 10 },
-                talentPoints2 = { 1, 2 }, activeGroup = 3,
-                foreverTrees = { active = 9, entries = {
-                    { index = 7, name = "Nope", p1 = 1, p2 = 2, p3 = 3 } } },
-            }, t1Realm)
-            local t1Bad = RankDB.GetRecord("Player-44-T1C", t1Realm)
-            check(t1BadOK and type(t1Bad) == "table" and t1Bad.gs == 1100
-                and t1Bad.achievements == nil and t1Bad.talentPoints2 == nil
-                and t1Bad.activeGroup == nil and t1Bad.foreverTrees == nil,
-                "v1.4.4 invalid Tier-1 values degrade to nil without raising")
+        -- Invalid shapes degrade to nil (core record still stores), never
+        -- raise: out-of-bound achievements, short triple, activeGroup
+        -- outside 1|2, and a foreverTrees entry with an invalid index.
+        local t1BadOK = pcall(RankDB.StoreRecord, {
+            guid = "Player-44-T1C",
+            name = "BadTier",
+            class = "MAGE",
+            gs = 1100,
+            ilvl = 62.0,
+            timestamp = 1700016000,
+            achievements = 10000000,
+            talentPoints = { 10, 10, 10 },
+            talentPoints2 = { 1, 2 },
+            activeGroup = 3,
+            foreverTrees = {
+                active = 9,
+                entries = {
+                    { index = 7, name = "Nope", p1 = 1, p2 = 2, p3 = 3 } }
+            },
+        }, t1Realm)
+        local t1Bad = RankDB.GetRecord("Player-44-T1C", t1Realm)
+        check(t1BadOK and type(t1Bad) == "table" and t1Bad.gs == 1100
+            and t1Bad.achievements == nil and t1Bad.talentPoints2 == nil
+            and t1Bad.activeGroup == nil and t1Bad.foreverTrees == nil,
+            "v1.4.4 invalid Tier-1 values degrade to nil without raising")
 
-            -- activeGroup is kept only alongside a stored talentPoints.
-            RankDB.StoreRecord({
-                guid = "Player-44-T1D", name = "NoGroup", class = "MAGE",
-                gs = 1200, ilvl = 64.0, timestamp = 1700017000,
-                activeGroup = 2,
-            }, t1Realm)
-            local t1NoGroup = RankDB.GetRecord("Player-44-T1D", t1Realm)
-            check(type(t1NoGroup) == "table" and t1NoGroup.activeGroup == nil,
-                "v1.4.4 activeGroup without talentPoints is dropped")
+        -- activeGroup is kept only alongside a stored talentPoints.
+        RankDB.StoreRecord({
+            guid = "Player-44-T1D",
+            name = "NoGroup",
+            class = "MAGE",
+            gs = 1200,
+            ilvl = 64.0,
+            timestamp = 1700017000,
+            activeGroup = 2,
+        }, t1Realm)
+        local t1NoGroup = RankDB.GetRecord("Player-44-T1D", t1Realm)
+        check(type(t1NoGroup) == "table" and t1NoGroup.activeGroup == nil,
+            "v1.4.4 activeGroup without talentPoints is dropped")
 
-            -- A missing/invalid foreverTrees active defaults to the first
-            -- surviving entry's index (the lib's active entry leads).
-            RankDB.StoreRecord({
-                guid = "Player-44-T1E", name = "TreeDefault", class = "SHAMAN",
-                gs = 1300, ilvl = 66.0, timestamp = 1700018000,
-                foreverTrees = { entries = {
-                    { index = 2, name = "Enhancement", p1 = 40, p2 = 5, p3 = 0 } } },
-            }, t1Realm)
-            local t1Def = RankDB.GetRecord("Player-44-T1E", t1Realm)
-            check(type(t1Def) == "table" and type(t1Def.foreverTrees) == "table"
-                and t1Def.foreverTrees.active == 2,
-                "v1.4.4 foreverTrees with no valid active defaults to first entry index")
+        -- A missing/invalid foreverTrees active defaults to the first
+        -- surviving entry's index (the lib's active entry leads).
+        RankDB.StoreRecord({
+            guid = "Player-44-T1E",
+            name = "TreeDefault",
+            class = "SHAMAN",
+            gs = 1300,
+            ilvl = 66.0,
+            timestamp = 1700018000,
+            foreverTrees = {
+                entries = {
+                    { index = 2, name = "Enhancement", p1 = 40, p2 = 5, p3 = 0 } }
+            },
+        }, t1Realm)
+        local t1Def = RankDB.GetRecord("Player-44-T1E", t1Realm)
+        check(type(t1Def) == "table" and type(t1Def.foreverTrees) == "table"
+            and t1Def.foreverTrees.active == 2,
+            "v1.4.4 foreverTrees with no valid active defaults to first entry index")
 
-            -- Secret values are dropped at the validator door (same stub
-            -- pattern as the v1.4.2 PvP pin): achievements, a talentPoints2
-            -- cell, activeGroup and a foreverTrees points cell all read nil.
-            local savedSecretT1 = rawget(REALG, "issecretvalue")
-            local SECRET_T1 = 777777
-            rawset(REALG, "issecretvalue", function(v) return v == SECRET_T1 end)
-            local t1SecretOK = pcall(RankDB.StoreRecord, {
-                guid = "Player-44-T1F", name = "SecretTier", class = "MAGE",
-                gs = 1400, ilvl = 68.0, timestamp = 1700019000,
-                achievements = SECRET_T1, talentPoints = { 10, 10, 10 },
-                talentPoints2 = { SECRET_T1, 1, 2 }, activeGroup = SECRET_T1,
-                foreverTrees = { active = 1, entries = {
-                    { index = 1, name = "SecretTree", p1 = SECRET_T1, p2 = 1, p3 = 2 } } },
-            }, t1Realm)
-            rawset(REALG, "issecretvalue", savedSecretT1)
-            local t1Secret = RankDB.GetRecord("Player-44-T1F", t1Realm)
-            check(t1SecretOK and type(t1Secret) == "table" and t1Secret.gs == 1400
-                and t1Secret.talentPoints[1] == 10
-                and t1Secret.achievements == nil and t1Secret.talentPoints2 == nil
-                and t1Secret.activeGroup == nil and t1Secret.foreverTrees == nil,
-                "v1.4.4 secret Tier-1 values are never stored")
+        -- Secret values are dropped at the validator door (same stub
+        -- pattern as the v1.4.2 PvP pin): achievements, a talentPoints2
+        -- cell, activeGroup and a foreverTrees points cell all read nil.
+        local savedSecretT1 = rawget(REALG, "issecretvalue")
+        local SECRET_T1 = 777777
+        rawset(REALG, "issecretvalue", function(v) return v == SECRET_T1 end)
+        local t1SecretOK = pcall(RankDB.StoreRecord, {
+            guid = "Player-44-T1F",
+            name = "SecretTier",
+            class = "MAGE",
+            gs = 1400,
+            ilvl = 68.0,
+            timestamp = 1700019000,
+            achievements = SECRET_T1,
+            talentPoints = { 10, 10, 10 },
+            talentPoints2 = { SECRET_T1, 1, 2 },
+            activeGroup = SECRET_T1,
+            foreverTrees = {
+                active = 1,
+                entries = {
+                    { index = 1, name = "SecretTree", p1 = SECRET_T1, p2 = 1, p3 = 2 } }
+            },
+        }, t1Realm)
+        rawset(REALG, "issecretvalue", savedSecretT1)
+        local t1Secret = RankDB.GetRecord("Player-44-T1F", t1Realm)
+        check(t1SecretOK and type(t1Secret) == "table" and t1Secret.gs == 1400
+            and t1Secret.talentPoints[1] == 10
+            and t1Secret.achievements == nil and t1Secret.talentPoints2 == nil
+            and t1Secret.activeGroup == nil and t1Secret.foreverTrees == nil,
+            "v1.4.4 secret Tier-1 values are never stored")
 
-            -- The R;2 wire selects exactly its 13 fields: Tier-1 values on a
-            -- record must never serialize.
-            local t1Wire = {
-                guid = t1Guid, name = "TierHero", class = "SHAMAN", classID = 7,
-                gs = 3300, ilvl = 156.0, timestamp = 1700014000,
-                achievements = 24680, talentPoints2 = { 88, 77, 66 },
-                activeGroup = 1,
-                foreverTrees = { active = 1, entries = {
-                    { index = 1, name = "ZzWxTreeName", p1 = 1, p2 = 2, p3 = 3 } } },
-            }
-            local t1Payload = namespace.RankSync
-                and type(namespace.RankSync.SerializeRecord) == "function"
-                and namespace.RankSync.SerializeRecord(t1Wire)
-            local t1WireFields = 0
-            if type(t1Payload) == "string" then
-                local _, separators = t1Payload:gsub(";", "")
-                t1WireFields = separators + 1
-            end
-            check(type(t1Payload) == "string" and t1WireFields == 13
-                and t1Payload:find("24680", 1, true) == nil
-                and t1Payload:find("ZzWxTreeName", 1, true) == nil,
-                "v1.4.4 SerializeRecord emits exactly 13 R;2 fields and no Tier-1 values",
-                "fields=" .. tostring(t1WireFields) .. " wire=" .. tostring(t1Payload))
-
-            -- Gear ils run: strict per-pair sanitize mirrors ench (bad slot,
-            -- zero/over-max level and malformed pairs drop per-pair; valid
-            -- pairs rebuild canonical ascending), round-trips through
-            -- StoreGear/GetGear, and never costs the ids.
-            local t1GearOK = RankDB.StoreGear("Player-44-G1", 1700010000,
-                "1=111,5=555", t1Realm, { ils = "5=219,1=200,4=999,2=0,3=1501,6=abc" })
-            local t1Gear = RankDB.GetGear("Player-44-G1", t1Realm)
-            check(t1GearOK and type(t1Gear) == "table"
-                and t1Gear.ids == "1=111,5=555" and t1Gear.ils == "1=200,5=219",
-                "v1.4.4 StoreGear persists the ils run with per-pair strict sanitize",
-                "ils=" .. tostring(t1Gear and t1Gear.ils))
-            RankDB.StoreGear("Player-44-G2", 1700010000, "1=111", t1Realm,
-                { ils = "x=y,4=100" })
-            local t1GearBad = RankDB.GetGear("Player-44-G2", t1Realm)
-            check(type(t1GearBad) == "table" and t1GearBad.ids == "1=111"
-                and t1GearBad.ils == nil,
-                "v1.4.4 malformed-only ils drops without losing gear ids")
-            -- Equal-t rewrite takes the fresh ils (ench/gems precedent);
-            -- an older stamp is refused and leaves the run untouched.
-            RankDB.StoreGear("Player-44-G1", 1700010000, "1=111,5=555", t1Realm,
-                { ils = "1=210,5=220" })
-            local t1GearEq = RankDB.GetGear("Player-44-G1", t1Realm)
-            RankDB.StoreGear("Player-44-G1", 1700009000, "1=111,5=555", t1Realm,
-                { ils = "1=100" })
-            local t1GearStale = RankDB.GetGear("Player-44-G1", t1Realm)
-            check(t1GearEq ~= nil and t1GearEq.ils == "1=210,5=220"
-                and t1GearStale ~= nil and t1GearStale.ils == "1=210,5=220",
-                "v1.4.4 equal-t StoreGear refreshes ils and older-t is refused")
+        -- The R;2 wire selects exactly its 13 fields: Tier-1 values on a
+        -- record must never serialize.
+        local t1Wire = {
+            guid = t1Guid,
+            name = "TierHero",
+            class = "SHAMAN",
+            classID = 7,
+            gs = 3300,
+            ilvl = 156.0,
+            timestamp = 1700014000,
+            achievements = 24680,
+            talentPoints2 = { 88, 77, 66 },
+            activeGroup = 1,
+            foreverTrees = {
+                active = 1,
+                entries = {
+                    { index = 1, name = "ZzWxTreeName", p1 = 1, p2 = 2, p3 = 3 } }
+            },
+        }
+        local t1Payload = namespace.RankSync
+            and type(namespace.RankSync.SerializeRecord) == "function"
+            and namespace.RankSync.SerializeRecord(t1Wire)
+        local t1WireFields = 0
+        if type(t1Payload) == "string" then
+            local _, separators = t1Payload:gsub(";", "")
+            t1WireFields = separators + 1
         end
+        check(type(t1Payload) == "string" and t1WireFields == 13
+            and t1Payload:find("24680", 1, true) == nil
+            and t1Payload:find("ZzWxTreeName", 1, true) == nil,
+            "v1.4.4 SerializeRecord emits exactly 13 R;2 fields and no Tier-1 values",
+            "fields=" .. tostring(t1WireFields) .. " wire=" .. tostring(t1Payload))
+
+        -- Gear ils run: strict per-pair sanitize mirrors ench (bad slot,
+        -- zero/over-max level and malformed pairs drop per-pair; valid
+        -- pairs rebuild canonical ascending), round-trips through
+        -- StoreGear/GetGear, and never costs the ids.
+        local t1GearOK = RankDB.StoreGear("Player-44-G1", 1700010000,
+            "1=111,5=555", t1Realm, { ils = "5=219,1=200,4=999,2=0,3=1501,6=abc" })
+        local t1Gear = RankDB.GetGear("Player-44-G1", t1Realm)
+        check(t1GearOK and type(t1Gear) == "table"
+            and t1Gear.ids == "1=111,5=555" and t1Gear.ils == "1=200,5=219",
+            "v1.4.4 StoreGear persists the ils run with per-pair strict sanitize",
+            "ils=" .. tostring(t1Gear and t1Gear.ils))
+        RankDB.StoreGear("Player-44-G2", 1700010000, "1=111", t1Realm,
+            { ils = "x=y,4=100" })
+        local t1GearBad = RankDB.GetGear("Player-44-G2", t1Realm)
+        check(type(t1GearBad) == "table" and t1GearBad.ids == "1=111"
+            and t1GearBad.ils == nil,
+            "v1.4.4 malformed-only ils drops without losing gear ids")
+        -- Equal-t rewrite takes the fresh ils (ench/gems precedent);
+        -- an older stamp is refused and leaves the run untouched.
+        RankDB.StoreGear("Player-44-G1", 1700010000, "1=111,5=555", t1Realm,
+            { ils = "1=210,5=220" })
+        local t1GearEq = RankDB.GetGear("Player-44-G1", t1Realm)
+        RankDB.StoreGear("Player-44-G1", 1700009000, "1=111,5=555", t1Realm,
+            { ils = "1=100" })
+        local t1GearStale = RankDB.GetGear("Player-44-G1", t1Realm)
+        check(t1GearEq ~= nil and t1GearEq.ils == "1=210,5=220"
+            and t1GearStale ~= nil and t1GearStale.ils == "1=210,5=220",
+            "v1.4.4 equal-t StoreGear refreshes ils and older-t is refused")
+    end
 end
 
 -- v1.4.4 — Forever-gated SELF statistics + derived snapshot pins:
@@ -14853,11 +15119,25 @@ end
     -- bounds derived kinds, rounds ratings to 2dp, never stores health.
     local spStoreOK = RankDB.StoreSelfProfile(spRealm, spGuid, {
         t = spNow,
-        stats = { [101] = 1234.9, [102] = "5678", [0] = 50, [1000000] = 50,
-            [103] = -5, [104] = 2000000000000000, [105] = "abc" },
+        stats = {
+            [101] = 1234.9,
+            [102] = "5678",
+            [0] = 50,
+            [1000000] = 50,
+            [103] = -5,
+            [104] = 2000000000000000,
+            [105] = "abc"
+        },
         statNames = { [101] = "Gold Earned", [102] = 12345, [106] = string.rep("N", 80) },
-        derived = { str = 111, agi = "88", attackPower = 99999999,
-            resFire = 100000, hitMelee = 12.3456, spellPen = 25, health = 5000 },
+        derived = {
+            str = 111,
+            agi = "88",
+            attackPower = 99999999,
+            resFire = 100000,
+            hitMelee = 12.3456,
+            spellPen = 25,
+            health = 5000
+        },
     })
     local spStored = RankDB.GetSelfProfile(spRealm, spGuid)
     check(spStoreOK == true and type(spStored) == "table" and spStored.t == spNow
@@ -14939,8 +15219,11 @@ end
     local SP_QSECRET = 424242
     local spResistCalls = 0
     local spStatNamesByID = {
-        [101] = "Gold Earned", [102] = "Enemies Killed", [104] = "Secret Stat",
-        [201] = "Dungeon Completions", [202] = "Raid Bosses Killed",
+        [101] = "Gold Earned",
+        [102] = "Enemies Killed",
+        [104] = "Secret Stat",
+        [201] = "Dungeon Completions",
+        [202] = "Raid Bosses Killed",
     }
     REALG.GetStatisticsCategoryList = function() return { [1] = 10, [2] = 20 } end
     REALG.GetCategoryNumAchievements = function(cat) return cat == 10 and 4 or 3 end
@@ -15115,10 +15398,12 @@ end
         local spNowT = 1000
         REALG.GetTime = function() return spNowT end
         local spTimers = {}
-        REALG.C_Timer = { After = function(delay, cb)
-            spTimers[#spTimers + 1] = { delay = delay, cb = cb }
-            return true
-        end }
+        REALG.C_Timer = {
+            After = function(delay, cb)
+                spTimers[#spTimers + 1] = { delay = delay, cb = cb }
+                return true
+            end
+        }
         local spReq1 = spScanner.RequestSelfProfileCapture()
         local spT1 = RankDB.GetSelfProfile(nil, spGuid)
         check(spReq1 == true and type(spT1) == "table"
@@ -15169,12 +15454,18 @@ end)()
 -- block). Measured counts minus tolerance, per client/variant; update
 -- deliberately when pins are added or removed.
 local EXPECTED_MIN_CHECKS = {
-    ["classic_era/ok"] = 797, ["classic_era/devname"] = 779,
-    ["classic_era/older"] = 678, ["classic_era/nocaps"] = 679,
-    ["classic_era/nostats"] = 778, ["classic_era/nosettings"] = 785,
-    ["tbc/ok"] = 816, ["titanforge/ok"] = 816,
-    ["forever/ok"] = 860, ["forever/nostats"] = 834,
-    ["retail/ok"] = 867, ["retail/nostats"] = 826,
+    ["classic_era/ok"] = 797,
+    ["classic_era/devname"] = 779,
+    ["classic_era/older"] = 678,
+    ["classic_era/nocaps"] = 679,
+    ["classic_era/nostats"] = 778,
+    ["classic_era/nosettings"] = 785,
+    ["tbc/ok"] = 816,
+    ["titanforge/ok"] = 816,
+    ["forever/ok"] = 860,
+    ["forever/nostats"] = 834,
+    ["retail/ok"] = 867,
+    ["retail/nostats"] = 826,
 }
 local floorN = EXPECTED_MIN_CHECKS[CLIENT .. "/" .. VARIANT]
 check(floorN ~= nil and checks >= floorN,
@@ -15202,7 +15493,13 @@ check(type(Adapter.AcquireEquipmentContext) == "function",
         local refreshUICalls = 0
         rawset(REALG, "TacoTip_IsExtrasLeaderboardVisible", function() return false end)
         rawset(REALG, "TacoTip_RefreshExtrasLeaderboardUI", function() refreshUICalls = refreshUICalls + 1 end)
-        rawset(REALG, "C_Timer", { After = function(delay, _) if delay == 0.20 then timerCalls = timerCalls + 1 end return true end })
+        rawset(REALG, "C_Timer",
+            {
+                After = function(delay, _)
+                    if delay == 0.20 then timerCalls = timerCalls + 1 end
+                    return true
+                end
+            })
         if type(RankSync.HandlePayload) == "function" and type(RankSync.SerializeRecord) == "function" then
             local getST = rawget(REALG, "GetServerTime")
             local stNow = (type(getST) == "function" and getST()) or os.time()
@@ -15288,7 +15585,8 @@ check(type(Adapter.AcquireEquipmentContext) == "function",
             and type(clsR) == "number" and (totR or 0) >= 520 and type(topR) == "table" and #topR == 2,
             "v1.4.5 RankDB: >500-player dirty realm resolves GetPlayerRank & GetTopRecords in O(log N) without full sort",
             ("rebuilds=%d ov=%s fac=%s cls=%s tot=%s top=%d"):format(
-                rebuildCalls, tostring(ovR), tostring(facR), tostring(clsR), tostring(totR), type(topR) == "table" and #topR or -1))
+                rebuildCalls, tostring(ovR), tostring(facR), tostring(clsR), tostring(totR),
+                type(topR) == "table" and #topR or -1))
     end
 
     -- 4. RankSync: QueueInspectRecord defers remote broadcasts (2.0s) and skips during combat
@@ -15304,7 +15602,8 @@ check(type(Adapter.AcquireEquipmentContext) == "function",
         })
         rawset(REALG, "InCombatLockdown", function() return true end)
         local dbgBefore = RankSync.GetDebugState()
-        local combatSkipsBefore = (dbgBefore and dbgBefore.outcomes and dbgBefore.outcomes.inspectBroadcastCombatSkipped) or 0
+        local combatSkipsBefore = (dbgBefore and dbgBefore.outcomes and dbgBefore.outcomes.inspectBroadcastCombatSkipped) or
+            0
         local getST = rawget(REALG, "GetServerTime")
         local rsNow = math.floor((type(getST) == "function" and getST()) or os.time())
         RankSync.QueueInspectRecord({
@@ -15319,7 +15618,8 @@ check(type(Adapter.AcquireEquipmentContext) == "function",
             timestamp = rsNow,
         })
         local dbgAfter = RankSync.GetDebugState()
-        local combatSkipsAfter = (dbgAfter and dbgAfter.outcomes and dbgAfter.outcomes.inspectBroadcastCombatSkipped) or 0
+        local combatSkipsAfter = (dbgAfter and dbgAfter.outcomes and dbgAfter.outcomes.inspectBroadcastCombatSkipped) or
+            0
         rawset(REALG, "InCombatLockdown", function() return false end)
         local qBefore = (RankSync.GetDebugState() or {}).queueDepth or 0
         RankSync.QueueInspectRecord({
@@ -15334,7 +15634,8 @@ check(type(Adapter.AcquireEquipmentContext) == "function",
             timestamp = rsNow,
         })
         local qAfter = (RankSync.GetDebugState() or {}).queueDepth or 0
-        check(combatSkipsAfter == combatSkipsBefore + 1 and qAfter == qBefore and (deferDelay == 2.0 or deferDelay == nil),
+        check(
+            combatSkipsAfter == combatSkipsBefore + 1 and qAfter == qBefore and (deferDelay == 2.0 or deferDelay == nil),
             "v1.4.5 RankSync: QueueInspectRecord skips remote broadcasts in combat and defers non-self broadcasts",
             ("combatSkips=%d->%d q=%d->%d deferDelay=%s"):format(
                 combatSkipsBefore, combatSkipsAfter, qBefore, qAfter, tostring(deferDelay)))
@@ -15348,7 +15649,12 @@ check(type(Adapter.AcquireEquipmentContext) == "function",
         local savedTimer2 = rawget(REALG, "C_Timer")
         rawset(REALG, "Enum", { AddOnRestrictionType = { ChatMessaging = 4 } })
         rawset(REALG, "C_RestrictedActions", { IsAddOnRestrictionActive = function() return true end })
-        rawset(REALG, "C_Timer", { After = function(_, fn) fn() return true end })
+        rawset(REALG, "C_Timer", {
+            After = function(_, fn)
+                fn()
+                return true
+            end
+        })
         RankSync.SyncNow(true)
         check(rawget(REALG, "lastSyncAt") == nil,
             "v1.4.5 RankSync: chat-restricted joinThenQuery resets local lastSyncAt without setting _G.lastSyncAt")
@@ -15478,7 +15784,7 @@ end)()
 -- v1.4.7: Per-transport non-blocking RankSync, timer backoff, priority
 -- eviction, GetPrefixStatus, and RankDB sorted index array reuse
 -- ---------------------------------------------------------------------------
-;(function()
+; (function()
     local RankSync = namespace.RankSync
     local RankDB = namespace.RankDB
     local Core = namespace.Core
@@ -15617,15 +15923,29 @@ end)()
         local rReuse = "V147ReuseRealm"
         local nowS = (REALG.GetServerTime and REALG.GetServerTime()) or 2500000
         RankDB.StoreRecord({
-            guid = "Player-9-R1", name = "ReuseA", faction = "Alliance",
-            class = "MAGE", classID = 8, level = 70, gs = 2100, ilvl = 110, timestamp = nowS,
+            guid = "Player-9-R1",
+            name = "ReuseA",
+            faction = "Alliance",
+            class = "MAGE",
+            classID = 8,
+            level = 70,
+            gs = 2100,
+            ilvl = 110,
+            timestamp = nowS,
         }, rReuse)
         local idx1 = RankDB.BuildSortedIndices(rReuse)
         local allRef1 = idx1 and idx1.all
         local aliRef1 = idx1 and idx1.alliance
         RankDB.StoreRecord({
-            guid = "Player-9-R2", name = "ReuseB", faction = "Alliance",
-            class = "WARRIOR", classID = 1, level = 70, gs = 2300, ilvl = 115, timestamp = nowS,
+            guid = "Player-9-R2",
+            name = "ReuseB",
+            faction = "Alliance",
+            class = "WARRIOR",
+            classID = 1,
+            level = 70,
+            gs = 2300,
+            ilvl = 115,
+            timestamp = nowS,
         }, rReuse)
         local idx2 = RankDB.BuildSortedIndices(rReuse)
         check(idx2 ~= nil and idx2.all == allRef1 and idx2.alliance == aliRef1 and idx2.total == 2,
@@ -15683,7 +16003,7 @@ end)()
         check(stayedQueuedBeforeLimit and afterDrop == beforeDrop + 1 and (stFinal.queueDepth or 0) == 0,
             "v1.4.8 RankSync: persistently throttled item requeues 5 times and evicts on 6th",
             "stayedQueued=" .. tostring(stayedQueuedBeforeLimit) .. " before=" .. tostring(beforeDrop)
-                .. " after=" .. tostring(afterDrop) .. " depth=" .. tostring(stFinal.queueDepth))
+            .. " after=" .. tostring(afterDrop) .. " depth=" .. tostring(stFinal.queueDepth))
     end
 
     -- v1.4.8: Forever empty GetRealmName() resolves distinct Realm-<serverID> keys
@@ -15706,12 +16026,26 @@ end)()
             rootDB.ranks["Realm-4621"] = nil
             rootDB.ranks["DefaultRealm"] = {
                 ["Player-4620-00ABCDEF"] = {
-                    guid = "Player-4620-00ABCDEF", name = "LegacySelf", faction = "Alliance",
-                    class = "MAGE", classID = 8, level = 60, gs = 900, ilvl = 65, timestamp = 1700000000,
+                    guid = "Player-4620-00ABCDEF",
+                    name = "LegacySelf",
+                    faction = "Alliance",
+                    class = "MAGE",
+                    classID = 8,
+                    level = 60,
+                    gs = 900,
+                    ilvl = 65,
+                    timestamp = 1700000000,
                 },
                 ["Player-4621-00999999"] = {
-                    guid = "Player-4621-00999999", name = "ShardedPeer", faction = "Horde",
-                    class = "WARRIOR", classID = 1, level = 60, gs = 800, ilvl = 60, timestamp = 1700000000,
+                    guid = "Player-4621-00999999",
+                    name = "ShardedPeer",
+                    faction = "Horde",
+                    class = "WARRIOR",
+                    classID = 1,
+                    level = 60,
+                    gs = 800,
+                    ilvl = 60,
+                    timestamp = 1700000000,
                 },
             }
         end
@@ -15727,15 +16061,29 @@ end)()
         if type(dbAfter) == "table" and type(dbAfter.ranks) == "table" then
             dbAfter.ranks["Realm-4620"] = {
                 ["Player-4620-00009999"] = {
-                    guid = "Player-4620-00009999", name = "NewerPeer", faction = "Alliance",
-                    class = "PRIEST", classID = 5, level = 60, gs = 950, ilvl = 68, timestamp = 1700000050,
+                    guid = "Player-4620-00009999",
+                    name = "NewerPeer",
+                    faction = "Alliance",
+                    class = "PRIEST",
+                    classID = 5,
+                    level = 60,
+                    gs = 950,
+                    ilvl = 68,
+                    timestamp = 1700000050,
                 },
             }
             dbAfter.ranks["Realm-4621"] = nil
             dbAfter.ranks["DefaultRealm"] = {
                 ["Player-4620-00ABCDEF"] = {
-                    guid = "Player-4620-00ABCDEF", name = "LegacyDelayed", faction = "Alliance",
-                    class = "MAGE", classID = 8, level = 60, gs = 910, ilvl = 66, timestamp = 1700000001,
+                    guid = "Player-4620-00ABCDEF",
+                    name = "LegacyDelayed",
+                    faction = "Alliance",
+                    class = "MAGE",
+                    classID = 8,
+                    level = 60,
+                    gs = 910,
+                    ilvl = 66,
+                    timestamp = 1700000001,
                 },
             }
             if type(dbAfter.gear) ~= "table" then dbAfter.gear = {} end
@@ -15769,8 +16117,8 @@ end)()
             and gearMerged and selfProfileMoved,
             "v1.4.8 RankDB: GetRecord heals split DefaultRealm + Realm-<serverID> without touching foreign realm",
             "foreignSkipped=" .. tostring(foreignSkipped)
-                .. " healed=" .. tostring(healedRec ~= nil) .. " keptNewer=" .. tostring(keptNewerPeer)
-                .. " gearMerged=" .. tostring(gearMerged) .. " selfProfile=" .. tostring(selfProfileMoved))
+            .. " healed=" .. tostring(healedRec ~= nil) .. " keptNewer=" .. tostring(keptNewerPeer)
+            .. " gearMerged=" .. tostring(gearMerged) .. " selfProfile=" .. tostring(selfProfileMoved))
 
         -- Independent selfProfile migration via GetSelfProfile (without calling getDB first).
         if type(dbAfter) == "table" then
@@ -15804,20 +16152,42 @@ end)()
             local freshTs = (type(REALG.GetServerTime) == "function" and REALG.GetServerTime()) or 1700000500
             dbAfter.ranks["Realm-4620"] = {
                 ["Player-4620-00ABCDEF"] = {
-                    guid = "Player-4620-00ABCDEF", name = "MergeHero", faction = "Alliance",
-                    class = "MAGE", classID = 8, level = 60, gs = 900, ilvl = 65,
-                    peakGs = 1200, guild = "KeepGuild", timestamp = freshTs - 100,
+                    guid = "Player-4620-00ABCDEF",
+                    name = "MergeHero",
+                    faction = "Alliance",
+                    class = "MAGE",
+                    classID = 8,
+                    level = 60,
+                    gs = 900,
+                    ilvl = 65,
+                    peakGs = 1200,
+                    guild = "KeepGuild",
+                    timestamp = freshTs - 100,
                 },
             }
             local legacyTbl = {
                 ["Player-4620-00ABCDEF"] = {
-                    guid = "Player-4620-00ABCDEF", name = "MergeHero", faction = "Alliance",
-                    class = "MAGE", classID = 8, level = 60, gs = 1050, ilvl = 70,
-                    peakGs = 1050, guild = "", timestamp = freshTs,
+                    guid = "Player-4620-00ABCDEF",
+                    name = "MergeHero",
+                    faction = "Alliance",
+                    class = "MAGE",
+                    classID = 8,
+                    level = 60,
+                    gs = 1050,
+                    ilvl = 70,
+                    peakGs = 1050,
+                    guild = "",
+                    timestamp = freshTs,
                 },
                 ["Player-4621-00RANKED"] = {
-                    guid = "Player-4621-00RANKED", name = "RankedSharded", faction = "Alliance",
-                    class = "PALADIN", classID = 2, level = 60, gs = 2500, ilvl = 90,
+                    guid = "Player-4621-00RANKED",
+                    name = "RankedSharded",
+                    faction = "Alliance",
+                    class = "PALADIN",
+                    classID = 2,
+                    level = 60,
+                    gs = 2500,
+                    ilvl = 90,
                     timestamp = freshTs,
                 },
             }
@@ -15844,8 +16214,8 @@ end)()
                 and rOv == 1 and rFac == 1 and rCls == 1,
                 "v1.4.8 RankDB: full merge clears DefaultRealm (pairs=1 total) and ranks sharded entries",
                 "gs=" .. tostring(mergedRec and mergedRec.gs)
-                    .. " pairs=" .. tostring(legacyPairsCalls)
-                    .. " rOv=" .. tostring(rOv))
+                .. " pairs=" .. tostring(legacyPairsCalls)
+                .. " rOv=" .. tostring(rOv))
 
             -- Gear slot-level merge across realms + StoreGear + GetTopRecords:
             dbAfter.gear["DefaultRealm"] = {
@@ -15869,7 +16239,7 @@ end)()
                 and dbAfter.gear["DefaultRealm"] == nil,
                 "v1.4.8 RankDB: gear migration combines slots from both rows without leaking stale slot-1 enchant",
                 "ids=" .. tostring(mergedGear and mergedGear.ids)
-                    .. " ench=" .. tostring(mergedGear and mergedGear.ench))
+                .. " ench=" .. tostring(mergedGear and mergedGear.ench))
 
             dbAfter.gear["DefaultRealm"] = {
                 ["Player-4620-00GEAR02"] = {
@@ -15909,7 +16279,8 @@ end)()
             check(buildSortedCalls == 0 and #coldTop == 2
                 and coldTop[1].guid == "Player-99-2" and coldTop[2].guid == "Player-99-3",
                 "v1.4.8 RankDB: cold GetTopRecords returns exact top N without BuildSortedIndices",
-                ("calls=%d top1=%s top2=%s"):format(buildSortedCalls, tostring(coldTop[1] and coldTop[1].guid), tostring(coldTop[2] and coldTop[2].guid)))
+                ("calls=%d top1=%s top2=%s"):format(buildSortedCalls, tostring(coldTop[1] and coldTop[1].guid),
+                    tostring(coldTop[2] and coldTop[2].guid)))
             dbAfter.ranks[coldRealm] = nil
 
             -- RankSync: idle coalesced refresh callback skips UI refresh if syncSession.active became true,
@@ -15924,9 +16295,14 @@ end)()
                 rawset(REALG, "IsInGuild", function() return true end)
                 rawset(REALG, "TacoTip_IsExtrasLeaderboardVisible", function() return true end)
                 rawset(REALG, "TacoTip_RefreshExtrasLeaderboardUI", function() dashRefCount = dashRefCount + 1 end)
-                rawset(REALG, "C_Timer", { After = function(_, fn) pendingCbs[#pendingCbs + 1] = fn; return true end })
+                rawset(REALG, "C_Timer", {
+                    After = function(_, fn)
+                        pendingCbs[#pendingCbs + 1] = fn; return true
+                    end
+                })
                 -- Trigger an idle live refresh via HandlePayload("R;...") while syncSession is idle
-                RankSync.HandlePayload("R;2;Player-4620-00LIVE;LivePeer;Alliance;MAGE;8;0;;60;900;70;0;0", "GUILD", "LivePeer")
+                RankSync.HandlePayload("R;2;Player-4620-00LIVE;LivePeer;Alliance;MAGE;8;0;;60;900;70;0;0", "GUILD",
+                    "LivePeer")
                 local idleCb = pendingCbs[#pendingCbs]
                 -- Start a sync session before idleCb fires
                 RankSync.SyncNow(true)
@@ -15951,32 +16327,93 @@ end)()
                 rawset(REALG, "C_Timer", savedTimerSync)
             end
 
-            -- RankBrowser: AnnounceSyncReceived does not call GetLeaderboard when GetCachedRealmRowCount is present
+            -- RankBrowser: AnnounceSyncReceived uses GetEligibleRowCount (not GetLeaderboard) when shown and keeps scanning disabled
             if RankBrowser and type(RankBrowser.AnnounceSyncReceived) == "function" then
+                if type(RankBrowser.Show) == "function" then RankBrowser.Show() end
                 local savedGetLb = RankDB.GetLeaderboard
+                local savedGetElig = RankDB.GetEligibleRowCount
                 local lbCalls = 0
+                local eligCalls = 0
                 RankDB.GetLeaderboard = function(...)
                     lbCalls = lbCalls + 1
                     return savedGetLb(...)
                 end
+                RankDB.GetEligibleRowCount = function(...)
+                    eligCalls = eligCalls + 1
+                    return savedGetElig(...)
+                end
                 RankBrowser.AnnounceSyncReceived(1)
                 RankDB.GetLeaderboard = savedGetLb
-                check(lbCalls == 0,
-                    "v1.4.8 RankBrowser: AnnounceSyncReceived avoids full GetLeaderboard sort",
-                    "lbCalls=" .. tostring(lbCalls))
+                RankDB.GetEligibleRowCount = savedGetElig
+                if type(RankBrowser.Hide) == "function" then RankBrowser.Hide() end
+                check(eligCalls == 1 and lbCalls == 0 and RankBrowser.IsScanAvailable() == false,
+                    "v1.4.9 RankBrowser: shown AnnounceSyncReceived uses GetEligibleRowCount without GetLeaderboard and keeps scan disabled",
+                    ("eligCalls=%d lbCalls=%d scan=%s"):format(eligCalls, lbCalls, tostring(RankBrowser.IsScanAvailable())))
             end
 
-            -- Tooltips: OnUpdate poll disarms pollArmed on non-unit tooltips
+            -- RankDB.GetEligibleRowCount: excludes >60-day expired and non-numeric-GS rows without BuildSortedIndices
+            do
+                local eligRealm = "EligibleCountRealm"
+                local expiredTs = freshTs - (61 * 24 * 3600)
+                dbAfter.ranks[eligRealm] = {
+                    ["Player-99-A"] = { guid = "Player-99-A", name = "Fresh", faction = "Alliance", class = "MAGE", classID = 8, gs = 500, ilvl = 60, timestamp = freshTs },
+                    ["Player-99-B"] = { guid = "Player-99-B", name = "Expired", faction = "Alliance", class = "MAGE", classID = 8, gs = 900, ilvl = 70, timestamp = expiredTs },
+                    ["Player-99-C"] = { guid = "Player-99-C", name = "NoGS", faction = "Alliance", class = "MAGE", classID = 8, gs = nil, ilvl = 0, timestamp = freshTs },
+                }
+                local savedBuildElig = RankDB.BuildSortedIndices
+                local eligSortCalls = 0
+                RankDB.BuildSortedIndices = function(...)
+                    eligSortCalls = eligSortCalls + 1
+                    return savedBuildElig(...)
+                end
+                local eligCount = RankDB.GetEligibleRowCount(eligRealm)
+                RankDB.BuildSortedIndices = savedBuildElig
+                check(eligSortCalls == 0 and eligCount == 1,
+                    "v1.4.9 RankDB: GetEligibleRowCount counts 60-day-eligible rows without BuildSortedIndices",
+                    ("calls=%d count=%d"):format(eligSortCalls, tostring(eligCount)))
+                dbAfter.ranks[eligRealm] = nil
+            end
+
+            -- RankBrowser: OnVerticalScroll renders visible rows without re-calling RankDB.GetLeaderboard
+            if RankBrowser and type(RankBrowser.Show) == "function" then
+                RankBrowser.Show()
+                local rfScroll = RAWL.TacoTipRankFrame
+                local sfScroll = rfScroll and rfScroll.scrollFrame
+                if sfScroll and type(sfScroll.GetScript) == "function" then
+                    local onScroll = sfScroll:GetScript("OnVerticalScroll")
+                    if type(onScroll) == "function" then
+                        local savedGetLbScroll = RankDB.GetLeaderboard
+                        local scrollLbCalls = 0
+                        RankDB.GetLeaderboard = function(...)
+                            scrollLbCalls = scrollLbCalls + 1
+                            return savedGetLbScroll(...)
+                        end
+                        pcall(onScroll, sfScroll, 22)
+                        RankDB.GetLeaderboard = savedGetLbScroll
+                        check(scrollLbCalls == 0,
+                            "v1.4.9 RankBrowser: OnVerticalScroll renders visible rows without RankDB.GetLeaderboard",
+                            "scrollLbCalls=" .. tostring(scrollLbCalls))
+                    end
+                end
+                if type(RankBrowser.Hide) == "function" then
+                    RankBrowser.Hide()
+                end
+            end
+
+            -- Tooltips: OnUpdate poll disarms pollArmed on non-unit tooltips only when TooltipDataProcessor post-call is hooked
             if EXPECTED_DRIVER == "poll" and Tooltips and type(Tooltips.GetDriverState) == "function" then
                 GameTooltipFrame:SetUnit(nil)
                 GameTooltipFrame:Show()
                 fireScript(GameTooltipFrame, "OnShow")
-                local armedBefore = Tooltips.GetDriverState().pollArmed
+                local stBefore = Tooltips.GetDriverState()
+                local armedBefore = stBefore.pollArmed
                 fireScript(GameTooltipFrame, "OnUpdate")
-                local armedAfter = Tooltips.GetDriverState().pollArmed
-                check(armedBefore == true and armedAfter == false,
-                    "v1.4.8 Tooltips: non-unit OnUpdate poll disarms pollArmed after 1 tick",
-                    ("before=%s after=%s"):format(tostring(armedBefore), tostring(armedAfter)))
+                local stAfter = Tooltips.GetDriverState()
+                local armedAfter = stAfter.pollArmed
+                local expectedAfter = not (stBefore.postCallHooked == true)
+                check(armedBefore == true and armedAfter == expectedAfter,
+                    "v1.4.9 Tooltips: non-unit OnUpdate poll disarms pollArmed when post-call is hooked",
+                    ("before=%s after=%s expected=%s"):format(tostring(armedBefore), tostring(armedAfter), tostring(expectedAfter)))
             end
         end
         if type(dbAfter) == "table" then

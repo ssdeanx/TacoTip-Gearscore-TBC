@@ -693,6 +693,7 @@ local SEED_SLICE_SIZE = 2
 local SEED_SLICE_INTERVAL = 0.15
 local REGEN_SEED_COOLDOWN_SECONDS = 15
 local lastRegenSeedAt = 0
+local regenSeedDeferred = false
 
 local function scheduleSeedFromInspector(initialDelay)
     local scanner = namespace.Scanner
@@ -1782,7 +1783,7 @@ local function buildExtrasDiagnosticsReport()
         end
     end
 
-    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.4.8") .. ") ===")
+    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.4.9") .. ") ===")
 
     local adapter = namespace.TacoTipAdapter
     if type(adapter) == "table" and type(adapter.GetCapabilityReport) == "function" then
@@ -2177,10 +2178,34 @@ local function onEvent(self, event, ...)
     elseif event == "PLAYER_REGEN_ENABLED" then
         local nowRegen = (type(_G.GetTime) == "function") and _G.GetTime() or 0
         if nowRegen <= 0 or lastRegenSeedAt <= 0 or (nowRegen - lastRegenSeedAt) >= REGEN_SEED_COOLDOWN_SECONDS then
+            regenSeedDeferred = false
             if nowRegen > 0 then
                 lastRegenSeedAt = nowRegen
             end
             Core.RequestInspectorSeed(0.15)
+        elseif not regenSeedDeferred then
+            local remaining = REGEN_SEED_COOLDOWN_SECONDS - (nowRegen - lastRegenSeedAt)
+            if remaining < 0.1 then remaining = 0.1 end
+            regenSeedDeferred = true
+            local scheduled = scheduleOneShot(remaining, function()
+                regenSeedDeferred = false
+                if type(_G.InCombatLockdown) == "function" then
+                    local okC, inCombat = pcall(_G.InCombatLockdown)
+                    if okC and inCombat == true then
+                        return
+                    end
+                end
+                local tNow = (type(_G.GetTime) == "function") and _G.GetTime() or 0
+                if tNow > 0 then
+                    lastRegenSeedAt = tNow
+                end
+                Core.RequestInspectorSeed(0.15)
+            end)
+            if not scheduled then
+                regenSeedDeferred = false
+                lastRegenSeedAt = nowRegen
+                Core.RequestInspectorSeed(0.15)
+            end
         end
     elseif event == "PLAYER_EQUIPMENT_CHANGED" then
         scheduleLocalScan("equipment-changed")
