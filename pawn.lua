@@ -204,7 +204,10 @@ function TT_PAWN:GetScore(unitorguid, useCallback, specGroup)
     local guid = getPlayerGUID(unitorguid)
     if (guid) then
         local isSelf = false
-        if (unitorguid == "player") then
+        -- Secrecy test before the comparison: unitorguid reaches here raw, and
+        -- == on a secret token raises. safeUnitIsUnit (next branch) already
+        -- carries the same guard for the token form.
+        if (type(unitorguid) == "string" and not isSecretValue(unitorguid) and unitorguid == "player") then
             isSelf = true
         elseif (safeUnitIsUnit(unitorguid, "player")) then
             isSelf = true

@@ -188,8 +188,17 @@ local lastEnhancementStatus = {
 local function setEnhancementStatus(nextStatus)
     lastEnhancementStatus = nextStatus
     local options = namespace.Options
-    if type(options) == "table" and type(options.Refresh) == "function" then
-        pcall(options.Refresh)
+    -- This runs on every tooltip render and clear. Refresh() re-measures
+    -- every checkbox label, which is a dozen font calls per hover with the
+    -- panel closed -- and a closed panel refreshes itself on OnShow, so the
+    -- status is never stale there. Skip the publish while no panel is shown;
+    -- a direct Refresh() from the settings paths is unaffected.
+    if type(options) == "table" and type(options.Refresh) == "function"
+        and type(options.IsPanelVisible) == "function" then
+        local okVis, isVisible = pcall(options.IsPanelVisible)
+        if okVis and isVisible == true then
+            pcall(options.Refresh)
+        end
     end
 end
 
@@ -461,7 +470,10 @@ local function tooltipUnit(target, data)
                 if type(ownerUnit) == "string" and not Core.IsSecretValue(ownerUnit) and ownerUnit ~= "" then
                     local okO, exists = pcall(_G.UnitExists, ownerUnit)
                     if okO and not Core.IsSecretValue(exists) and exists == true then
-                        if data ~= nil or type(target.IsUnit) ~= "function" then
+                        -- type() answers "is nil" without comparing: data can be
+                        -- a secret-flagged tooltip payload table, and ~= on one
+                        -- is harmless while the field reads below are gated.
+                        if type(data) ~= "nil" or type(target.IsUnit) ~= "function" then
                             return ownerUnit
                         end
                         local okIsU, isU = pcall(target.IsUnit, target, ownerUnit)

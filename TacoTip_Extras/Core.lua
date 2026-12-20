@@ -1783,7 +1783,7 @@ local function buildExtrasDiagnosticsReport()
         end
     end
 
-    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.4.9") .. ") ===")
+    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.5.0") .. ") ===")
 
     local adapter = namespace.TacoTipAdapter
     if type(adapter) == "table" and type(adapter.GetCapabilityReport) == "function" then
@@ -2226,7 +2226,9 @@ local function onEvent(self, event, ...)
         scheduleLocalScan("spec-or-level-changed")
     elseif event == "PLAYER_SPECIALIZATION_CHANGED" then
         local unit = ...
-        if unit == nil or (type(unit) == "string" and not Core.IsSecretValue(unit) and unit == "player") then
+        -- type() is safe to call on a secret; == nil is a comparison and raises
+        -- on one. The nil arm means "no unit payload", which is the player's own.
+        if type(unit) == "nil" or (type(unit) == "string" and not Core.IsSecretValue(unit) and unit == "player") then
             scheduleLocalScan("spec-changed")
         end
     elseif event == "RECEIVED_ACHIEVEMENT_LIST"
@@ -2251,7 +2253,11 @@ local function onEvent(self, event, ...)
         end
     elseif (event == "ITEM_DATA_LOAD_RESULT" or event == "GET_ITEM_INFO_RECEIVED") and namespace.Scanner then
         local itemID, succeeded = ...
-        if type(itemID) == "number" and not Core.IsSecretValue(itemID) then
+        -- succeeded is a boolean payload: comparing it untested would raise on a
+        -- secret boolean. Skip the dedupe when it cannot be proven plain; the
+        -- handler just runs once more, which is the cost the dedupe exists to save.
+        if type(itemID) == "number" and not Core.IsSecretValue(itemID)
+            and type(succeeded) == "boolean" and not Core.IsSecretValue(succeeded) then
             local nowLoad = (type(_G.GetTime) == "function") and _G.GetTime() or 0
             if eventFrame._lastLoadItemID == itemID
                 and eventFrame._lastLoadSucceeded == succeeded
@@ -2262,7 +2268,13 @@ local function onEvent(self, event, ...)
             eventFrame._lastLoadSucceeded = succeeded
             eventFrame._lastLoadAt = nowLoad
         end
-        namespace.Scanner.HandleItemDataLoad(...)
+        -- Everything else in this handler is pcall'd at the boundary; the item
+        -- load path must be too, so a raise there cannot escape into the
+        -- client's frame script and skip the rest of the handler.
+        local okLoad, loadErr = pcall(namespace.Scanner.HandleItemDataLoad, ...)
+        if not okLoad then
+            recordConsumerError(loadErr)
+        end
     elseif event == "MODIFIER_STATE_CHANGED"
         and namespace.Tooltips
         and type(namespace.Tooltips.HandleModifierStateChanged) == "function" then

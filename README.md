@@ -2,7 +2,7 @@
 
 <p style="text-align:center;">![tbc-ss1](https://media.forgecdn.net/attachments/2178/795/1-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-700,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.2.9-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-700,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.3.0-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
 <p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![wowlua_ls Clean](<https://img.shields.io/badge/Quality-0 Errors-success?style=flat-square&logo=checkmarx&logoColor=white>) ![Automated harness 82/82 (offline pins, not in-game verification)](<https://img.shields.io/badge/Verification-82/82 Automated Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
@@ -73,6 +73,18 @@
 | <code>/tt help</code> | Display full in-game command reference |
 
 ***
+
+## <span style="color:#a8ff28">What's New in v1.3.0</span>
+
+_Current build status: offline verification gates passed (82/82 Lua 5.1 harness invocations, 0 warnings across main TacoTip + `LibForeverInspector`); in-game verification pending._
+
+⚡ **<span style="color:#a8ff28">Deep-Audit Defect Fixes: Secret-Value Hazards, Dashboard Labels & Extras Hot-Path Cost (`pawn.lua`, `options.lua`, `dashboard.lua`):</span>**
+* **Pawn secret guard (`pawn.lua`):** `TT_PAWN:GetScore` now tests secrecy before comparing `unitorguid == "player"` on the raw argument.
+* **Dashboard family label (`options.lua`):** `getClientFamilyDisplayLabel()` now matches the inspector's real tokens (`classicEra`/`tbc`/`titanforge`), so TBC Anniversary and Titanforge headers no longer show the raw token.
+* **Negative comma formatting (`dashboard.lua`):** `dashFmtComma` groups digits unsigned with the sign re-attached (`-123456` → `-123,456`).
+* **Companion TacoTip Extras v1.5.0:** Cache eviction now skips pending in-flight entries first, `Cache.Count()` makes the warm-seed saturation guard live, the dead peak-GS RankDB fallback works, `Core`/`Scanner`/`Tooltips` secret-comparison fixes land, the `RankSync` wire handler is pcall-contained and counted, and the per-hover `Options.Refresh()` cost is removed.
+
+### Included from v1.2.9
 
 ## <span style="color:#a8ff28">What's New in v1.2.9</span>
 
@@ -348,6 +360,6 @@ Full attribution and license notices are available in [THIRD\_PARTY\_NOTICES.md]
 
 <!--
 release-metadata (verified by Tools/verify_release.sh --worktree)
-version: 1.2.9
+version: 1.3.0
 linter: wowlua_ls check . — 0 errors, 6 warnings (0 in main TacoTip + LibForeverInspector; 6 unused-function warnings in TacoTip_Extras runtime files)
 -->
