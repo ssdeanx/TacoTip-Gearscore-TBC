@@ -36,6 +36,9 @@ local RESULT_INVALID_CHANNEL = 7
 local RESULT_CHANNEL_THROTTLE = 8
 
 local sendQueue = {}
+-- Forward declarations: the send path (below) releases an outbound G;'s
+-- throttle when a queued copy is dropped; the gear block defines them.
+local trackGearQueryQueued, releaseGearQuery
 local tokens = MAX_BURST
 local lastTokenTime = 0
 local transportRetryAfter = {}
@@ -1046,6 +1049,9 @@ processQueue = function()
             if retries >= 6 then
                 table.remove(sendQueue, chosenIdx)
                 countOutcome("dropped")
+                if item.gearQueryGuid then
+                    releaseGearQuery(item.gearQueryGuid, false)
+                end
             else
                 item.throttleRetries = retries
                 local backoff = THROTTLE_INTERVAL * math.min(2 ^ (retries - 1), 8)
@@ -1057,6 +1063,11 @@ processQueue = function()
         else
             table.remove(sendQueue, chosenIdx)
             tokens = tokens - 1
+            if item.gearQueryGuid then
+                -- sendError means the client refused the message: it did not
+                -- go out, so it must not hold the throttle.
+                releaseGearQuery(item.gearQueryGuid, outcome ~= "sendError")
+            end
             if item.isProbe then
                 noteProbeOutcome(outcome, now)
             elseif ct == "CHANNEL"
@@ -1103,7 +1114,7 @@ onQueueUpdate = function()
     end
 end
 
-function RankSync.Enqueue(msg, chatType, target)
+function RankSync.Enqueue(msg, chatType, target, gearQueryGuid)
     if type(msg) ~= "string" or msg == "" then return end
     -- 240-byte door: refuse instead of enqueueing what the wire cannot take.
     -- The digest path compacts its own message to a single record first; only
@@ -1131,12 +1142,19 @@ function RankSync.Enqueue(msg, chatType, target)
         local evicted = table.remove(sendQueue, evictIdx)
         countOutcome("queueEvicted")
         lastEvictedKind = (evicted and evicted.chatType) or "unknown"
+        if type(evicted) == "table" and evicted.gearQueryGuid then
+            releaseGearQuery(evicted.gearQueryGuid, false)
+        end
     end
     sendQueue[#sendQueue + 1] = {
         msg = msg,
         chatType = chatType or "GUILD",
         target = target,
+        gearQueryGuid = gearQueryGuid,
     }
+    if gearQueryGuid then
+        trackGearQueryQueued(gearQueryGuid)
+    end
     if syncSession.active then
         syncSession.queued = (syncSession.queued or 0) + 1
     end
@@ -1686,19 +1704,21 @@ local function countAvailableTransports()
     return count
 end
 
-local function broadcastToAll(msg)
+local function broadcastToAll(msg, gearQueryGuid)
     -- Group (PARTY / RAID / INSTANCE_CHAT), Guild, and -- while the state
-    -- machine says it carries -- the hidden custom channel.
+    -- machine says it carries -- the hidden custom channel. gearQueryGuid
+    -- marks a G; so the send path can release its throttle when a copy is
+    -- dropped without ever being sent.
     local chan = groupChatType()
     if chan then
-        RankSync.Enqueue(msg, chan)
+        RankSync.Enqueue(msg, chan, nil, gearQueryGuid)
     end
     if flagIsOn("IsInGuild") then
-        RankSync.Enqueue(msg, "GUILD")
+        RankSync.Enqueue(msg, "GUILD", nil, gearQueryGuid)
     end
     local target = channelSendTarget()
     if target then
-        RankSync.Enqueue(msg, "CHANNEL", target)
+        RankSync.Enqueue(msg, "CHANNEL", target, gearQueryGuid)
     end
 end
 
@@ -2213,9 +2233,10 @@ local function serverClock()
     return 0
 end
 
-local function noteGearAnswer(senderKey)
-    lastGearAnswerAt[senderKey] = getClock()
-    lastGearOrder[#lastGearOrder + 1] = senderKey
+local function noteGearAnswer(senderKey, guid)
+    local key = tostring(senderKey) .. "\0" .. tostring(guid)
+    lastGearAnswerAt[key] = getClock()
+    lastGearOrder[#lastGearOrder + 1] = key
     if #lastGearOrder > GEAR_RING_BOUND then
         local evict = table.remove(lastGearOrder, 1)
         local stillListed = false
@@ -2231,18 +2252,22 @@ local function noteGearAnswer(senderKey)
     end
 end
 
--- A repeat from the same sender while its answer is still queued or the
--- window has not passed coalesces: counted, no second enqueue. A queued
+-- A repeat for the same sender AND guid while its answer is still queued or
+-- the window has not passed coalesces: counted, no second enqueue. Keyed on
+-- both -- a per-sender gate alone suppressed the answer for a DIFFERENT peer
+-- the same requester opened right after, for the whole 20 s window. A queued
 -- scan covers the "still queued" half (an answer sitting in the FIFO past
 -- the window must still suppress its own duplicate); the ring covers the
 -- "recent" half.
-local function gearAnswerRecent(senderKey)
-    local at = lastGearAnswerAt[senderKey]
+local function gearAnswerRecent(senderKey, guid)
+    local key = tostring(senderKey) .. "\0" .. tostring(guid)
+    local at = lastGearAnswerAt[key]
     if at and (getClock() - at) < RESPOND_INTERVAL then
         return true
     end
     for index = 1, #sendQueue do
-        if sendQueue[index].gearSender == senderKey then
+        local item = sendQueue[index]
+        if item.gearSender == senderKey and item.gearGuid == guid then
             return true
         end
     end
@@ -2255,6 +2280,35 @@ end
 local GEAR_QUERY_INTERVAL = RESPOND_INTERVAL
 local lastGearQueryAt = {}
 local lastGearQueryOrder = {}
+-- Queued copies of a G; per guid: { pending = n, sent = bool }. A query goes
+-- out on up to three transports, so it is released once per queued copy. If
+-- every copy left the queue without being sent (priority eviction, throttle
+-- retries exhausted, a refused send), the throttle is cleared so the next
+-- click can ask again immediately instead of being coalesced against a query
+-- that never went out.
+local queuedGearQuery = {}
+
+trackGearQueryQueued = function(guid)
+    local st = queuedGearQuery[guid]
+    if not st then
+        st = { pending = 0, sent = false }
+        queuedGearQuery[guid] = st
+    end
+    st.pending = st.pending + 1
+end
+
+releaseGearQuery = function(guid, sent)
+    local st = queuedGearQuery[guid]
+    if not st then return end
+    if sent then st.sent = true end
+    st.pending = st.pending - 1
+    if st.pending <= 0 then
+        queuedGearQuery[guid] = nil
+        if not st.sent then
+            lastGearQueryAt[guid] = nil
+        end
+    end
+end
 
 local function noteGearQuery(guid)
     lastGearQueryAt[guid] = getClock()
@@ -2308,9 +2362,10 @@ function RankSync.RequestGear(guid)
         countOutcome("answerNoTransport")
         return false
     end
+    local msg = "G;" .. WIRE_VERSION .. ";" .. makeRequestId() .. ";" .. cleanGuid
     noteGearQuery(cleanGuid)
     countOutcome("gearRequested")
-    broadcastToAll("G;" .. WIRE_VERSION .. ";" .. makeRequestId() .. ";" .. cleanGuid)
+    broadcastToAll(msg, cleanGuid)
     return true
 end
 
@@ -2318,7 +2373,7 @@ end
 -- evicting an older queued message: channel-liveness proof outranks item
 -- detail, and so does already-queued rank traffic. Counted adjacent to
 -- enqueueOversize (the door bucket), per the brief.
-local function enqueueGearChunk(msg, chatType, target, senderKey)
+local function enqueueGearChunk(msg, chatType, target, senderKey, guid)
     if #sendQueue >= 50 then
         countOutcome("enqueueOversize")
         return false
@@ -2328,6 +2383,7 @@ local function enqueueGearChunk(msg, chatType, target, senderKey)
         chatType = chatType,
         target = target,
         gearSender = senderKey,
+        gearGuid = guid,
         -- F3: gear detail is not a rank query; do not advance the session's
         -- "query sent" tally when a D chunk goes out.
         isGear = true,
@@ -2465,7 +2521,7 @@ local function respondToGear(requestId, chatType, sender, guid)
         return false
     end
 
-    if gearAnswerRecent(senderKey) then
+    if gearAnswerRecent(senderKey, cleanGuid) then
         countOutcome("gearCoalesced")
         return false, "cooldown"
     end
@@ -2492,12 +2548,12 @@ local function respondToGear(requestId, chatType, sender, guid)
     for seq = 1, #chunks do
         local msg = "D;" .. WIRE_VERSION .. ";" .. requestId .. ";" .. cleanGuid
             .. ";" .. stampText .. ";" .. seq .. "/" .. #chunks .. ";" .. chunks[seq]
-        if enqueueGearChunk(msg, answerType, answerTarget, senderKey) then
+        if enqueueGearChunk(msg, answerType, answerTarget, senderKey, cleanGuid) then
             served = true
         end
     end
     if served then
-        noteGearAnswer(senderKey)
+        noteGearAnswer(senderKey, cleanGuid)
     end
     return served
 end

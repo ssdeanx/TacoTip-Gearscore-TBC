@@ -4047,12 +4047,16 @@ function Scanner.SeedFromInspectorCache(maxSlice)
             else
                 -- Re-check capacity per entry, not per slice: earlier entries
                 -- in this same slice may have consumed the last free slot, and
-                -- Cache.Begin would then evict a live cached row. Stop WITHOUT
-                -- consuming this entry -- rewind the cursor so the next slice
-                -- retries it.
+                -- Cache.Begin would then evict a live cached row. A guid the
+                -- cache ALREADY holds is exempt: Begin replaces it in place
+                -- without growing the count or evicting anyone, and blocking it
+                -- would stall the restored row forever and hold up the queue.
+                -- Stop WITHOUT consuming the entry -- rewind the cursor so the
+                -- next slice retries it.
                 local countFn = Cache.Count
                 local maxNow = (type(Cache.MAX_ENTRIES) == "number" and Cache.MAX_ENTRIES > 0) and Cache.MAX_ENTRIES or 128
-                if type(countFn) == "function" and countFn() >= maxNow then
+                local alreadyCached = (type(Cache.Peek) == "function") and (Cache.Peek(entry.guid) ~= nil)
+                if type(countFn) == "function" and countFn() >= maxNow and not alreadyCached then
                     seedCursor = seedCursor - 1
                     break
                 end

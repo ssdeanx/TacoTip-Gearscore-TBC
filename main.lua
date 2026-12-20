@@ -950,6 +950,7 @@ function TT:ClearDiagnosticLogs()
     if (TT.ev) then
         TT.ev.pipelineErrorsSuppressed = 0
         TT.ev.resolveTooltipUnitFailed = 0
+        TT.ev.unitUnresolved = 0
         TT.ev.unitRestricted = 0
         TT.ev.unitRestrictedRecovered = 0
         TT.ev.portraitSetFailed = 0
@@ -4963,7 +4964,6 @@ do
 end
 
 local function onTooltipSetUnit(tooltip, data)
-    TT.ev.unitRender = (TT.ev.unitRender or 0) + 1
     if (not tooltip) then
         return
     end
@@ -5024,6 +5024,9 @@ local function onTooltipSetUnit(tooltip, data)
         name = nil
     end
     if (not tooltipUnit) then
+        -- Counted as unresolved, whatever the cause: the rate must not read a
+        -- callback that resolved nothing as resolved.
+        TT.ev.unitUnresolved = (TT.ev.unitUnresolved or 0) + 1
         local dataReadable = TT.tooltipDataReadable(data)
         -- A secret guid is the client saying "this is a unit and I am hiding its
         -- identity" (SecretWhenUnitIdentityRestricted). Note the guid still
@@ -5129,6 +5132,7 @@ local function onTooltipSetUnit(tooltip, data)
         return
     end
 
+    TT.ev.unitRender = (TT.ev.unitRender or 0) + 1
     local rawGuid = (TT.tooltipDataReadable(data) and data.guid) or safeUnitGUID(tooltipUnit)
     local guid = (rawGuid and not isSecretValue(rawGuid)) and rawGuid or nil
     -- Self has no inspect-cache record: CI:GetUnitData("player") is nil, so the

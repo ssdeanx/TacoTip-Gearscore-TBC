@@ -1638,8 +1638,13 @@ do
 
         -- 4. Rates, surfaced counters, portrait failure problem.
         resetClean(130)
-        TT.ev.unitRender = 10
-        TT.ev.resolveTooltipUnitFailed = 2
+        -- unitRender counts RESOLVED callbacks; unitUnresolved counts the rest
+        -- (restricted identity or not). resolveTooltipUnitFailed and
+        -- unitRestricted are subsets that explain the unresolved ones.
+        TT.ev.unitRender = 8
+        TT.ev.unitUnresolved = 2
+        TT.ev.resolveTooltipUnitFailed = 1
+        TT.ev.unitRestricted = 1
         TT.ev.gsCallback = 4
         TT.ev.gsCallbackNoUnit = 1
         TT.ev.portraitSetFailed = 2
@@ -1650,15 +1655,15 @@ do
         local events4 = findSection(d4, "events")
         local rateRow = findRow(tooltip4, "unit resolution rate")
         local missRateRow = findRow(tooltip4, "gs-callback miss rate")
-        check("0.8.8: unit-resolution rate is resolved/renders (not failed/renders)",
+        check("unit-resolution rate is resolved/callbacks (restricted counts as unresolved)",
             rateRow ~= nil and rateRow.value == "80.0% (8 of 10)",
             "value=" .. tostring(rateRow and rateRow.value))
         resetClean(130)
         TT.ev.unitRender = 10
-        TT.ev.resolveTooltipUnitFailed = 0
+        TT.ev.unitUnresolved = 0
         local d4b = TT:CollectDiagnostics()
         local rateRow4b = findRow(findSection(d4b, "tooltip"), "unit resolution rate")
-        check("unit resolution rate is 100.0% when nothing failed",
+        check("unit resolution rate is 100.0% when nothing is unresolved",
             rateRow4b ~= nil and rateRow4b.value == "100.0% (10 of 10)"
             and rateRow4b.status == "ok",
             "value=" .. tostring(rateRow4b and rateRow4b.value)

@@ -79,8 +79,8 @@
 _Current build status: offline verification gates passed (82/82 Lua 5.1 harness invocations, 0 warnings across main TacoTip + `LibForeverInspector`); in-game verification pending._
 
 ⚡ **<span style="color:#a8ff28">Gear-on-Click Queries, Socket Capability Probe & Diagnostics Accuracy (`diagnostics.lua`, `Tests/harness`):</span>**
-* **Socket capability probe (`diagnostics.lua`):** the capabilities row now probes `C_Item.GetItemStats` alongside the legacy global, since item stats are namespaced on the mainline family (`Forever` and live) and a bare global only on older classic branches. A client that HAS the API is never reported absent.
-* **Unit resolution rate:** the row now reads resolved/renders instead of failed/renders, so a healthy session reports `100.0% (N of N)` rather than `0.0% (0 of N)`.
+* **Socket capability probe (`diagnostics.lua`):** item stats are `C_Item.GetItemStats` on the mainline family (`Forever` and live) and a bare global only on older classic branches. The two spellings are now one capability, reported missing only when neither exists, so a client that HAS the API is never reported absent.
+* **Unit resolution rate (`main.lua`, `diagnostics.lua`):** the row now reads resolved ÷ all callbacks instead of failed/renders. `unitRender` counts only callbacks that resolved a unit and a new `unitUnresolved` counts the rest (restricted identity included), so a healthy session reports `100.0% (N of N)` rather than `0.0% (0 of N)`, and nothing unresolved is counted as resolved.
 * **Gear row count:** `TacoTipExtrasDB` now counts gear rows inside each realm bucket and names the realm count (`N gear rows across M realm(s)`) instead of reporting realm buckets as rows.
 * **Companion TacoTip Extras v1.5.1:** Gear-on-click now actually asks peers: a new `G;` query (`RankSync.RequestGear`, throttled per guid, combat-skipped, never whispered) is sent when the gear panel opens with nothing cached, and inbound `D;` answers refresh the open panel. Secret item-load results no longer stall scans, and warm seeding no longer evicts live cache rows.
 

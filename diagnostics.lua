@@ -712,12 +712,16 @@ local function collectTooltipSection()
             "recovered=%s, unresolved=%s (client withheld unit identity in a restricted map)",
             tostring(restrictedRecovered), tostring(restrictedFailed)), "info")
     end
-    -- The rate is resolved/renders, not failed/renders: the row is labelled
-    -- "unit resolution rate", so the numerator is what DID resolve.
-    local resolved = math.max(0, renders - failed)
-    local resolutionRate = diagRate(resolved, renders)
+    -- The rate is resolved/renders: unitRender counts callbacks that actually
+    -- resolved a unit, unitUnresolved counts the ones that did not (whatever
+    -- the cause -- restricted identity, hidden tooltip, unresolved guid), so
+    -- renders is their sum and nothing unresolved is read as resolved. The
+    -- failure and restricted counters below are subsets that explain WHY.
+    local unresolved = tonumber(ev.unitUnresolved) or 0
+    local unitCallbacks = renders + unresolved
+    local resolutionRate = diagRate(renders, unitCallbacks)
     if (resolutionRate) then
-        diagRow(s, "unit resolution rate", resolutionRate, failed > 0 and "warn" or "ok")
+        diagRow(s, "unit resolution rate", resolutionRate, unresolved > 0 and "warn" or "ok")
     end
     -- What was available at the moment each unresolved render failed. Without
     -- this, a 0.5% failure rate in a normal-play log names a cause code and
@@ -1174,19 +1178,53 @@ local function diagResolvePath(path)
     return node
 end
 
+-- Alternative spellings of ONE capability: any one present means the client
+-- has it. Item stats moved into C_Item on the mainline family and stayed a
+-- bare global on older classic branches, so probing each independently would
+-- report the other spelling missing on every client.
+local DIAG_CAPABILITY_ALTERNATIVES = {
+    { "C_Item.GetItemStats", "GetItemStats" },
+}
+
 local function collectCapabilitySection()
     local s = diagSection("capabilities", "client capabilities")
+    local folded = {}
+    for _, group in ipairs(DIAG_CAPABILITY_ALTERNATIVES) do
+        for _, name in ipairs(group) do folded[name] = group end
+    end
     local missing = {}
+    local seen = {}
+    local checked, absent = 0, 0
     for i = 1, #DIAG_CAPABILITIES do
-        if (diagResolvePath(DIAG_CAPABILITIES[i]) == nil) then
-            missing[#missing + 1] = DIAG_CAPABILITIES[i]
+        local name = DIAG_CAPABILITIES[i]
+        local group = folded[name]
+        if (group) then
+            if (not seen[group]) then
+                seen[group] = true
+                checked = checked + 1
+                local anyPresent = false
+                for j = 1, #group do
+                    if (diagResolvePath(group[j]) ~= nil) then
+                        anyPresent = true
+                    end
+                end
+                if (not anyPresent) then
+                    absent = absent + 1
+                    missing[#missing + 1] = table.concat(group, " or ")
+                end
+            end
+        else
+            checked = checked + 1
+            if (diagResolvePath(name) == nil) then
+                absent = absent + 1
+                missing[#missing + 1] = name
+            end
         end
     end
-    local present = #DIAG_CAPABILITIES - #missing
     diagRow(s, "apis probed", string.format("%d present, %d absent (of %d)",
-        present, #missing, #DIAG_CAPABILITIES), #missing > 0 and "info" or "ok")
-    diagRow(s, "absent apis", #missing > 0 and table.concat(missing, ", ") or "none",
-        #missing > 0 and "warn" or "ok")
+        checked - absent, absent, checked), absent > 0 and "info" or "ok")
+    diagRow(s, "absent apis", absent > 0 and table.concat(missing, ", ") or "none",
+        absent > 0 and "warn" or "ok")
     return s
 end
 
