@@ -8558,6 +8558,29 @@ end
 local whatsNewFrame
 local WHATS_NEW_RELEASES = {
     {
+        version = "1.3.1",
+        date = "2026-12-20",
+        headline = "Gear on Click, Accurate Diagnostics & Safer Extras Scans + Extras v1.5.1",
+        summary = "The Extras gear panel now actually asks peers for their gear instead of showing 'not scanned' forever: clicking a leaderboard row sends the G; query the addon already knew how to answer, throttled per player and skipped in combat, and an incoming D; answer fills the open panel immediately. Diagnostics got honest: the socket capability probe accepts the namespaced C_Item.GetItemStats that Forever and Retail actually expose, the unit resolution rate reads resolved/renders instead of failed/renders, and the saved-variables row counts real gear rows inside each realm instead of counting realms. Extras also treats a secret item-load result as unknown (never as failure), and warm seeding stops at the cache cap instead of evicting live entries. Ships alongside TacoTip Extras v1.5.1.",
+        items = {
+            {
+                tag = "FEAT",
+                title = "Gear on Click: the missing G; Query (Extras v1.5.1)",
+                desc = "Extras could already answer a gear query (G; -> D; chunks) but never sent one. RankSync.RequestGear(guid) now sends G;<ver>;<id>;<guid> over the normal group/guild/channel transports (never a whisper), with a per-player 20 s throttle, a combat skip, and gearRequested/gearQueryCoalesced/gearQueryCombatSkipped counters. RankBrowser.ShowGear asks once when nothing is cached or persisted (never for yourself), and RankBrowser.RefreshGearForGUID re-renders the panel when the answer arrives.",
+            },
+            {
+                tag = "FIX",
+                title = "Honest Diagnostics Numbers",
+                desc = "The capabilities row probes both C_Item.GetItemStats (mainline family: Forever and live) and the legacy GetItemStats global (older classic branches), so a present API is never reported absent. The unit resolution rate now reports math.max(0, renders - failed)/renders (100.0% when nothing failed) instead of the inverted failed/renders. The TacoTipExtrasDB row sums gear rows inside each realm bucket and names the realm count. The sibling diagRate/diagCountKeys call sites were swept for the same mistakes.",
+            },
+            {
+                tag = "FIX",
+                title = "Secret Item-Load Results & Warm-Seed Capacity (Extras v1.5.1)",
+                desc = "ITEM_DATA_LOAD_RESULT/GET_ITEM_INFO_RECEIVED can deliver a secret 'succeeded' boolean; comparing it raw raised inside the boundary pcall and left the item pending for the session. classifyLoadOutcome treats a secret/unknown value as unknown: clear pending and re-capture (or run the remote retry), never a false 'unavailable'. SeedFromInspectorCache now sizes warm candidates by free cache slots and re-checks capacity before each Cache.Begin, rewinding the cursor instead of evicting a live cached row.",
+            },
+        },
+    },
+    {
         version = "1.3.0",
         date = "2026-12-20",
         headline = "Deep Audit Fixes: Secret-Value Hazards, Cache Eviction, Family Labels + Extras v1.5.0",

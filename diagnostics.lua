@@ -712,7 +712,10 @@ local function collectTooltipSection()
             "recovered=%s, unresolved=%s (client withheld unit identity in a restricted map)",
             tostring(restrictedRecovered), tostring(restrictedFailed)), "info")
     end
-    local resolutionRate = diagRate(failed, renders)
+    -- The rate is resolved/renders, not failed/renders: the row is labelled
+    -- "unit resolution rate", so the numerator is what DID resolve.
+    local resolved = math.max(0, renders - failed)
+    local resolutionRate = diagRate(resolved, renders)
     if (resolutionRate) then
         diagRow(s, "unit resolution rate", resolutionRate, failed > 0 and "warn" or "ok")
     end
@@ -1148,6 +1151,10 @@ local DIAG_CAPABILITIES = {
     "C_ChatInfo.SendAddonMessage",
     "GameTooltip.FadeOut",
     "GetMouseFoci",
+    -- Item stats are namespaced on the mainline family (Forever and live:
+    -- ItemDocumentation.lua, Namespace = "C_Item") and a bare global on older
+    -- classic branches; probe both so a present API is never reported absent.
+    "C_Item.GetItemStats",
     "GetItemStats",
     "canaccesstable",
     "issecretvalue",
@@ -1406,9 +1413,20 @@ local function collectSavedVariablesSection()
                 end
             end
         end
-        diagRow(s, "TacoTipExtrasDB", string.format("schema=%s, %d rank rows, %d gear rows",
-            tostring(extrasDB.schema or "?"), ranks,
-            (type(extrasDB.gear) == "table") and diagCountKeys(extrasDB.gear) or 0), "info")
+        -- gear is [realmKey][guid] = row, so count the INNER rows -- counting
+        -- the outer table reports realm buckets as if they were gear rows.
+        local gearRows, gearRealms = 0, 0
+        if (type(extrasDB.gear) == "table") then
+            for _, realmTbl in pairs(extrasDB.gear) do
+                gearRealms = gearRealms + 1
+                if (type(realmTbl) == "table") then
+                    for _ in pairs(realmTbl) do gearRows = gearRows + 1 end
+                end
+            end
+        end
+        diagRow(s, "TacoTipExtrasDB",
+            string.format("schema=%s, %d rank rows, %d gear rows across %d realm(s)",
+                tostring(extrasDB.schema or "?"), ranks, gearRows, gearRealms), "info")
     end
     return s
 end

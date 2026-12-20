@@ -2964,6 +2964,10 @@ do
         probes = true, requeued = true,
         scanForeignRealm = true, selfRebroadcast = true, sendError = true,
         versionReject = true,
+        -- ShowGear now asks peers for missing gear (RankSync.RequestGear), so
+        -- its three counted outcomes can appear from browser paths.
+        gearRequested = true, gearQueryCoalesced = true,
+        gearQueryCombatSkipped = true,
     }
     local strangeBucket = nil
     if type(state.outcomes) == "table" then

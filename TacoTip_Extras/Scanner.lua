@@ -454,6 +454,22 @@ local function isSecretValue(v)
     return Core.IsSecretValue(v)
 end
 
+-- ITEM_DATA_LOAD_RESULT / GET_ITEM_INFO_RECEIVED deliver `succeeded` as a
+-- boolean payload that can be SECRET on restricted clients. Comparing it raw
+-- raises, the boundary pcall swallows the error, and the item stays pending
+-- forever. Classify to a plain true/false, or nil when the value cannot be
+-- proven plain -- nil means "unknown", never "failed".
+---@secret-guard v is-secret
+local function classifyLoadOutcome(v)
+    if isSecretValue(v) or type(v) ~= "boolean" then
+        return nil
+    end
+    if v == true then
+        return true
+    end
+    return false
+end
+
 ---@return string?, string?
 local function capturePlayerIdentity()
     if type(UnitExists) ~= "function"
@@ -3221,7 +3237,8 @@ local function handleRemoteItemDataLoad(itemID, succeeded)
             and remoteContextIsCurrent(context) then
             handled = true
             context.pendingItems[itemID] = nil
-            if succeeded == false then
+            local outcome = classifyLoadOutcome(succeeded)
+            if outcome == false then
                 if not canScheduleAsyncTimer()
                     or ((context.itemRetryStep or 0) >= #REMOTE_ITEM_RETRY_DELAYS and not context.itemRetryTimerActive) then
                     failRemote(context, "item-data-load-failed")
@@ -3229,6 +3246,9 @@ local function handleRemoteItemDataLoad(itemID, succeeded)
                     scheduleRemoteItemRetry(context)
                 end
             else
+                -- outcome == nil (secret/unknown) falls through to the same
+                -- readiness check as success: capture when the data is cached,
+                -- otherwise schedule the normal retry so it can never stick.
                 local readyToCapture = true
                 if next(context.pendingItems) ~= nil then
                     local cItem = _G.C_Item
@@ -3248,6 +3268,11 @@ local function handleRemoteItemDataLoad(itemID, succeeded)
                 end
                 if readyToCapture then
                     captureRemote(context)
+                elseif outcome == nil then
+                    -- Unknown outcome and data not cached yet: run the normal
+                    -- retry (which fails explicitly when the schedule is
+                    -- exhausted) instead of leaving the context pending.
+                    scheduleRemoteItemRetry(context)
                 end
             end
         end
@@ -3615,7 +3640,8 @@ function Scanner.HandleItemDataLoad(itemID, succeeded)
     local handled = false
     if pendingItems[itemID] == generation then
         handled = true
-        if succeeded == false then
+        local outcome = classifyLoadOutcome(succeeded)
+        if outcome == false then
             pendingItems = {}
             transition({
                 status = "unavailable",
@@ -3623,6 +3649,10 @@ function Scanner.HandleItemDataLoad(itemID, succeeded)
                 reason = "item-data-load-failed",
             })
         else
+            -- outcome == nil (secret/unknown) takes the success path on
+            -- purpose: clear the pending item and re-capture, so the next
+            -- capture re-checks item data and either completes or re-pends.
+            -- It must never be read as a failure.
             pendingItems[itemID] = nil
             local hasMoreItems = false
             for k in pairs(pendingItems) do
@@ -3878,7 +3908,11 @@ function Scanner.SeedFromInspectorCache(maxSlice)
         end
 
         local cacheMax = (type(Cache.MAX_ENTRIES) == "number" and Cache.MAX_ENTRIES > 0) and Cache.MAX_ENTRIES or 128
-        local cacheSaturated = (type(Cache.Count) == "function" and Cache.Count() >= cacheMax)
+        local cacheUsed = (type(Cache.Count) == "function") and Cache.Count() or 0
+        local cacheSaturated = cacheUsed >= cacheMax
+        -- Free slots, not the raw cap: warm seeds must never evict rows that
+        -- are already cached (Cache.Begin inserts then evicts the oldest).
+        local cacheFree = math.max(0, cacheMax - cacheUsed)
         local eligible = {}
         local warmCount = 0
         for guid, cached in pairs(inspector.cache) do
@@ -3910,7 +3944,7 @@ function Scanner.SeedFromInspectorCache(maxSlice)
                         savedAt = savedAt,
                         needsCachedRevision = cacheHasRev,
                     }
-                elseif (not cacheHasRev and not cacheSaturated and warmCount < cacheMax) then
+                elseif (not cacheHasRev and not cacheSaturated and warmCount < cacheFree) then
                     warmCount = warmCount + 1
                     eligible[#eligible + 1] = {
                         guid = guid,
@@ -4011,6 +4045,17 @@ function Scanner.SeedFromInspectorCache(maxSlice)
                 seeded = seeded + 1
                 remoteSeededCount = remoteSeededCount + 1
             else
+                -- Re-check capacity per entry, not per slice: earlier entries
+                -- in this same slice may have consumed the last free slot, and
+                -- Cache.Begin would then evict a live cached row. Stop WITHOUT
+                -- consuming this entry -- rewind the cursor so the next slice
+                -- retries it.
+                local countFn = Cache.Count
+                local maxNow = (type(Cache.MAX_ENTRIES) == "number" and Cache.MAX_ENTRIES > 0) and Cache.MAX_ENTRIES or 128
+                if type(countFn) == "function" and countFn() >= maxNow then
+                    seedCursor = seedCursor - 1
+                    break
+                end
                 markSeededGUID(entry.guid)
                 remoteGeneration = remoteGeneration + 1
                 local context = {

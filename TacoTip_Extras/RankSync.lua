@@ -2249,6 +2249,71 @@ local function gearAnswerRecent(senderKey)
     return false
 end
 
+-- Outbound G; throttle: per-guid, bounded, session-only, same 20 s window as
+-- the answer gate above. A click is not a promise -- a second click inside
+-- the window is coalesced (counted), never queued twice.
+local GEAR_QUERY_INTERVAL = RESPOND_INTERVAL
+local lastGearQueryAt = {}
+local lastGearQueryOrder = {}
+
+local function noteGearQuery(guid)
+    lastGearQueryAt[guid] = getClock()
+    lastGearQueryOrder[#lastGearQueryOrder + 1] = guid
+    if #lastGearQueryOrder > GEAR_RING_BOUND then
+        local evict = table.remove(lastGearQueryOrder, 1)
+        local stillListed = false
+        for _, key in ipairs(lastGearQueryOrder) do
+            if key == evict then
+                stillListed = true
+                break
+            end
+        end
+        if not stillListed then
+            lastGearQueryAt[evict] = nil
+        end
+    end
+end
+
+local function gearQueryRecent(guid)
+    local at = lastGearQueryAt[guid]
+    return (at ~= nil) and ((getClock() - at) < GEAR_QUERY_INTERVAL)
+end
+
+-- Ask peers for one player's gear: G;<ver>;<reqID>;<guid>, the exact shape the
+-- inbound G path parses (and clamps to 8 chars). Goes out through broadcastToAll
+-- on the normal Enqueue path -- a query keeps rank-query priority and is never
+-- a whisper, never isGear detail. The answer arrives as D and is ingested by
+-- ingestGearMessage.
+function RankSync.RequestGear(guid)
+    if Core.IsSecretValue(guid) or type(guid) ~= "string" then
+        countOutcome("gearBadGuid")
+        return false
+    end
+    local cleanGuid = cleanGearGuid(guid)
+    if not cleanGuid then
+        countOutcome("gearBadGuid")
+        return false
+    end
+    if isInCombatLockdown() then
+        countOutcome("gearQueryCombatSkipped")
+        return false
+    end
+    if gearQueryRecent(cleanGuid) then
+        countOutcome("gearQueryCoalesced")
+        return false
+    end
+    -- Nothing to send on: do not arm the throttle or count a request, or the
+    -- next click would be coalesced as if a query had gone out.
+    if countAvailableTransports() <= 0 then
+        countOutcome("answerNoTransport")
+        return false
+    end
+    noteGearQuery(cleanGuid)
+    countOutcome("gearRequested")
+    broadcastToAll("G;" .. WIRE_VERSION .. ";" .. makeRequestId() .. ";" .. cleanGuid)
+    return true
+end
+
 -- A full queue (50) drops the GEAR chunk, never the probe and never by
 -- evicting an older queued message: channel-liveness proof outranks item
 -- detail, and so does already-queued rank traffic. Counted adjacent to
@@ -2330,6 +2395,14 @@ local function ingestGearMessage(parsed)
     local ok, status = db.StoreGear(parsed.guid, parsed.t, canonical)
     if ok and (status == "stored" or status == "merged" or status == "filled") then
         countOutcome("gearStored")
+        -- A D; answer just made new gear visible: refresh the leaderboard and
+        -- re-render an open gear panel for the same guid so the answer lands
+        -- without closing and reopening it.
+        scheduleLiveLeaderboardRefresh()
+        local browser = namespace.RankBrowser
+        if type(browser) == "table" and type(browser.RefreshGearForGUID) == "function" then
+            pcall(browser.RefreshGearForGUID, parsed.guid)
+        end
     elseif not ok and status == "stale" then
         countOutcome("gearStale")
     end

@@ -40,6 +40,29 @@ All notable changes to TacoTip Extras are documented in this file.
 | `1.0.1` | `2026-10-12` | Server-wide GearScore Rank Browser & P2P Sync Engine (HonorSpy style) in background channel `ttgssync` + GUILD/PARTY/RAID fallbacks, interactive Leaderboard UI (`/tt ranks`, `/ttrank`, `/ttleaderboard`), player tooltip rank line (`Rank: #X (#Y Class)`), and remote inspect equipment scanning deadlock fix across Retail and WoW Forever. |
 | `1.0.0` | `2026-10-11` | Initial release of TacoTip Extras companion addon. Full equipment and enhancement auditing, modern retail engine compatibility (variable-length bonus ID item links, 16-slot average item level, CharacterModelScene support), Detailed display mode default, and 100% zero-warning static analysis. |
 
+## [1.5.1] — 2026-12-20
+
+### Gear on Click, Secret-Safe Item Loads & Warm-Seed Capacity (`RankSync.lua`, `RankBrowser.lua`, `Scanner.lua`, `Tests/harness/load_test.lua`, `Tests/harness/rankbrowser_test.lua`)
+
+- **Gear on click (`RankSync.lua`, `RankBrowser.lua`):** the inbound `G;` query was fully implemented (`respondToGear`, the `D;` parser, `ingestGearMessage`, `BuildGearBlob`) but nothing in the addon ever SENT one, so a peer's gear panel stayed "not scanned" forever unless their gear happened to arrive another way.
+  - New `RankSync.RequestGear(guid)`: sends `G;<ver>;<id>;<guid>` (the exact shape the inbound parser clamps) through `broadcastToAll` (group/guild/hidden channel, never a whisper) on the normal query-priority `Enqueue` path -- deliberately not the lower-priority `isGear` detail path used by `D` chunks.
+  - It validates the guid secret-first (`Core.IsSecretValue` before `type`), rejects empty/over-long guids as `gearBadGuid`, skips in combat as `gearQueryCombatSkipped` (no queueing: a click is not a promise), and coalesces repeats per guid inside a 20 s bounded ring (`gearQueryCoalesced`); each send counts `gearRequested`.
+  - `RankBrowser.ShowGear` calls it once when the panel has neither session slots nor a persisted row, and never for the local player.
+  - `ingestGearMessage` now calls `scheduleLiveLeaderboardRefresh()` plus the new `RankBrowser.RefreshGearForGUID(guid)` after a stored/merged/filled `D;` row, so an open panel fills without being closed and reopened.
+  - Harness: new pins for the outbound shape, per-guid coalescing, combat skip, bad-guid rejection and the no-whisper rule; the rank-browser outcome-bucket allowlist gained the three new counters.
+- **Secret item-load outcome (`Scanner.lua`):** `ITEM_DATA_LOAD_RESULT` / `GET_ITEM_INFO_RECEIVED` can deliver `succeeded` as a secret boolean. Both `Scanner.HandleItemDataLoad` and `handleRemoteItemDataLoad` compared it with `succeeded == false`, which raises on a secret value; the boundary pcall swallowed the error and left the item pending for the session.
+  - New `classifyLoadOutcome(v)` returns plain `true`/`false`, or `nil` for secret/non-boolean/unknown, using the existing strong `Core.IsSecretValue` guard (nil checked by `type`, `issecretvalue` pcall'd, a throw read as secret).
+  - `nil` is treated as unknown, never as failure: the local path clears the pending item and re-captures so the next capture re-checks; the remote path runs the existing `C_Item.IsItemDataCachedByID` readiness check, and otherwise schedules the normal retry (which fails explicitly when the schedule is exhausted) so a context can never stick.
+  - Harness: a pin feeds a secret-marked `succeeded`, asserts no raise and no false `unavailable`, then restores the item cache and clears the context it opened.
+- **Warm-seed capacity (`Scanner.lua`):** the seed worklist capped warm candidates at `cacheMax` once per sweep without subtracting entries already in `Cache`, and later slices never re-checked free slots, so `Cache.Begin` (which inserts then evicts) could evict live cached rows.
+  - Warm entries are now gated on `cacheMax - Cache.Count()`; `dbNeedsSeed` entries stay eligible but go through the per-slice guard.
+  - The slice loop stops before `Cache.Begin` when `Cache.Count() >= Cache.MAX_ENTRIES`, rewinding the cursor so the entry is preserved for the next slice.
+  - Harness: a pin simulates capacity lost mid-slice (one free slot at worklist build, none at `Cache.Begin`) and asserts zero seeds with remaining work, then that the preserved entry is retried on the next slice.
+
+### Automated Verification
+
+- Offline gates: Extras `14/14` (`LUA=lua5.1`), main `82/82` (`lua5.1`), `wowlua_ls check .` `0` errors / `6` warnings (baseline held), both `--worktree` verifiers PASS. In-game verification pending. Ships alongside **TacoTip v1.3.1**.
+
 ## [1.5.0] — 2026-12-20
 
 ### Deep-Audit Defect Fixes & Hot-Path Optimization (`Cache.lua`, `RankBrowser.lua`, `Core.lua`, `Scanner.lua`, `Tooltips.lua`, `RankSync.lua`, `Options.lua`)

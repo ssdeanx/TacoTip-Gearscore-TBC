@@ -18,9 +18,9 @@ blizzard truth lives outside the repo at `/home/sam/wow-ui-source`, one
 api claims.
 
 current version state lives in `README.md`, `CHANGELOG.md`, both TOCs, the
-`main.lua`/`options.lua` fallbacks and the `load_test.lua` pins (`v1.3.0` /
-Extras `v1.5.0`), pending in-game verification. final offline gates: main
-82/82 (lua5.1 only — WoW is Lua 5.1), Extras 14/14 (`LUA=lua5.1`), FOREVER 306/306,
+`main.lua`/`options.lua` fallbacks and the `load_test.lua` pins (`v1.3.1` /
+Extras `v1.5.1`), pending in-game verification. final offline gates: main
+82/82 (lua5.1 only — WoW is Lua 5.1), Extras 14/14 (`LUA=lua5.1`),
 `wowlua_ls check .` 6 warnings / 0 errors (0 warnings across main TacoTip +
 `LibForeverInspector`, 6 unused-function warnings in `TacoTip_Extras/` runtime
 files), both `--worktree` verifiers PASS. verified 2026-12-20.
@@ -148,6 +148,9 @@ not style choices. each one has a release behind it.
   observed 2026-12-20 baseline at v1.3.0 / Extras v1.5.0: `run_all.sh` 82/82 (`lua5.1`), Extras 14/14 (`LUA=lua5.1`),
   `wowlua_ls check .` 6 warnings / 0 errors (same baseline; the audit fixes add no new warnings), both
   `--worktree` verifiers PASS.
+  observed 2026-12-20 baseline at v1.3.1 / Extras v1.5.1: `run_all.sh` 82/82 (`lua5.1`), Extras 14/14 (`LUA=lua5.1`),
+  `wowlua_ls check .` 6 warnings / 0 errors (same baseline; gear-on-click, the diagnostics fixes and the
+  secret/capacity guards add no new warnings), both `--worktree` verifiers PASS.
   `lua5.1 Tests/harness/load_test.lua` alone is NOT a
   gate: the script needs `<projectId> <interface> <layout> <expectFamily> <expectBracket>`
   and a bare call raises at line 637. use `run_all.sh` or pass all five args.

@@ -2088,6 +2088,24 @@ function RankBrowser.ShowGear(entry)
         end
     end
 
+    -- Nothing renderable for this player: ask peers for their gear once. The
+    -- G; query is throttled per guid inside RankSync (20 s ring), so opening
+    -- the panel again or re-rendering after a D; cannot spam the wire. Never
+    -- ask for ourselves -- the owner's gear comes from the live scan.
+    if not sessionShown and persistedMap == nil then
+        local sync = namespace.RankSync
+        local myGUID = getPlayerGUID()
+        local core = namespace.Core
+        local guidMatch = (type(core) == "table" and type(core.SafeEquals) == "function")
+            and core.SafeEquals(entry.guid, myGUID)
+            or (myGUID ~= nil and not isSecretValue(entry.guid)
+                and not isSecretValue(myGUID) and entry.guid == myGUID)
+        if not guidMatch and type(sync) == "table"
+            and type(sync.RequestGear) == "function" then
+            pcall(sync.RequestGear, entry.guid)
+        end
+    end
+
     local function setDot(tex, show, red, green, blue)
         if type(tex) ~= "table" then return end
         if show then
@@ -2180,6 +2198,22 @@ function RankBrowser.ShowGear(entry)
     -- it from live data instead of leaving the old rows on screen.
     gearEntry = entry
     return true
+end
+
+-- Re-render the gear panel when an inbound D; answer (or any other gear
+-- update) lands for the guid already on screen. Called from RankSync's ingest
+-- path; a no-op when the panel is closed or showing someone else.
+function RankBrowser.RefreshGearForGUID(guid)
+    if type(guid) ~= "string" or isSecretValue(guid) then
+        return false
+    end
+    if type(gearEntry) ~= "table" or gearEntry.guid ~= guid then
+        return false
+    end
+    if gearFrame == nil or gearFrame:IsShown() ~= true then
+        return false
+    end
+    return RankBrowser.ShowGear(gearEntry)
 end
 
 function RankBrowser.ScrollToTop()
