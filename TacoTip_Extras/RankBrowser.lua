@@ -2155,8 +2155,14 @@ function RankBrowser.ShowGear(entry)
             or "This player has not been scanned yet, so no gear is available."
     end
 
-    local dbRec = (rankDB and type(rankDB.GetRecord) == "function" and entry.guid)
-        and rankDB.GetRecord(entry.guid) or nil
+    local dbRec = nil
+    local entryRankDB = namespace.RankDB
+    if entryRankDB and type(entryRankDB.GetRecord) == "function" and entry.guid then
+        local okRec, rec = pcall(entryRankDB.GetRecord, entry.guid)
+        if okRec then
+            dbRec = rec
+        end
+    end
     local peakGs = tonumber(entry.peakGs) or (dbRec and tonumber(dbRec.peakGs)) or 0
     local peakIlvl = tonumber(entry.peakIlvl) or (dbRec and tonumber(dbRec.peakIlvl)) or 0
     if peakGs > 0 then

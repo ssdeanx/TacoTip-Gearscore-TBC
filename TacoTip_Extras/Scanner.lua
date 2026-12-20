@@ -675,7 +675,9 @@ local function capturePvPFields(unit)
     if modernRatedSurfacePresent() then
         return 0, 0, nil
     end
-    if type(unit) ~= "string" or unit == "" then
+    -- Secrecy test before the empty-string comparison, like every sibling
+    -- capture helper in this file: == on a secret string raises.
+    if type(unit) ~= "string" or isSecretValue(unit) or unit == "" then
         return 0, 0, nil
     end
     local g = _G

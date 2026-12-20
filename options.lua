@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.2.9"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.3.0"
 local addOnTitle = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Title")) or
     (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Title")) or addOnName
 local LoadAddOn = _G.LoadAddOn
@@ -2228,11 +2228,15 @@ local function getClientFamilyDisplayLabel()
         return "WoW"
     end
     local fam = tostring(CI.family or "")
-    if (fam == "classic_era") then
+    -- The inspector's own tokens (LibForeverInspector: classicEra / tbc /
+    -- titanforge / forever / retail). The branch names (classic_era and
+    -- friends) are never emitted, so matching them left TBC and Titanforge
+    -- showing the raw token in the dashboard header.
+    if (fam == "classicEra" or fam == "classic_era") then
         return "Classic Era (11509)"
-    elseif (fam == "classic_anniversary") then
+    elseif (fam == "tbc" or fam == "classic_anniversary") then
         return "TBC Anniversary (20506)"
-    elseif (fam == "classic_titan") then
+    elseif (fam == "titanforge" or fam == "classic_titan") then
         return "WotLK Titanforge (38002)"
     elseif (fam == "forever") then
         return "WoW Forever (16001)"

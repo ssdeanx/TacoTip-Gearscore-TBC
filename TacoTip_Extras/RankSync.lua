@@ -2950,7 +2950,16 @@ local function onEvent(_, event, arg1, arg2, arg3, arg4)
             and not Core.IsSecretValue(arg2) and type(arg2) == "string" then
             local safeChat = (not Core.IsSecretValue(arg3) and type(arg3) == "string") and arg3 or nil
             local safeSender = (not Core.IsSecretValue(arg4) and type(arg4) == "string") and arg4 or nil
-            handlePayload(arg2, safeChat, safeSender)
+            -- The wire is the least trusted input this addon sees, and the
+            -- handler runs store/sanitizer/clock code inside the client's
+            -- frame script. One raise used to abort the payload silently;
+            -- it is now contained and counted, and the success path is
+            -- byte-identical to the unguarded call.
+            local okPayload, payloadErr = pcall(RankSync.HandlePayload, arg2, safeChat, safeSender)
+            if not okPayload then
+                countOutcome("payloadError")
+                lastRecordRejectedReason = tostring(payloadErr or "unknown")
+            end
         end
     elseif event == "PLAYER_LOGIN" then
         registerPrefix()

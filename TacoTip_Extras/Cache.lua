@@ -195,7 +195,15 @@ local function findOldestEvictionCandidate(pendingOnly)
     local evictedGUID
     local evictedOrder
     for guid, entry in pairs(entries) do
-        if pendingOnly or entry.state ~= "pending" then
+        local eligible
+        if pendingOnly then
+            eligible = true
+        else
+            -- First pass skips active inspections: a "pending" entry is in
+            -- flight, and evicting it strips the scan that will publish next.
+            eligible = entry.state ~= "pending"
+        end
+        if eligible then
             if evictedOrder == nil
                 or entry.accessOrder < evictedOrder
                 or (entry.accessOrder == evictedOrder and guid < evictedGUID) then
@@ -213,7 +221,8 @@ local function evictIfNeeded()
     end
 
     -- Never evict an active "pending" inspection ahead of idle/complete/stale/unavailable
-    -- entries when dense hubs churn past MAX_ENTRIES.
+    -- entries when dense hubs churn past MAX_ENTRIES. The pendingOnly fallback is
+    -- reachable only when every entry is pending, so eviction stays bounded.
     local evictedGUID = findOldestEvictionCandidate(false)
     if not evictedGUID then
         evictedGUID = findOldestEvictionCandidate(true)
@@ -452,6 +461,13 @@ end
 
 function Cache.Unsubscribe(listener)
     listeners[listener] = nil
+end
+
+-- Live entry count for the warm-seed saturation guard in Scanner.lua. The
+-- counter already exists (entryCount is maintained at every insertion and
+-- eviction); this is a read-only accessor over it, so it cannot drift.
+function Cache.Count()
+    return entryCount
 end
 
 -- Debug accessor for the listener fan-out counter above (read-only). Printed

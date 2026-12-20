@@ -16,8 +16,8 @@ with a later outcome signal.
   secure aura pipeline. it is not a generic filter for every addon. the
   UnitFrame mover text and the UnitAura secret taint are separate problems;
   the block is not a lever for either.
-- **current tree is TacoTip `v1.2.7` / Extras `v1.4.8` (pending in-game
-  verification on WoW Forever).** offline gates green on 2026-12-18: main
+- **current tree is TacoTip `v1.3.0` / Extras `v1.5.0` (pending in-game
+  verification on WoW Forever).** offline gates green on 2026-12-20: main
   `82/82` (`lua5.1`), Extras `14/14` (`LUA=lua5.1`), `wowlua_ls check .`
   `0 errors / 6 warnings` (`0` in main TacoTip + `LibForeverInspector`, `6`
   unused-function warnings in `TacoTip_Extras/`), `luac5.1 -p` `SYNTAX OK`,

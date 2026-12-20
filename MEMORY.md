@@ -1,9 +1,9 @@
 # TacoTip — Project Memory
 
-> **Version:** `1.2.9` | **CurseForge ID:** `1555962` | **License:** MIT (`AcidBomb` & `kebabstorm`)  
+> **Version:** `1.3.0` | **CurseForge ID:** `1555962` | **License:** MIT (`AcidBomb` & `kebabstorm`)  
 > **Upstream Lineage:** Based on original TacoTip by `kebabstorm` (`https://www.curseforge.com/wow/addons/tacotip-gearscore-talents`) and `GearScoreLite` (`Mirrikat45 & others`)  
 > **Supported Interfaces:** `11509` (Classic Era / SoD), `20506` (TBC Anniversary), `38002` (WotLK Titanforge), `16001` (WoW Forever / Camelot), `120105` & `120107` (Retail)  
-> **Companion Addon:** `TacoTip_Extras/` (`v1.4.9`, separate package & CurseForge project — see [TacoTip_Extras/MEMORY.md](file:///home/sam/TacoTip-Gearscore-TBC/TacoTip_Extras/MEMORY.md))
+> **Companion Addon:** `TacoTip_Extras/` (`v1.5.0`, separate package & CurseForge project — see [TacoTip_Extras/MEMORY.md](file:///home/sam/TacoTip-Gearscore-TBC/TacoTip_Extras/MEMORY.md))
 
 ---
 
@@ -95,6 +95,9 @@ All WoW API verification references read-only `/home/sam/wow-ui-source` (`origin
   - `wowlua_ls check .` — **0 errors**, no new warnings above the `README.md` baseline (`6 warnings / 0 errors` — 0 across main TacoTip + `LibForeverInspector`, 6 unused-function warnings in `TacoTip_Extras/` runtime files: `RankDB.PurgeDatabase`, `RankDB.GetSelfProfile`, `Scoring.ScoreFraction`, `RankBrowser.StartScan`/`GetTitleBandHeight`/`GetSlotRows`; `luacheck` is retired).
   - `bash Tests/harness/run_all.sh` — **82 / 82 passed, 0 failed** (`lua5.1` only; plus `LUA=lua5.1 bash TacoTip_Extras/Tests/harness/run_all.sh` **14 / 14**).
   - `bash Tools/verify_release.sh --worktree` & `bash Tools/verify_release_extras.sh --worktree` — both **PASS**. Never run state-changing git commands.
+- **v1.3.0 / Extras v1.5.0 Key Additions:**
+  - **Deep-audit defect fixes (main):** `pawn.lua` tests secrecy before `unitorguid == "player"`; `options.lua` `getClientFamilyDisplayLabel()` matches the inspector's real tokens (`classicEra`/`tbc`/`titanforge`/`forever`/`retail`), fixing the TBC/Titanforge dashboard header; `dashboard.lua` `dashFmtComma` groups digits unsigned with the sign re-attached.
+  - **Extras defects + hot path:** `Cache` eviction skips `"pending"` entries on the first pass (pending-only fallback only when every entry is pending); `Cache.Count()` exposes `entryCount` so `Scanner.SeedFromInspectorCache`'s saturation guard is live; `RankBrowser.ShowGear` peak fallback reads `namespace.RankDB` (was an undeclared global); `Core`/`Scanner`/`Tooltips` secret-comparison guards; `RankSync` wire handler pcall-contained (`payloadError`); `Tooltips` skips the per-hover `Options.Refresh()` publish while no panel is shown (`Options.IsPanelVisible()`; panels refresh on `OnShow`, direct `Refresh()` always syncs).
 - **v1.2.9 / Extras v1.4.9 Key Additions:**
   - **Forever Regional Names & Progression:** `dashIsForeverRegionalNames()` strictly gates on `RegionalUniqueNamesEnabled() == true` (returning `false` when `false`, absent, or errored); `progression.lua` falls through to nonempty-realm `firstName .. "-" .. realm` and bare `firstName` whenever no earlier candidate was accepted, with strict `charGUID == nil` gear-matching guards.
   - **Extras CPU & Open-UI Lag Elimination:** `RankDB.GetEligibleRowCount()` provides 60-day-eligible counts without sorting for `RankBrowser.AnnounceSyncReceived`/`announceScanComplete` and filtered `/tt` Leaderboard totals; `RankBrowser` `OnVerticalScroll` renders 16 rows in O(16) without `GetLeaderboard`; `RankSync` live-refresh coalesces to `8.0s`/`20.0s` on large/mega realms and skips idle callbacks when `syncSession.active` is true; cold `RankDB.GetTopRecords` uses an O(N) top-K pass (`30s`/`1000` mega-realm idle rebuild); `Tooltips` disarms `pollArmed` on non-unit tooltips; `Scanner` caches `cachedSelfStatNames` (`180s` interval); `Core` throttles `PLAYER_REGEN_ENABLED` seeding (`15s`).

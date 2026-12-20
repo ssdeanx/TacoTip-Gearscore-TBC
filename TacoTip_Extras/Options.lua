@@ -2340,6 +2340,22 @@ function Options.Toggle()
     return Options.Open()
 end
 
+-- True while either settings panel is on screen. The tooltip render path
+-- publishes enhancement status on every render/clear; when no panel is open
+-- that work is invisible (both panels refresh on OnShow), so the caller can
+-- skip it and keep the dozen font measurements per hover off the hot path.
+-- A direct Refresh() call always syncs, regardless of visibility.
+function Options.IsPanelVisible()
+    if panel and type(panel.IsShown) == "function" and panel:IsShown() == true then
+        return true
+    end
+    if equipmentPanel and type(equipmentPanel.IsShown) == "function"
+        and equipmentPanel:IsShown() == true then
+        return true
+    end
+    return false
+end
+
 function Options.Refresh()
     if not panel or type(settings) ~= "table" then
         return false

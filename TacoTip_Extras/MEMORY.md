@@ -1,6 +1,6 @@
 # TacoTip Extras — Project Memory
 
-> **Version:** `1.4.9` | **License:** MIT (`AcidBomb` & `NS`) | **Required Dependency:** `TacoTip`  
+> **Version:** `1.5.0` | **License:** MIT (`AcidBomb` & `NS`) | **Required Dependency:** `TacoTip`  
 > **Supported Interfaces:** `11509` (Classic Era / SoD), `20506` (TBC Anniversary), `38002` (WotLK Titanforge), `16001` (WoW Forever / Camelot), `120105`, `120107` (Retail)  
 > **Upstream Lineage:** Based on *TacoTip GearScore Enhancer* (`https://www.curseforge.com/wow/addons/tacotip-gearscore-enhancer`) by NS
 
@@ -43,3 +43,9 @@ Strictly decoupled standalone companion addon (`TacoTip_Extras/`). Shares a work
    - When `GetNormalizedRealmName()` and `GetRealmName()` both return `""`, `RankDB.getRealmKey()` resolves `"Realm-<serverID>"` from `GetRealmID()` or `safeUnitGUID("player")` (cached per session in `lastForeverRealmKey`), with per-GUID merging `DefaultRealm` migration across `ranks`, `gear`, and `selfProfile` (invoked from rank, gear, and self-profile accessors alike, preserving newer/richer rows and leaving other servers untouched in `DefaultRealm`).
    - `Core.GetClientFamily()` populates `meta.clientFamily` on all 5 clients; `RankSync` uses exponential throttle backoff (`retries >= 6` eviction), queues combat `Q`/`G` replies in bounded FIFO arrays replayed after `PLAYER_REGEN_ENABLED`, and guards `scheduleLiveLeaderboardRefresh` callbacks on `syncSession.active`.
   - **CPU Spike & Open-UI Lag Prevention (`v1.4.9`):** `RankDB.GetEligibleRowCount()` provides 60-day-eligible counts without sorting for `RankBrowser.AnnounceSyncReceived` (with `IsShown()` gate), `announceScanComplete`, and filtered `/tt` Leaderboard totals while keeping `IsScanAvailable() == false`; `RankBrowser` `OnVerticalScroll` renders 16 visible rows in O(16) via `renderVisibleRows()` without re-calling `GetLeaderboard`; `RankSync` live-refresh coalesces to `8.0s` (`>500`) / `20.0s` (`>10,000`); cold `RankDB.GetTopRecords` uses an O(N) linear top-K pass (`30s`/`1000` mega-realm idle rebuild); `Tooltips.onTooltipUpdatePoll` disarms `pollArmed` on non-unit tooltips; `Scanner.captureSelfStatistics` caches `cachedSelfStatNames` (`180s` interval); `Core` throttles `PLAYER_REGEN_ENABLED` `RequestInspectorSeed` to `15s`.
+7. **Deep-Audit Defect Fixes & Hot-Path Optimization (`v1.5.0`):**
+   - `Cache` eviction skips active `"pending"` entries on the first pass (the documented never-evict-pending-first rule); the pending-only fallback is reachable only when every entry is pending. `Cache.Count()` returns the maintained `entryCount`, making `Scanner.SeedFromInspectorCache`'s saturation guard live (it previously tested a nonexistent function).
+   - `RankBrowser.ShowGear` peak fallback reads `namespace.RankDB` (was an undeclared global `rankDB`, always nil) through a pcall.
+   - Secret-comparison guards: `Core` `PLAYER_SPECIALIZATION_CHANGED` uses `type(unit) == "nil"`; the item-load dedupe proves `succeeded` plain before comparing and `HandleItemDataLoad` runs through `recordConsumerError`; `Scanner.capturePvPFields` tests secrecy before `unit == ""`; `Tooltips.tooltipUnit` uses `type(data) ~= "nil"` on the payload.
+   - `RankSync` `CHAT_MSG_ADDON` dispatch is pcall-contained via the published `RankSync.HandlePayload`, counted as `payloadError`; success path unchanged.
+   - `Tooltips.setEnhancementStatus` skips `Options.Refresh()` while no settings panel is shown (`Options.IsPanelVisible()`); both panels refresh on `OnShow` and a direct `Refresh()` always syncs.

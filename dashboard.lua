@@ -1721,13 +1721,21 @@ end
 local function dashFmtComma(n)
     local num = math.floor((tonumber(n) or 0) + 0.5)
     local s = tostring(num)
+    -- The sign counts toward #s, so a negative shifted the first group by
+    -- one (-123456 became -,123,456). Group the digits unsigned, then
+    -- re-attach the sign.
+    local prefix = ""
+    if (s:sub(1, 1) == "-") then
+        prefix = "-"
+        s = s:sub(2)
+    end
     local pos = #s % 3
     if (pos == 0) then pos = 3 end
     local parts = { s:sub(1, pos) }
     for i = pos + 1, #s, 3 do
         parts[#parts + 1] = s:sub(i, i + 2)
     end
-    return table.concat(parts, ",")
+    return prefix .. table.concat(parts, ",")
 end
 
 local function dashClassColor(tok)
@@ -8549,6 +8557,29 @@ end
 
 local whatsNewFrame
 local WHATS_NEW_RELEASES = {
+    {
+        version = "1.3.0",
+        date = "2026-12-20",
+        headline = "Deep Audit Fixes: Secret-Value Hazards, Cache Eviction, Family Labels + Extras v1.5.0",
+        summary = "Fixed secret-value comparison hazards in pawn/core/scan paths, corrected the Extras cache eviction order and the missing Cache.Count(), repaired the dead peak-GS RankDB fallback, fixed the dashboard family label and negative comma formatting, and contained the RankSync wire handler — with the Options.Refresh hot-path cost removed. Ships alongside TacoTip Extras v1.5.0.",
+        items = {
+            {
+                tag = "FIX",
+                title = "Forever Secret-Value Safety",
+                desc = "pawn.lua tests secrecy before comparing unitorguid == \"player\"; Extras Core.lua uses type(unit) == \"nil\" for the specialization payload and proves the item-load boolean plain before dedupe comparison (HandleItemDataLoad now runs through the counted consumer-error boundary); Scanner.capturePvPFields and Tooltips tooltipUnit test secrecy/type before comparing.",
+            },
+            {
+                tag = "FIX",
+                title = "Extras Cache, Peak GS & Wire Safety (v1.5.0)",
+                desc = "Cache eviction now skips pending in-flight entries first (pending-only fallback reachable only when every entry is pending); Cache.Count() exposes the live entry count so the warm-seed saturation guard works; RankBrowser peak GS reads namespace.RankDB instead of an undeclared global; RankSync CHAT_MSG_ADDON handling is pcall-contained and counted as payloadError.",
+            },
+            {
+                tag = "PERF",
+                title = "Tooltip Hot Path & Dashboard Labels",
+                desc = "Extras skips Options.Refresh() on tooltip render/clear while no settings panel is shown (both panels still refresh on OnShow; a direct Refresh always syncs). The dashboard family label now matches the inspector's real tokens (classicEra/tbc/titanforge), and dashFmtComma formats negative numbers correctly.",
+            },
+        },
+    },
     {
         version = "1.2.9",
         date = "2026-12-19",
