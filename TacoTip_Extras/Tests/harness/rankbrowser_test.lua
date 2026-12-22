@@ -3929,29 +3929,68 @@ end
 check(PASS + FAIL >= 345, "pin-count floor (347 measured per scenario)",
     "count=" .. tostring(PASS + FAIL))
 
--- v1.5.2: My Guild button OnClick/OnEnter uses isSecretValue (never undeclared global Core)
+-- v1.5.2: My Guild toggles the filter to the player's guild. Mock a real
+-- guild name, require both handlers, click to set it, hover to see the
+-- toggle tooltip line, then click again to clear it.
 do
     local f = RankBrowser.CreateUI()
-    local clicked = false
+    local savedGetGuildInfo = rawget(_G, "GetGuildInfo")
+    _G.GetGuildInfo = function(unit)
+        if unit == "player" then return "GuildOfTesting" end
+        return nil
+    end
+    local myGuildBtn, searchBox = nil, nil
     if f then
-        local children = f:GetChildren() or {}
-        for _, child in ipairs(children) do
+        local function walk(region)
+            if type(region) ~= "table" then return end
+            local text = type(region.GetText) == "function" and region:GetText() or nil
+            if text == "My Guild" then myGuildBtn = region end
+            local children = type(region.GetChildren) == "function" and region:GetChildren() or {}
+            if type(children) == "table" then
+                for _, child in ipairs(children) do walk(child) end
+            end
+        end
+        walk(f)
+        for _, child in ipairs(f:GetChildren() or {}) do
             if type(child) == "table" and type(child.GetText) == "function"
-                and child:GetText() == "My Guild" then
-                local onClick = child:GetScript("OnClick")
-                if type(onClick) == "function" then
-                    local okC = pcall(onClick, child)
-                    clicked = okC == true
-                end
-                local onEnter = child:GetScript("OnEnter")
-                if type(onEnter) == "function" then
-                    local okE = pcall(onEnter, child)
-                    clicked = clicked and (okE == true)
-                end
+                and child:GetObjectType() == "EditBox" then
+                searchBox = child
             end
         end
     end
-    check(clicked == true, "v1.5.2 RankBrowser My Guild button OnClick/OnEnter succeeds without global Core crash")
+    local onClick = myGuildBtn and myGuildBtn:GetScript("OnClick") or nil
+    local onEnter = myGuildBtn and myGuildBtn:GetScript("OnEnter") or nil
+    local handlersFound = type(onClick) == "function" and type(onEnter) == "function"
+    local setOK, clearOK = false, false
+    local tooltipHasGuild = false
+    local afterClearText = nil
+    if handlersFound and myGuildBtn and searchBox then
+        local onTextChanged = searchBox:GetScript("OnTextChanged")
+        local function fireTextChanged()
+            if type(onTextChanged) == "function" then
+                pcall(onTextChanged, searchBox)
+            end
+        end
+        setOK = pcall(onClick, myGuildBtn) == true
+            and searchBox:GetText() == "GuildOfTesting"
+        fireTextChanged()
+        tooltipLines = {}
+        tooltipOwner = nil
+        local enterOK = pcall(onEnter, myGuildBtn) == true
+        local joined = table.concat(tooltipLines, " | ")
+        tooltipHasGuild = enterOK and tooltipOwner == myGuildBtn
+            and joined:find("Toggle filter for <GuildOfTesting>", 1, true) ~= nil
+        local clearCallOK = pcall(onClick, myGuildBtn) == true
+        afterClearText = searchBox:GetText()
+        fireTextChanged()
+        clearOK = clearCallOK and afterClearText == ""
+    end
+    _G.GetGuildInfo = savedGetGuildInfo
+    check(handlersFound and setOK and tooltipHasGuild and clearOK,
+        "v1.5.2 RankBrowser My Guild click sets/clears the guild filter and OnEnter shows its tooltip line",
+        ("handlers=%s set=%s tooltip=%s clear=%s afterClear=%s"):format(
+            tostring(handlersFound), tostring(setOK), tostring(tooltipHasGuild),
+            tostring(clearOK), tostring(afterClearText)))
 end
 
 out(("%d checks, %d failed"):format(PASS + FAIL, FAIL))

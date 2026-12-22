@@ -607,8 +607,8 @@ do
     local savedCItemGetInfo = env.C_Item and env.C_Item.GetItemInfo
     local savedGetInst = env.GetItemInfoInstant
     local savedCItemGetInst = env.C_Item and env.C_Item.GetItemInfoInstant
-    local savedGetScore = env.TT_GS and env.TT_GS.GetScore
-    local savedGetItemScore = env.TT_GS and env.TT_GS.GetItemScore
+    local savedTwoHandGetScore = env.TT_GS and env.TT_GS.GetScore
+    local savedTwoHandGetItemScore = env.TT_GS and env.TT_GS.GetItemScore
     local mockItemInfo = function(link)
         local equipLoc = (type(link) == "string" and link:find("19016", 1, true)) and "INVTYPE_2HWEAPON" or "INVTYPE_HEAD"
         return "EpicItem", link, 4, 60, 60, "Armor", "Plate", 1, equipLoc, 135349, 1000
@@ -633,8 +633,8 @@ do
     env.GetItemInfoInstant = savedGetInst
     if env.C_Item then env.C_Item.GetItemInfoInstant = savedCItemGetInst end
     if env.TT_GS then
-        env.TT_GS.GetScore = savedGetScore
-        env.TT_GS.GetItemScore = savedGetItemScore
+        env.TT_GS.GetScore = savedTwoHandGetScore
+        env.TT_GS.GetItemScore = savedTwoHandGetItemScore
     end
     check("v1.3.2 2H weapon (slot 17 empty) awards first_steps and purple_reign",
         type(p2H) == "table" and type(p2H.trophies) == "table"

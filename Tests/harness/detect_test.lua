@@ -4316,9 +4316,13 @@ do
         local npCalled = false
         local npGuidLookups = {}
         local npNotified = {}
+        local forbiddenGetUnitCalls = 0
         local npForbidden = {
             IsForbidden = function() return true end,
-            GetUnit = function() return "nameplate1" end,
+            GetUnit = function()
+                forbiddenGetUnitCalls = forbiddenGetUnitCalls + 1
+                return "nameplate1"
+            end,
         }
         local npAllowed = {
             IsForbidden = function() return false end,
@@ -4364,11 +4368,13 @@ do
         end
         check("v1.3.2 C_NamePlate scan consults GetNamePlates, skips forbidden, enqueues allowed",
             npCalled == true
+            and forbiddenGetUnitCalls == 0
             and (stats and (stats.scanEnqueued or 0) >= 1)
             and notifiedAllowed == true
             and sawForbiddenLookup == false,
-            ("npCalled=%s scanEnqueued=%s notifiedAllowed=%s forbiddenLookup=%s"):format(
+            ("npCalled=%s forbiddenGetUnit=%d scanEnqueued=%s notifiedAllowed=%s forbiddenLookup=%s"):format(
                 tostring(npCalled),
+                forbiddenGetUnitCalls,
                 tostring(stats and stats.scanEnqueued),
                 tostring(notifiedAllowed),
                 tostring(sawForbiddenLookup)))

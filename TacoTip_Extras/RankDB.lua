@@ -2774,9 +2774,9 @@ function RankDB.PruneAllRealms(maxAgeDays, maxCapacity)
         gearRemoved = pruneAllGear(root["gear"], maxAgeDays, maxCapacity)
     end
 
-    if type(root["meta"]) == "table" then
+    if type(root["meta"]) == "table" and type(root["meta"]["realms"]) == "table" then
         local metaKeys = {}
-        for key in pairs(root["meta"]) do
+        for key in pairs(root["meta"]["realms"]) do
             metaKeys[#metaKeys + 1] = key
         end
         for _, realmKey in ipairs(metaKeys) do
@@ -2784,7 +2784,7 @@ function RankDB.PruneAllRealms(maxAgeDays, maxCapacity)
             local hasGear = type(root["gear"]) == "table" and type(root["gear"][realmKey]) == "table"
             local hasSelf = type(root["selfProfile"]) == "table" and type(root["selfProfile"][realmKey]) == "table"
             if not hasRanks and not hasGear and not hasSelf then
-                root["meta"][realmKey] = nil
+                root["meta"]["realms"][realmKey] = nil
             end
         end
     end

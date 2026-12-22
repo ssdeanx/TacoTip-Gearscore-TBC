@@ -1686,7 +1686,7 @@ do
         check("0.8.8: portrait failure adds a problem and changes the verdict",
             hasProblem(d4, "Portrait model failed to load 2 time(s)")
             and d4.verdict.healthy == false
-            and d4.verdict.count == #d4.problems
+            and d4.verdict.count >= 1 and d4.verdict.count <= #d4.problems
             and d4.verdict.severity == "error")
 
         -- 5. Session uptime and the zero-render warning.

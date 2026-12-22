@@ -383,23 +383,27 @@ local function collectProblems()
 end
 
 local function buildVerdict(problems)
-    local count = #problems
+    local count = 0
+    local highest = "warn"
+    local firstText = nil
+    for i = 1, #problems do
+        local p = problems[i]
+        if (type(p) == "table" and p.severity ~= "info") then
+            count = count + 1
+            if (not firstText) then
+                firstText = tostring(p.text or "unknown")
+            end
+            if (p.severity == "error") then
+                highest = "error"
+                firstText = tostring(p.text or "unknown")
+                break
+            end
+        end
+    end
     if (count == 0) then
         return { healthy = true, count = 0, severity = "none", text = "HEALTHY -- no problems detected" }
     end
-    local highest = "warn"
-    local firstText = "unknown"
-    if (type(problems[1]) == "table" and problems[1].text) then
-        firstText = tostring(problems[1].text)
-    end
-    for i = 1, count do
-        local p = problems[i]
-        if (type(p) == "table" and p.severity == "error") then
-            highest = "error"
-            firstText = tostring(p.text or "unknown")
-            break
-        end
-    end
+    firstText = firstText or "unknown"
     if (#firstText > 120) then
         firstText = string.sub(firstText, 1, 117) .. "..."
     end
@@ -1618,20 +1622,25 @@ end
 
 local function collectProblemSection(problems)
     local s = diagSection("problems", "problems")
-    if (#problems == 0) then
+    local shown = 0
+    local totalProblems = 0
+    for i = 1, #problems do
+        local p = problems[i]
+        if (type(p) == "table" and p.severity ~= "info") then
+            totalProblems = totalProblems + 1
+            if (shown < DIAG_MAX_PROBLEM_ROWS) then
+                shown = shown + 1
+                local severity = (p.severity == "error") and "error" or "warn"
+                diagRow(s, "problem " .. shown .. " (" .. severity .. ")",
+                    p.text or "unknown", severity)
+            end
+        end
+    end
+    if (totalProblems == 0) then
         diagRow(s, "problems", "none detected (system healthy)", "ok")
         return s
     end
-    local shown = 0
-    for i = 1, #problems do
-        if (shown >= DIAG_MAX_PROBLEM_ROWS) then break end
-        local p = problems[i]
-        shown = shown + 1
-        local severity = (type(p) == "table" and p.severity == "error") and "error" or "warn"
-        diagRow(s, "problem " .. shown .. " (" .. severity .. ")",
-            (type(p) == "table" and p.text) or "unknown", severity)
-    end
-    local remaining = #problems - shown
+    local remaining = totalProblems - shown
     if (remaining > 0) then
         diagRow(s, "problems", "...and " .. remaining .. " more", "info")
     end

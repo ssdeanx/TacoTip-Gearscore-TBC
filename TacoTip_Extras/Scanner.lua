@@ -2220,11 +2220,6 @@ local function isSocketCapabilityAvailable()
     end
     local cItem = _G.C_Item
     local getItemStats = rawget(_G, "GetItemStats")
-    if type(getItemStats) ~= "function"
-        and type(cItem) == "table"
-        and type(cItem.GetItemStats) == "function" then
-        getItemStats = cItem.GetItemStats
-    end
     if isRetailClient() and type(getItemStats) ~= "function" then
         return false
     end
@@ -2247,11 +2242,6 @@ local function readSocketCapacity(nativeLink)
 
     local cItem = _G.C_Item
     local getItemStats = rawget(_G, "GetItemStats")
-    if type(getItemStats) ~= "function"
-        and type(cItem) == "table"
-        and type(cItem.GetItemStats) == "function" then
-        getItemStats = cItem.GetItemStats
-    end
     if isRetailClient() and type(getItemStats) ~= "function" then
         return nil, "socket-capability-unavailable"
     end
@@ -3643,7 +3633,7 @@ function Scanner.HandleTalentsReady(_, guid, unit)
         and cachedForGate ~= nil and not isSecretValue(cachedForGate.specID)
         and type(cachedForGate.specID) == "number" and cachedForGate.specID > 0
     local foreverTreesPending = existing ~= nil and existing.foreverTrees == nil
-        and cachedForGate ~= nil and type(cachedForGate.foreverTrees) == "table"
+        and cachedForGate ~= nil and type(cachedForGate.foreverTalents) == "table"
     local achievementsPending = existing ~= nil
         and (tonumber(existing.achievements) or 0) == 0
         and cachedForGate ~= nil and not isSecretValue(cachedForGate.achievements)
@@ -3952,7 +3942,7 @@ function Scanner.SeedFromInspectorCache(maxSlice)
         seedQueue = {}
         seedCursor = 1
         seedActive = false
-        return 0, 0
+        return 0, 0, false
     end
     pruneStaleRemoteContexts(getScannerClock())
 
@@ -4055,11 +4045,13 @@ function Scanner.SeedFromInspectorCache(maxSlice)
                 pcall(dashRefresh)
             end
         end
-        return 0, 0
+        return 0, 0, false
     end
 
     local processed = 0
     local seeded = 0
+    local capacityBlocked = false
+    local deferredBlocked = {}
     while processed < limit and seedCursor <= #queue do
         local entry = queue[seedCursor]
         -- Deliberately no queue[seedCursor] = nil: the sweep's remaining
@@ -4116,47 +4108,62 @@ function Scanner.SeedFromInspectorCache(maxSlice)
                 -- cache ALREADY holds is exempt: Begin replaces it in place
                 -- without growing the count or evicting anyone, and blocking it
                 -- would stall the restored row forever and hold up the queue.
-                -- Stop WITHOUT consuming the entry -- rewind the cursor so the
-                -- next slice retries it.
+                -- An uncached GUID cannot be begun while the cache is full
+                -- without evicting a live row. Defer it for a later sweep and
+                -- keep scanning: a later already-cached GUID replaces its own
+                -- row in place, needs no free slot, and must not be stranded
+                -- behind this blocked entry.
                 local countFn = Cache.Count
                 local maxNow = (type(Cache.MAX_ENTRIES) == "number" and Cache.MAX_ENTRIES > 0) and Cache.MAX_ENTRIES or 128
                 local alreadyCached = (type(Cache.Peek) == "function") and (Cache.Peek(entry.guid) ~= nil)
                 if type(countFn) == "function" and countFn() >= maxNow and not alreadyCached then
-                    seedCursor = seedCursor - 1
-                    break
-                end
-                markSeededGUID(entry.guid)
-                remoteGeneration = remoteGeneration + 1
-                local context = {
-                    guid = entry.guid,
-                    generation = remoteGeneration,
-                    unit = entry.guid,
-                    pendingItems = {},
-                    itemsRev = entry.itemsRev,
-                    createdAt = getScannerClock(),
-                    sourceTag = "recent-restore",
-                    meta = meta,
-                    capturedSlots = {},
-                }
-                remoteContexts[entry.guid] = context
-                remoteItemRevs[entry.guid] = nil
-                local began, evictedGUID = Cache.Begin(entry.guid, context.generation, "recent-restore")
-                if evictedGUID then
-                    remoteContexts[evictedGUID] = nil
-                    remoteItemRevs[evictedGUID] = nil
-                    clearSeededGUID(evictedGUID)
-                    clearQueuedAsync(evictedGUID)
-                end
-                if began then
-                    clearQueuedAsync(entry.guid)
-                    captureRemote(context)
-                    seeded = seeded + 1
-                    remoteSeededCount = remoteSeededCount + 1
+                    capacityBlocked = true
+                    deferredBlocked[#deferredBlocked + 1] = entry
                 else
-                    remoteContexts[entry.guid] = nil
+                    markSeededGUID(entry.guid)
+                    remoteGeneration = remoteGeneration + 1
+                    local context = {
+                        guid = entry.guid,
+                        generation = remoteGeneration,
+                        unit = entry.guid,
+                        pendingItems = {},
+                        itemsRev = entry.itemsRev,
+                        createdAt = getScannerClock(),
+                        sourceTag = "recent-restore",
+                        meta = meta,
+                        capturedSlots = {},
+                    }
+                    remoteContexts[entry.guid] = context
+                    remoteItemRevs[entry.guid] = nil
+                    local began, evictedGUID = Cache.Begin(entry.guid, context.generation, "recent-restore")
+                    if evictedGUID then
+                        remoteContexts[evictedGUID] = nil
+                        remoteItemRevs[evictedGUID] = nil
+                        clearSeededGUID(evictedGUID)
+                        clearQueuedAsync(evictedGUID)
+                    end
+                    if began then
+                        clearQueuedAsync(entry.guid)
+                        captureRemote(context)
+                        seeded = seeded + 1
+                        remoteSeededCount = remoteSeededCount + 1
+                    else
+                        remoteContexts[entry.guid] = nil
+                    end
                 end
             end
         end
+    end
+
+    if #deferredBlocked > 0 then
+        local nextQueue = deferredBlocked
+        for idx = seedCursor, #queue do
+            nextQueue[#nextQueue + 1] = queue[idx]
+        end
+        seedQueue = nextQueue
+        queue = nextQueue
+        seedCursor = 1
+        seedActive = true
     end
 
     local remaining = math.max(0, #queue - seedCursor + 1)
@@ -4164,6 +4171,7 @@ function Scanner.SeedFromInspectorCache(maxSlice)
         seedQueue = {}
         seedCursor = 1
         seedActive = false
+        capacityBlocked = false
     end
     if seeded > 0 then
         seedDirty = true
@@ -4180,7 +4188,7 @@ function Scanner.SeedFromInspectorCache(maxSlice)
         end
     end
 
-    return seeded, remaining
+    return seeded, remaining, capacityBlocked
 end
 
 -- Breaks the 300s "item-data-timeout" / unavailable deadlock when hovering a

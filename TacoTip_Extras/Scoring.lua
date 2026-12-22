@@ -1060,11 +1060,9 @@ function Scoring.Evaluate(revision, policy)
     end
 
     baseTotal = math.floor(baseTotal)
-    currentTotal = math.floor(currentTotal)
-    potentialDeltaTotal = math.floor(potentialDeltaTotal)
 
     result.metrics.baseGS = metricFrom(baseTotal, baseBlocker)
-    result.metrics.gearScore = metricFrom(currentTotal, currentBlocker)
+    result.metrics.gearScore = metricFrom(math.floor(currentTotal), currentBlocker)
 
     local potentialBlocker = mergeBlocker(currentBlocker, potentialEvidenceBlocker)
     potentialBlocker = mergeBlocker(potentialBlocker, enhancementPolicyBlocker)
@@ -1077,11 +1075,14 @@ function Scoring.Evaluate(revision, policy)
         result.metrics.completion = blockedMetric(levelBlocker)
     else
         local potentialValue
+        local deltaValue
         if not potentialBlocker then
-            potentialValue = currentTotal + potentialDeltaTotal
+            local roundedCurrent = math.floor(currentTotal)
+            potentialValue = math.floor(currentTotal + potentialDeltaTotal)
+            deltaValue = potentialValue - roundedCurrent
         end
         result.metrics.potentialGS = metricFrom(potentialValue, potentialBlocker)
-        result.metrics.delta = metricFrom(potentialDeltaTotal, potentialBlocker)
+        result.metrics.delta = metricFrom(deltaValue, potentialBlocker)
         result.metrics.completion = metricFrom(
             completionBlocker and nil or completionValue(filledOpportunities, totalOpportunities),
             completionBlocker
