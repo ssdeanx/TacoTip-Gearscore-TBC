@@ -1096,9 +1096,12 @@ processQueue = function()
             table.remove(sendQueue, chosenIdx)
             tokens = tokens - 1
             if item.gearQueryGuid then
-                -- sendError means the client refused the message: it did not
-                -- go out, so it must not hold the throttle.
-                releaseGearQuery(item.gearQueryGuid, outcome ~= "sendError")
+                -- Only an explicit success (or the legacy global's nil result,
+                -- counted sendNoInfo) proves this copy went out. An invalid
+                -- channel, refusal, or other failure must not arm the
+                -- query-wide throttle when every copy failed.
+                local copySent = outcome == "sendSuccess" or outcome == "sendNoInfo"
+                releaseGearQuery(item.gearQueryGuid, copySent)
             end
             if item.isProbe then
                 noteProbeOutcome(outcome, now)
@@ -1146,7 +1149,7 @@ onQueueUpdate = function()
     end
 end
 
-function RankSync.Enqueue(msg, chatType, target, gearQueryGuid)
+local function enqueueWithoutDispatch(msg, chatType, target, gearQueryGuid)
     if type(msg) ~= "string" or msg == "" then return end
     -- 240-byte door: refuse instead of enqueueing what the wire cannot take.
     -- The digest path compacts its own message to a single record first; only
@@ -1190,6 +1193,10 @@ function RankSync.Enqueue(msg, chatType, target, gearQueryGuid)
     if syncSession.active then
         syncSession.queued = (syncSession.queued or 0) + 1
     end
+end
+
+function RankSync.Enqueue(msg, chatType, target, gearQueryGuid)
+    enqueueWithoutDispatch(msg, chatType, target, gearQueryGuid)
     processQueue()
 end
 
@@ -1746,15 +1753,20 @@ local function broadcastToAll(msg, gearQueryGuid)
     -- dropped without ever being sent.
     local chan = groupChatType()
     if chan then
-        RankSync.Enqueue(msg, chan, nil, gearQueryGuid)
+        enqueueWithoutDispatch(msg, chan, nil, gearQueryGuid)
     end
     if flagIsOn("IsInGuild") then
-        RankSync.Enqueue(msg, "GUILD", nil, gearQueryGuid)
+        enqueueWithoutDispatch(msg, "GUILD", nil, gearQueryGuid)
     end
     local target = channelSendTarget()
     if target then
-        RankSync.Enqueue(msg, "CHANNEL", target, gearQueryGuid)
+        enqueueWithoutDispatch(msg, "CHANNEL", target, gearQueryGuid)
     end
+    -- Register every copy before dispatching any of them. Enqueue normally
+    -- processes immediately; if the first copy completed and released a
+    -- one-copy pending state before later transports were queued, a later
+    -- failure could incorrectly clear the 20-second query throttle.
+    processQueue()
 end
 
 -- Ask the channel to re-send. Safe to call often: it is one short message, and

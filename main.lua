@@ -6059,7 +6059,10 @@ TT.HookedTooltipScripts.Unit = TT.HookedTooltipScripts.Unit
         end,
         { { GameTooltip, "GameTooltip" } })
 
-local function resolveTooltipItem(tooltip, data, payloadOnly)
+local function resolveTooltipItem(tooltip, data, payloadOnly, droppedLink)
+    if (type(droppedLink) == "table") then
+        droppedLink.secret = false
+    end
     -- payloadOnly is the data-pipeline client (Forever). The post-call payload
     -- is the client's sanctioned hand-off: the secure delegate behind the
     -- accessor strips taint from it, so we forward it rather than re-derive
@@ -6086,6 +6089,9 @@ local function resolveTooltipItem(tooltip, data, payloadOnly)
             -- and counted so /tt diag can say this is what happened.
             TT.ev.itemSecretLink = (TT.ev.itemSecretLink or 0) + 1
             TT:NoteSecretRefusal("item-link")
+            if (type(droppedLink) == "table") then
+                droppedLink.secret = true
+            end
         end
         -- GetItemLinkByGUID is documented only on Forever and Retail; on the
         -- Classic branches this whole arm is skipped.
@@ -6204,7 +6210,8 @@ local function itemToolTipHook(self, data)
         state.itemTooltip = true
     end
 
-    local itemLink = resolveTooltipItem(self, data, isForever)
+    local droppedLink = {}
+    local itemLink = resolveTooltipItem(self, data, isForever, droppedLink)
     if (itemLink == nil) then
         ev.itemNoLink = (ev.itemNoLink or 0) + 1
     end
@@ -6347,7 +6354,8 @@ local function itemToolTipHook(self, data)
     lastItemRec.id = lastItemID
     lastItemRec.rowsAdded = rowsAfter - rowsBefore
     lastItemRec.payload = (data == nil) and "none" or (payloadReadable and "readable" or "unreadable")
-    lastItemRec.linkSecret = linkIsSecret or (itemLink ~= nil and isSecretValue(itemLink))
+    lastItemRec.linkSecret = linkIsSecret or droppedLink.secret == true
+        or (itemLink ~= nil and isSecretValue(itemLink))
     lastItemRec.restrictions = TT:RestrictionSnapshot()
     lastItemRec.at = (type(GetTime) == "function") and GetTime() or 0
 

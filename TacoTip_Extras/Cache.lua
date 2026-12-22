@@ -461,19 +461,18 @@ function Cache.ReevaluateAll(evaluator)
     local replaced = 0
     for guid, entry in pairs(entries) do
         if entry.state == "complete" and type(entry.revision) == "table" then
+            -- Re-scoring changes the policy result, not the inspection's age.
+            -- Expire first so an overdue entry leaves the complete set here
+            -- rather than being renewed by a settings change.
+            expireIfNeeded(guid, entry)
+        end
+        if entry.state == "complete" and type(entry.revision) == "table" then
             local ok, result = pcall(evaluator, entry.revision)
             if ok and type(result) == "table" then
                 revisionSequence = revisionSequence + 1
                 entry.revisionID = revisionSequence
                 entry.result = clone(result)
-                -- A re-score is a fresh result under the new policy, so its
-                -- freshness window restarts with it. Without this the entry
-                -- keeps the expiresAt its ORIGINAL publish computed, and a
-                -- near-expiry entry reads back as "stale" on the very next
-                -- Get despite having been re-scored seconds earlier.
-                local at = clock()
-                entry.updatedAt = at
-                entry.expiresAt = at + FRESHNESS_SECONDS
+                entry.updatedAt = clock()
                 replaced = replaced + 1
                 notify(guid, entry)
             end

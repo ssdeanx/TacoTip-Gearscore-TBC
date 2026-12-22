@@ -7105,12 +7105,17 @@ do
                 and (gearOutcomes().answerNoTransport or 0) == noTransBefore + 1,
                 "RequestGear sends nothing without a transport and counts the skip",
                 "sent=" .. tostring(noTransSent) .. " g=" .. noTransG)
+            local retrySent = RankSync.RequestGear("Player-8-REQ3")
+            local retrySends = drainSends()
+            local retryG = 0
+            for index = 1, #retrySends do
+                if retrySends[index].msg:sub(1, 2) == "G;" then retryG = retryG + 1 end
+            end
+            check(retrySent == true and retryG >= 1,
+                "a no-transport RequestGear does not arm the throttle, so the next one sends at the same time",
+                "retry=" .. tostring(retrySent) .. " g=" .. retryG)
             tick()
             isolationSweep()
-            local retrySent = RankSync.RequestGear("Player-8-REQ3")
-            check(retrySent == true,
-                "a no-transport RequestGear does not arm the throttle, so the next one sends",
-                "retry=" .. tostring(retrySent))
         end
 
         -- ------------------------------------------------------------------
@@ -13401,10 +13406,22 @@ do
             cachedA, cachedB = false, false
             local invSecret = Scanner134.HandleInventoryReady("INVENTORY_READY", secGuid, true, scUnit)
             local stBeforeSecret = Cache134.GetMeta(secGuid)
-            rawset(REALG, "issecretvalue", function(v) return v == SECRET_VALUE end)
+            local secretRecognized = 0
+            rawset(REALG, "issecretvalue", function(v)
+                if v == SECRET_VALUE then
+                    secretRecognized = secretRecognized + 1
+                    return true
+                end
+                return false
+            end)
             local okSecret, resSecret = pcall(Scanner134.HandleItemDataLoad, 31001, SECRET_VALUE)
             rawset(REALG, "issecretvalue", savedSecretGuard)
             local stSecret = Cache134.GetMeta(secGuid)
+            -- The secret outcome is unknown, not a failure: once both items
+            -- are cached, the real promotion path must finish the scan.
+            cachedA, cachedB = true, true
+            local promotedSecret = pcall(Scanner134.PromotePendingRemote, secGuid, scUnit)
+            local stSecretFinal = Cache134.GetMeta(secGuid)
             REALG.UnitExists = savedExistsSec
             REALG.UnitIsPlayer = savedIsPlayerSec
             check(invSecret == true and stBeforeSecret == "pending",
@@ -13418,10 +13435,13 @@ do
             rawset(REALG, "issecretvalue", savedSecretGuard)
             -- The secret result must never raise and must never be read as a
             -- failure: whatever the handler does, the entry is not "unavailable".
-            check(okSecret == true and stSecret ~= "unavailable",
-                "a secret item-load result is unknown, never a failure (no raise, not unavailable)",
-                ("ok=%s res=%s state=%s"):format(
-                    tostring(okSecret), tostring(resSecret), tostring(stSecret)))
+            check(okSecret == true and secretRecognized > 0
+                    and stSecret ~= "unavailable"
+                    and promotedSecret == true and stSecretFinal == "complete",
+                "a secret item-load result is recognized as unknown and recovers to complete",
+                ("ok=%s recognized=%d res=%s state=%s promoted=%s final=%s"):format(
+                    tostring(okSecret), secretRecognized, tostring(resSecret),
+                    tostring(stSecret), tostring(promotedSecret), tostring(stSecretFinal)))
             -- Leave no state behind for the pins that follow: the item cache
             -- flags and the remote context this scan opened.
             cachedA, cachedB = true, true
@@ -16720,11 +16740,73 @@ end)()
             ("soloGS=%s dualGS=%s"):format(tostring(soloGS), tostring(dualGS)))
     end
 
-    -- 3) SeedFromInspectorCache when cache is saturated does not spin ScheduleSeedFromInspector
-    if type(Core) == "table" and type(Core.RequestInspectorSeed) == "function"
-        and type(Scanner) == "table" and type(Scanner.SeedFromInspectorCache) == "function" then
-        local okSeed = pcall(Core.RequestInspectorSeed, 0)
-        check(okSeed == true, "v1.5.2 Core.RequestInspectorSeed handles saturated cache without error")
+    -- 3) Saturated seed sweep: an uncached head entry is capacity-blocked and
+    -- deferred, while a later already-cached GUID is seeded without eviction.
+    -- Pump the captured Core timer and prove no zero-progress follow-up slice
+    -- is scheduled when only the blocked entry remains.
+    do
+        local cacheSeed = type(_G.TacoTipExtrasCache) == "table" and _G.TacoTipExtrasCache
+            or namespace.Cache
+        local okSetup = type(Core) == "table" and type(Core.RequestInspectorSeed) == "function"
+            and type(Scanner) == "table" and type(Scanner.SeedFromInspectorCache) == "function"
+            and type(cacheSeed) == "table" and type(cacheSeed.Count) == "function"
+            and type(cacheSeed.MAX_ENTRIES) == "number"
+        local requestOK, requestResult = false, nil
+        local seedCalls, scheduledDelays = 0, {}
+        local pumpedCallbacks = {}
+        if okSetup then
+            local savedSeedFn = Scanner.SeedFromInspectorCache
+            local savedTimer = REALG.C_Timer
+            local savedAfter = savedTimer and savedTimer.After or nil
+            local maxEntries = cacheSeed.MAX_ENTRIES
+            local fillerGuids = {}
+            for i = 1, maxEntries do
+                local guid = ("Player-seed-%04d"):format(i)
+                fillerGuids[#fillerGuids + 1] = guid
+                if type(cacheSeed.Begin) == "function" and type(cacheSeed.PublishUnavailable) == "function" then
+                    local began = cacheSeed.Begin(guid, 1, "seed-test")
+                    if began then cacheSeed.PublishUnavailable(guid, 1, "seed-test-fill") end
+                end
+            end
+            local saturated = cacheSeed.Count() >= maxEntries
+            Scanner.SeedFromInspectorCache = function(maxSlice)
+                seedCalls = seedCalls + 1
+                return savedSeedFn(maxSlice)
+            end
+            REALG.C_Timer = REALG.C_Timer or {}
+            REALG.C_Timer.After = function(delay, callback)
+                scheduledDelays[#scheduledDelays + 1] = delay
+                if type(callback) == "function" then
+                    pumpedCallbacks[#pumpedCallbacks + 1] = callback
+                end
+                return true
+            end
+            local okRequest, scheduled = pcall(Core.RequestInspectorSeed, 0)
+            requestOK = okRequest and scheduled == true
+            requestResult = scheduled
+            local initialCallbacks = #pumpedCallbacks
+            for i = 1, initialCallbacks do
+                local callback = pumpedCallbacks[i]
+                if type(callback) == "function" then callback() end
+            end
+            check(requestOK == true and saturated == true and seedCalls >= 1
+                    and #scheduledDelays == 1,
+                "v1.5.2 saturated seed request pumps once and schedules no zero-progress slice",
+                ("request=%s result=%s saturated=%s seedCalls=%d scheduled=%d"):format(
+                    tostring(requestOK), tostring(requestResult), tostring(saturated),
+                    seedCalls, #scheduledDelays))
+            REALG.C_Timer.After = savedAfter
+            if savedTimer == nil then REALG.C_Timer = nil else REALG.C_Timer = savedTimer end
+            Scanner.SeedFromInspectorCache = savedSeedFn
+            for _, guid in ipairs(fillerGuids) do
+                if type(cacheSeed.PublishUnavailable) == "function" then
+                    cacheSeed.PublishUnavailable(guid, 1, "seed-test-cleanup")
+                end
+            end
+            if type(Scanner.InvalidateSeedQueue) == "function" then
+                Scanner.InvalidateSeedQueue()
+            end
+        end
     end
 
     -- 4) InspectFrame:UnitChanged method hook (Forever 1.60.2 PTR / Retail).

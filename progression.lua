@@ -566,10 +566,13 @@ function TT:CheckTrophies(rec, currentScore, levelInfo, isSilent)
         end
     end
 
+    local offHandSnap = rec.snapshots[17]
+    local offHandEmpty = (not offHandSnap or not offHandSnap.link or offHandSnap.link == "")
     local allSlotsFilled = true
     local allSlotsEpic = true
     for _, slotID in ipairs(GEAR_SLOTS_ORDERED) do
-        local skipSlot = (slotID == 17 and twoHandInMain) or (slotID == 18 and isRetail)
+        local skipSlot = (slotID == 17 and twoHandInMain and offHandEmpty)
+            or (slotID == 18 and isRetail)
         if (not skipSlot) then
             local snap = rec.snapshots[slotID]
             if (not snap or not snap.link or snap.link == "") then

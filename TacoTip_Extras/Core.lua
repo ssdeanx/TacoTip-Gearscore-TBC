@@ -712,10 +712,16 @@ local function scheduleSeedFromInspector(initialDelay)
         if token ~= seedScheduleToken then
             return
         end
-        local ok, seeded, remaining = pcall(scanner.SeedFromInspectorCache, SEED_SLICE_SIZE)
+        local ok, seeded, remaining, capacityBlocked =
+            pcall(scanner.SeedFromInspectorCache, SEED_SLICE_SIZE)
         local seededCount = (ok and type(seeded) == "number") and seeded or 0
         local left = (ok and type(remaining) == "number") and remaining or 0
-        if seededCount > 0 and left > 0 then
+        -- Seeded is only a progress proxy. The explicit blocked flag keeps a
+        -- capacity-blocked head entry from spinning this schedule, while a
+        -- slice that skipped it and seeded later entries can continue when
+        -- work remains.
+        local advanced = seededCount > 0 or (left > 0 and capacityBlocked ~= true)
+        if ok and advanced and left > 0 and capacityBlocked ~= true then
             scheduleOneShot(SEED_SLICE_INTERVAL, step)
         end
     end

@@ -8681,7 +8681,7 @@ local WHATS_NEW_RELEASES = {
             {
                 tag = "FIX",
                 title = "Honest Diagnostics Numbers",
-                desc = "The capabilities row probes both C_Item.GetItemStats (mainline family: Forever and live) and the legacy GetItemStats global (older classic branches), so a present API is never reported absent. The unit resolution rate now reports math.max(0, renders - failed)/renders (100.0% when nothing failed) instead of the inverted failed/renders. The TacoTipExtrasDB row sums gear rows inside each realm bucket and names the realm count. The sibling diagRate/diagCountKeys call sites were swept for the same mistakes.",
+                desc = "The capabilities row probes both C_Item.GetItemStats (mainline family: Forever and live) and the legacy GetItemStats global (older classic branches), so a present API is never reported absent. The unit resolution rate reports unitRender / (unitRender + unitUnresolved), so unresolved callbacks stay in the denominator instead of the inverted failed/renders. The TacoTipExtrasDB row sums gear rows inside each realm bucket and names the realm count. The sibling diagRate/diagCountKeys call sites were swept for the same mistakes.",
             },
             {
                 tag = "FIX",

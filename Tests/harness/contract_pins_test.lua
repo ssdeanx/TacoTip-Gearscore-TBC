@@ -2138,7 +2138,7 @@ do
         "ok=" .. describe(okFull) .. " full=" .. describe(fullName))
 
     -- LibForeverInspector Lua 5.1 simultaneous local budget pin (<= 185/200)
-    local p = STD.io.popen("luac5.1 -l -p Libs/LibForeverInspector/LibForeverInspector.lua 2>&1")
+    local p = STD.io.popen('luac5.1 -l -p "' .. LIB_PATH:gsub('"', '\\"') .. '" 2>&1')
     local maxSlots = 0
     if p then
         local outStr = p:read("*a") or ""
