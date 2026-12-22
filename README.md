@@ -2,15 +2,15 @@
 
 <p style="text-align:center;">![tbc-ss1](https://media.forgecdn.net/attachments/2178/795/1-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-700,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.3.0-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-850,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.3.2-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
 <p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![wowlua_ls Clean](<https://img.shields.io/badge/Quality-0 Errors-success?style=flat-square&logo=checkmarx&logoColor=white>) ![Automated harness 82/82 (offline pins, not in-game verification)](<https://img.shields.io/badge/Verification-82/82 Automated Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
-***
+---
 
 <div><h2>🏆 700,000+ Downloads Milestone &amp; Community Celebration</h2><p><strong>A monumental thank you to over 700,000 World of Warcraft players and guild leaders worldwide!</strong> <em>Your passionate feedback, bug reports, and community support have powered TacoTip from a Classic tooltip tweak into the definitive cross-engine tooltip suite.</em> <strong><a href="https://discord.gg/JuVJBwXqv" target="_blank" rel="nofollow">Join our official Discord community</a></strong> to share your ideas, get instant support, and shape the next generation of features!</p></div>
 
-***
+---
 
 **TacoTip** is the premier, all-in-one tooltip enhancement suite for World of Warcraft. Built with a unified dual-engine architecture, a single installation runs seamlessly across **every** World of Warcraft client family — from Classic Era and Season of Discovery to The Burning Crusade Anniversary, WotLK Titanforge, WoW Forever, and Retail Live:
 
@@ -34,7 +34,7 @@
 
 > **<span style="color:#e67e23">Interface tokens:</span>** both `TacoTip.toc` and `TacoTip_Extras.toc` declare all six supported interfaces (`11509`, `20506`, `38002`, `16001`, `120105`, `120107`). **<span style="color:#e67e23">Seamless 1:1 Migration:</span>** This universal release replaces all previous single-client TacoTip builds. Your configuration carries over automatically, and Classic Era / TBC GearScore numbers remain byte-identical.
 
-***
+---
 
 ## ⚡ <span style="color:#e67e23">Key Feature Matrix</span>
 
@@ -54,7 +54,7 @@
 | <strong>Directly Embedded Leaderboard</strong> | ✅ KPI Strip, Class Filter, Sorts &amp; 12k+ Scroll | ✅ KPI Strip, Class Filter, Sorts &amp; 12k+ Scroll | ✅ KPI Strip, Class Filter, Sorts &amp; 12k+ Scroll |
 | <strong>1-Click Markdown Diagnostic Export</strong> | ✅ <code>/tt report</code> | ✅ <code>/tt report</code> | ✅ <code>/tt report</code> |
 
-***
+---
 
 ## 🚀 <span style="color:#e67e23">Quick Slash Commands</span>
 
@@ -72,7 +72,31 @@
 | <code>/tt default</code> | Reset tooltip placement back to stock game default |
 | <code>/tt help</code> | Display full in-game command reference |
 
-***
+---
+
+## <span style="color:#a8ff28">What's New in v1.3.2</span>
+
+_Current build status: offline verification gates passed (`lua5.1` harness, `wowlua_ls` 0 warnings across main TacoTip + `LibForeverInspector`); in-game verification pending._
+
+⚡ **<span style="color:#a8ff28">WoW Forever 16001 / 1.60.2 PTR Hardening, Lua 5.1 Budget & UI/Sync Polish (`LibForeverInspector.lua`, `main.lua`, `dashboard.lua`, `progression.lua`, `diagnostics.lua`):</span>**
+* **Lua 5.1 Budget & Inspect Engine (`LibForeverInspector.lua`, `gearscore.lua`, `pawn.lua`, `textures.lua`):** Reclaimed `LibForeverInspector` local-variable budget while restoring its Forever talent aliases and suppressor/`CanInspect` rationale comments, migrated `tryScanPlate` to `C_NamePlate.GetNamePlates()` with `IsForbidden()`/`isSecretValue` guards, fixed live `"mouseover"` preemption, and guarded synchronous `ContinueOnItemLoad` re-entrancy (keeping Forever/Camelot and Retail spec/talent paths strictly separate; bare achievement-point globals stay nil on Camelot, where Legacy Challenges/`C_Traits` currency replaces them).
+* **Forever Two-Name, Tooltip & Diagnostics Hardening (`main.lua`, `diagnostics.lua`):** Added `TT.GetFullUnitName` gated on `RegionalUniqueNamesEnabled()`, guarded secret tooltip/power-bar/JSON-diagnostic paths, fixed `tooltip_delay >= 0.2s` starvation and wide-anchor restoration, and fixed `show_pvp_icon` guild mutation.
+* **Dashboard, Progression & Packaging (`options.lua`, `dashboard.lua`, `progression.lua`, `profiles.lua`, `.gitattributes`):** Fixed 2H/Retail progression trophies, whitelisted `custom_pos` anchors in config sanitization, fixed Dashboard raid role inference, limited in-game `What's New` to the newest five releases, and export-ignored `tt.tga` and unused font assets.
+* **Companion TacoTip Extras v1.5.2:** Eliminated the `6.67 Hz` cache-saturation seed spin, updated Forever `selfProfile` derived-stat reads, applied Titan's Grip `0.5` scaling across `Scoring.Evaluate`, fixed `RankSync` `G;` self-echo skipping via `senderGUID` (`1.60.2` PTR), hooked `InspectFrame:UnitChanged`, reduced `RankBrowser.CreateUI()` upvalues (`60/60 -> 41/60`), and fixed the `My Guild` crash.
+
+### Included from v1.3.1
+
+## <span style="color:#a8ff28">What's New in v1.3.1</span>
+
+_Current build status: offline verification gates passed (82/82 Lua 5.1 harness invocations, 0 warnings across main TacoTip + `LibForeverInspector`); in-game verification pending._
+
+⚡ **<span style="color:#a8ff28">Gear-on-Click Queries, Socket Capability Probe & Diagnostics Accuracy (`diagnostics.lua`, `Tests/harness`):</span>**
+* **Socket capability probe (`diagnostics.lua`):** item stats are `C_Item.GetItemStats` on the mainline family (`Forever` and live) and a bare global only on older classic branches. The two spellings are now one capability, reported missing only when neither exists, so a client that HAS the API is never reported absent.
+* **Unit resolution rate (`main.lua`, `diagnostics.lua`):** the row now reads resolved ÷ all callbacks instead of failed/renders. `unitRender` counts only callbacks that resolved a unit and a new `unitUnresolved` counts the rest (restricted identity included), so a healthy session reports `100.0% (N of N)` rather than `0.0% (0 of N)`, and nothing unresolved is counted as resolved.
+* **Gear row count:** `TacoTipExtrasDB` now counts gear rows inside each realm bucket and names the realm count (`N gear rows across M realm(s)`) instead of reporting realm buckets as rows.
+* **Companion TacoTip Extras v1.5.1:** Gear-on-click now actually asks peers: a new `G;` query (`RankSync.RequestGear`, throttled per guid, combat-skipped, never whispered) is sent when the gear panel opens with nothing cached, and inbound `D;` answers refresh the open panel. Secret item-load results no longer stall scans, and warm seeding no longer evicts live cache rows.
+
+### Included from v1.3.0
 
 ## <span style="color:#a8ff28">What's New in v1.3.0</span>
 
@@ -226,7 +250,7 @@ _Current build status: offline verification gates passed (81/81 Lua 5.1 harness 
 
 🎨 **<span style="color:#b4e634">5 Bundled Custom Tooltip Borders (<code>Media/Borders/*.tga</code>, <code>textures.lua</code>):</span>** Added five custom `256x32` WoW backdrop borders selectable directly in `/tt` → **Appearance &amp; Bars** → **Border Texture**: **TacoTip - Storm Bar** (`StormBar.tga`), **TacoTip - Nameplate Aggro** (`NameplateAggro.tga`), **TacoTip - Nameplate Cast** (`NameplateCast.tga`), **TacoTip - Nameplate Selected** (`NameplateSelected.tga`), and **TacoTip - Nameplate Targeted** (`NameplateTargeted.tga`).
 
-***
+---
 
 * **Item tooltips too.** The post-call payload can itself be a secret table, and indexing one raises — so `issecretvalue` is the wrong test for it. Every `data.<field>` read (item hyperlink/guid, unit guid) is now gated on the documented `canaccesstable`, which answers exactly "may this function index this table?". A payload that cannot be read draws no row instead of erroring.
 * **Verify it yourself, solo, with no group and no instance** — the client can force the restrictions anywhere:
@@ -240,7 +264,7 @@ _Current build status: offline verification gates passed (81/81 Lua 5.1 harness 
 
 🌐 **<span style="color:#b4e634">Universal Engine Integrity:</span>** Complete zero-regression parity across Classic Era (`11509`), TBC Anniversary (`20506`), WotLK Titanforge (`38002`), WoW Forever (`16001`), and Retail (`120105`, `120107`).
 
-***
+---
 
 ## ⌨️ <span style="color:#e67e23">Slash Commands</span>
 
@@ -259,7 +283,7 @@ Configure TacoTip quickly from your chat bar using `/tt`, `/tacotip`, `/tip`, or
 | <strong><span style="color:#59f0dc">/tt diag</span></strong> | Prints the live diagnostic telemetry to chat: target range, inspect flags, queue depth, and addon health. |
 | <strong><span style="color:#59f0dc">/tt diag ui</span></strong> | Opens the dashboard's interactive Diagnostics tab (copy button, live refresh, error/warning trace toggle). |
 
-***
+---
 
 ## ⚙️ <span style="color:#e67e23">Configuration Guide</span>
 
@@ -282,7 +306,7 @@ Access settings at any time by pressing **Esc → Options → AddOns → TacoTip
   * Toggle GearScore and average item level text badges on your character paperdoll and inspection window.
   * Unlock info positions to drag overlays to custom locations on character frames.
 
-***
+---
 
 ## ❓ <span style="color:#e67e23">Frequently Asked Questions (FAQ)</span>
 
@@ -294,7 +318,7 @@ Access settings at any time by pressing **Esc → Options → AddOns → TacoTip
 
 **<span style="color:#59f0dc">Q: Something seems off with an inspection. How can I check what is happening?</span>** **A:** Target or hover the unit and type `/tt diag`. TacoTip prints real-time yardage, inspect capability flags (`CanInspect`, `CheckInteractDistance`), cache status, inspect queue depth, and any recent error history to chat. Add `ui` (`/tt diag ui`) to read the same telemetry in the dashboard's interactive Diagnostics tab.
 
-***
+---
 
 ## 🩺 <span style="color:#e67e23">Troubleshooting &amp; Diagnostics</span>
 
@@ -328,7 +352,7 @@ TacoTip ships with localized translations for all 11 official World of Warcraft 
 * **Simplified Chinese** (`zhCN`)
 * **Traditional Chinese** (`zhTW`)
 
-***
+---
 
 ## 📜 <span style="color:#e67e23">Credits &amp; License</span>
 
@@ -360,6 +384,6 @@ Full attribution and license notices are available in [THIRD\_PARTY\_NOTICES.md]
 
 <!--
 release-metadata (verified by Tools/verify_release.sh --worktree)
-version: 1.3.0
+version: 1.3.2
 linter: wowlua_ls check . — 0 errors, 6 warnings (0 in main TacoTip + LibForeverInspector; 6 unused-function warnings in TacoTip_Extras runtime files)
 -->

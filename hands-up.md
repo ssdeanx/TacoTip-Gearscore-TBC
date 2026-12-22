@@ -16,12 +16,23 @@ with a later outcome signal.
   secure aura pipeline. it is not a generic filter for every addon. the
   UnitFrame mover text and the UnitAura secret taint are separate problems;
   the block is not a lever for either.
-- **current tree is TacoTip `v1.3.0` / Extras `v1.5.0` (pending in-game
-  verification on WoW Forever).** offline gates green on 2026-12-20: main
-  `82/82` (`lua5.1`), Extras `14/14` (`LUA=lua5.1`), `wowlua_ls check .`
-  `0 errors / 6 warnings` (`0` in main TacoTip + `LibForeverInspector`, `6`
-  unused-function warnings in `TacoTip_Extras/`), `luac5.1 -p` `SYNTAX OK`,
-  both `--worktree` verifiers PASS. historical note: `1.0.6` was published;
+- **current tree is TacoTip `v1.3.2` / Extras `v1.5.2` (uncommitted working
+  tree).** The 2026-12-22 branch audit against `/home/sam/wow-ui-source`
+  (`classic_era`, `classic_anniversary`, `classic_titan`, `forever`, `live`)
+  is complete for the library APIs: Camelot-first detection has no
+  Forever/Retail merge, `C_NamePlate.GetNamePlates` and plate unit access are
+  documented on all five branches, and Camelot achievements are Legacy
+  Challenges (`C_Traits` currency), so bare Retail point globals correctly
+  remain nil there. The final review fixes (aliases/comments restored,
+  `currentUnitToken`, wide-anchor guard, `custom_pos` anchors, Cache expiry,
+  `GetUnitSpeed` first return, channel purge, real-path harness checks) are
+  in. Offline gates on 2026-12-22: main `82/82` (`lua5.1`), Extras `14/14`
+  (`LUA=lua5.1`), `wowlua_ls check .` `0 errors / 6 warnings`, both
+  `--worktree` verifiers PASS. **Remaining before release:** IDE LuaLS pass
+  plus in-game verification on WoW Forever (`16001` / `1.60.2` PTR) and
+  Retail — specifically Era mouseover-vs-background-scan preemption, Forever
+  nameplate scanning, and the `_itemMixins` cache under retry refresh.
+  historical note: `1.0.6` was published;
   `1.0.7` / Extras `1.3.2` were committed at `353131e` (their queue/retry/LRU
   and pending-cache / O(1)-cursor contracts remain release-bearing; do not
   "simplify" them in an unrelated lane).

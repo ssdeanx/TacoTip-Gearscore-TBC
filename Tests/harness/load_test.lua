@@ -1166,8 +1166,8 @@ do
         tocFile:close()
         tocVer = content:match("## Version: ([^\r\n]+)")
     end
-    checks[#checks + 1] = { tocVer == "1.3.0",
-        "1.3.0: TacoTip.toc declares version 1.3.0 (got " .. tostring(tocVer) .. ")" }
+    checks[#checks + 1] = { tocVer == "1.3.2",
+        "1.3.2: TacoTip.toc declares version 1.3.2 (got " .. tostring(tocVer) .. ")" }
 
     -- Pin 5: LibDataBroker-1.1 + LibDBIcon-1.0 minimap launcher wiring
     local LDB = REALG.LibStub and REALG.LibStub("LibDataBroker-1.1", true) or nil
@@ -1522,6 +1522,45 @@ do
                 and diag.verdict.count == 0 and diag.verdict.severity == "none"
                 and #diag.problems == 0,
                 "verdict=" .. tostring(diag.verdict and diag.verdict.text))
+
+            -- Item stats are namespaced on the mainline family and a bare
+            -- global on older classic branches: the probe must accept either
+            -- form, so a client that HAS the API is never reported absent.
+            local capsSection = findSection(diag, "capabilities")
+            local capsRow = findRow(capsSection, "apis probed")
+            local absentRow = findRow(capsSection, "absent apis")
+            local capsNamespaced = rawget(_G, "C_Item")
+                and type(rawget(_G, "C_Item").GetItemStats) == "function"
+            local capsBare = type(rawget(_G, "GetItemStats")) == "function"
+            if capsNamespaced or capsBare then
+                check("capabilities: a present GetItemStats (either form) is never reported absent",
+                    capsRow ~= nil and absentRow ~= nil
+                    and absentRow.value:find("GetItemStats", 1, true) == nil,
+                    "absent=" .. tostring(absentRow and absentRow.value))
+            end
+            -- Both forms are registered probes: with neither available the
+            -- absent count is exactly one higher than with one of them, which
+            -- is only true if both names are in the list.
+            local function absentCount(row)
+                return tonumber(row and row.value:match("(%d+) absent") or "")
+            end
+            local savedCItem = rawget(_G, "C_Item")
+            local savedBareStats = rawget(_G, "GetItemStats")
+            local withForms = nil
+            rawset(_G, "C_Item", savedCItem or {})
+            rawget(_G, "C_Item").GetItemStats = function() return {} end
+            rawset(_G, "GetItemStats", nil)
+            local dWith = TT:CollectDiagnostics()
+            withForms = absentCount(findRow(findSection(dWith, "capabilities"), "apis probed"))
+            rawget(_G, "C_Item").GetItemStats = nil
+            local dWithout = TT:CollectDiagnostics()
+            local withoutForms = absentCount(findRow(findSection(dWithout, "capabilities"), "apis probed"))
+            if savedCItem ~= nil then rawget(_G, "C_Item").GetItemStats = nil end
+            rawset(_G, "C_Item", savedCItem)
+            rawset(_G, "GetItemStats", savedBareStats)
+            check("capabilities: the probe counts both GetItemStats forms",
+                withForms ~= nil and withoutForms ~= nil and withoutForms == withForms + 1,
+                "with=" .. tostring(withForms) .. " without=" .. tostring(withoutForms))
         end
 
         -- 2. Inspect-frame facts survive a no-events report; "no events" is a row.
@@ -1563,6 +1602,26 @@ do
             "row=" .. tostring(progRow2b and progRow2b.value))
         cfgR.recentCache, cfgR.progression = savedRecent, savedProg
 
+        -- 2c. Gear rows are counted INSIDE each realm bucket: gear is
+        -- [realmKey][guid] = row, so counting the outer table would report
+        -- realm buckets as if they were gear rows.
+        resetClean(6)
+        local savedExtrasDB = _G.TacoTipExtrasDB
+        _G.TacoTipExtrasDB = {
+            schema = 2,
+            gear = {
+                ["Realm-A"] = { ["P-1"] = { t = 1 }, ["P-2"] = { t = 2 } },
+                ["Realm-B"] = { ["P-3"] = { t = 3 }, ["P-4"] = { t = 4 }, ["P-5"] = { t = 5 } },
+            },
+        }
+        local d2c = TT:CollectDiagnostics()
+        local gearRow2c = findRow(findSection(d2c, "saved-variables"), "TacoTipExtrasDB")
+        check("gear rows sum inner rows across realm buckets",
+            gearRow2c ~= nil and gearRow2c.value:find("5 gear rows", 1, true) ~= nil
+            and gearRow2c.value:find("2 realm(s)", 1, true) ~= nil,
+            "row=" .. tostring(gearRow2c and gearRow2c.value))
+        _G.TacoTipExtrasDB = savedExtrasDB
+
         -- 3. Deterministic teardown ordering for shuffled input.
         resetClean(5)
         TT.ev.teardownBy = { zeta = 1, alpha = 1, mid = 3 }
@@ -1579,8 +1638,13 @@ do
 
         -- 4. Rates, surfaced counters, portrait failure problem.
         resetClean(130)
-        TT.ev.unitRender = 10
-        TT.ev.resolveTooltipUnitFailed = 2
+        -- unitRender counts RESOLVED callbacks; unitUnresolved counts the rest
+        -- (restricted identity or not). resolveTooltipUnitFailed and
+        -- unitRestricted are subsets that explain the unresolved ones.
+        TT.ev.unitRender = 8
+        TT.ev.unitUnresolved = 2
+        TT.ev.resolveTooltipUnitFailed = 1
+        TT.ev.unitRestricted = 1
         TT.ev.gsCallback = 4
         TT.ev.gsCallbackNoUnit = 1
         TT.ev.portraitSetFailed = 2
@@ -1591,9 +1655,19 @@ do
         local events4 = findSection(d4, "events")
         local rateRow = findRow(tooltip4, "unit resolution rate")
         local missRateRow = findRow(tooltip4, "gs-callback miss rate")
-        check("0.8.8: unit-resolution rate is derived from renders",
-            rateRow ~= nil and rateRow.value == "20.0% (2 of 10)",
+        check("unit-resolution rate is resolved/callbacks (restricted counts as unresolved)",
+            rateRow ~= nil and rateRow.value == "80.0% (8 of 10)",
             "value=" .. tostring(rateRow and rateRow.value))
+        resetClean(130)
+        TT.ev.unitRender = 10
+        TT.ev.unitUnresolved = 0
+        local d4b = TT:CollectDiagnostics()
+        local rateRow4b = findRow(findSection(d4b, "tooltip"), "unit resolution rate")
+        check("unit resolution rate is 100.0% when nothing is unresolved",
+            rateRow4b ~= nil and rateRow4b.value == "100.0% (10 of 10)"
+            and rateRow4b.status == "ok",
+            "value=" .. tostring(rateRow4b and rateRow4b.value)
+            .. " status=" .. tostring(rateRow4b and rateRow4b.status))
         check("0.8.8: gs-callback miss rate is derived from callbacks",
             missRateRow ~= nil and missRateRow.value == "25.0% (1 of 4)",
             "value=" .. tostring(missRateRow and missRateRow.value))
@@ -1658,7 +1732,7 @@ do
         local text7 = table.concat(lines7, "\n")
         check("0.8.8: collection failure still prints the minimal facts",
             okPrint7 and text7:find("diagnostics collection failed", 1, true) ~= nil
-            and text7:find("version: 1.3.0", 1, true) ~= nil
+            and text7:find("version: 1.3.2", 1, true) ~= nil
             and text7:find("load OK:", 1, true) ~= nil
             and text7:find("client family:", 1, true) ~= nil
             and text7:find("interface:", 1, true) ~= nil,

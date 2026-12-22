@@ -1,4 +1,4 @@
-# Packaging attributes — read by `git archive`, not by the game client and not
+# im Packaging attributes — read by `git archive`, not by the game client and not
 # by the offline test harness. The add-on root doubles as the development
 # workshop, so every path that is not TacoTip runtime is marked `export-ignore`.
 # `Tools/verify_release.sh` checks the resulting archive is runtime-only; this
@@ -43,9 +43,10 @@
 
 * text=auto eol=lf
 
-# Screenshots and marketing images. `tt.tga` is referenced by `## IconTexture`
-# in TacoTip.toc and stays.
+# Screenshots and marketing images. `logo.tga` is referenced by `## IconTexture`
+# in TacoTip.toc and stays; `tt.tga` (12.58 MB) is unused and excluded.
 /*.png export-ignore
+/tt.tga export-ignore
 /logo.jpg export-ignore
 /logo.jpeg export-ignore
 /logo2.jpeg export-ignore
@@ -116,3 +117,11 @@
 /Media/Borders/NameplateCast.tga -export-ignore
 /Media/Borders/NameplateSelected.tga -export-ignore
 /Media/Borders/NameplateTargeted.tga -export-ignore
+
+# Unused bundled fonts (~1.28 MB) with zero Lua references
+/Media/Fonts/Expressway.ttf export-ignore
+/Media/Fonts/Roboto-Bold.ttf export-ignore
+/Media/Fonts/Roboto-Medium.ttf export-ignore
+/Media/Fonts/Roboto-Regular.ttf export-ignore
+/Media/Fonts/RobotoMono-Regular.ttf export-ignore
+/Media/Fonts/LICENSE-Roboto.txt export-ignore

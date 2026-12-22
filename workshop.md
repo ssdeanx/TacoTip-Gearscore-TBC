@@ -18,12 +18,34 @@ blizzard truth lives outside the repo at `/home/sam/wow-ui-source`, one
 api claims.
 
 current version state lives in `README.md`, `CHANGELOG.md`, both TOCs, the
-`main.lua`/`options.lua` fallbacks and the `load_test.lua` pins (`v1.3.0` /
-Extras `v1.5.0`), pending in-game verification. final offline gates: main
-82/82 (lua5.1 only — WoW is Lua 5.1), Extras 14/14 (`LUA=lua5.1`), FOREVER 306/306,
-`wowlua_ls check .` 6 warnings / 0 errors (0 warnings across main TacoTip +
-`LibForeverInspector`, 6 unused-function warnings in `TacoTip_Extras/` runtime
-files), both `--worktree` verifiers PASS. verified 2026-12-20.
+`main.lua`/`options.lua` fallbacks and the `load_test.lua` pins (`v1.3.2` /
+Extras `v1.5.2`, uncommitted working tree, in-game verification pending).
+offline gates last run 2026-12-22 after the final review fixes: main 82/82
+(`lua5.1`), Extras 14/14 (`LUA=lua5.1`), `wowlua_ls check .` 6 warnings /
+0 errors (baseline), both `--worktree` verifiers PASS. Slot readout:
+`LibForeverInspector.lua` 177/200, `main.lua` 178/200.
+
+**2026-12-22 branch audit (completed; in-game checks remain):**
+- `Libs/LibForeverInspector/LibForeverInspector.lua`: family detection kept
+  Camelot-first with no Forever/Retail merge. Verified
+  `C_NamePlate.GetNamePlates`, plate `GetUnit`/`unitToken`, modern spec
+  queries, `UnitClass`/`UnitSex`/`UnitGUID` secrecy, and regional-name gating
+  against `classic_era`, `classic_anniversary`, `classic_titan`, `forever`,
+  and `live`. Restored Forever talent aliases and the suppressor/`CanInspect`
+  rationale comments; documented that Camelot achievements are Legacy
+  Challenges (`C_Traits` currency), so bare Retail point globals remain nil
+  there. Mouseover-preemption narrowing and the `_itemMixins` cache still
+  need in-game confirmation on Era/Forever.
+- Final review fixes landed in `main.lua` (`currentUnitToken`, wide-anchor
+  self-anchor guard), `options.lua` (`custom_pos` anchor whitelist), Extras
+  `Cache` (`expiresAt` on re-evaluation), `Scanner` (`GetUnitSpeed` first
+  return), and `RankSync` (channel-list purge). The nameplate and
+  `Frames` `InspectFrame:UnitChanged` harness checks now drive/fire the real
+  paths instead of passing on presence.
+- Still required before release: IDE LuaLS pass with no new diagnostics, then
+  in-game verification on WoW Forever (`16001` / `1.60.2` PTR) and Retail —
+  especially Era mouseover-vs-background-scan preemption and Forever
+  nameplate scanning.
 
 ## the invariants — do not touch
 
@@ -148,6 +170,9 @@ not style choices. each one has a release behind it.
   observed 2026-12-20 baseline at v1.3.0 / Extras v1.5.0: `run_all.sh` 82/82 (`lua5.1`), Extras 14/14 (`LUA=lua5.1`),
   `wowlua_ls check .` 6 warnings / 0 errors (same baseline; the audit fixes add no new warnings), both
   `--worktree` verifiers PASS.
+  observed 2026-12-22 baseline at v1.3.2 / Extras v1.5.2: `run_all.sh` 82/82 (`lua5.1`), Extras 14/14 (`LUA=lua5.1`),
+  `wowlua_ls check .` 6 warnings / 0 errors (same baseline; gear-on-click, the diagnostics fixes and the
+  secret/capacity guards add no new warnings), both `--worktree` verifiers PASS.
   `lua5.1 Tests/harness/load_test.lua` alone is NOT a
   gate: the script needs `<projectId> <interface> <layout> <expectFamily> <expectBracket>`
   and a bare call raises at line 637. use `run_all.sh` or pass all five args.

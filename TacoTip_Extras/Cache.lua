@@ -289,6 +289,9 @@ function Cache.Begin(guid, generation, reason)
 end
 
 function Cache.SetPending(guid, generation, pendingItemIDs, reason)
+    if not validGUID(guid) then
+        return false
+    end
     local entry = entries[guid]
     if not entry
         or entry.generation ~= generation
@@ -309,6 +312,9 @@ function Cache.SetPending(guid, generation, pendingItemIDs, reason)
 end
 
 function Cache.PublishComplete(guid, generation, revision, result)
+    if not validGUID(guid) then
+        return false
+    end
     local entry = entries[guid]
     if not entry
         or entry.generation ~= generation
@@ -337,6 +343,9 @@ function Cache.PublishComplete(guid, generation, revision, result)
 end
 
 function Cache.PublishUnavailable(guid, generation, reason)
+    if not validGUID(guid) then
+        return false
+    end
     local entry = entries[guid]
     if not entry
         or entry.generation ~= generation
@@ -357,11 +366,17 @@ function Cache.PublishUnavailable(guid, generation, reason)
 end
 
 function Cache.IsCurrentGeneration(guid, generation)
+    if not validGUID(guid) then
+        return false
+    end
     local entry = entries[guid]
     return entry ~= nil and entry.generation == generation
 end
 
 function Cache.Get(guid)
+    if not validGUID(guid) then
+        return nil
+    end
     local entry = entries[guid]
     if not entry then
         return nil
@@ -377,6 +392,9 @@ end
 -- created on PublishComplete, so callers that never mutate them skip the ~100
 -- table allocations per hover/inspect.
 function Cache.Peek(guid)
+    if not validGUID(guid) then
+        return nil
+    end
     local entry = entries[guid]
     if not entry then
         return nil
@@ -399,6 +417,9 @@ end
 -- OnUpdate poll on Mainline) and SeedFromInspectorCache scans. Returns scalars:
 -- state, generation, revisionID, reason (all nil if missing).
 function Cache.GetMeta(guid)
+    if not validGUID(guid) then
+        return nil, nil, nil, nil
+    end
     local entry = entries[guid]
     if not entry then
         return nil, nil, nil, nil
@@ -442,7 +463,17 @@ function Cache.ReevaluateAll(evaluator)
         if entry.state == "complete" and type(entry.revision) == "table" then
             local ok, result = pcall(evaluator, entry.revision)
             if ok and type(result) == "table" then
+                revisionSequence = revisionSequence + 1
+                entry.revisionID = revisionSequence
                 entry.result = clone(result)
+                -- A re-score is a fresh result under the new policy, so its
+                -- freshness window restarts with it. Without this the entry
+                -- keeps the expiresAt its ORIGINAL publish computed, and a
+                -- near-expiry entry reads back as "stale" on the very next
+                -- Get despite having been re-scored seconds earlier.
+                local at = clock()
+                entry.updatedAt = at
+                entry.expiresAt = at + FRESHNESS_SECONDS
                 replaced = replaced + 1
                 notify(guid, entry)
             end

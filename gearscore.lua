@@ -81,23 +81,45 @@ registerBootstrapSlash()
 --
 -- The per-locale files cannot honour TacoTipConfig.locale_override themselves:
 -- addon files execute BEFORE WoW populates SavedVariables, so TacoTipConfig is
--- still an empty table while Locale/*.lua runs and the selection necessarily
--- falls back to GetLocale(). Re-applying here -- after ADDON_LOADED, when the
--- override is actually readable -- is what makes the language dropdown do
--- anything. TacoTipApplyLocale mutates _G.TACOTIP_LOCALE in place, so the
--- `local L` bindings in this file, main.lua and options.lua pick the change up.
-if (TacoTipConfig) then
+-- still nil while Locale/*.lua runs and the selection necessarily falls back to
+-- GetLocale(). Re-applying here -- after ADDON_LOADED, when the override is
+-- actually readable -- is what makes the language dropdown do anything.
+-- TacoTipApplyLocale mutates _G.TACOTIP_LOCALE in place, so the `local L`
+-- bindings in this file, main.lua and options.lua pick the change up.
+do
     local localeLoader = CreateFrame("Frame")
-    localeLoader:RegisterEvent("ADDON_LOADED")
-    localeLoader:SetScript("OnEvent", function(_, _, addonName)
-        if (addonName == addOnName and _G.TacoTipApplyLocale) then
-            _G.TacoTipApplyLocale()
-        end
-    end)
+    if (localeLoader and type(localeLoader.RegisterEvent) == "function") then
+        localeLoader:RegisterEvent("ADDON_LOADED")
+        localeLoader:SetScript("OnEvent", function(self, _, addonName)
+            if (addonName == addOnName) then
+                if (_G.TacoTipApplyLocale) then
+                    _G.TacoTipApplyLocale()
+                end
+                if (type(self.UnregisterEvent) == "function") then
+                    self:UnregisterEvent("ADDON_LOADED")
+                end
+            end
+        end)
+    end
 end
 
 local function fallbackGUIDIsPlayer(guid)
     return type(guid) == "string" and string.find(guid, "Player-", 1, true) == 1
+end
+
+---@secret-guard v is-secret
+local function isSecretValue(v)
+    if (type(v) == "nil") then return false end
+    if (type(issecretvalue) == "function") then
+        local okSecret, isSec = pcall(issecretvalue, v)
+        if (not okSecret or isSec == true) then return true end
+    end
+    local canaccess = rawget(_G, "canaccessvalue")
+    if (type(canaccess) == "function") then
+        local okAccess, canAcc = pcall(canaccess, v)
+        if (not okAccess or canAcc == false) then return true end
+    end
+    return false
 end
 
 local GUIDIsPlayer = (_G.C_PlayerInfo and _G.C_PlayerInfo.GUIDIsPlayer) or fallbackGUIDIsPlayer
@@ -105,7 +127,7 @@ local rawRequestLoadItemDataByID = _G.C_Item and _G.C_Item.RequestLoadItemDataBy
 local ITEM_REQUEST_COOLDOWN = 2.0
 local ITEM_REQUEST_MAX_CACHE = 256
 local function RequestLoadItemDataByID(itemID)
-    if (not itemID) then
+    if (type(itemID) ~= "number" or isSecretValue(itemID)) then
         return
     end
     local sharedWarm = rawget(_G, "TacoTip_RequestItemDataThrottled")
@@ -226,21 +248,6 @@ local GS_Quality = {
     [BRACKET_SIZE * 7] = { r = 0.92, g = 0.10, b = 0.10, label = "Artifact" },
 }
 
----@secret-guard v is-secret
-local function isSecretValue(v)
-    if (type(v) == "nil") then return false end
-    if (type(issecretvalue) == "function") then
-        local okSecret, isSec = pcall(issecretvalue, v)
-        if (not okSecret or isSec == true) then return true end
-    end
-    local canaccess = rawget(_G, "canaccessvalue")
-    if (type(canaccess) == "function") then
-        local okAccess, canAcc = pcall(canaccess, v)
-        if (not okAccess or canAcc == false) then return true end
-    end
-    return false
-end
-
 -- C_Item.GetItemInfo is MayReturnNothing + SecretArguments = "AllowedWhenUntainted"
 -- on the Forever / Camelot client (ItemDocumentation.lua:626-640 at the 1.60.1
 -- pin). The LINK is the gated input: handing a secret link to it from add-on
@@ -251,9 +258,8 @@ end
 -- shape -- instead of letting a refusal throw into the item-tooltip post-call.
 -- Callers read the 18 documented returns by position (slot 9 is itemEquipLoc),
 -- so the captures stay positional; a table would drop trailing nils.
----@secret-guard itemLink is-secret
 local function GetItemInfo(itemLink)
-    if (not itemLink or isSecretValue(itemLink)) then return nil end
+    if (type(itemLink) == "nil" or isSecretValue(itemLink) or not itemLink) then return nil end
     local fn = (_G.C_Item and _G.C_Item.GetItemInfo) or _G.GetItemInfo
     if (type(fn) ~= "function") then return nil end
     local ok, r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15, r16, r17, r18 =
@@ -358,7 +364,7 @@ local ITEM_BAND_SCALE = 11.25
 -- @param info result of GetItemInfo(itemLink) (may be nil while uncached)
 local function scoreFromItemValues(itemLinkOut, ItemRarity, ItemLevel, ItemEquipLoc, itemLinkFallback)
     if (isSecretValue(itemLinkOut) or isSecretValue(itemLinkFallback) or isSecretValue(ItemRarity) or isSecretValue(ItemLevel) or isSecretValue(ItemEquipLoc)) then
-        return 0, 0, 0.5, 0.5, 0.5
+        return 0, 0, 0.1, 0.1, 0.1, 0
     end
     if (not itemLinkOut and itemLinkFallback and not isSecretValue(itemLinkFallback) and RequestLoadItemDataByID) then
         local itemID = tonumber(string.match(itemLinkFallback, "item:(%d+)"))
@@ -491,7 +497,7 @@ local function itemcacheCB(tbl, id)
     -- Latch so a duplicate-slot registration for an already-drained list
     -- cannot fire TacoTip_GSCallback twice (two identical rings = two
     -- ContinueOnItemLoad closures for one pending id).
-    if (#tbl.items == 0 and not tbl.completed) then
+    if (#tbl.items == 0 and not tbl.completed and not tbl.queuing and tbl.queuedAny) then
         tbl.completed = true
         if (TacoTip_GSCallback) then
             TacoTip_GSCallback(tbl.guid)
@@ -501,10 +507,13 @@ end
 
 
 local function queueItemLoad(cb_table, item, itemID, useCallback)
-    if (not itemID or isSecretValue(itemID)) then
+    if (type(itemID) == "nil" or isSecretValue(itemID) or not itemID) then
         return
     end
     if (useCallback) then
+        if (type(item) ~= "table" or type(item.ContinueOnItemLoad) ~= "function") then
+            return
+        end
         -- Dedupe on insert: identical item ids (e.g. two identical rings or main/off-hand
         -- duplicates) must only register one ContinueOnItemLoad closure per cb_table so
         -- the first completion does not orphan a duplicate callback closure.
@@ -516,12 +525,11 @@ local function queueItemLoad(cb_table, item, itemID, useCallback)
             end
         end
         if (not alreadyPending) then
+            cb_table.queuedAny = true
             table.insert(cb_table.items, itemID)
-            if (type(item.ContinueOnItemLoad) == "function") then
-                item:ContinueOnItemLoad(function()
-                    itemcacheCB(cb_table, itemID)
-                end)
-            end
+            item:ContinueOnItemLoad(function()
+                itemcacheCB(cb_table, itemID)
+            end)
         end
     elseif (RequestLoadItemDataByID) then
         RequestLoadItemDataByID(itemID)
@@ -535,7 +543,7 @@ function TT_GS:GetScore(unitorguid, useCallback)
             or safeUnitIsUnit(unitorguid, "player")
         if (not isSelf) then
             local okP, playerGUID = pcall(UnitGUID, "player")
-            if (okP and playerGUID and not isSecretValue(playerGUID) and not isSecretValue(guid)) then
+            if (okP and type(playerGUID) ~= "nil" and not isSecretValue(playerGUID) and not isSecretValue(guid)) then
                 isSelf = (guid == playerGUID)
             end
         end
@@ -575,7 +583,7 @@ function TT_GS:GetScore(unitorguid, useCallback)
         local cb_table
 
         if (useCallback) then
-            cb_table = { ["guid"] = guid, ["items"] = {} }
+            cb_table = { ["guid"] = guid, ["items"] = {}, ["queuing"] = true }
         end
 
         -- Same secrecy test the slot loop below already applies to its item
@@ -585,19 +593,39 @@ function TT_GS:GetScore(unitorguid, useCallback)
         -- SecretArguments = "AllowedWhenUntainted" -- so the receiver is tested
         -- before it is indexed, never after.
         if (mainHandItem and not isSecretValue(mainHandItem)) then
-            if (mainHandItem:IsItemDataCached()) then
-                mainHandLink = mainHandItem:GetItemLink()
+            local okC, isC = false, false
+            if (type(mainHandItem.IsItemDataCached) == "function") then
+                okC, isC = pcall(mainHandItem.IsItemDataCached, mainHandItem)
+            end
+            if (okC and isC == true) then
+                if (type(mainHandItem.GetItemLink) == "function") then
+                    local okL, link = pcall(mainHandItem.GetItemLink, mainHandItem)
+                    if (okL) then mainHandLink = link end
+                end
             else
                 IsReady = false
-                queueItemLoad(cb_table, mainHandItem, mainHandItem:GetItemID(), useCallback)
+                if (type(mainHandItem.GetItemID) == "function") then
+                    local okI, id = pcall(mainHandItem.GetItemID, mainHandItem)
+                    if (okI) then queueItemLoad(cb_table, mainHandItem, id, useCallback) end
+                end
             end
         end
         if (offHandItem and not isSecretValue(offHandItem)) then
-            if (offHandItem:IsItemDataCached()) then
-                offHandLink = offHandItem:GetItemLink()
+            local okC, isC = false, false
+            if (type(offHandItem.IsItemDataCached) == "function") then
+                okC, isC = pcall(offHandItem.IsItemDataCached, offHandItem)
+            end
+            if (okC and isC == true) then
+                if (type(offHandItem.GetItemLink) == "function") then
+                    local okL, link = pcall(offHandItem.GetItemLink, offHandItem)
+                    if (okL) then offHandLink = link end
+                end
             else
                 IsReady = false
-                queueItemLoad(cb_table, offHandItem, offHandItem:GetItemID(), useCallback)
+                if (type(offHandItem.GetItemID) == "function") then
+                    local okI, id = pcall(offHandItem.GetItemID, offHandItem)
+                    if (okI) then queueItemLoad(cb_table, offHandItem, id, useCallback) end
+                end
             end
         end
 
@@ -655,6 +683,15 @@ function TT_GS:GetScore(unitorguid, useCallback)
                         local itemID = item.GetItemID and item:GetItemID()
                         queueItemLoad(cb_table, item, itemID, useCallback)
                     end
+                end
+            end
+        end
+        if (cb_table) then
+            cb_table.queuing = false
+            if (cb_table.queuedAny and #cb_table.items == 0 and not cb_table.completed) then
+                cb_table.completed = true
+                if (TacoTip_GSCallback) then
+                    TacoTip_GSCallback(cb_table.guid)
                 end
             end
         end

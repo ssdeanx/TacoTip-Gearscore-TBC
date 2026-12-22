@@ -516,6 +516,11 @@ function Core.IsForeverClient()
     if type(delegated) == "boolean" then
         return delegated
     end
+    local wowProject = rawget(_G, "WOW_PROJECT_ID")
+    local wowCamelot = rawget(_G, "WOW_PROJECT_CAMELOT")
+    if wowProject and wowCamelot and wowProject == wowCamelot then
+        return true
+    end
     if type(_G.GetBuildInfo) == "function" then
         local _, _, _, ret4, _, ret6 = _G.GetBuildInfo()
         local iface = (type(ret4) == "number" and ret4) or (type(ret6) == "number" and ret6) or 0
@@ -707,9 +712,10 @@ local function scheduleSeedFromInspector(initialDelay)
         if token ~= seedScheduleToken then
             return
         end
-        local ok, _, remaining = pcall(scanner.SeedFromInspectorCache, SEED_SLICE_SIZE)
+        local ok, seeded, remaining = pcall(scanner.SeedFromInspectorCache, SEED_SLICE_SIZE)
+        local seededCount = (ok and type(seeded) == "number") and seeded or 0
         local left = (ok and type(remaining) == "number") and remaining or 0
-        if left > 0 then
+        if seededCount > 0 and left > 0 then
             scheduleOneShot(SEED_SLICE_INTERVAL, step)
         end
     end
@@ -886,13 +892,11 @@ local function initializeDatabase()
         and persistedRoot.schema > 2
 
     if futureDatabaseSchema then
-        local runtimeRoot = copyTable(persistedRoot)
-        if type(runtimeRoot.settings) ~= "table" then
-            runtimeRoot.settings = {}
-        end
-        if type(runtimeRoot.selfProfile) ~= "table" then
-            runtimeRoot.selfProfile = {}
-        end
+        local runtimeRoot = {
+            schema = persistedRoot.schema,
+            settings = type(persistedRoot.settings) == "table" and copyTable(persistedRoot.settings) or {},
+            selfProfile = type(persistedRoot.selfProfile) == "table" and persistedRoot.selfProfile or {},
+        }
         normalizeSettings(runtimeRoot.settings)
         runtimeRoot.settings.equipmentDisplay.mode = "Disabled"
         database = runtimeRoot
@@ -1242,6 +1246,12 @@ function Core.ResetSettings()
         namespace.Frames.ResetPositions()
     end
     Core.ApplySettings()
+    if namespace.RankSync and type(namespace.RankSync.UpdateSettings) == "function" then
+        pcall(namespace.RankSync.UpdateSettings)
+    end
+    if namespace.RankBrowser and type(namespace.RankBrowser.UpdateUI) == "function" then
+        pcall(namespace.RankBrowser.UpdateUI)
+    end
     return runtime
 end
 
@@ -1783,7 +1793,7 @@ local function buildExtrasDiagnosticsReport()
         end
     end
 
-    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.5.0") .. ") ===")
+    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.5.2") .. ") ===")
 
     local adapter = namespace.TacoTipAdapter
     if type(adapter) == "table" and type(adapter.GetCapabilityReport) == "function" then
@@ -2160,14 +2170,14 @@ local function onEvent(self, event, ...)
 
     if event == "PLAYER_LOGOUT" then
         if namespace.Tooltips and type(namespace.Tooltips.Shutdown) == "function" then
-            namespace.Tooltips.Shutdown()
+            pcall(namespace.Tooltips.Shutdown)
         end
         if namespace.Frames and type(namespace.Frames.Shutdown) == "function" then
-            namespace.Frames.Shutdown()
+            pcall(namespace.Frames.Shutdown)
         end
         if namespace.TacoTipAdapter
             and type(namespace.TacoTipAdapter.Shutdown) == "function" then
-            namespace.TacoTipAdapter.Shutdown()
+            pcall(namespace.TacoTipAdapter.Shutdown)
         end
     elseif event == "PLAYER_ENTERING_WORLD" then
         -- The login prune rides the same event; it must never block the scan
@@ -2176,6 +2186,9 @@ local function onEvent(self, event, ...)
         scheduleLocalScan("entering-world")
         Core.RequestInspectorSeed(0.25)
     elseif event == "PLAYER_REGEN_ENABLED" then
+        if namespace.Scanner and type(namespace.Scanner.FlushDirtySelfProfile) == "function" then
+            pcall(namespace.Scanner.FlushDirtySelfProfile)
+        end
         local nowRegen = (type(_G.GetTime) == "function") and _G.GetTime() or 0
         if nowRegen <= 0 or lastRegenSeedAt <= 0 or (nowRegen - lastRegenSeedAt) >= REGEN_SEED_COOLDOWN_SECONDS then
             regenSeedDeferred = false
@@ -2278,7 +2291,7 @@ local function onEvent(self, event, ...)
     elseif event == "MODIFIER_STATE_CHANGED"
         and namespace.Tooltips
         and type(namespace.Tooltips.HandleModifierStateChanged) == "function" then
-        namespace.Tooltips.HandleModifierStateChanged(...)
+        pcall(namespace.Tooltips.HandleModifierStateChanged, ...)
     end
 end
 

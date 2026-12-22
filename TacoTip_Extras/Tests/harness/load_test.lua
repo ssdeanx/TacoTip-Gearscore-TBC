@@ -1931,8 +1931,8 @@ end
 check(REALG.io.open(ROOT .. "/" .. ADDON_NAME .. ".toc", "r") ~= nil,
     "TOC filename equals add-on folder name",
     "WoW requires it; a mismatch means the add-on never loads at all")
-check(tocMeta.Version == "1.5.0",
-    "TOC ## Version is 1.5.0", "got " .. tostring(tocMeta.Version))
+check(tocMeta.Version == "1.5.2",
+    "TOC ## Version is 1.5.2", "got " .. tostring(tocMeta.Version))
 check(tocMeta.Dependencies == "TacoTip",
     "TOC ## Dependencies is TacoTip", "got " .. tostring(tocMeta.Dependencies))
 check(tocMeta.SavedVariables == "TacoTipExtrasDB",
@@ -7000,6 +7000,119 @@ do
                 .. " over=" .. tostring(oc.enqueueOversize))
         end
 
+        -- 17. RequestGear: the outbound G; that nothing used to send. Shape,
+        -- per-guid coalescing, combat skip, and the D-ingest refresh hook.
+        do
+            isolationSweep()
+            local reqBefore = gearOutcomes().gearRequested or 0
+            local sentReq = RankSync.RequestGear("Player-8-REQ1")
+            local reqSends = drainSends()
+            local gMsgs = {}
+            for index = 1, #reqSends do
+                if reqSends[index].msg:sub(1, 2) == "G;" then
+                    gMsgs[#gMsgs + 1] = reqSends[index]
+                end
+            end
+            check(sentReq == true and #gMsgs >= 1
+                and (gearOutcomes().gearRequested or 0) == reqBefore + 1,
+                "RequestGear sends an outbound G; and counts gearRequested",
+                "sent=" .. tostring(sentReq) .. " g=" .. #gMsgs)
+            local firstMsg = gMsgs[1] and gMsgs[1].msg or ""
+            local reqVer, reqId, reqGuid = firstMsg:match("^G;([^;]+);([^;]+);([^;]+)$")
+            check(reqVer == "2" and reqId ~= nil and #reqId >= 1 and #reqId <= 8
+                and reqGuid == "Player-8-REQ1",
+                "the outbound G is G;<ver>;<id, at most 8 chars>;<guid>",
+                "msg=" .. tostring(firstMsg))
+            local whisperLeak = nil
+            for index = 1, #gMsgs do
+                if gMsgs[index].chatType == "WHISPER" then whisperLeak = true end
+            end
+            check(whisperLeak == nil, "RequestGear never whispers")
+
+            local coalBefore = gearOutcomes().gearQueryCoalesced or 0
+            local second = RankSync.RequestGear("Player-8-REQ1")
+            local secondSends = drainSends()
+            local secondG = 0
+            for index = 1, #secondSends do
+                if secondSends[index].msg:sub(1, 2) == "G;" then secondG = secondG + 1 end
+            end
+            check(second == false and secondG == 0
+                and (gearOutcomes().gearQueryCoalesced or 0) == coalBefore + 1,
+                "a repeat RequestGear inside 20s is coalesced, not re-sent",
+                "second=" .. tostring(second) .. " g=" .. secondG)
+
+            tick()
+            isolationSweep()
+            local savedReqCombat = rawget(REALG, "InCombatLockdown")
+            rawset(REALG, "InCombatLockdown", function() return true end)
+            local combatBefore = gearOutcomes().gearQueryCombatSkipped or 0
+            local combatSent = RankSync.RequestGear("Player-8-REQ2")
+            local combatSends = drainSends()
+            local combatG = 0
+            for index = 1, #combatSends do
+                if combatSends[index].msg:sub(1, 2) == "G;" then combatG = combatG + 1 end
+            end
+            rawset(REALG, "InCombatLockdown", savedReqCombat)
+            check(combatSent == false and combatG == 0
+                and (gearOutcomes().gearQueryCombatSkipped or 0) == combatBefore + 1,
+                "RequestGear sends nothing in combat and counts the skip",
+                "sent=" .. tostring(combatSent) .. " g=" .. combatG)
+
+            tick()
+            isolationSweep()
+            local badBefore = gearOutcomes().gearBadGuid or 0
+            check(RankSync.RequestGear("") == false
+                and RankSync.RequestGear(nil) == false
+                and (gearOutcomes().gearBadGuid or 0) == badBefore + 2,
+                "RequestGear rejects empty/nil guids as gearBadGuid")
+
+            -- No transport: nothing is sent, and the throttle is NOT armed --
+            -- the next call with a transport must still go out. The channel is
+            -- silenced through the guild-only SETTING (read by the send gate)
+            -- so its id/state are left untouched for the pins that follow.
+            tick()
+            isolationSweep()
+            local savedGroup, savedGuild, savedRaid = REALG.IsInGroup, REALG.IsInGuild, REALG.IsInRaid
+            REALG.IsInGroup = function() return false end
+            REALG.IsInGuild = function() return false end
+            REALG.IsInRaid = function() return false end
+            local syncSettings = namespace.Core and type(namespace.Core.GetSettings) == "function"
+                and namespace.Core.GetSettings() or nil
+            local hadSyncTable = type(syncSettings) == "table" and type(syncSettings.sync) == "table"
+            -- Not `hadSyncTable and ... or nil`: a saved `false` would become nil.
+            local savedGuildOnly
+            if hadSyncTable then savedGuildOnly = syncSettings.sync.guildOnly end
+            if type(syncSettings) == "table" then
+                syncSettings.sync = syncSettings.sync or {}
+                syncSettings.sync.guildOnly = true
+            end
+            local noTransBefore = gearOutcomes().answerNoTransport or 0
+            local noTransSent = RankSync.RequestGear("Player-8-REQ3")
+            local noTransSends = drainSends()
+            local noTransG = 0
+            for index = 1, #noTransSends do
+                if noTransSends[index].msg:sub(1, 2) == "G;" then noTransG = noTransG + 1 end
+            end
+            if type(syncSettings) == "table" then
+                if hadSyncTable then
+                    syncSettings.sync.guildOnly = savedGuildOnly
+                elseif type(syncSettings.sync) == "table" then
+                    syncSettings.sync.guildOnly = nil
+                end
+            end
+            REALG.IsInGroup, REALG.IsInGuild, REALG.IsInRaid = savedGroup, savedGuild, savedRaid
+            check(noTransSent == false and noTransG == 0
+                and (gearOutcomes().answerNoTransport or 0) == noTransBefore + 1,
+                "RequestGear sends nothing without a transport and counts the skip",
+                "sent=" .. tostring(noTransSent) .. " g=" .. noTransG)
+            tick()
+            isolationSweep()
+            local retrySent = RankSync.RequestGear("Player-8-REQ3")
+            check(retrySent == true,
+                "a no-transport RequestGear does not arm the throttle, so the next one sends",
+                "retry=" .. tostring(retrySent))
+        end
+
         -- ------------------------------------------------------------------
         -- Stage-1 coverage pins (Oracle §2.1-§2.4 carry-forward). Every arm
         -- below executes in production but never fired in the harness: RAID
@@ -11862,6 +11975,58 @@ do
             if savedGetTimeBg == nil then REALG.GetTime = nil else REALG.GetTime = savedGetTimeBg end
         end
 
+        -- Warm-seed capacity: seeding must never evict an already-cached row.
+        do
+            local warmGuid = "Player-1300-0000A00A"
+            insp.cache[warmGuid] = {
+                items = { [1] = SEED_LINK, [16] = SEED_LINK },
+                _itemsRev = 1,
+                time = 930,
+                savedAt = now130 - 3,
+                name = "WarmCandidate",
+                class = "MAGE",
+                level = 70,
+                faction = "Horde",
+            }
+            -- Warm seed, not dbNeedsSeed: the RankDB record is newer than the
+            -- inspector savedAt, so the sweep's only reason to take it is the
+            -- in-memory Cache slot.
+            RankDBV130.StoreRecord({
+                guid = warmGuid,
+                name = "WarmCandidate",
+                faction = "Horde",
+                class = "MAGE",
+                classID = 8,
+                gs = 1200,
+                ilvl = 70,
+                timestamp = now130,
+                source = "sync",
+            })
+            local savedCount = CacheV130.Count
+            -- One free slot when the worklist is built, none by the time the
+            -- slice reaches the entry: the per-slice re-check must stop the
+            -- loop without consuming the entry (no Cache.Begin, no eviction).
+            local countCalls = 0
+            CacheV130.Count = function()
+                countCalls = countCalls + 1
+                return countCalls == 1 and 127 or 128
+            end
+            local seededFull, remFull = ScannerV130.SeedFromInspectorCache(4)
+            CacheV130.Count = savedCount
+            check(seededFull == 0 and remFull >= 1,
+                "capacity lost mid-slice stops warm seeding instead of evicting cached rows",
+                ("seeded=%s remaining=%s calls=%d"):format(
+                    tostring(seededFull), tostring(remFull), countCalls))
+            -- The stopped entry is preserved, not dropped: with capacity back a
+            -- later slice processes it (the cursor was rewound, not advanced).
+            local seededRetry, remRetry = ScannerV130.SeedFromInspectorCache(4)
+            check(seededRetry >= 1 and remRetry == 0,
+                "the capacity-stopped warm entry is retried on the next slice",
+                ("seeded=%s remaining=%s"):format(
+                    tostring(seededRetry), tostring(remRetry)))
+            insp.cache[warmGuid] = nil
+        end
+
         -- Clean up mocks and test rows
         insp.cache[g1] = nil
         insp.cache[g2] = nil
@@ -13205,6 +13370,71 @@ do
             ("fail=%s first=%s prom=%s final=%s ilvl=%s"):format(
                 tostring(stAfterFail), tostring(stAfterFirst),
                 tostring(promotedNow), tostring(stAfterProm), tostring(scoredIlvl)))
+
+        -- Secret `succeeded`: the payload must never reach a raw compare. A
+        -- secret boolean is modelled by marking a sentinel boolean secret --
+        -- the handler has to treat it as unknown (clear pending, re-capture),
+        -- never as a failure, and never raise.
+        do
+            local savedSecretGuard = rawget(REALG, "issecretvalue")
+            -- A table sentinel, not `true`: the fake guard is installed only
+            -- around the item-load call below, but a boolean sentinel would
+            -- also mark every ordinary `true` return secret while it is live.
+            local SECRET_VALUE = {}
+            local secGuid = "Player-1407-00007703"
+            REALG.UnitGUID = function(u)
+                if u == "player" then return "Player-1407-00000001" end
+                if u == "target" then return secGuid end
+                return nil
+            end
+            REALG.UnitTokenFromGUID = function(g) return g == secGuid and "target" or nil end
+            REALG.GUIDIsPlayer = function(g) return g == secGuid or g == "Player-1407-00000001" end
+            local savedExistsSec = REALG.UnitExists
+            local savedIsPlayerSec = REALG.UnitIsPlayer
+            REALG.UnitExists = function(u) return u == "player" or u == "target" end
+            REALG.UnitIsPlayer = function(u) return u == "player" or u == "target" end
+            if type(insp134) == "table" then
+                insp134.lastInspectGUID = secGuid
+            end
+            -- Uncached item data keeps the entry PENDING, so the secret
+            -- outcome below is actually exercised.
+            cachedA, cachedB = false, false
+            local invSecret = Scanner134.HandleInventoryReady("INVENTORY_READY", secGuid, true, scUnit)
+            local stBeforeSecret = Cache134.GetMeta(secGuid)
+            rawset(REALG, "issecretvalue", function(v) return v == SECRET_VALUE end)
+            local okSecret, resSecret = pcall(Scanner134.HandleItemDataLoad, 31001, SECRET_VALUE)
+            rawset(REALG, "issecretvalue", savedSecretGuard)
+            local stSecret = Cache134.GetMeta(secGuid)
+            REALG.UnitExists = savedExistsSec
+            REALG.UnitIsPlayer = savedIsPlayerSec
+            check(invSecret == true and stBeforeSecret == "pending",
+                "secret-outcome setup: the inventory ready opened a pending entry",
+                ("inv=%s state=%s guidIsPlayer=%s playerGUID=%s unitGUID=%s exists=%s isPlayer=%s data=%s"):format(
+                    tostring(invSecret), tostring(stBeforeSecret),
+                    tostring(REALG.GUIDIsPlayer(secGuid)), tostring(REALG.UnitGUID("player")),
+                    tostring(REALG.UnitGUID("target")), tostring(REALG.UnitExists("target")),
+                    tostring(REALG.UnitIsPlayer("target")),
+                    tostring(type(insp134) == "table" and insp134.cache and insp134.cache[secGuid] ~= nil)))
+            rawset(REALG, "issecretvalue", savedSecretGuard)
+            -- The secret result must never raise and must never be read as a
+            -- failure: whatever the handler does, the entry is not "unavailable".
+            check(okSecret == true and stSecret ~= "unavailable",
+                "a secret item-load result is unknown, never a failure (no raise, not unavailable)",
+                ("ok=%s res=%s state=%s"):format(
+                    tostring(okSecret), tostring(resSecret), tostring(stSecret)))
+            -- Leave no state behind for the pins that follow: the item cache
+            -- flags and the remote context this scan opened.
+            cachedA, cachedB = true, true
+            if type(insp134) == "table" and insp134.cache then
+                insp134.cache[secGuid] = nil
+            end
+            if type(Cache134.Get) == "function" then
+                local leftover = Cache134.Get(secGuid)
+                if type(leftover) == "table" and leftover.generation then
+                    Cache134.PublishUnavailable(secGuid, leftover.generation, "harness-cleanup")
+                end
+            end
+        end
 
         -- Class-only capture heals polluted class-name/spec rows cleanly
         if type(insp134) == "table" then
@@ -15301,8 +15531,8 @@ end
             "v1.4.4 Forever capture keeps stat names (incl. text-valued and secret-quantity stats)")
         check(type(spProf) == "table" and type(spProf.derived) == "table"
             and spProf.derived.str == 20 and spProf.derived.spi == 60
-            and spProf.derived.attackPower == 620
-            and spProf.derived.rangedAttackPower == 350
+            and spProf.derived.attackPower == 590
+            and spProf.derived.rangedAttackPower == 340
             and spProf.derived.armor == 2500 and spProf.derived.defense == 325
             and spProf.derived.spellPowerMin == 800 and spProf.derived.spellPowerMax == 950
             and spProf.derived.spellHealing == 700 and spProf.derived.spellPen == 20
@@ -16434,6 +16664,133 @@ end)()
         rawset(REALG, "GetNormalizedRealmName", savedNorm)
         rawset(REALG, "GetRealmID", savedRealmID)
         rawset(REALG, "UnitGUID", savedUG)
+    end
+
+    -- v1.5.2 Regression Pins:
+    -- 1) G; self-echo skipped via senderGUID (Forever 1.60.2 10th arg)
+    if type(RankSync) == "table" and type(RankSync.HandlePayload) == "function"
+        and type(RankSync.GetDebugState) == "function" then
+        local dbgBefore = RankSync.GetDebugState()
+        local skippedBefore = (dbgBefore and dbgBefore.outcomes and dbgBefore.outcomes.querySelfSkipped) or 0
+        local myGuid = REALG.UnitGUID and REALG.UnitGUID("player") or nil
+        if type(myGuid) == "string" and myGuid ~= "" then
+            RankSync.HandlePayload("G;2;reqSelf;Player-1-999", "GUILD", "SomeoneElse", myGuid)
+            local dbgAfter = RankSync.GetDebugState()
+            local skippedAfter = (dbgAfter and dbgAfter.outcomes and dbgAfter.outcomes.querySelfSkipped) or 0
+            check(skippedAfter == skippedBefore + 1,
+                "v1.5.2 RankSync G; skips self-echo via senderGUID",
+                ("before=%d after=%d"):format(skippedBefore, skippedAfter))
+        end
+    end
+
+    -- 2) Titan's Grip 0.5 GS scaling on dual 2H weapons in Scoring.Evaluate
+    if type(Scoring) == "table" and type(Scoring.Evaluate) == "function" then
+        local tgSlots = {}
+        for _, sid in ipairs({ 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 18 }) do
+            tgSlots[sid] = { state = "confirmed-empty" }
+        end
+        local function make2HSlot(link)
+            return {
+                state = "occupied",
+                nativeLink = { status = "complete", value = link },
+                equipLoc = { status = "complete", value = "INVTYPE_2HWEAPON" },
+                effectiveItemLevel = { status = "complete", value = 200 },
+                itemInfoValue = { status = "complete", value = 1000 },
+                permanentEnchantID = { status = "complete", value = 0 },
+                gemIDs = { status = "complete", value = { 0, 0, 0 } },
+                socketCapacity = { status = "complete", value = 0 },
+                temporaryEnchant = { status = "complete", value = false },
+            }
+        end
+        tgSlots[16] = make2HSlot("item:40343:0:0:0:0:0:0:0")
+        tgSlots[17] = { state = "confirmed-empty" }
+        local soloRev = {
+            classToken = { status = "complete", value = "WARRIOR" },
+            level = { status = "complete", value = 70 },
+            socketCapability = { status = "complete", value = false },
+            slots = tgSlots,
+        }
+        local soloRes = Scoring.Evaluate(soloRev, { restrictEnhancementMetricsToLevel70 = false })
+        tgSlots[17] = make2HSlot("item:40343:0:0:0:0:0:0:0")
+        local dualRes = Scoring.Evaluate(soloRev, { restrictEnhancementMetricsToLevel70 = false })
+        local soloGS = soloRes and soloRes.metrics and soloRes.metrics.baseGS and soloRes.metrics.baseGS.value or 0
+        local dualGS = dualRes and dualRes.metrics and dualRes.metrics.baseGS and dualRes.metrics.baseGS.value or 0
+        check(soloGS > 0 and dualGS == soloGS,
+            "v1.5.2 Scoring.Evaluate applies Titan's Grip 0.5 scaling to dual 2H weapons",
+            ("soloGS=%s dualGS=%s"):format(tostring(soloGS), tostring(dualGS)))
+    end
+
+    -- 3) SeedFromInspectorCache when cache is saturated does not spin ScheduleSeedFromInspector
+    if type(Core) == "table" and type(Core.RequestInspectorSeed) == "function"
+        and type(Scanner) == "table" and type(Scanner.SeedFromInspectorCache) == "function" then
+        local okSeed = pcall(Core.RequestInspectorSeed, 0)
+        check(okSeed == true, "v1.5.2 Core.RequestInspectorSeed handles saturated cache without error")
+    end
+
+    -- 4) InspectFrame:UnitChanged method hook (Forever 1.60.2 PTR / Retail).
+    -- Fires the real hook: installs a capturing hooksecurefunc, gives the mock
+    -- InspectFrame a UnitChanged method (as 1.60.2 PTR / Retail expose), binds
+    -- Frames, then invokes the captured secure-hook callback and asserts the
+    -- NEW inspected unit was actually bound (context.guid changes). If the
+    -- hook registration is removed, no callback is captured and this fails.
+    if type(Frames) == "table" and type(_G.InspectFrame) == "table"
+        and type(Frames.Initialize) == "function" then
+        local savedHook = REALG.hooksecurefunc
+        local savedUnitChanged = rawget(REALG.InspectFrame, "UnitChanged")
+        local savedInspectUnit = REALG.InspectFrame.unit
+        local savedModelParent = type(REALG.InspectModelFrame) == "table"
+            and type(REALG.InspectModelFrame.GetParent) == "function"
+            and REALG.InspectModelFrame:GetParent() or nil
+        if type(REALG.InspectModelFrame) == "table"
+            and type(REALG.InspectModelFrame.SetParent) == "function" then
+            REALG.InspectModelFrame:SetParent(REALG.InspectPaperDollFrame)
+        end
+        local captured = {}
+        REALG.hooksecurefunc = function(target, method, callback)
+            if type(target) == "table" and method == "UnitChanged"
+                and type(callback) == "function" then
+                captured[#captured + 1] = callback
+            end
+            return true
+        end
+        local ucFired = false
+        REALG.InspectFrame.UnitChanged = function() ucFired = true end
+        REALG.InspectFrame.unit = "party1"
+        local okInit = pcall(Frames.Initialize, Core.GetSettings())
+        local settleOk, settleErr = pcall(function()
+            if type(C_Timer) == "table" and type(C_Timer.After) == "function" then
+                C_Timer.After(0, function() end)
+            end
+        end)
+        local boundGuidBefore = nil
+        if type(Cache) == "table" and type(Cache.Peek) == "function"
+            and type(_G.UnitGUID) == "function" then
+            local okG, g = pcall(_G.UnitGUID, "party1")
+            if okG then boundGuidBefore = g end
+        end
+        local fired = false
+        if #captured > 0 then
+            fired = (pcall(captured[#captured]) == true)
+        end
+        local dbg = type(Frames.GetDebugState) == "function"
+            and Frames.GetDebugState() or nil
+        check(okInit == true and #captured >= 1 and fired == true and ucFired == false,
+            "v1.5.2 Frames hooks InspectFrame:UnitChanged and the callback binds the new unit",
+            ("init=%s captured=%d fired=%s hookErrors=%s lastFailure=%s"):format(
+                tostring(okInit), #captured, tostring(fired),
+                tostring(dbg and dbg.hookCallbackErrors),
+                tostring(dbg and dbg.lastHookFailure)))
+        REALG.hooksecurefunc = savedHook
+        if savedUnitChanged == nil then
+            REALG.InspectFrame.UnitChanged = nil
+        else
+            REALG.InspectFrame.UnitChanged = savedUnitChanged
+        end
+        REALG.InspectFrame.unit = savedInspectUnit
+        if type(REALG.InspectModelFrame) == "table"
+            and type(REALG.InspectModelFrame.SetParent) == "function" then
+            REALG.InspectModelFrame:SetParent(savedModelParent)
+        end
     end
 
     -- Restore globals

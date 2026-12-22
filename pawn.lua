@@ -10,8 +10,9 @@ local pawnApiPresent = type(PawnGetItemData) == "function" and type(PawnGetSingl
     type(PawnGetScaleColor) == "function"
 local pawnClassicVer = rawget(_G, "PawnClassicLastUpdatedVersion")
 local pawnRetailVer = rawget(_G, "PawnLastUpdatedVersion")
-local isPawnLoaded = (pawnClassicVer and pawnClassicVer >= 2.0538) or (pawnRetailVer and pawnRetailVer >= 2.0) or
-pawnApiPresent
+local isPawnLoaded = (type(pawnClassicVer) == "number" and pawnClassicVer >= 2.0538)
+    or (type(pawnRetailVer) == "number" and pawnRetailVer >= 2.0)
+    or pawnApiPresent
 
 if (not isPawnLoaded) then
     return
@@ -150,21 +151,18 @@ local function getPlayerGUID(arg)
 end
 
 function TT_PAWN:GetItemScore(itemLink, class, specIndex, scaleName)
+    if (isSecretValue(itemLink) or isSecretValue(class) or isSecretValue(specIndex) or isSecretValue(scaleName)) then
+        return 0
+    end
     if (itemLink and class and specIndex) then
-        if (isSecretValue(itemLink) or isSecretValue(class) or isSecretValue(specIndex) or isSecretValue(scaleName)) then
-            return 0
-        end
         if (type(PawnGetItemData) == "function") then
             local ok, item = pcall(PawnGetItemData, itemLink)
             if (ok and item and not isSecretValue(item) and type(PawnGetSingleValueFromItem) == "function") then
                 if (not scaleName) then
-                    scaleName = "\"MrRobot\":" .. class .. specIndex
-                    local okScore, _, score = pcall(PawnGetSingleValueFromItem, item, scaleName)
-                    if (okScore and score and not isSecretValue(score)) then
-                        local num = tonumber(score)
-                        if (num) then return num end
+                    scaleName = pawnLoadedScaleName(class, specIndex)
+                    if (not scaleName) then
+                        return 0
                     end
-                    scaleName = "\"Classic\":" .. class .. specIndex
                 end
                 local okScore, _, score = pcall(PawnGetSingleValueFromItem, item, scaleName)
                 if (okScore and score and not isSecretValue(score)) then
@@ -191,7 +189,7 @@ local function itemcacheCB(tbl, id)
     -- Latch so a duplicate-slot registration for an already-drained list
     -- cannot fire TacoTip_GSCallback twice (two identical rings = two
     -- ContinueOnItemLoad closures for one pending id).
-    if (#tbl.items == 0 and not tbl.completed) then
+    if (#tbl.items == 0 and not tbl.completed and not tbl.queuing and tbl.queuedAny) then
         tbl.completed = true
         if (TacoTip_GSCallback) then
             TacoTip_GSCallback(tbl.guid)
@@ -258,9 +256,12 @@ function TT_PAWN:GetScore(unitorguid, useCallback, specGroup)
             -- calls per item -- and re-introduced the guessed-name pattern this
             -- helper exists to eliminate, including the VgerCore.Fail chat path.
             local scaleName = pawnLoadedScaleName(class, spec)
+            if (not scaleName) then
+                return 0, "", "|cffffffff", true
+            end
             local cb_table
-            if (useCallback and scaleName) then
-                cb_table = { ["guid"] = guid, ["items"] = {} }
+            if (useCallback) then
+                cb_table = { ["guid"] = guid, ["items"] = {}, ["queuing"] = true }
             end
             for i = 1, 18 do
                 if (i ~= 4) then
@@ -271,7 +272,7 @@ function TT_PAWN:GetScore(unitorguid, useCallback, specGroup)
                             okCached, isCached = pcall(item.IsItemDataCached, item)
                         end
                         if (okCached and isCached == true) then
-                            if (scaleName and type(item.GetItemLink) == "function") then
+                            if (type(item.GetItemLink) == "function") then
                                 local okLink, link = pcall(item.GetItemLink, item)
                                 if (okLink and link and not isSecretValue(link)) then
                                     local tempScore = TT_PAWN:GetItemScore(link, class, spec, scaleName)
@@ -280,7 +281,7 @@ function TT_PAWN:GetScore(unitorguid, useCallback, specGroup)
                                     end
                                 end
                             end
-                        elseif (scaleName) then
+                        else
                             IsReady = false
                             local okID, itemID = false, nil
                             if (type(item.GetItemID) == "function") then
@@ -291,16 +292,17 @@ function TT_PAWN:GetScore(unitorguid, useCallback, specGroup)
                                     -- Dedupe identical item ids before
                                     -- registering; see gearscore.lua for the
                                     -- duplicate-slot rationale.
-                                    local alreadyPending = false
-                                    for _, pendingID in ipairs(cb_table.items) do
-                                        if (pendingID == itemID) then
-                                            alreadyPending = true
-                                            break
+                                    if (type(item.ContinueOnItemLoad) == "function") then
+                                        local alreadyPending = false
+                                        for _, pendingID in ipairs(cb_table.items) do
+                                            if (pendingID == itemID) then
+                                                alreadyPending = true
+                                                break
+                                            end
                                         end
-                                    end
-                                    if (not alreadyPending) then
-                                        table.insert(cb_table.items, itemID)
-                                        if (type(item.ContinueOnItemLoad) == "function") then
+                                        if (not alreadyPending) then
+                                            cb_table.queuedAny = true
+                                            table.insert(cb_table.items, itemID)
                                             item:ContinueOnItemLoad(function()
                                                 itemcacheCB(cb_table, itemID)
                                             end)
@@ -313,6 +315,15 @@ function TT_PAWN:GetScore(unitorguid, useCallback, specGroup)
                                 end
                             end
                         end
+                    end
+                end
+            end
+            if (cb_table) then
+                cb_table.queuing = false
+                if (cb_table.queuedAny and #cb_table.items == 0 and not cb_table.completed) then
+                    cb_table.completed = true
+                    if (TacoTip_GSCallback) then
+                        TacoTip_GSCallback(cb_table.guid)
                     end
                 end
             end

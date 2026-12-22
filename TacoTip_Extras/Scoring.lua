@@ -943,6 +943,31 @@ function Scoring.Evaluate(revision, policy)
     local totalOpportunities = 0
     local averageTotal = 0
 
+    local mainHand = revision.slots[MAIN_HAND_SLOT]
+    local offHand = revision.slots[OFF_HAND_SLOT]
+    local bothHandsOccupied = type(mainHand) == "table" and mainHand.state == "occupied"
+        and type(offHand) == "table" and offHand.state == "occupied"
+    local mhTitanGripScale = 1
+    local ohTitanGripScale = 1
+    if bothHandsOccupied then
+        local mhLoc, mhLocBlocker = readCell(
+            mainHand.equipLoc,
+            "main-hand-equip-location",
+            function(value) return type(value) == "string" and value ~= "" end
+        )
+        if not mhLocBlocker and mhLoc == "INVTYPE_2HWEAPON" then
+            mhTitanGripScale = 0.5
+        end
+        local ohLoc, ohLocBlocker = readCell(
+            offHand.equipLoc,
+            "off-hand-equip-location",
+            function(value) return type(value) == "string" and value ~= "" end
+        )
+        if not ohLocBlocker and ohLoc == "INVTYPE_2HWEAPON" then
+            ohTitanGripScale = 0.5
+        end
+    end
+
     for _, slotID in ipairs(REQUIRED_SLOTS) do
         local slot = revision.slots[slotID]
         local slotBlocker = occupancyBlocker(slot)
@@ -960,20 +985,27 @@ function Scoring.Evaluate(revision, policy)
             itemResult.state = "occupied"
             result.items[slotID] = itemResult
 
+            local slotScale = 1
+            if slotID == MAIN_HAND_SLOT then
+                slotScale = mhTitanGripScale
+            elseif slotID == OFF_HAND_SLOT then
+                slotScale = ohTitanGripScale
+            end
+
             if itemResult.base.status == "complete" then
-                baseTotal = baseTotal + (itemResult.base.value or 0)
+                baseTotal = baseTotal + (itemResult.base.value or 0) * slotScale
             else
                 baseBlocker = mergeBlocker(baseBlocker, itemResult.base)
             end
 
             if itemResult.current.status == "complete" then
-                currentTotal = currentTotal + (itemResult.current.value or 0)
+                currentTotal = currentTotal + (itemResult.current.value or 0) * slotScale
             else
                 currentBlocker = mergeBlocker(currentBlocker, itemResult.current)
             end
 
             if itemResult.potentialDelta.status == "complete" then
-                potentialDeltaTotal = potentialDeltaTotal + (itemResult.potentialDelta.value or 0)
+                potentialDeltaTotal = potentialDeltaTotal + (itemResult.potentialDelta.value or 0) * slotScale
             else
                 potentialEvidenceBlocker = mergeBlocker(potentialEvidenceBlocker, itemResult.potentialDelta)
             end
@@ -1005,8 +1037,6 @@ function Scoring.Evaluate(revision, policy)
         end
     end
 
-    local mainHand = revision.slots[MAIN_HAND_SLOT]
-    local offHand = revision.slots[OFF_HAND_SLOT]
     if type(mainHand) == "table" and mainHand.state == "occupied" then
         local mainEquipLoc, mainEquipBlocker = readCell(
             mainHand.equipLoc,
@@ -1028,6 +1058,10 @@ function Scoring.Evaluate(revision, policy)
             end
         end
     end
+
+    baseTotal = math.floor(baseTotal)
+    currentTotal = math.floor(currentTotal)
+    potentialDeltaTotal = math.floor(potentialDeltaTotal)
 
     result.metrics.baseGS = metricFrom(baseTotal, baseBlocker)
     result.metrics.gearScore = metricFrom(currentTotal, currentBlocker)

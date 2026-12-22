@@ -1776,14 +1776,16 @@ local function createPanel()
         "Restore TacoTip settings",
         16,
         restoreTacoTipSettings,
-        "restore"
+        "restore",
+        -376
     )
     controls.reset = createActionButton(
         addonName .. "ResetSettingsButton",
         "Reset enhancer settings",
         242,
         resetEnhancerSettings,
-        "reset"
+        "reset",
+        -376
     )
 
     -- Scan control, BLOCKED (see RankBrowser.IsScanAvailable). The same shared
@@ -1804,7 +1806,7 @@ local function createPanel()
             return false
         end,
         "scanNow",
-        -384
+        -410
     )
     do
         local browser = namespace.RankBrowser
@@ -1818,7 +1820,7 @@ local function createPanel()
     -- RankBrowser.RefreshProgress, so they cannot show different numbers.
     local scanBar = CreateFrame("StatusBar", addonName .. "ScanBar", panel)
     scanBar:SetSize(436, 14)
-    scanBar:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -414)
+    scanBar:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -440)
     if type(scanBar.SetStatusBarTexture) == "function" then
         scanBar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
     end
@@ -1830,51 +1832,12 @@ local function createPanel()
     scanBar:Hide()
     controls.scanBar = scanBar
 
-    -- Drive the rail from the same Scanner.GetProgress the browser uses. The
-    -- poll is cheap and returns immediately when the page is hidden or there is
-    -- no scan, so an open settings window does not cost frame time at idle.
-    local scanAccum = 0
-    panel:SetScript("OnUpdate", function(_, elapsed)
-        if type(panel.IsShown) == "function" and not panel:IsShown() then
-            return
-        end
-        scanAccum = scanAccum + (elapsed or 0)
-        if scanAccum < 0.25 then
-            return
-        end
-        scanAccum = 0
-        -- The rank scan is blocked: never paint this rail from the
-        -- gear-inspection scanner's progress. That scanner still runs for the
-        -- character and inspect summaries, and a moving bar under a
-        -- "Scan disabled" button reads as a scan that is working.
-        local browser = namespace.RankBrowser
-        if type(browser) == "table"
-            and type(browser.IsScanAvailable) == "function"
-            and not browser.IsScanAvailable() then
-            scanBar:Hide()
-            return
-        end
-        local scanner = namespace.Scanner
-        if type(scanner) ~= "table" or type(scanner.GetProgress) ~= "function" then
-            scanBar:Hide()
-            return
-        end
-        local progress = scanner.GetProgress()
-        if type(progress) ~= "table"
-            or (progress.percent <= 0 and not progress.active) then
-            scanBar:Hide()
-            return
-        end
-        scanBar:Show()
-        scanBar:SetValue(progress.percent)
-    end)
-
     local explanationTitle = panel:CreateFontString(
         nil,
         "ARTWORK",
         "GameFontNormal"
     )
-    explanationTitle:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -416)
+    explanationTitle:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -448)
     explanationTitle:SetText("How these scores work")
     controls.scoreExplanationTitle = explanationTitle
 
@@ -2026,6 +1989,7 @@ end
 local function printSlashHelp()
     printOptionsLine("/ex - open TacoTip Extras settings")
     printOptionsLine("/ex ranks - open the server leaderboard")
+    printOptionsLine("/ex sync - trigger a leaderboard sync")
     printOptionsLine("/ex debug - print the Extras diagnostic snapshot")
     printOptionsLine("/ex help - show this list")
 end
@@ -2045,6 +2009,18 @@ local function registerSlashCommand()
             if word == "ranks" or word == "rank" or word == "lb"
                 or word == "leaderboard" or word == "browser" then
                 openLeaderboard()
+                return
+            end
+            if word == "sync" then
+                local sync = namespace.RankSync
+                if type(sync) == "table" and type(sync.SyncNow) == "function" then
+                    local ok, err = pcall(sync.SyncNow, true)
+                    if not ok then
+                        printOptionsLine("sync failed: " .. tostring(err))
+                    end
+                else
+                    printOptionsLine("sync is unavailable: RankSync.SyncNow is missing.")
+                end
                 return
             end
             if word == "debug" or word == "diag" or word == "diagnostics" then

@@ -626,7 +626,13 @@ end
 
 local function formatRelativeTime(timestamp)
     if not timestamp or timestamp <= 0 then return L["TIME_UNKNOWN"] or "Unknown" end
-    local now = GetServerTime and GetServerTime() or 0
+    local now = 0
+    if type(_G.GetServerTime) == "function" then
+        local okT, serverNow = pcall(_G.GetServerTime)
+        if okT and type(serverNow) == "number" and not isSecretValue(serverNow) then
+            now = serverNow
+        end
+    end
     local diff = now - timestamp
     if diff < 60 then return L["TIME_JUST_NOW"] or "Just now" end
     if diff < 3600 then
@@ -945,10 +951,9 @@ local function showRowTooltip(row, entry)
     local gr, gg, gb = getGSQualityColor(entry.gs, viewBestGS)
     add(string.format(L["LB_TIP_GS"] or "GearScore: %d", entry.gs or 0), gr, gg, gb)
 
-    local ir, ig, ib = getGSQualityColor(entry.ilvl, viewBestILVL)
     local tipIlvl = (type(entry.ilvl) == "number" and not isSecretValue(entry.ilvl)) and entry.ilvl or 0
     if tipIlvl > 0 then
-        add(string.format(L["LB_TIP_ILVL"] or "Average iLvl: %.1f", tipIlvl), ir, ig, ib)
+        add(string.format(L["LB_TIP_ILVL"] or "Average iLvl: %.1f", tipIlvl), gr, gg, gb)
     else
         add("Average iLvl: --", MUTED_R, MUTED_G, MUTED_B)
     end
@@ -2088,6 +2093,30 @@ function RankBrowser.ShowGear(entry)
         end
     end
 
+    -- Nothing renderable for this player: ask peers for their gear once. A
+    -- parsed-but-empty persisted row (no positive slot/item IDs) is still
+    -- nothing renderable -- an empty map would otherwise suppress the ask and
+    -- leave the panel blank forever. The G; query is throttled per guid inside
+    -- RankSync (20 s ring), so opening the panel again or re-rendering after a
+    -- D; cannot spam the wire. Never ask for ourselves -- the owner's gear
+    -- comes from the live scan.
+    local hasPersisted = persistedMap ~= nil and next(persistedMap) ~= nil
+    if not sessionShown and not hasPersisted then
+        local sync = namespace.RankSync
+        local myGUID = getPlayerGUID()
+        local core = namespace.Core
+        -- Secret tests BEFORE the nil test: `myGUID ~= nil` on a secret value
+        -- is a comparison and raises.
+        local guidMatch = (type(core) == "table" and type(core.SafeEquals) == "function")
+            and core.SafeEquals(entry.guid, myGUID)
+            or (not isSecretValue(entry.guid) and not isSecretValue(myGUID)
+                and myGUID ~= nil and entry.guid == myGUID)
+        if not guidMatch and type(sync) == "table"
+            and type(sync.RequestGear) == "function" then
+            pcall(sync.RequestGear, entry.guid)
+        end
+    end
+
     local function setDot(tex, show, red, green, blue)
         if type(tex) ~= "table" then return end
         if show then
@@ -2180,6 +2209,22 @@ function RankBrowser.ShowGear(entry)
     -- it from live data instead of leaving the old rows on screen.
     gearEntry = entry
     return true
+end
+
+-- Re-render the gear panel when an inbound D; answer (or any other gear
+-- update) lands for the guid already on screen. Called from RankSync's ingest
+-- path; a no-op when the panel is closed or showing someone else.
+function RankBrowser.RefreshGearForGUID(guid)
+    if type(guid) ~= "string" or isSecretValue(guid) then
+        return false
+    end
+    if type(gearEntry) ~= "table" or gearEntry.guid ~= guid then
+        return false
+    end
+    if gearFrame == nil or gearFrame:IsShown() ~= true then
+        return false
+    end
+    return RankBrowser.ShowGear(gearEntry)
 end
 
 function RankBrowser.ScrollToTop()
@@ -2674,6 +2719,321 @@ local function refreshClassFilterLabel()
     end
 end
 
+local guildSearchFlushPending = false
+
+local function flushSearch()
+    searchFlushPending = false
+    RankBrowser.UpdateUI()
+end
+
+local function flushGuildSearch()
+    guildSearchFlushPending = false
+    RankBrowser.UpdateUI()
+end
+
+local function buildBrowserFilters(f, g, searchLabel)
+    local guildSearch
+    do
+        local okGuild, guildFrame = pcall(g.CreateFrame, "EditBox", nil, f, "InputBoxTemplate")
+        if okGuild and type(guildFrame) == "table" then
+            guildSearch = guildFrame
+        else
+            okGuild, guildFrame = pcall(g.CreateFrame, "EditBox", nil, f)
+            if not okGuild or type(guildFrame) ~= "table" then return false end
+            guildSearch = guildFrame
+        end
+    end
+    guildSearch:SetSize(130, 22)
+    guildSearch:SetPoint("RIGHT", searchLabel, "LEFT", -8, 0)
+    if guildSearch.SetAutoFocus then
+        guildSearch:SetAutoFocus(false)
+    end
+    guildSearch:SetScript("OnTextChanged", function(self)
+        currentGuild = self:GetText() or ""
+        local timer = _G.C_Timer
+        if type(timer) == "table" and type(timer.After) == "function" then
+            if not guildSearchFlushPending then
+                guildSearchFlushPending = true
+                pcall(timer.After, 0.2, flushGuildSearch)
+            end
+        else
+            RankBrowser.UpdateUI()
+        end
+    end)
+    local guildLabel = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    guildLabel:SetPoint("RIGHT", guildSearch, "LEFT", -8, 0)
+    guildLabel:SetText(L["LB_GUILD"] or "Guild:")
+
+    local myGuildBtn = g.CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    myGuildBtn:SetSize(74, 22)
+    myGuildBtn:SetPoint("RIGHT", guildLabel, "LEFT", -8, 0)
+    myGuildBtn:SetText("My Guild")
+    myGuildBtn:SetScript("OnClick", function()
+        local apiGuild = rawget(g, "GetGuildInfo")
+        local pGuild = nil
+        if type(apiGuild) == "function" then
+            local okG, gn = pcall(apiGuild, "player")
+            if okG and type(gn) == "string" and not isSecretValue(gn) and gn ~= "" then
+                pGuild = gn
+            end
+        end
+        if not pGuild then return end
+        if string.lower(currentGuild or "") == string.lower(pGuild) then
+            guildSearch:SetText("")
+        else
+            guildSearch:SetText(pGuild)
+        end
+    end)
+    myGuildBtn:SetScript("OnEnter", function(self)
+        local tip = rawget(g, "GameTooltip")
+        if type(tip) ~= "table" or type(tip.SetOwner) ~= "function" then return end
+        local apiGuild = rawget(g, "GetGuildInfo")
+        local pGuild = nil
+        if type(apiGuild) == "function" then
+            local okG, gn = pcall(apiGuild, "player")
+            if okG and type(gn) == "string" and not isSecretValue(gn) and gn ~= "" then
+                pGuild = gn
+            end
+        end
+        tip:SetOwner(self, "ANCHOR_TOP")
+        if type(tip.ClearLines) == "function" then
+            tip:ClearLines()
+        end
+        tip:AddLine("Filter by My Guild", 1, 0.82, 0)
+        if pGuild then
+            tip:AddLine("Toggle filter for <" .. pGuild .. ">", 0.8, 0.9, 1)
+        else
+            tip:AddLine("Not currently in a guild", 0.65, 0.65, 0.65)
+        end
+        if type(tip.Show) == "function" then
+            tip:Show()
+        end
+    end)
+    myGuildBtn:SetScript("OnLeave", function()
+        local tip = rawget(g, "GameTooltip")
+        if type(tip) == "table" and type(tip.Hide) == "function" then
+            tip:Hide()
+        end
+    end)
+
+    local classDD = g.CreateFrame("Frame", "TacoTipRankClassFilter", f, "UIDropDownMenuTemplate")
+    classDD:SetPoint("RIGHT", myGuildBtn, "LEFT", -16, 0)
+    classFilterButton = classDD
+    if type(g.UIDropDownMenu_Initialize) == "function" and type(g.UIDropDownMenu_AddButton) == "function" then
+        g.UIDropDownMenu_Initialize(classDD, function()
+            local function entryFor(text, value)
+                local icon = nil
+                if value ~= "ALL" then
+                    icon = classAtlasOf(value)
+                end
+                return {
+                    text = text,
+                    value = value,
+                    icon = icon,
+                    func = function()
+                        currentClass = value
+                        refreshClassFilterLabel()
+                        RankBrowser.UpdateUI()
+                    end,
+                }
+            end
+            g.UIDropDownMenu_AddButton(entryFor(L["LB_FILTER_ALL"] or "All Classes", "ALL"))
+            for _, className in ipairs(CLASS_ORDER) do
+                g.UIDropDownMenu_AddButton(entryFor(L["CLASS_" .. className] or className, className))
+            end
+        end, nil, nil)
+    end
+    refreshClassFilterLabel()
+    return true
+end
+
+local function buildBrowserHeaders(f, g)
+    for _, col in ipairs(COLUMNS) do
+        local isSortable = false
+        for _, key in ipairs(SORTABLE_COLUMNS) do
+            if key == col.key then isSortable = true end
+        end
+
+        local header
+        if isSortable then
+            header = g.CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+            header:SetSize(col.width, 20)
+            header:SetPoint("TOPLEFT", f, "TOPLEFT", ROW_LEFT + col.x, headerTop() - 2)
+            header:SetText(col.headerText or L[col.label] or col.fallback or col.label)
+            header:SetScript("OnClick", function()
+                if currentSort == col.key then
+                    sortAsc = not sortAsc
+                else
+                    currentSort = col.key
+                    sortAsc = false
+                end
+                refreshSortHeaders()
+                RankBrowser.ScrollToTop()
+            end)
+            header:SetScript("OnEnter", function()
+                if header.sortHighlight then
+                    header.sortHighlight:Show()
+                end
+            end)
+            header:SetScript("OnLeave", function()
+                if header.sortHighlight and currentSort ~= col.key then
+                    header.sortHighlight:Hide()
+                end
+            end)
+
+            local underline = header:CreateTexture(nil, "ARTWORK")
+            underline:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", 0, -1)
+            underline:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", 0, -1)
+            underline:SetHeight(2)
+            underline:SetColorTexture(BRAND_R, BRAND_G, BRAND_B, 0.9)
+            underline:Hide()
+            header.sortHighlight = underline
+        else
+            header = f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+            header:SetPoint("TOPLEFT", f, "TOPLEFT", ROW_LEFT + col.x, headerTop() - 6)
+            header:SetWidth(col.width)
+            header:SetJustifyH(col.justify)
+            header:SetText(col.headerText or L[col.label] or col.fallback or col.label)
+        end
+        col.header = header
+        f.headerWidgets = f.headerWidgets or {}
+        f.headerWidgets[#f.headerWidgets + 1] = header
+    end
+
+    sortHint = f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    sortHint:SetPoint("TOPLEFT", f, "TOPLEFT", ROW_LEFT, hintTop())
+    f.sortHint = sortHint
+    refreshSortHeaders()
+
+    local separator = f:CreateTexture(nil, "ARTWORK")
+    separator:SetPoint("TOPLEFT", f, "TOPLEFT", ROW_LEFT, headerTop() - BAND_HEADER + 1)
+    separator:SetPoint("TOPRIGHT", f, "TOPRIGHT", -40, headerTop() - BAND_HEADER + 1)
+    separator:SetHeight(1)
+    separator:SetColorTexture(1, 1, 1, 0.15)
+end
+
+local function buildBrowserFooterAndProgress(f, g)
+    local footer = f:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    footer:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", ROW_LEFT, footerBottom() + 4)
+    footer:SetText(L["LB_LOADING"] or "Loading rankings...")
+    f.footerText = footer
+
+    local topButton = g.CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    topButton:SetSize(80, 22)
+    topButton:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -126, footerBottom())
+    topButton:SetText(L["LB_TOP"] or "Top")
+    topButton:SetScript("OnClick", function()
+        RankBrowser.ScrollToTop()
+    end)
+
+    local meButton = g.CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    meButton:SetSize(90, 22)
+    meButton:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -34, footerBottom())
+    meButton:SetText(L["LB_MY_RANK_ARROW"] or "My Rank")
+    meButton:SetScript("OnClick", function()
+        RankBrowser.TrackToPlayer()
+    end)
+
+    local scanButton = g.CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    scanButton:SetSize(140, 22)
+    scanButton:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -210, footerBottom())
+    RankBrowser.StyleScanButton(scanButton, true)
+    f.scanButton = scanButton
+
+    local bar = g.CreateFrame("StatusBar", nil, f)
+    bar:SetSize(ROW_WIDTH, PROGRESS_BAR_HEIGHT)
+    bar:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", ROW_LEFT, progressBottom())
+    if type(bar.CreateTexture) == "function" then
+        local track = bar:CreateTexture(nil, "BACKGROUND")
+        if track and type(track.SetAllPoints) == "function" then
+            track:SetAllPoints(bar)
+            if type(track.SetColorTexture) == "function" then
+                pcall(track.SetColorTexture, track, 0.08, 0.08, 0.11, 0.85)
+            end
+        end
+    end
+    if type(bar.SetStatusBarTexture) == "function" then
+        bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    end
+    if type(bar.SetStatusBarColor) == "function" then
+        bar:SetStatusBarColor(0.66, 0.48, 0.86)
+    end
+    bar:SetMinMaxValues(0, 1)
+    bar:SetValue(0)
+    bar:Hide()
+    f.progressBar = bar
+
+    local progressText = bar:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    progressText:SetPoint("LEFT", bar, "LEFT", 2, 0)
+    progressText:SetText("")
+    bar.text = progressText
+
+    local scanStatus = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    scanStatus:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", ROW_LEFT,
+        progressBottom() + PROGRESS_BAR_HEIGHT + 4)
+    scanStatus:SetText("")
+    scanStatus:Hide()
+    f.scanStatus = scanStatus
+end
+
+local function wireBrowserScripts(f)
+    f:SetScript("OnShow", function()
+        markSessionStart()
+        jumpToPlayerPending = true
+        RankBrowser.UpdateUI()
+        RankBrowser.RefreshProgress()
+    end)
+
+    f:SetScript("OnHide", function()
+        RankBrowser.CloseGear()
+    end)
+
+    local enableKeyboard = widgetMethod(f, "EnableKeyboard")
+    if type(enableKeyboard) == "function" then
+        pcall(enableKeyboard, f, true)
+    end
+    f:SetScript("OnKeyDown", function(_, key)
+        if not f:IsShown() then
+            return
+        end
+        local swallow = widgetMethod(f, "SetPropagateKeyboardInput")
+        if type(swallow) ~= "function" then
+            swallow = nil
+        elseif type(_G.InCombatLockdown) == "function" then
+            local okC, inCombat = pcall(_G.InCombatLockdown)
+            if okC and inCombat == true then
+                swallow = nil
+            end
+        end
+        if key == "UP" or key == "Up" then
+            moveFocus(-1)
+            if type(swallow) == "function" then pcall(swallow, f, false) end
+        elseif key == "DOWN" or key == "Down" then
+            moveFocus(1)
+            if type(swallow) == "function" then pcall(swallow, f, false) end
+        elseif key == "ENTER" or key == "Enter" then
+            if focusedEntry then
+                RankBrowser.ShowGear(focusedEntry)
+            end
+            if type(swallow) == "function" then pcall(swallow, f, false) end
+        else
+            if type(swallow) == "function" then pcall(swallow, f, true) end
+        end
+    end)
+
+    f:SetScript("OnUpdate", function(self, elapsed)
+        if not self.scanning then
+            return
+        end
+        self.progressAccum = (self.progressAccum or 0) + (elapsed or 0)
+        if self.progressAccum < 0.25 then
+            return
+        end
+        self.progressAccum = 0
+        RankBrowser.RefreshProgress()
+    end)
+end
+
 function RankBrowser.CreateUI()
     if rankFrame then return rankFrame end
     local g = _G
@@ -2851,10 +3211,6 @@ function RankBrowser.CreateUI()
     -- W5 debounce: one 0.2s C_Timer flush per keystroke burst instead of a
     -- full re-sort per keystroke on 20k-row realms. Guarded: without C_Timer
     -- the search renders synchronously, exactly today's behaviour.
-    local function flushSearch()
-        searchFlushPending = false
-        RankBrowser.UpdateUI()
-    end
     search:SetScript("OnTextChanged", function(self)
         currentSearch = self:GetText() or ""
         local timer = _G.C_Timer
@@ -2871,222 +3227,11 @@ function RankBrowser.CreateUI()
     searchLabel:SetPoint("RIGHT", search, "LEFT", -8, 0)
     searchLabel:SetText(L["LB_SEARCH"] or "Search:")
 
-    -- Guild text filter (Stage 3), between the class dropdown and the search
-    -- box. A second text input reusing the search-box pattern (live
-    -- OnTextChanged -> re-render). NOT a dropdown: a distinct-guild dropdown
-    -- on a 20k realm is unbounded chrome. Guild names are unique per realm,
-    -- so no realm+guild composite key is needed. Same m2 fallback shape as
-    -- the search box above: InputBox, then a plain EditBox last resort.
-    local guildSearch
-    do
-        local okGuild, guildFrame = pcall(g.CreateFrame, "EditBox", nil, f, "InputBoxTemplate")
-        if okGuild and type(guildFrame) == "table" then
-            guildSearch = guildFrame
-        else
-            okGuild, guildFrame = pcall(g.CreateFrame, "EditBox", nil, f)
-            if not okGuild or type(guildFrame) ~= "table" then return nil end
-            guildSearch = guildFrame
-        end
-    end
-    guildSearch:SetSize(130, 22)
-    guildSearch:SetPoint("RIGHT", searchLabel, "LEFT", -8, 0)
-    if guildSearch.SetAutoFocus then
-        guildSearch:SetAutoFocus(false)
-    end
-    guildSearch:SetScript("OnTextChanged", function(self)
-        currentGuild = self:GetText() or ""
-        RankBrowser.UpdateUI()
-    end)
-    local guildLabel = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    guildLabel:SetPoint("RIGHT", guildSearch, "LEFT", -8, 0)
-    guildLabel:SetText(L["LB_GUILD"] or "Guild:")
-
-    local myGuildBtn = g.CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    myGuildBtn:SetSize(74, 22)
-    myGuildBtn:SetPoint("RIGHT", guildLabel, "LEFT", -8, 0)
-    myGuildBtn:SetText("My Guild")
-    myGuildBtn:SetScript("OnClick", function()
-        local apiGuild = rawget(g, "GetGuildInfo")
-        local pGuild = nil
-        if type(apiGuild) == "function" then
-            local okG, gn = pcall(apiGuild, "player")
-            if okG and type(gn) == "string" and not Core.IsSecretValue(gn) and gn ~= "" then
-                pGuild = gn
-            end
-        end
-        if not pGuild then return end
-        if string.lower(currentGuild or "") == string.lower(pGuild) then
-            guildSearch:SetText("")
-        else
-            guildSearch:SetText(pGuild)
-        end
-    end)
-    myGuildBtn:SetScript("OnEnter", function(self)
-        local tip = rawget(g, "GameTooltip")
-        if type(tip) ~= "table" or type(tip.SetOwner) ~= "function" then return end
-        local apiGuild = rawget(g, "GetGuildInfo")
-        local pGuild = nil
-        if type(apiGuild) == "function" then
-            local okG, gn = pcall(apiGuild, "player")
-            if okG and type(gn) == "string" and not Core.IsSecretValue(gn) and gn ~= "" then
-                pGuild = gn
-            end
-        end
-        tip:SetOwner(self, "ANCHOR_TOP")
-        tip:ClearLines()
-        tip:AddLine("Filter by My Guild", 1, 0.82, 0)
-        if pGuild then
-            tip:AddLine("Toggle filter for <" .. pGuild .. ">", 0.8, 0.9, 1)
-        else
-            tip:AddLine("Not currently in a guild", 0.65, 0.65, 0.65)
-        end
-        tip:Show()
-    end)
-    myGuildBtn:SetScript("OnLeave", function()
-        local tip = rawget(g, "GameTooltip")
-        if type(tip) == "table" and type(tip.Hide) == "function" then
-            tip:Hide()
-        end
-    end)
-
-    -- Class filter dropdown, between the tabs and the guild filter box.
-    local classDD = g.CreateFrame("Frame", "TacoTipRankClassFilter", f, "UIDropDownMenuTemplate")
-    classDD:SetPoint("RIGHT", myGuildBtn, "LEFT", -16, 0)
-    classFilterButton = classDD
-    if type(g.UIDropDownMenu_Initialize) == "function" and type(g.UIDropDownMenu_AddButton) == "function" then
-        -- Canonical UIDropDownMenu pattern: build a FRESH info table per entry
-        -- and hand it straight to AddButton. Building an info.list and then
-        -- looping AddButton over it double-adds every entry, because AddButton
-        -- is what appends to the menu.
-        g.UIDropDownMenu_Initialize(classDD, function()
-            local function entryFor(text, value)
-                -- W2 dropdown icons: the class atlas beside each entry,
-                -- resolved at menu build through GetClassAtlas. Nil when the
-                -- client cannot resolve -- the menu then reads exactly as
-                -- before, text only.
-                local icon = nil
-                if value ~= "ALL" then
-                    icon = classAtlasOf(value)
-                end
-                return {
-                    text = text,
-                    -- The canonical UIDropDownMenu `value`, kept alongside the
-                    -- localized text so a selection can be tracked (and
-                    -- tested) without depending on which language is showing.
-                    value = value,
-                    icon = icon,
-                    func = function()
-                        currentClass = value
-                        refreshClassFilterLabel()
-                        RankBrowser.UpdateUI()
-                    end,
-                }
-            end
-            g.UIDropDownMenu_AddButton(entryFor(L["LB_FILTER_ALL"] or "All Classes", "ALL"))
-            for _, className in ipairs(CLASS_ORDER) do
-                -- Localized class name, raw token as a defensive fallback: every
-                -- CLASS_ key exists in enUS now (EVOKER included), so the `or`
-                -- branch is unpinned by the harness — it stays so a future
-                -- class token can never render as a blank (A5/G4).
-                g.UIDropDownMenu_AddButton(entryFor(L["CLASS_" .. className] or className, className))
-            end
-        end, nil, nil)
-    end
-    refreshClassFilterLabel()
-
-    -- Column header strip, built from the same COLUMNS table as the rows so the two
-    -- can never drift apart. Sortable columns are Buttons laid exactly over
-    -- their label; the rest stay plain text.
-    for _, col in ipairs(COLUMNS) do
-        local isSortable = false
-        for _, key in ipairs(SORTABLE_COLUMNS) do
-            if key == col.key then isSortable = true end
-        end
-
-        local header
-        if isSortable then
-            header = g.CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-            header:SetSize(col.width, 20)
-            -- The header band is 24 tall and the button is 20, so the button
-            -- sits 2px down from the band's top. The plain-text headers below
-            -- are placed so their TEXT lines up with the button's text.
-            header:SetPoint("TOPLEFT", f, "TOPLEFT", ROW_LEFT + col.x, headerTop() - 2)
-            header:SetText(col.headerText or L[col.label] or col.fallback or col.label)
-            header:SetScript("OnClick", function()
-                if currentSort == col.key then
-                    -- Repeat click on the ACTIVE column flips the direction
-                    -- instead of re-applying the same one-way sort (A2/G2).
-                    sortAsc = not sortAsc
-                else
-                    currentSort = col.key
-                    -- Every column's default order is descending, the order
-                    -- it ships with.
-                    sortAsc = false
-                end
-                refreshSortHeaders()
-                RankBrowser.ScrollToTop()
-            end)
-            header:SetScript("OnEnter", function()
-                if header.sortHighlight then
-                    header.sortHighlight:Show()
-                end
-            end)
-            header:SetScript("OnLeave", function()
-                if header.sortHighlight and currentSort ~= col.key then
-                    header.sortHighlight:Hide()
-                end
-            end)
-
-            -- Brand underline marking the active sort column.
-            --
-            -- Built HERE, inside the branch that knows this is a Button, and
-            -- NOT in a later pass keyed on `header.SetSize`. FontStrings
-            -- inherit REGION, which defines SetSize, so a SetSize test does not
-            -- discriminate: a FontString header passed that guard and then
-            -- raised on CreateTexture. Sortability is the only honest test.
-            local underline = header:CreateTexture(nil, "ARTWORK")
-            underline:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", 0, -1)
-            underline:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", 0, -1)
-            underline:SetHeight(2)
-            underline:SetColorTexture(BRAND_R, BRAND_G, BRAND_B, 0.9)
-            underline:Hide()
-            header.sortHighlight = underline
-        else
-            header = f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-            -- Aligned with the sortable buttons' text, not with their top: the
-            -- button's text sits in the middle of its 20px box, so the plain
-            -- header is 6px below the band's top.
-            header:SetPoint("TOPLEFT", f, "TOPLEFT", ROW_LEFT + col.x, headerTop() - 6)
-            header:SetWidth(col.width)
-            header:SetJustifyH(col.justify)
-            header:SetText(col.headerText or L[col.label] or col.fallback or col.label)
-        end
-        col.header = header
-        f.headerWidgets = f.headerWidgets or {}
-        f.headerWidgets[#f.headerWidgets + 1] = header
+    if not buildBrowserFilters(f, g, searchLabel) then
+        return nil
     end
 
-    -- One-line sort readout, created before the first refresh so the initial
-    -- state renders correctly without a special-case call.
-    --
-    -- It sits in its OWN band (hintTop), between the stat strip above it and
-    -- the column headers below it. It used to sit at `rowTop() + 26`, which is
-    -- the y the sortable header buttons occupy -- the readout was drawn
-    -- straight through the header row.
-    sortHint = f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    sortHint:SetPoint("TOPLEFT", f, "TOPLEFT", ROW_LEFT, hintTop())
-    -- Exposed on the frame like statStrip / footerText / progressBar, so the
-    -- harness can read the band the readout actually sits in.
-    f.sortHint = sortHint
-    refreshSortHeaders()
-
-    -- Thin separator, at the BOTTOM of the header band -- inside the band
-    -- that owns it, not floating between the headers and the rows.
-    local separator = f:CreateTexture(nil, "ARTWORK")
-    separator:SetPoint("TOPLEFT", f, "TOPLEFT", ROW_LEFT, headerTop() - BAND_HEADER + 1)
-    separator:SetPoint("TOPRIGHT", f, "TOPRIGHT", -40, headerTop() - BAND_HEADER + 1)
-    separator:SetHeight(1)
-    separator:SetColorTexture(1, 1, 1, 0.15)
+    buildBrowserHeaders(f, g)
 
     -- FauxScrollFrame hosting the virtual rows. It spans the TABLE band
     -- exactly -- the rows and nothing else -- so the last row's bottom meets
@@ -3116,151 +3261,9 @@ function RankBrowser.CreateUI()
     emptyStateText:Hide()
     f.emptyStateText = emptyStateText
 
-    -- Footer band: personal standing (left) and navigation buttons (right).
-    -- Both are anchored to the band's own bottom, so the band owns them and
-    -- nothing else can land in the same space.
-    local footer = f:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    footer:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", ROW_LEFT, footerBottom() + 4)
-    footer:SetText(L["LB_LOADING"] or "Loading rankings...")
-    f.footerText = footer
+    buildBrowserFooterAndProgress(f, g)
 
-    -- Footer buttons, measured from the frame's RIGHT edge.
-    --
-    -- The three buttons sit in the footer's right-hand corner, and their hit
-    -- rects are what the player clicks, so they must not overlap. They used
-    -- to: "Top" (80 wide) was anchored 122px from the right, so it occupied
-    -- 122..202, and "My Rank" (90 wide) was anchored 34px from the right, so
-    -- it occupied 34..124 -- a 2px overlap on 122..124. The two buttons
-    -- therefore shared a strip of pixels, and which of them a click at that
-    -- strip reached was a matter of frame order.
-    --
-    -- "Top" now sits at 126, which leaves a 2px gutter between it and "My
-    -- Rank" (124) and a 16px gutter before "Scan now" (222).
-    local topButton = g.CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    topButton:SetSize(80, 22)
-    topButton:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -126, footerBottom())
-    topButton:SetText(L["LB_TOP"] or "Top")
-    topButton:SetScript("OnClick", function()
-        RankBrowser.ScrollToTop()
-    end)
-
-    local meButton = g.CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    meButton:SetSize(90, 22)
-    meButton:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -34, footerBottom())
-    meButton:SetText(L["LB_MY_RANK_ARROW"] or "My Rank")
-    meButton:SetScript("OnClick", function()
-        RankBrowser.TrackToPlayer()
-    end)
-
-    -- Scan entry point. BLOCKED: see RankBrowser.IsScanAvailable above. The
-    -- button stays on screen -- hidden controls are worse than greyed ones --
-    -- but it is greyed, disabled, safe to click, and explains itself on hover.
-    local scanButton = g.CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    scanButton:SetSize(140, 22)
-    scanButton:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -210, footerBottom())
-    RankBrowser.StyleScanButton(scanButton, true)
-    f.scanButton = scanButton
-
-    -- Progress band: the scan rail, and the completion line that appears
-    -- above it when a scan ends. Hidden when idle so the window does not
-    -- carry a dead grey rail at all times.
-    --
-    -- The rail sits at the band's bottom and the completion line above it,
-    -- with the band's own slack between the two and the table above.
-    local bar = g.CreateFrame("StatusBar", nil, f)
-    bar:SetSize(ROW_WIDTH, PROGRESS_BAR_HEIGHT)
-    bar:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", ROW_LEFT, progressBottom())
-    if type(bar.CreateTexture) == "function" then
-        local track = bar:CreateTexture(nil, "BACKGROUND")
-        if track and type(track.SetAllPoints) == "function" then
-            track:SetAllPoints(bar)
-            if type(track.SetColorTexture) == "function" then
-                pcall(track.SetColorTexture, track, 0.08, 0.08, 0.11, 0.85)
-            end
-        end
-    end
-    -- SetStatusBarTexture is a real StatusBar method, but a guarded call costs
-    -- nothing and this window must never fail to open because one method was
-    -- absent -- the same rule the rest of this file follows for frame methods.
-    if type(bar.SetStatusBarTexture) == "function" then
-        bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-    end
-    if type(bar.SetStatusBarColor) == "function" then
-        bar:SetStatusBarColor(0.66, 0.48, 0.86)
-    end
-    bar:SetMinMaxValues(0, 1)
-    bar:SetValue(0)
-    bar:Hide()
-    f.progressBar = bar
-
-    local progressText = bar:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    progressText:SetPoint("LEFT", bar, "LEFT", 2, 0)
-    progressText:SetText("")
-    bar.text = progressText
-
-    -- Completion line, in the progress band just above the rail and clear of
-    -- the footer row and of every row the list can draw. Hidden except on the
-    -- scan's active->inactive edge; see announceScanComplete (A6/G6).
-    local scanStatus = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    scanStatus:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", ROW_LEFT,
-        progressBottom() + PROGRESS_BAR_HEIGHT + 4)
-    scanStatus:SetText("")
-    scanStatus:Hide()
-    f.scanStatus = scanStatus
-
-    -- Every open lands on the player's own rank.
-    f:SetScript("OnShow", function()
-        markSessionStart()
-        jumpToPlayerPending = true
-        RankBrowser.UpdateUI()
-        RankBrowser.RefreshProgress()
-    end)
-
-    -- W9 keyboard navigation: Up/Down moves a focus ring across the visible
-    -- rows (entry-anchored, never index-based), Enter opens the focused row's
-    -- gear panel. The frame takes keyboard input behind a capability guard;
-    -- arrow/Enter handling swallows propagation only while handling those
-    -- keys, so chat keys are never stolen. Empty list: keys no-op, no error.
-    local enableKeyboard = widgetMethod(f, "EnableKeyboard")
-    if type(enableKeyboard) == "function" then
-        pcall(enableKeyboard, f, true)
-    end
-    f:SetScript("OnKeyDown", function(_, key)
-        if not f:IsShown() then
-            return
-        end
-        if key == "Up" then
-            moveFocus(-1)
-        elseif key == "Down" then
-            moveFocus(1)
-        elseif key == "Enter" then
-            if focusedEntry then
-                RankBrowser.ShowGear(focusedEntry)
-            end
-        else
-            return
-        end
-        local swallow = widgetMethod(f, "SetPropagateKeyboardInput")
-        if type(swallow) == "function" then
-            pcall(swallow, f, false)
-        end
-    end)
-
-    -- Poll progress ONLY while a scan runs. An always-on OnUpdate on a window
-    -- that stays open would cost frame time for a bar that is not moving, so
-    -- the handler returns immediately unless RefreshProgress reports a scan in
-    -- flight.
-    f:SetScript("OnUpdate", function(self, elapsed)
-        if not self.scanning then
-            return
-        end
-        self.progressAccum = (self.progressAccum or 0) + (elapsed or 0)
-        if self.progressAccum < 0.25 then
-            return
-        end
-        self.progressAccum = 0
-        RankBrowser.RefreshProgress()
-    end)
+    wireBrowserScripts(f)
 
     rankFrame = f
     RankBrowser.RegisterEscapeClose(g.CreateFrame("Frame", "TacoTipRankEscFrame"))

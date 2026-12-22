@@ -92,11 +92,15 @@ local function isSecretValue(v)
     return false
 end
 
+local function rawEquals(a, b)
+    return a == b
+end
+
 local function safeEquals(a, b)
     if (type(a) == "nil" or type(b) == "nil" or isSecretValue(a) or isSecretValue(b)) then
         return false
     end
-    local ok, eq = pcall(function() return a == b end)
+    local ok, eq = pcall(rawEquals, a, b)
     return ok and eq == true
 end
 
@@ -247,62 +251,38 @@ lib.frame = frame
 --    own Classic code reads select(7, GetBuildInfo()) for its build number, so
 --    slot 4's type there is not established. Reading both slots and taking
 --    whichever is numeric removes the dependency on that unverified layout.
-local ret4 = select(4, GetBuildInfo())
-local ret7 = select(7, GetBuildInfo())
 local interfaceVersion = 0
-if (type(ret4) == "number") then
-    interfaceVersion = ret4
-elseif (type(ret7) == "number") then
-    interfaceVersion = ret7
+do
+    local ret4 = select(4, GetBuildInfo())
+    local ret7 = select(7, GetBuildInfo())
+    if (type(ret4) == "number") then
+        interfaceVersion = ret4
+    elseif (type(ret7) == "number") then
+        interfaceVersion = ret7
+    end
 end
 local clientBuildMajor = math.floor(interfaceVersion / 10000)
 
-local WOW_PROJECT_ID = rawget(_G, "WOW_PROJECT_ID")
-local WOW_PROJECT_MAINLINE = rawget(_G, "WOW_PROJECT_MAINLINE") or 1
-local WOW_PROJECT_CLASSIC = rawget(_G, "WOW_PROJECT_CLASSIC")
-local WOW_PROJECT_BC_CLASSIC = rawget(_G, "WOW_PROJECT_BURNING_CRUSADE_CLASSIC")
-local WOW_PROJECT_WRATH_CLASSIC = rawget(_G, "WOW_PROJECT_WRATH_CLASSIC")
--- Forever's own project id (18), from Blizzard_ProjectConstants/Camelot. Read
--- through rawget because it is absent on every other family.
-local WOW_PROJECT_CAMELOT = rawget(_G, "WOW_PROJECT_CAMELOT")
+local isMainline, isCamelot, isForever, isRetail, isClassic, isTBC, isWotlk
+do
+    local WOW_PROJECT_ID = rawget(_G, "WOW_PROJECT_ID")
+    local WOW_PROJECT_MAINLINE = rawget(_G, "WOW_PROJECT_MAINLINE") or 1
+    local WOW_PROJECT_CLASSIC = rawget(_G, "WOW_PROJECT_CLASSIC")
+    local WOW_PROJECT_BC_CLASSIC = rawget(_G, "WOW_PROJECT_BURNING_CRUSADE_CLASSIC")
+    local WOW_PROJECT_WRATH_CLASSIC = rawget(_G, "WOW_PROJECT_WRATH_CLASSIC")
+    local WOW_PROJECT_CAMELOT = rawget(_G, "WOW_PROJECT_CAMELOT")
 
-local isMainline = (WOW_PROJECT_ID == WOW_PROJECT_MAINLINE)
--- Nil-checked: on a client that does not define it, `WOW_PROJECT_ID == nil` would
--- be a `nil == nil` comparison and read as TRUE for any client whose project id
--- is also nil.
-local isCamelot = (WOW_PROJECT_CAMELOT ~= nil and WOW_PROJECT_ID == WOW_PROJECT_CAMELOT)
+    isMainline = (WOW_PROJECT_ID == WOW_PROJECT_MAINLINE)
+    isCamelot = (WOW_PROJECT_CAMELOT ~= nil and WOW_PROJECT_ID == WOW_PROJECT_CAMELOT)
+    isForever = isCamelot
+        or (isMainline and (interfaceVersion >= 16000 and interfaceVersion < 20000))
+    isRetail = isMainline and not isForever
 
--- Forever is identified by its own named constant FIRST; the interface band is
--- only the fallback for a build that does not expose WOW_PROJECT_CAMELOT (or
--- whose GetBuildInfo interface slot cannot be read). Retail 1.6-1.8 used
--- four-digit interfaces (1600/1700/1800) and Retail jumped to 10900 at 1.9.0, so
--- nothing but Forever lands in 16000-19999.
-local isForever = isCamelot
-    or (isMainline and (interfaceVersion >= 16000 and interfaceVersion < 20000))
-local isRetail = isMainline and not isForever
-
--- Each constant must be proven to EXIST before it is compared. WOW_PROJECT_BC_CLASSIC
--- and WOW_PROJECT_WRATH_CLASSIC are not universal: on WoW Forever
--- Blizzard_ProjectConstants/ProjectConstants.lua is the whole file and defines only
--- WOW_PROJECT_MAINLINE and WOW_PROJECT_CLASSIC, and the BC/Wrath constants live in
--- Blizzard_FrameXMLBase/{Cata,Mists}/Constants.lua, which Blizzard_FrameXMLBase.toc
--- gates behind [AllowLoadGameType cata mists] / [AllowLoadGameType mists]. Neither
--- applies to camelot, so both read nil there -- and with WOW_PROJECT_ID also nil the
--- bare comparison is `nil == nil`, which is TRUE. That set two family flags at once
--- and, because the fallback below only runs when no flag is set, it also suppressed
--- the fallback that would otherwise have classified the client. Hence the `~= nil`
--- guard on every constant: a constant that was never defined can never match.
--- Classic Era is identified by WOW_PROJECT_ID alone. The previous
--- `clientBuildMajor == 1 or 0` guard was wrong on real Classic Era clients:
--- there GetBuildInfo() slot 4 is nil and slot 7 is the BUILD number (e.g.
--- 61337), so clientBuildMajor came out as 6, never 1, and isClassic stayed
--- false. That silently routed Classic Era into the mainline "either signal"
--- CanInspect branch, which let out-of-range units through to NotifyInspect and
--- produced the "Not in range" popup + sound on hover/selection.
-local isClassic = (WOW_PROJECT_CLASSIC ~= nil and WOW_PROJECT_ID == WOW_PROJECT_CLASSIC)
-local isTBC = (WOW_PROJECT_BC_CLASSIC ~= nil and WOW_PROJECT_ID == WOW_PROJECT_BC_CLASSIC) or (clientBuildMajor == 2)
-local isWotlk = (WOW_PROJECT_WRATH_CLASSIC ~= nil and WOW_PROJECT_ID == WOW_PROJECT_WRATH_CLASSIC) or
-    (clientBuildMajor == 3)
+    isClassic = (WOW_PROJECT_CLASSIC ~= nil and WOW_PROJECT_ID == WOW_PROJECT_CLASSIC)
+    isTBC = (WOW_PROJECT_BC_CLASSIC ~= nil and WOW_PROJECT_ID == WOW_PROJECT_BC_CLASSIC) or (clientBuildMajor == 2)
+    isWotlk = (WOW_PROJECT_WRATH_CLASSIC ~= nil and WOW_PROJECT_ID == WOW_PROJECT_WRATH_CLASSIC) or
+        (clientBuildMajor == 3)
+end
 
 -- Fallbacks for when WOW_PROJECT_ID is unavailable or unrecognised (it is
 -- engine-defined on WoW Forever, so it is not verifiable from source there).
@@ -646,10 +626,8 @@ end
 -- playerClass is only needed to build glyph_r_tbl inside the WotLK block below.
 -- The working lib read it at file scope; here it is resolved lazily so the
 -- library has no load-order dependency on UnitClass.
-local oldminor = MINOR
-
 if (isWotlk) then
-    if (oldminor < 16) then
+    if (MINOR < 16) then
         lib.glyphs_table = nil
         lib.glyph_r_tbl = nil
     end
@@ -3176,6 +3154,7 @@ local talents_table = lib.talents_table
 --     @number numTalents          - number of talents in tab
 --
 function lib:GetNumTalentsByClass(class, tabIndex)
+    if (type(talents_table) ~= "table") then return 0 end
     assert(
         class == "WARRIOR" or class == "PALADIN" or class == "HUNTER" or class == "ROGUE" or class == "PRIEST" or
         class == "SHAMAN" or
@@ -3183,7 +3162,8 @@ function lib:GetNumTalentsByClass(class, tabIndex)
         "invalid class")
     local n = tonumber(tabIndex) or 0
     assert(n > 0 and n < 4, "tabIndex is not a valid number (1-3)")
-    return #talents_table[class][tabIndex]
+    local classTabs = talents_table[class]
+    return (type(classTabs) == "table" and type(classTabs[n]) == "table") and #classTabs[n] or 0
 end
 
 --------------------------------------------------------------------------
@@ -3206,6 +3186,7 @@ end
 --     @number talentID            - talent ID
 --
 function lib:GetTalentInfoByClass(class, tabIndex, talentIndex)
+    if (type(talents_table) ~= "table") then return nil end
     assert(
         class == "WARRIOR" or class == "PALADIN" or class == "HUNTER" or class == "ROGUE" or class == "PRIEST" or
         class == "SHAMAN" or
@@ -3218,7 +3199,9 @@ function lib:GetTalentInfoByClass(class, tabIndex, talentIndex)
     -- Guard the per-tab bound: MAX_TALENTS_PER_TAB caps every class, but
     -- individual tabs hold fewer talents. Indexing past a tab's real count
     -- previously raised "attempt to index a nil value" (raw talent.name).
-    local talent = talents_table[class][tabIndex][talentIndex]
+    local classTabs = talents_table[class]
+    local tab = type(classTabs) == "table" and classTabs[tabIndex] or nil
+    local talent = type(tab) == "table" and tab[talentIndex] or nil
     if (not talent) then
         return nil
     end
@@ -3387,8 +3370,7 @@ local function getModernSpecInfo(specIndex, isInspect, isPet, inspectTarget, sex
     if (not (C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfo)) then
         return nil
     end
-    if ((specIndex ~= nil and isSecretValue(specIndex))
-            or (inspectTarget ~= nil and isSecretValue(inspectTarget))) then
+    if (isSecretValue(specIndex) or isSecretValue(inspectTarget)) then
         return nil
     end
     local ok, specID, name, _, icon, _, _, pointsSpent, _, previewPointsSpent =
@@ -3464,10 +3446,6 @@ local function getModernSpecData(unit, groupIndex)
     end
     if (not isForever and (type(activeSpecID) ~= "number" or activeSpecID <= 0)
             and C_SpecializationInfo.GetInspectSpecialization) then
-        -- SecretWhenUnitIdentityRestricted on Retail AND WoW Forever: the ID can
-        -- be a secret number, so the pcall must cover the numeric comparison as
-        -- well -- `iId > 0` outside it is a boolean test on a secret value and
-        -- throws, which is why the whole read-and-validate now runs protected.
         local iOk, iId = pcall(function()
             local id = C_SpecializationInfo.GetInspectSpecialization(unit)
             if (not isSecretValue(id) and type(id) == "number" and id > 0) then return id end
@@ -3502,10 +3480,6 @@ local function getModernSpecData(unit, groupIndex)
         if (ok and not isSecretValue(id) and type(id) == "number") then classID = id end
     end
     if (isForever and not classID and type(_G.UnitClass) == "function") then
-        -- UnitClass is SecretWhenUnitIdentityRestricted: on a restricted unit the
-        -- class id is a SECRET NUMBER. `type(id) == "number"` passes for that, and
-        -- the secret would then be handed to GetNumSpecializationsForClassID.
-        -- guard the call and the answer.
         local okClass, _, _, unitClassID = pcall(_G.UnitClass, unit)
         if (okClass and not isSecretValue(unitClassID) and type(unitClassID) == "number") then
             classID = unitClassID
@@ -3520,9 +3494,6 @@ local function getModernSpecData(unit, groupIndex)
         end
     end
 
-    -- UnitSex is SecretWhenUnitIdentityRestricted: on a restricted unit the answer
-    -- is a SECRET NUMBER, and it is threaded into the modern spec query. Unknown
-    -- reads as nil, which the query already accepts.
     local sex = nil
     if (type(_G.UnitSex) == "function" and not isSecretValue(unit)) then
         local okSex, unitSex = pcall(_G.UnitSex, unit)
@@ -3728,7 +3699,7 @@ end
 -- second); a silent client returns nil and the caller draws no second line.
 local function readInspectGroupPoints(unit, groupIndex, treeCount)
     if (not (C_SpecializationInfo and C_SpecializationInfo.GetTalentInfo)) then return nil end
-    if (not unit) then return nil end
+    if (isSecretValue(unit) or not unit) then return nil end
 
     local q = {
         specializationIndex = 1,
@@ -3945,6 +3916,9 @@ function lib:GetForeverInspectTalentData(unitorguid)
     return readForeverInspectTalentData()
 end
 
+-- Historical alias names for the same accessor. Other addons and older Extras
+-- builds call these spellings; they are part of the library's public surface,
+-- so they stay even though nothing in this repo calls them today.
 local foreverInspectTalentAccessor = function()
     return readForeverInspectTalentData()
 end
@@ -3957,38 +3931,6 @@ lib.GetForeverTalentTrees = foreverInspectTalentAccessor
 lib.GetForeverInspectTalentTrees = foreverInspectTalentAccessor
 lib.ReadForeverInspectTraits = foreverInspectTalentAccessor
 lib.GetInspectForeverTalentData = foreverInspectTalentAccessor
-
-
-local _mt = nil
-if (isForever and type(getmetatable) == "function") then
-    _mt = getmetatable(lib)
-end
-if (type(_mt) ~= "table" and isForever and type(setmetatable) == "function") then
-    _mt = {}
-    setmetatable(lib, _mt)
-end
-if (type(_mt) ~= "table") then
-    _mt = nil
-end
-if (type(_mt) == "table") then
-    local _prevIndex = _mt.__index
-    _mt.__index = function(t, k)
-        if (type(k) == "string") then
-            local raw = rawget(t, k)
-            if (raw ~= nil) then return raw end
-            local low = string.lower(k)
-            local isMethod = (string.sub(low, 1, 3) == "get" or string.sub(low, 1, 4) == "read"
-                or string.sub(low, 1, 4) == "find" or string.sub(low, 1, 4) == "load")
-            if (isMethod and (string.find(low, "talent", 1, true) or string.find(low, "trait", 1, true))) then
-                return lib.GetForeverInspectTalentData
-            end
-        end
-        if (type(_prevIndex) == "function") then return _prevIndex(t, k) end
-        if (type(_prevIndex) == "table") then return _prevIndex[k] end
-        return nil
-    end
-end
-
 
 ---------------------------------------------------------------------------
 -- Specialization icon
@@ -4144,8 +4086,7 @@ function lib:GetModernSpecializationIcon(specIndex, groupIndex, isInspect, targe
     if (not (isRetail or isForever)) then
         return nil
     end
-    if (not specIndex or isSecretValue(specIndex) or isSecretValue(groupIndex)
-            or (target ~= nil and isSecretValue(target))) then
+    if (isSecretValue(specIndex) or isSecretValue(groupIndex) or isSecretValue(target) or not specIndex) then
         return nil
     end
     groupIndex = groupIndex or 1
@@ -4202,7 +4143,7 @@ function lib:GetModernSpecializationIcon(specIndex, groupIndex, isInspect, targe
             end
             return nil, nil, nil, nil
         end)
-        if (ok and specIcon ~= nil and not isSecretValue(specIcon)) then
+        if (ok and not isSecretValue(specIcon) and type(specIcon) ~= "nil") then
             icon = specIcon
         end
     end
@@ -4345,6 +4286,7 @@ end
 -- Anything that is not a string is treated as "no link", so a shim returning
 -- nil/0/false leaves the slot empty instead of poisoning it.
 local function inventoryItemLink(unit, slot)
+    if (isSecretValue(unit) or type(unit) ~= "string") then return nil end
     local api = _G.GetInventoryItemLink
     if (type(api) ~= "function") then return nil end
     local ok, link = pcall(api, unit, slot)
@@ -4406,6 +4348,11 @@ end
 -- Builds the set of currently referenced unit GUIDs once per eviction sweep,
 -- replacing up to O(N) calls to PlayerGUIDToUnitToken (each scanning 45 unit
 -- tokens) with a single O(45) pass.
+local RAID_TOKENS = {}
+for i = 1, 40 do RAID_TOKENS[i] = "raid" .. i end
+local PARTY_TOKENS = {}
+for i = 1, 4 do PARTY_TOKENS[i] = "party" .. i end
+
 local function buildLiveGUIDSet(currentGuid)
     local live = {}
     if (currentGuid and not isSecretValue(currentGuid)) then
@@ -4426,10 +4373,10 @@ local function buildLiveGUIDSet(currentGuid)
     end
     if (type(IsInGroup) == "function" and IsInGroup()) then
         local isRaid = (type(IsInRaid) == "function" and IsInRaid())
-        local prefix = isRaid and "raid" or "party"
+        local tokens = isRaid and RAID_TOKENS or PARTY_TOKENS
         local n = isRaid and 40 or 4
         for i = 1, n do
-            g = safeUnitGUID(prefix .. i)
+            g = safeUnitGUID(tokens[i])
             if (g) then live[g] = true end
         end
     end
@@ -4563,9 +4510,10 @@ local function isBackgroundScanUnit(unit)
 end
 
 local function cacheUnitData(unit, guid, isRetry)
-    if (not unit or not guid or isSecretValue(guid)) then return end
+    if (type(unit) ~= "string" or isSecretValue(unit) or type(guid) ~= "string" or isSecretValue(guid)) then return end
     local now = uptimeSeconds()
     local data = lib.cache[guid] or {}
+    data._itemMixins = nil
     data.stale = nil
     data.items = data.items or {}
     -- Age stamp for eviction, independent of .time: a record that never
@@ -4591,8 +4539,9 @@ local function cacheUnitData(unit, guid, isRetry)
                         local consts = rawget(_G, "Constants")
                         local sepTbl = type(consts) == "table" and consts.CharacterNameSeparatorConsts or nil
                         local sep = (type(sepTbl) == "table" and type(sepTbl.CHARACTERNAME_SURNAME_SEPARATOR) == "string"
-                            and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR ~= "") and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR or
-                        " "
+                                and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR ~= "") and
+                            sepTbl.CHARACTERNAME_SURNAME_SEPARATOR or
+                            " "
                         if (not isSecretValue(uSecond) and type(uSecond) == "string" and uSecond ~= ""
                                 and not uName:find(sep, 1, true) and not uName:find("-", 1, true)) then
                             data.name = uName .. sep .. uSecond
@@ -4696,7 +4645,7 @@ local function cacheUnitData(unit, guid, isRetry)
             -- hostage; when it does have an item and the link arrives, the
             -- normal branch above stages it.
             local okTex, tex = pcall(getTexture, unit, slot)
-            if (okTex and tex) then
+            if (okTex and type(tex) ~= "nil" and not isSecretValue(tex) and tex) then
                 anyMissingEquipped = true
             end
         end
@@ -4878,7 +4827,16 @@ local function cacheUnitData(unit, guid, isRetry)
             data.activeGroup = GetActiveSpecGroupFor(true)
         end
 
-        -- Achievements (WotLK / Retail)
+        -- Achievements (Retail in practice). GetComparisonAchievementPoints is
+        -- a bare engine global the Mainline achievement UI uses; it is NOT
+        -- documented in the generated docs on any branch. On WoW Forever
+        -- (Camelot) the achievement frame is replaced by Legacy Challenges
+        -- (Blizzard_AchievementUI/Camelot) and points come from
+        -- C_Traits.GetTraitCurrencyForAchievement, so this global is nil there
+        -- and data.achievements simply stays unset -- every read here is
+        -- nil-guarded, and the tooltip row is Retail-gated in main.lua. Classic
+        -- Era / Anniversary have no achievement system at all. Do not "fix"
+        -- Forever by assuming Retail behaviour: it is a different system.
         if (GetComparisonAchievementPoints) then
             local ok, pts = pcall(GetComparisonAchievementPoints)
             if (ok and not isSecretValue(pts) and type(pts) == "number" and pts > 0) then
@@ -5310,7 +5268,6 @@ local isInspectCoolingDown, exceedsLearnedRange, noteInspectRejected
 local probeCanInspect, probeInteractDistance, requestNotifyInspect
 
 function lib:CanInspect(unit)
-    if (not unit) then return false end
     -- OUTER boundary for the whole inspect queue, and the most important single
     -- guard in this file.
     --
@@ -5328,7 +5285,7 @@ function lib:CanInspect(unit)
     -- inspect, which is the correct behaviour when the client will not let us read
     -- the unit at all. pcall cannot help here even where the call would succeed
     -- silently: a refused protected call is not a Lua error the caller can catch.
-    if (isSecretValue(unit)) then return false end
+    if (isSecretValue(unit) or type(unit) ~= "string" or unit == "") then return false end
     -- Both rejection guards live here rather than only at the call sites, so a
     -- newly added caller cannot reintroduce the request spam by forgetting
     -- them. requestInspect re-checks both because DoInspect passes through the
@@ -5464,10 +5421,7 @@ function lib:CanInspect(unit)
     return true
 end
 
-local RAID_TOKENS = {}
-for i = 1, 40 do RAID_TOKENS[i] = "raid" .. i end
-local PARTY_TOKENS = {}
-for i = 1, 4 do PARTY_TOKENS[i] = "party" .. i end
+-- Token tables hoisted above buildLiveGUIDSet
 
 function lib:PlayerGUIDToUnitToken(guid)
     if (not guid or isSecretValue(guid)) then return nil end
@@ -6039,40 +5993,56 @@ end
 -- is NOT IN MIRROR, so the guard covers both and does not depend on the answer:
 -- the stack check catches a synchronous call, and the window catches an event
 -- delivered just after it.
-local probeDepth = 0
-local probeUnit = nil
-local guardUnit = nil -- the unit the open attribution window belongs to
-local guardUntil = 0  -- GetTime() after which the window has expired
-local swallowedVoiceID = nil
-local swallowedSoundKitID = nil
+-- errGuard holds ALL of this section's mutable state in one table instead of
+-- nine file-scope locals: this file is up against Lua 5.1's 200-local chunk
+-- ceiling (see the contract pin), and nine slots buys real headroom elsewhere.
+-- The fields are the old locals under the same names:
+--   probeDepth > 0 while one of OUR engine calls is on the stack, and probeUnit
+--     is the unit that call was about. A refusal that arrives while a probe is
+--     on the stack was caused by that probe, so no name matching is needed.
+--   guardUnit / guardUntil -- the attribution window: a refusal delivered by
+--     event dispatch just AFTER the call returned is charged to guardUnit
+--     until guardUntil (GetTime()-based uptime). UIErrorsFrame consumes
+--     UI_ERROR_MESSAGE through event dispatch (Blizzard_UIErrorsFrame/Classic/
+--     UIErrorsFrame.lua), so the window is what catches the common case; the
+--     stack depth catches a synchronous refusal. One refusal per window.
+--   swallowedVoiceID / swallowedSoundKitID -- the latched sound to mute for an
+--     out-of-range refusal (see noteSuppressedRefusal). Cleared on use and on
+--     the next frame, because the sound is played from the same display path.
+--   familyUnsupported -- one-way latch for the family gate in
+--     installInspectErrorSuppressor: isClassic/isTBC are constants of the
+--     loaded client, so once the gate refuses, retrying can never succeed.
+--     The OTHER refusals (Detours / UIErrorsFrame not present yet) stay
+--     retryable and never set this flag.
+--   WINDOW -- how long a probe's refusal may arrive after the call returned.
+--     Short on purpose: every millisecond past the client's own dispatch is a
+--     millisecond in which an unrelated message could be charged to us.
+--   RANGE_ERROR_NAME / SUPPRESSIBLE_NAMES -- the names a refused inspect is
+--     reported under, matched by the NAME GetGameMessageInfo returns (a
+--     global-string name, never literal English and never a _G.ERR_* lookup:
+--     the mirror carries no GlobalStrings file on any branch). Only
+--     ERR_OUT_OF_RANGE means "too far"; the other two are general refusals
+--     and must not teach a range limit -- see noteSuppressedRefusal.
+-- Whether a given refusal is delivered synchronously or by event dispatch is
+-- NOT IN MIRROR, so the guard covers both and does not depend on the answer.
+local errGuard = {
+    probeDepth = 0,
+    probeUnit = nil,
+    guardUnit = nil,
+    guardUntil = 0,
+    swallowedVoiceID = nil,
+    swallowedSoundKitID = nil,
+    familyUnsupported = false,
+    WINDOW = 0.5,
+    RANGE_ERROR_NAME = "ERR_OUT_OF_RANGE",
+    SUPPRESSIBLE_NAMES = {
+        ERR_UNIT_NOT_FOUND = true,
+        ERR_INVALID_INSPECT_TARGET = true,
+        ERR_OUT_OF_RANGE = true,
+    },
+}
 local inspectErrorAddMessage, inspectPlayVocal, inspectPlayVocalID, inspectGameMessageInfo
 
--- How long a probe's refusal may arrive after the call returned. Short on
--- purpose: it only has to cover this client's own dispatch for the call we just
--- made, and every millisecond past that is a millisecond in which an unrelated
--- message could be charged to us.
-local INSPECT_GUARD_WINDOW = 0.5
-
--- The names a refused inspect is reported under. Matched by the NAME
--- GetGameMessageInfo returns -- never by literal English, and never by a _G.ERR_*
--- lookup: the mirror carries no GlobalStrings file on any branch, so whether
--- those globals exist at all cannot be verified from it.
---
--- ERR_OUT_OF_RANGE is the only one of the three that means "too far". The other
--- two are general refusals (dead, ghosted, shielded, already inspecting, ...) and
--- must not teach a range limit -- see noteSuppressedRefusal.
-local INSPECT_RANGE_ERROR_NAME = "ERR_OUT_OF_RANGE"
-local SUPPRESSIBLE_INSPECT_ERROR_NAMES = {
-    ERR_UNIT_NOT_FOUND = true,
-    ERR_INVALID_INSPECT_TARGET = true,
-    ERR_OUT_OF_RANGE = true,
-}
-
--- name, soundKitID, voiceID -- the three documented returns (errorName is a
--- cstring and non-nilable; the other two are nilable), pcall'd because a message
--- type outside this build's enum layout must not raise inside the client's own
--- message path. `MayReturnNothing = true` is documented, so a nil name is a real
--- outcome and is handled by the caller rather than papered over here.
 local function gameMessageInfo(messageType)
     local getter = inspectGameMessageInfo or _G.GetGameMessageInfo
     if (type(messageType) ~= "number" or type(getter) ~= "function") then
@@ -6085,46 +6055,30 @@ local function gameMessageInfo(messageType)
     return name, soundKitID, voiceID
 end
 
--- True when a name is one a refused inspect is reported under. Locale-proof by
--- construction: Blizzard_Channels/VoiceUtils.lua resolves this same return with
--- `_G[stringId]`, so it is a global-string name, not a sentence.
 local function isInspectRefusalName(name)
-    return (type(name) == "string" and SUPPRESSIBLE_INSPECT_ERROR_NAMES[name] == true) and true or false
+    return (type(name) == "string" and errGuard.SUPPRESSIBLE_NAMES[name] == true) and true or false
 end
 
--- Is the player driving an inspect of their own right now? `/inspect` and the
--- unit menu both go through InspectFrame_Show -> CanInspect(unit, true)
--- (Blizzard_InspectUI/*/Blizzard_InspectUI.lua on every branch), and that message
--- is theirs to see. While the frame is up, the window does not swallow.
 local function playerIsInspecting()
     local insFrame = rawget(_G, "InspectFrame")
     return (insFrame and type(insFrame.IsShown) == "function" and insFrame:IsShown()) and true or false
 end
 
--- Open when either the request is still outstanding or the last probe is still
--- inside its window.
 local function guardWindowOpen()
     if (pendingRefusal ~= nil) then return true end
-    return (guardUnit ~= nil and uptimeSeconds() <= guardUntil) and true or false
+    return (errGuard.guardUnit ~= nil and uptimeSeconds() <= errGuard.guardUntil) and true or false
 end
 
--- Closes the probe window. Called when the window has done its job, so one
--- refusal cannot be charged twice and a stale window cannot eat a later message.
 local function closeGuardWindow()
-    guardUnit, guardUntil = nil, 0
+    errGuard.guardUnit, errGuard.guardUntil = nil, 0
 end
 
--- The unit a swallowed message is charged to, and where the blame came from:
---   fromRequest -- the outstanding-request window is the source
---   fromWindow  -- the probe window is the source
--- A probe on the stack wins when there is one, because that message was caused by
--- the call currently running.
 local function blamedProbe()
-    if (probeUnit) then
-        return probeUnit, nil, false, false
+    if (errGuard.probeUnit) then
+        return errGuard.probeUnit, nil, false, false
     end
-    if (guardUnit ~= nil and uptimeSeconds() <= guardUntil) then
-        return guardUnit, nil, false, true
+    if (errGuard.guardUnit ~= nil and uptimeSeconds() <= errGuard.guardUntil) then
+        return errGuard.guardUnit, nil, false, true
     end
     if (pendingRefusal) then
         return pendingRefusal.unit, pendingRefusal.yards, true, false
@@ -6132,18 +6086,10 @@ local function blamedProbe()
     return nil, nil, false, false
 end
 
--- Arms the probe window. Every probe calls this once its engine call has
--- returned; the window is what catches a refusal delivered by event dispatch just
--- after that call.
 local function armGuardWindow(unit)
-    guardUnit, guardUntil = unit, uptimeSeconds() + INSPECT_GUARD_WINDOW
+    errGuard.guardUnit, errGuard.guardUntil = unit, uptimeSeconds() + errGuard.WINDOW
 end
 
--- Charges a swallowed refusal to its unit and lets the existing memories do the
--- work: the per-guid cooldown always; the state-based out-of-range mark and the
--- learned ceiling ONLY for a range refusal. Runs inside the client's error path,
--- so it must not be able to raise: everything it touches is a local, a guarded
--- read, or a function this file owns.
 local function noteSuppressedRefusal(messageType, name)
     local stats = lib.inspectStats
     if (stats) then
@@ -6153,25 +6099,18 @@ local function noteSuppressedRefusal(messageType, name)
     if (name == nil) then
         name = resolvedName
     end
-    -- OPERATOR RULE: only the OUT-OF-RANGE refusal has its sound muted.
-    -- On Classic Era the client kept spamming "out of range", which was noise
-    -- from our background inspect probes. A refusal that is not about distance
-    -- stays audible so the player is notified.
-    if (name == INSPECT_RANGE_ERROR_NAME) then
+    if (name == errGuard.RANGE_ERROR_NAME) then
         if (voiceID ~= nil) then
-            swallowedVoiceID, swallowedSoundKitID = voiceID, nil
+            errGuard.swallowedVoiceID, errGuard.swallowedSoundKitID = voiceID, nil
         else
-            swallowedSoundKitID, swallowedVoiceID = soundKitID, nil
+            errGuard.swallowedSoundKitID, errGuard.swallowedVoiceID = soundKitID, nil
         end
     else
-        swallowedVoiceID, swallowedSoundKitID = nil, nil
+        errGuard.swallowedVoiceID, errGuard.swallowedSoundKitID = nil, nil
     end
-    -- The sound is played from the same TryDisplayMessage that displayed the
-    -- message, so a latch still set a frame later belongs to nothing. Clear it on
-    -- the next frame as well as on use.
     if (type(C_Timer) == "table" and type(C_Timer.After) == "function") then
         C_Timer.After(0, function()
-            swallowedVoiceID, swallowedSoundKitID = nil, nil
+            errGuard.swallowedVoiceID, errGuard.swallowedSoundKitID = nil, nil
         end)
     end
 
@@ -6180,55 +6119,29 @@ local function noteSuppressedRefusal(messageType, name)
         if (yards == nil) then
             yards = inspectDistance(unit)
         end
-        if (name == INSPECT_RANGE_ERROR_NAME) then
-            -- A range refusal: mark the unit out of range and tighten this
-            -- family's ceiling to the distance it was refused at.
+        if (name == errGuard.RANGE_ERROR_NAME) then
             noteInspectRejected(unit, yards, "range")
-            -- Known-refused: release the pending slot now rather than letting the
-            -- 3s watchdog do it, and keep the pacing throttle so the tick cannot
-            -- immediately spend another probe on a different far unit.
             nextInspectTime = uptimeSeconds() + INSPECT_DELAY
         else
-            -- A general refusal, or a message this client did not resolve a name
-            -- for. Apply the per-unit cooldown, but teach NOTHING: passing `yards`
-            -- here would tighten the learned ceiling to wherever the unit
-            -- happened to stand, so a non-range refusal at 5yd would block every
-            -- unit at 5yd and beyond for the rest of the session. Same reasoning
-            -- as the two existing non-range call sites in requestInspectImpl.
             noteInspectRejected(unit, nil)
         end
     end
     if (fromRequest) then
-        -- The request itself was answered; the outstanding attribution is done.
         pendingRefusal = nil
     end
     if (fromWindow) then
-        -- One refusal per window.
         closeGuardWindow()
     end
 end
 
--- UIErrorsFrame:AddMessage is called in three shapes on the classic branches
--- (Blizzard_UIErrorsFrame/Classic/UIErrorsFrame.lua):
---   :14  SYSMSG            self:AddMessage(message, r, g, b, 1.0)              4 varargs, no message id
---   :140 UI_ERROR_MESSAGE  self:AddMessage(message, r, g, b, 1.0, messageType)  5 varargs
---   :154 external/system   self:AddMessage(message, r, g, b, 1.0, LE_GAME_ERR_SYSTEM)
--- so "was a message id passed" (5 varargs) is what separates a real UI error from
--- a system message; the id itself is the last argument.
 local function inspectErrorSink(self, message, ...)
     local argc = select("#", ...)
     local messageType = (argc >= 5) and select(5, ...) or nil
-    if (probeDepth > 0) then
-        -- Our own call is on the stack: whatever appears here was caused by it,
-        -- so no matching is needed.
+    if (errGuard.probeDepth > 0) then
         noteSuppressedRefusal(messageType, nil)
         return nil
     end
     if (messageType ~= nil and guardWindowOpen() and not playerIsInspecting()) then
-        -- Event-delivered path: a real UI error, inside an open window, and not a
-        -- message the player asked for. Matched by name; when this client resolves
-        -- no name at all, the window itself is the evidence, because the window is
-        -- only open around our own call.
         local name = gameMessageInfo(messageType)
         if (isInspectRefusalName(name) or name == nil) then
             noteSuppressedRefusal(messageType, name)
@@ -6242,16 +6155,13 @@ local function inspectErrorSink(self, message, ...)
 end
 
 local function inspectVoiceSink(voiceID, ...)
-    if (swallowedVoiceID ~= nil and voiceID == swallowedVoiceID) then
-        swallowedVoiceID = nil
+    if (errGuard.swallowedVoiceID ~= nil and voiceID == errGuard.swallowedVoiceID) then
+        errGuard.swallowedVoiceID = nil
         if (lib.inspectStats) then
             lib.inspectStats.suppressedVoice = (lib.inspectStats.suppressedVoice or 0) + 1
         end
         return nil
     end
-    -- Whichever entry point the call arrived through, both are the same function
-    -- underneath (Blizzard_DeprecatedSoundScript aliases one to the other), so
-    -- calling either original is correct.
     if (inspectPlayVocal) then
         return inspectPlayVocal(voiceID, ...)
     end
@@ -6263,29 +6173,20 @@ end
 
 local function inspectGameMessageInfoSink(messageType, ...)
     local errorName, soundKitID, voiceID = inspectGameMessageInfo(messageType, ...)
-    if (swallowedSoundKitID == nil or soundKitID == nil
-            or soundKitID ~= swallowedSoundKitID) then
+    if (errGuard.swallowedSoundKitID == nil or soundKitID == nil
+            or soundKitID ~= errGuard.swallowedSoundKitID) then
         return errorName, soundKitID, voiceID
     end
-    swallowedSoundKitID = nil
+    errGuard.swallowedSoundKitID = nil
     if (lib.inspectStats) then
         lib.inspectStats.suppressedSound = (lib.inspectStats.suppressedSound or 0) + 1
     end
-    -- No sound kit: the client plays nothing for this message.
     return errorName, nil, voiceID
 end
 
--- One-way latch for the family gate below. That gate is a constant of the
--- loaded client -- isClassic/isTBC are fixed at load -- so once it has refused,
--- retrying the installer from every probe can never change the answer. The
--- OTHER refusal reasons (Detours / UIErrorsFrame not present yet) stay retryable:
--- a client that creates them later must still get the guard. This flag is set
--- ONLY by the family gate, never by those transient conditions.
-local suppressorFamilyUnsupported = false
-
 local function installInspectErrorSuppressor()
     if (lib.inspectSuppressorInstalled) then return true end
-    if (suppressorFamilyUnsupported) then return false end
+    if (errGuard.familyUnsupported) then return false end
     -- CLASSIC ERA AND TBC ANNIVERSARY -- WOW_PROJECT_CLASSIC (2), the
     -- `classicEra` family key, and the TBC Anniversary project matched by
     -- `isTBC` (the `tbc` family key).
@@ -6299,7 +6200,7 @@ local function installInspectErrorSuppressor()
     -- can show. If another client build shows the same refusal-as-message
     -- behaviour, this is the single condition to widen.
     if (not (isClassic or isTBC)) then
-        suppressorFamilyUnsupported = true
+        errGuard.familyUnsupported = true
         return false
     end
     if (type(Detours) ~= "table" or type(Detours.DetourHook) ~= "function") then return false end
@@ -6347,20 +6248,18 @@ pcall(installInspectErrorSuppressor)
 -- while a family-gate refusal is latched one-way (see above).
 probeCanInspect = function(unit)
     if (not unit or isSecretValue(unit)) then return false, false end
-    if (not lib.inspectSuppressorInstalled and not suppressorFamilyUnsupported) then
+    if (not lib.inspectSuppressorInstalled and not errGuard.familyUnsupported) then
         pcall(installInspectErrorSuppressor)
     end
     local api = _G.CanInspect
     if (type(api) ~= "function") then return nil, nil end
-    local prevUnit = probeUnit
-    probeDepth = probeDepth + 1
-    probeUnit = unit
-    swallowedVoiceID, swallowedSoundKitID = nil, nil
+    local prevUnit = errGuard.probeUnit
+    errGuard.probeDepth = errGuard.probeDepth + 1
+    errGuard.probeUnit = unit
+    errGuard.swallowedVoiceID, errGuard.swallowedSoundKitID = nil, nil
     local ok, allowed = pcall(api, unit)
-    probeDepth = probeDepth - 1
-    probeUnit = prevUnit
-    -- The window has a reader only where the sink was actually detoured. On
-    -- the other three clients it would be a dead store on every probe.
+    errGuard.probeDepth = errGuard.probeDepth - 1
+    errGuard.probeUnit = prevUnit
     if (lib.inspectSuppressorInstalled) then armGuardWindow(unit) end
     if (not ok) then return false, false end
     if (isSecretValue(allowed)) then return true, true end
@@ -6369,18 +6268,18 @@ end
 
 probeInteractDistance = function(unit)
     if (not unit or isSecretValue(unit)) then return nil end
-    if (not lib.inspectSuppressorInstalled and not suppressorFamilyUnsupported) then
+    if (not lib.inspectSuppressorInstalled and not errGuard.familyUnsupported) then
         pcall(installInspectErrorSuppressor)
     end
     local api = _G.CheckInteractDistance
     if (type(api) ~= "function") then return nil end
-    local prevUnit = probeUnit
-    probeDepth = probeDepth + 1
-    probeUnit = unit
-    swallowedVoiceID, swallowedSoundKitID = nil, nil
+    local prevUnit = errGuard.probeUnit
+    errGuard.probeDepth = errGuard.probeDepth + 1
+    errGuard.probeUnit = unit
+    errGuard.swallowedVoiceID, errGuard.swallowedSoundKitID = nil, nil
     local ok, allowed = pcall(api, unit, INSPECT_INTERACT_DISTANCE_INDEX)
-    probeDepth = probeDepth - 1
-    probeUnit = prevUnit
+    errGuard.probeDepth = errGuard.probeDepth - 1
+    errGuard.probeUnit = prevUnit
     if (lib.inspectSuppressorInstalled) then armGuardWindow(unit) end
     if (not ok) then return nil end
     if (isSecretValue(allowed)) then return true end
@@ -6389,22 +6288,19 @@ end
 
 requestNotifyInspect = function(unit)
     if (not unit or isSecretValue(unit)) then return false, nil end
-    if (not lib.inspectSuppressorInstalled and not suppressorFamilyUnsupported) then
+    if (not lib.inspectSuppressorInstalled and not errGuard.familyUnsupported) then
         pcall(installInspectErrorSuppressor)
     end
     local api = _G.NotifyInspect
     if (type(api) ~= "function") then return false, nil end
-    -- Attribution for a refusal of this request. Cleared when the request is
-    -- answered (INSPECT_READY for that GUID), when a refusal is recorded against
-    -- it, or by the watchdog -- never left standing.
     pendingRefusal = { unit = unit, yards = inspectDistance(unit) }
-    local prevUnit = probeUnit
-    probeDepth = probeDepth + 1
-    probeUnit = unit
-    swallowedVoiceID, swallowedSoundKitID = nil, nil
+    local prevUnit = errGuard.probeUnit
+    errGuard.probeDepth = errGuard.probeDepth + 1
+    errGuard.probeUnit = unit
+    errGuard.swallowedVoiceID, errGuard.swallowedSoundKitID = nil, nil
     local ok, err = pcall(api, unit)
-    probeDepth = probeDepth - 1
-    probeUnit = prevUnit
+    errGuard.probeDepth = errGuard.probeDepth - 1
+    errGuard.probeUnit = prevUnit
     if (lib.inspectSuppressorInstalled) then armGuardWindow(unit) end
     if (not ok) then
         pendingRefusal = nil
@@ -6555,7 +6451,8 @@ local function doInspectInternal(unitorguid, gateAlreadyChecked)
             inspectPendingGUID = nil
             inspectPendingSince = 0
             pendingRefusal = nil
-        elseif (inspectPendingUnit == "mouseover" and inspectPendingGUID and not safeEquals(guid, inspectPendingGUID)) then
+        elseif (unit == "mouseover" and inspectPendingUnit == "mouseover"
+                and inspectPendingGUID and not safeEquals(guid, inspectPendingGUID)) then
             inspectPendingUnit = nil
             inspectPendingGUID = nil
             inspectPendingSince = 0
@@ -6755,10 +6652,10 @@ local function inspectQueueTickImpl()
             for k = #b, 1, -1 do b[k] = nil end
         end
         local isRaid = (type(IsInRaid) == "function" and IsInRaid())
-        local prefix = isRaid and "raid" or "party"
+        local tokens = isRaid and RAID_TOKENS or PARTY_TOKENS
         local count = isRaid and 40 or 4
         for i = 1, count do
-            local u = prefix .. i
+            local u = tokens[i]
             if (safeUnitExists(u)) then
                 local guid = safeUnitGUID(u)
                 if (guid and not isSecretValue(guid) and not safeEquals(guid, selfGUID)
@@ -6898,6 +6795,12 @@ local SCAN_SLICE_LIMIT = 20
 local function tryScanPlate(plate, selfGUID)
     local unit
     if (type(plate) == "table") then
+        if (type(plate.IsForbidden) == "function") then
+            local okF, forb = pcall(plate.IsForbidden, plate)
+            if (not okF or isSecretValue(forb) or forb == true) then
+                return false
+            end
+        end
         if (type(plate.GetUnit) == "function") then
             local gok, res = pcall(plate.GetUnit, plate)
             if (gok) then unit = res end
@@ -6905,9 +6808,11 @@ local function tryScanPlate(plate, selfGUID)
             unit = plate.unit
         elseif (type(plate.unitToken) == "string") then
             unit = plate.unitToken
+        elseif (type(plate.namePlateUnitToken) == "string") then
+            unit = plate.namePlateUnitToken
         end
     end
-    if (type(unit) == "string" and safeUnitExists(unit)
+    if (type(unit) == "string" and not isSecretValue(unit) and safeUnitExists(unit)
             and safeUnitIsPlayer(unit) and (not safeUnitIsUnit(unit, "player"))) then
         local guid = safeUnitGUID(unit)
         if (guid and not safeEquals(guid, selfGUID)) then
@@ -6999,7 +6904,9 @@ local function scanNearbySlice(remaining)
     local nowSlice = uptimeSeconds()
     if (lastInteractiveInspectTime > 0 and (nowSlice - lastInteractiveInspectTime) < HOVER_GRACE_WINDOW) then return end
     if (inspectPendingUnit == "mouseover" or hasQueuedActiveMouseover() or #queue >= 15) then return end
-    local ok, plates = pcall(_G.GetNamePlates)
+    local getPlates = (_G.C_NamePlate and _G.C_NamePlate.GetNamePlates) or _G.GetNamePlates
+    if (type(getPlates) ~= "function") then return end
+    local ok, plates = pcall(getPlates)
     if (not ok or type(plates) ~= "table") then return end
     local totalPlates = #plates
     if (totalPlates == 0) then return end
@@ -7045,7 +6952,11 @@ local function scanNearby()
         end
         return
     end
-    local ok, plates = pcall(_G.GetNamePlates)
+    local getPlates = (_G.C_NamePlate and _G.C_NamePlate.GetNamePlates) or _G.GetNamePlates
+    local ok, plates = false, nil
+    if (type(getPlates) == "function") then
+        ok, plates = pcall(getPlates)
+    end
     if (not ok or type(plates) ~= "table") then
         if (scanFallbackUnits()) then
             if (lib.inspectStats) then
@@ -7307,7 +7218,7 @@ function lib:PruneAndTrimRecentTable(recentTable, maxEntries, maxAgeSeconds)
     for k, rec in pairs(recentTable) do
         local valid = (type(k) == "string" and not isSecretValue(k) and k:find("^Player%-") ~= nil
             and type(rec) == "table" and not isSecretValue(rec)
-            and type(rec.t) == "number" and rec.t > 0 and not isSecretValue(rec.t)
+            and type(rec.t) == "number" and not isSecretValue(rec.t) and rec.t > 0
             and type(rec.i) == "table" and not isSecretValue(rec.i))
         if (valid and epNow and (epNow - rec.t) > maxAge) then
             valid = false
@@ -7434,6 +7345,22 @@ function lib:GetInventoryItemMixin(unitorguid, slot)
     else
         local cached = lib.cache[guid]
         link = cached and cached.items and cached.items[slot]
+        if (link and cached) then
+            local mixins = cached._itemMixins
+            if (mixins and mixins[slot]) then
+                return mixins[slot]
+            end
+            local w = createItemWrapper(link)
+            if (w) then
+                if (not mixins) then
+                    mixins = {}
+                    cached._itemMixins = mixins
+                end
+                mixins[slot] = w
+            end
+            return w
+        end
+        return nil
     end
     if (link) then
         return createItemWrapper(link)
@@ -7565,7 +7492,7 @@ function lib:GetSpecializationName(class, specIndex, localized)
 end
 
 function lib:GetSpecializationIcon(class, specIndex)
-    if (not class or not specIndex) then return nil end
+    if (isSecretValue(class) or isSecretValue(specIndex) or not class or not specIndex) then return nil end
     if (_G.GetSpecializationInfoForClassID) then
         local classID = CLASS_IDS[class]
         if (classID) then
