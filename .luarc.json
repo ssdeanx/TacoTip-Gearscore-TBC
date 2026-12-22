@@ -224,7 +224,8 @@
         "clearGearScoreMemo",
         "midX",
         "Core",
-        "rankDB"
+        "rankDB",
+        "isSecretValue"
     ],
     "Lua.runtime.builtin": {
         "basic": "disable",

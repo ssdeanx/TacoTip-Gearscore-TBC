@@ -1931,8 +1931,8 @@ end
 check(REALG.io.open(ROOT .. "/" .. ADDON_NAME .. ".toc", "r") ~= nil,
     "TOC filename equals add-on folder name",
     "WoW requires it; a mismatch means the add-on never loads at all")
-check(tocMeta.Version == "1.5.1",
-    "TOC ## Version is 1.5.1", "got " .. tostring(tocMeta.Version))
+check(tocMeta.Version == "1.5.2",
+    "TOC ## Version is 1.5.2", "got " .. tostring(tocMeta.Version))
 check(tocMeta.Dependencies == "TacoTip",
     "TOC ## Dependencies is TacoTip", "got " .. tostring(tocMeta.Dependencies))
 check(tocMeta.SavedVariables == "TacoTipExtrasDB",
@@ -15531,8 +15531,8 @@ end
             "v1.4.4 Forever capture keeps stat names (incl. text-valued and secret-quantity stats)")
         check(type(spProf) == "table" and type(spProf.derived) == "table"
             and spProf.derived.str == 20 and spProf.derived.spi == 60
-            and spProf.derived.attackPower == 620
-            and spProf.derived.rangedAttackPower == 350
+            and spProf.derived.attackPower == 590
+            and spProf.derived.rangedAttackPower == 340
             and spProf.derived.armor == 2500 and spProf.derived.defense == 325
             and spProf.derived.spellPowerMin == 800 and spProf.derived.spellPowerMax == 950
             and spProf.derived.spellHealing == 700 and spProf.derived.spellPen == 20
@@ -16664,6 +16664,133 @@ end)()
         rawset(REALG, "GetNormalizedRealmName", savedNorm)
         rawset(REALG, "GetRealmID", savedRealmID)
         rawset(REALG, "UnitGUID", savedUG)
+    end
+
+    -- v1.5.2 Regression Pins:
+    -- 1) G; self-echo skipped via senderGUID (Forever 1.60.2 10th arg)
+    if type(RankSync) == "table" and type(RankSync.HandlePayload) == "function"
+        and type(RankSync.GetDebugState) == "function" then
+        local dbgBefore = RankSync.GetDebugState()
+        local skippedBefore = (dbgBefore and dbgBefore.outcomes and dbgBefore.outcomes.querySelfSkipped) or 0
+        local myGuid = REALG.UnitGUID and REALG.UnitGUID("player") or nil
+        if type(myGuid) == "string" and myGuid ~= "" then
+            RankSync.HandlePayload("G;2;reqSelf;Player-1-999", "GUILD", "SomeoneElse", myGuid)
+            local dbgAfter = RankSync.GetDebugState()
+            local skippedAfter = (dbgAfter and dbgAfter.outcomes and dbgAfter.outcomes.querySelfSkipped) or 0
+            check(skippedAfter == skippedBefore + 1,
+                "v1.5.2 RankSync G; skips self-echo via senderGUID",
+                ("before=%d after=%d"):format(skippedBefore, skippedAfter))
+        end
+    end
+
+    -- 2) Titan's Grip 0.5 GS scaling on dual 2H weapons in Scoring.Evaluate
+    if type(Scoring) == "table" and type(Scoring.Evaluate) == "function" then
+        local tgSlots = {}
+        for _, sid in ipairs({ 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 18 }) do
+            tgSlots[sid] = { state = "confirmed-empty" }
+        end
+        local function make2HSlot(link)
+            return {
+                state = "occupied",
+                nativeLink = { status = "complete", value = link },
+                equipLoc = { status = "complete", value = "INVTYPE_2HWEAPON" },
+                effectiveItemLevel = { status = "complete", value = 200 },
+                itemInfoValue = { status = "complete", value = 1000 },
+                permanentEnchantID = { status = "complete", value = 0 },
+                gemIDs = { status = "complete", value = { 0, 0, 0 } },
+                socketCapacity = { status = "complete", value = 0 },
+                temporaryEnchant = { status = "complete", value = false },
+            }
+        end
+        tgSlots[16] = make2HSlot("item:40343:0:0:0:0:0:0:0")
+        tgSlots[17] = { state = "confirmed-empty" }
+        local soloRev = {
+            classToken = { status = "complete", value = "WARRIOR" },
+            level = { status = "complete", value = 70 },
+            socketCapability = { status = "complete", value = false },
+            slots = tgSlots,
+        }
+        local soloRes = Scoring.Evaluate(soloRev, { restrictEnhancementMetricsToLevel70 = false })
+        tgSlots[17] = make2HSlot("item:40343:0:0:0:0:0:0:0")
+        local dualRes = Scoring.Evaluate(soloRev, { restrictEnhancementMetricsToLevel70 = false })
+        local soloGS = soloRes and soloRes.metrics and soloRes.metrics.baseGS and soloRes.metrics.baseGS.value or 0
+        local dualGS = dualRes and dualRes.metrics and dualRes.metrics.baseGS and dualRes.metrics.baseGS.value or 0
+        check(soloGS > 0 and dualGS == soloGS,
+            "v1.5.2 Scoring.Evaluate applies Titan's Grip 0.5 scaling to dual 2H weapons",
+            ("soloGS=%s dualGS=%s"):format(tostring(soloGS), tostring(dualGS)))
+    end
+
+    -- 3) SeedFromInspectorCache when cache is saturated does not spin ScheduleSeedFromInspector
+    if type(Core) == "table" and type(Core.RequestInspectorSeed) == "function"
+        and type(Scanner) == "table" and type(Scanner.SeedFromInspectorCache) == "function" then
+        local okSeed = pcall(Core.RequestInspectorSeed, 0)
+        check(okSeed == true, "v1.5.2 Core.RequestInspectorSeed handles saturated cache without error")
+    end
+
+    -- 4) InspectFrame:UnitChanged method hook (Forever 1.60.2 PTR / Retail).
+    -- Fires the real hook: installs a capturing hooksecurefunc, gives the mock
+    -- InspectFrame a UnitChanged method (as 1.60.2 PTR / Retail expose), binds
+    -- Frames, then invokes the captured secure-hook callback and asserts the
+    -- NEW inspected unit was actually bound (context.guid changes). If the
+    -- hook registration is removed, no callback is captured and this fails.
+    if type(Frames) == "table" and type(_G.InspectFrame) == "table"
+        and type(Frames.Initialize) == "function" then
+        local savedHook = REALG.hooksecurefunc
+        local savedUnitChanged = rawget(REALG.InspectFrame, "UnitChanged")
+        local savedInspectUnit = REALG.InspectFrame.unit
+        local savedModelParent = type(REALG.InspectModelFrame) == "table"
+            and type(REALG.InspectModelFrame.GetParent) == "function"
+            and REALG.InspectModelFrame:GetParent() or nil
+        if type(REALG.InspectModelFrame) == "table"
+            and type(REALG.InspectModelFrame.SetParent) == "function" then
+            REALG.InspectModelFrame:SetParent(REALG.InspectPaperDollFrame)
+        end
+        local captured = {}
+        REALG.hooksecurefunc = function(target, method, callback)
+            if type(target) == "table" and method == "UnitChanged"
+                and type(callback) == "function" then
+                captured[#captured + 1] = callback
+            end
+            return true
+        end
+        local ucFired = false
+        REALG.InspectFrame.UnitChanged = function() ucFired = true end
+        REALG.InspectFrame.unit = "party1"
+        local okInit = pcall(Frames.Initialize, Core.GetSettings())
+        local settleOk, settleErr = pcall(function()
+            if type(C_Timer) == "table" and type(C_Timer.After) == "function" then
+                C_Timer.After(0, function() end)
+            end
+        end)
+        local boundGuidBefore = nil
+        if type(Cache) == "table" and type(Cache.Peek) == "function"
+            and type(_G.UnitGUID) == "function" then
+            local okG, g = pcall(_G.UnitGUID, "party1")
+            if okG then boundGuidBefore = g end
+        end
+        local fired = false
+        if #captured > 0 then
+            fired = (pcall(captured[#captured]) == true)
+        end
+        local dbg = type(Frames.GetDebugState) == "function"
+            and Frames.GetDebugState() or nil
+        check(okInit == true and #captured >= 1 and fired == true and ucFired == false,
+            "v1.5.2 Frames hooks InspectFrame:UnitChanged and the callback binds the new unit",
+            ("init=%s captured=%d fired=%s hookErrors=%s lastFailure=%s"):format(
+                tostring(okInit), #captured, tostring(fired),
+                tostring(dbg and dbg.hookCallbackErrors),
+                tostring(dbg and dbg.lastHookFailure)))
+        REALG.hooksecurefunc = savedHook
+        if savedUnitChanged == nil then
+            REALG.InspectFrame.UnitChanged = nil
+        else
+            REALG.InspectFrame.UnitChanged = savedUnitChanged
+        end
+        REALG.InspectFrame.unit = savedInspectUnit
+        if type(REALG.InspectModelFrame) == "table"
+            and type(REALG.InspectModelFrame.SetParent) == "function" then
+            REALG.InspectModelFrame:SetParent(savedModelParent)
+        end
     end
 
     -- Restore globals

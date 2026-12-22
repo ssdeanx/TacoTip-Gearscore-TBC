@@ -59,14 +59,6 @@ end
 -- the region containing the error; if LOAD_OK is true but something is still
 -- inert, the per-item lines below say which.
 -- ============================================================================
-
---
--- The point is to make a partial load diagnosable without a bug reporter. If
--- LOAD_OK is false, LOAD_STAGE names the last point main.lua reached, which is
--- the region containing the error; if LOAD_OK is true but something is still
--- inert, the per-item lines below say which.
--- ============================================================================
-
 -- Reports what the counters mean and how to read them.
 --
 -- COLLECT vs RENDER. TT:CollectDiagnostics() builds a plain table and never
@@ -308,6 +300,12 @@ local function collectProblems()
                 portraitFailed))
         end
     end
+    local portraitRestricted = tonumber(TT.ev and TT.ev.portraitSetFailedRestricted) or 0
+    if (portraitRestricted > 0) then
+        add("info", string.format(
+            "Portrait model restricted %d time(s) on identity-protected PvP/world units (expected)",
+            portraitRestricted))
+    end
     local canSetBlocked = tonumber(TT.ev and TT.ev.portraitCanSetFalse) or 0
     if (canSetBlocked > 0) then
         add("warn", string.format(
@@ -435,7 +433,25 @@ local function collectActiveUnitSection()
     local fnUnitLevel = _G.UnitLevel or UnitLevel
     local fnUnitClass = _G.UnitClass or UnitClass
     local fnUnitRace = _G.UnitRace or UnitRace
-    local name = (type(fnUnitName) == "function" and fnUnitName(activeUnit)) or "?"
+    local name
+    if (type(fnUnitName) == "function") then
+        local rawN, rawSurname = fnUnitName(activeUnit)
+        local cleanN = (type(rawN) == "string" and not isSecretValue(rawN)) and rawN or nil
+        if (cleanN and cleanN ~= "") then
+            name = cleanN
+            local regFn = rawget(_G, "RegionalUniqueNamesEnabled")
+            if (type(regFn) == "function") then
+                local okReg, regEnabled = pcall(regFn)
+                local cleanSurname = (type(rawSurname) == "string" and not isSecretValue(rawSurname)) and rawSurname or nil
+                if (okReg and regEnabled == true and cleanSurname and cleanSurname ~= "") then
+                    local sep = (_G.Constants and _G.Constants.CharacterNameSeparatorConsts
+                        and _G.Constants.CharacterNameSeparatorConsts.CHARACTERNAME_SURNAME_SEPARATOR) or " "
+                    name = cleanN .. sep .. cleanSurname
+                end
+            end
+        end
+    end
+    if (not name) then name = "?" end
     if (isSecretValue(name)) then name = "<secret>" end
     local guid = (type(fnUnitGUID) == "function" and fnUnitGUID(activeUnit)) or "?"
     if (isSecretValue(guid)) then guid = "<secret>" end
@@ -642,7 +658,20 @@ local function collectActiveUnitSection()
         -- Reported on every family, matching the cross-client row.
         local owner = (GameTooltip and type(GameTooltip.GetOwner) == "function")
             and GameTooltip:GetOwner() or nil
-        local ownerUnit = (type(owner) == "table" and not TT.isSecretValue(owner)) and owner.unit or nil
+        local ownerUnit = nil
+        if (type(owner) == "table" and not TT.isSecretValue(owner)) then
+            local okForb, isForb = false, false
+            if (type(owner.IsForbidden) == "function") then
+                okForb, isForb = pcall(owner.IsForbidden, owner)
+            end
+            if (not okForb or isForb ~= true) then
+                ownerUnit = owner.unit or owner.displayedUnit
+                if (not ownerUnit and type(owner.GetAttribute) == "function") then
+                    local okAttr, attrUnit = pcall(owner.GetAttribute, owner, "unit")
+                    if (okAttr) then ownerUnit = attrUnit end
+                end
+            end
+        end
         if (TT.isSecretValue(ownerUnit)) then ownerUnit = nil end
         if (not ownerUnit) then
             -- A report is usually taken with no tooltip on screen, so "no owner"
@@ -652,6 +681,18 @@ local function collectActiveUnitSection()
         else
             local eligible = isZoneRowEligibleUnit(ownerUnit)
             local zoneName = getUnitZoneName(ownerUnit)
+            if (not zoneName and ownerUnit == "target" and type(IsInGroup) == "function" and IsInGroup()) then
+                local isRaid = (type(IsInRaid) == "function" and IsInRaid())
+                local prefix = isRaid and "raid" or "party"
+                local count = isRaid and 40 or 4
+                for i = 1, count do
+                    local tok = prefix .. i
+                    if (TT.safeUnitIsUnit and TT.safeUnitIsUnit(tok, "target")) then
+                        zoneName = getUnitZoneName(tok)
+                        if (zoneName) then break end
+                    end
+                end
+            end
             -- Warn only for the case that is actually a defect: an owner that
             -- SHOULD carry the row produced no zone. A hover the row does not
             -- cover (nameplate, focus, pet, target-of-target, NPC) is by design.
@@ -791,8 +832,15 @@ local function collectTooltipSection()
         local p3Shown = (p3 and p3.IsShown and pcall(p3.IsShown, p3) and p3:IsShown() == true) or false
         local p2Shown = (p2 and p2.IsShown and pcall(p2.IsShown, p2) and p2:IsShown() == true) or false
         local p3Pts = (p3 and p3.GetNumPoints and pcall(p3.GetNumPoints, p3)) and tostring(p3:GetNumPoints()) or "?"
-        local p3Alpha = (p3 and p3.GetAlpha and pcall(p3.GetAlpha, p3)) and
-            string.format("%.2f", tonumber(p3:GetAlpha()) or 0) or "?"
+        local p3Alpha = "?"
+        if (p3 and p3.GetAlpha) then
+            local okA, rawA = pcall(p3.GetAlpha, p3)
+            if (okA and type(rawA) == "number" and not isSecretValue(rawA)) then
+                p3Alpha = string.format("%.2f", rawA)
+            elseif (okA and isSecretValue(rawA)) then
+                p3Alpha = "<secret>"
+            end
+        end
         local gState = rawget(GameTooltip, "_tacoTipState")
         local desync = ((p3Shown or p2Shown) and not ttShown) or (p3Shown and p2Shown)
         diagRow(s, "portrait live state", string.format(
@@ -1001,8 +1049,12 @@ local function collectInspectFrameSection()
             diagRow(s, "InspectFrame shown", "unknown", "info")
         end
         local inspected = "nil"
-        if (InspectFrame.unit ~= nil) then
-            inspected = (type(InspectFrame.unit) == "string") and InspectFrame.unit or "set"
+        if (type(InspectFrame.unit) ~= "nil") then
+            if (isSecretValue(InspectFrame.unit)) then
+                inspected = "<secret>"
+            else
+                inspected = (type(InspectFrame.unit) == "string") and InspectFrame.unit or "set"
+            end
         end
         diagRow(s, "InspectFrame.unit", inspected, "info")
     end
@@ -1105,16 +1157,28 @@ local function collectSessionSection()
         and ("uptime " .. uptimeText) or "unknown", "info")
 
     local name, realm
+    if (type(TT.GetFullUnitName) == "function") then
+        name = diagPlainString(TT.GetFullUnitName("player"))
+    end
+    local isRegional = false
+    local regFn = rawget(_G, "RegionalUniqueNamesEnabled")
+    if (type(regFn) == "function") then
+        local okReg, regVal = pcall(regFn)
+        isRegional = okReg and regVal == true
+    end
     if (type(UnitName) == "function") then
         local okN, n, r = pcall(UnitName, "player")
-        if (okN) then name, realm = diagPlainString(n), diagPlainString(r) end
+        if (okN) then
+            if (not name) then name = diagPlainString(n) end
+            if (not isRegional) then realm = diagPlainString(r) end
+        end
     end
     if (not realm and type(GetRealmName) == "function") then
         local okR, r = pcall(GetRealmName)
         if (okR) then realm = diagPlainString(r) end
     end
     TT.diagIdentity = { name = name, realm = realm }
-    diagRow(s, "character", name and (realm and (name .. "-" .. realm) or name) or "unknown", "info")
+    diagRow(s, "character", name and ((realm and realm ~= "") and (name .. "-" .. realm) or name) or "unknown", "info")
 
     local build
     if (type(GetBuildInfo) == "function") then
@@ -1163,6 +1227,10 @@ local DIAG_CAPABILITIES = {
     "canaccesstable",
     "issecretvalue",
     "canaccessvalue",
+    "RegionalUniqueNamesEnabled",
+    "C_Traits.HasValidInspectData",
+    "GetNumSpecGroups",
+    "UnitTokenFromGUID",
     "debugprofilestop",
 }
 
@@ -1911,7 +1979,7 @@ function TT:FormatDiagnosticJSON(opts)
     local ok, diag = pcall(function() return TT:CollectDiagnostics() end)
     if (not ok or type(diag) ~= "table") then
         return string.format(
-            '{"formatVersion":%d,"error":%s}',
+            '{"formatVersion":%d,"error":"%s"}',
             DIAG_FORMAT_VERSION, diagJsonEscape(tostring(diag)))
     end
     local parts = {}
@@ -1921,8 +1989,12 @@ function TT:FormatDiagnosticJSON(opts)
     parts[#parts + 1] = ',"sessionId":"' .. diagJsonEscape(diag.sessionId) .. '"'
     parts[#parts + 1] = ',"uptimeSeconds":' .. tostring(tonumber(diag.uptime) or 0)
     local verdict = diag.verdict or {}
-    parts[#parts + 1] = ',"verdict":{"status":"' .. diagJsonEscape(verdict.status or "?")
-        .. '","summary":"' .. diagJsonEscape(verdict.summary or "") .. '"}'
+    local vStatus = verdict.status or verdict.severity or "?"
+    local vSummary = verdict.summary or verdict.text or ""
+    parts[#parts + 1] = ',"verdict":{"status":"' .. diagJsonEscape(vStatus)
+        .. '","healthy":' .. tostring(verdict.healthy == true)
+        .. ',"severity":"' .. diagJsonEscape(verdict.severity or vStatus)
+        .. '","summary":"' .. diagJsonEscape(vSummary) .. '"}'
     parts[#parts + 1] = ',"sections":['
     for i = 1, #(diag.sections or {}) do
         local section = diag.sections[i]

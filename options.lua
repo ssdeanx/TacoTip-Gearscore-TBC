@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.3.1"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.3.2"
 local addOnTitle = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Title")) or
     (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Title")) or addOnName
 local LoadAddOn = _G.LoadAddOn
@@ -46,7 +46,8 @@ end
 -- UnitGUID is documented Nilable and SecretWhenUnitIdentityRestricted
 -- (Blizzard_APIDocumentationGenerated/UnitDocumentation.lua at the pin), so the
 -- result can arrive secret, and a secret value RAISES on `==` -- which is what
--- every reader here does with it. main.lua's TT.safeUnitGUID is the boundary
+-- every reader here does with it. main.lua's TT.safeUnitGUID is the boundary.
+--
 -- Clamp a frame level to the documented WoW range [0, 100]. 0 is the
 -- lowest visible level within a strata, 100 is comfortably above the
 -- deepest Blizzard panel we ever sit under.
@@ -213,27 +214,30 @@ function TT:SafeSanitizeConfig(config)
         config.recentCache = nil
     end
 
-    -- Sanitise numeric slider/range keys so out-of-bounds values from
+    -- Sanitise numeric slider/range keys so out-of-bounds or NaN values from
     -- corruption or old versions do not cause layout or logic issues.
-    if (type(config.class_icon_size) ~= "number" or config.class_icon_size < 8 or config.class_icon_size > 32) then
+    local function badNum(v, lo, hi)
+        return type(v) ~= "number" or v ~= v or v == math.huge or v == -math.huge or v < lo or v > hi
+    end
+    if (badNum(config.class_icon_size, 8, 32)) then
         config.class_icon_size = defaults.class_icon_size
     end
-    if (type(config.tooltip_portrait_scale) ~= "number" or config.tooltip_portrait_scale < 0.5 or config.tooltip_portrait_scale > 2) then
+    if (badNum(config.tooltip_portrait_scale, 0.5, 2)) then
         config.tooltip_portrait_scale = defaults.tooltip_portrait_scale
     end
-    if (type(config.tooltip_scale) ~= "number" or config.tooltip_scale < 0.5 or config.tooltip_scale > 2) then
+    if (badNum(config.tooltip_scale, 0.5, 2)) then
         config.tooltip_scale = defaults.tooltip_scale
     end
-    if (type(config.tooltip_portrait_zoom) ~= "number" or config.tooltip_portrait_zoom < 0.3 or config.tooltip_portrait_zoom > 1) then
+    if (badNum(config.tooltip_portrait_zoom, 0.3, 1)) then
         config.tooltip_portrait_zoom = defaults.tooltip_portrait_zoom
     end
-    if (type(config.tooltip_font_size) ~= "number" or config.tooltip_font_size < 8 or config.tooltip_font_size > 20) then
+    if (badNum(config.tooltip_font_size, 8, 20)) then
         config.tooltip_font_size = defaults.tooltip_font_size
     end
-    if (type(config.tooltip_border_edge_size) ~= "number" or config.tooltip_border_edge_size < 4 or config.tooltip_border_edge_size > 48) then
+    if (badNum(config.tooltip_border_edge_size, 4, 48)) then
         config.tooltip_border_edge_size = defaults.tooltip_border_edge_size
     end
-    if (type(config.tooltip_border_inset) ~= "number" or config.tooltip_border_inset < -16 or config.tooltip_border_inset > 16) then
+    if (badNum(config.tooltip_border_inset, -16, 16)) then
         config.tooltip_border_inset = defaults.tooltip_border_inset
     end
     do
@@ -242,22 +246,48 @@ function TT:SafeSanitizeConfig(config)
             config.tooltip_background_tile_size = defaults.tooltip_background_tile_size
         end
     end
-    if (type(config.tooltip_border_alpha) ~= "number" or config.tooltip_border_alpha < 0 or config.tooltip_border_alpha > 1) then
+    if (badNum(config.tooltip_border_alpha, 0, 1)) then
         config.tooltip_border_alpha = defaults.tooltip_border_alpha
     end
-    if (type(config.tooltip_background_alpha) ~= "number" or config.tooltip_background_alpha < 0 or config.tooltip_background_alpha > 1) then
+    if (badNum(config.tooltip_background_alpha, 0, 1)) then
         config.tooltip_background_alpha = defaults.tooltip_background_alpha
     end
-    if (type(config.tip_style) ~= "number" or config.tip_style < 1 or config.tip_style > 5) then
+    if (badNum(config.tip_style, 1, 5)) then
         config.tip_style = defaults.tip_style
     end
-
-
-    if (type(config.tooltip_delay) ~= "number" or config.tooltip_delay < 0 or config.tooltip_delay > 5) then
+    if (badNum(config.tooltip_delay, 0, 5)) then
         config.tooltip_delay = defaults.tooltip_delay
     end
-    if (type(config.tooltip_max_width) ~= "number" or config.tooltip_max_width < 0 or config.tooltip_max_width > 500) then
+    if (badNum(config.tooltip_max_width, 0, 500)) then
         config.tooltip_max_width = defaults.tooltip_max_width
+    end
+    if (config.custom_anchor ~= "TOPLEFT" and config.custom_anchor ~= "TOPRIGHT"
+            and config.custom_anchor ~= "BOTTOMLEFT" and config.custom_anchor ~= "BOTTOMRIGHT"
+            and config.custom_anchor ~= "CENTER") then
+        config.custom_anchor = defaults.custom_anchor
+    end
+    if (config.custom_pos ~= nil) then
+        local cp = config.custom_pos
+        -- custom_pos[1]/[2] are SetPoint anchor names fed straight to the
+        -- mover; a type check alone lets a corrupted or imported string like
+        -- "X" through to SetPoint, which raises on an unknown anchor. Apply
+        -- the same whitelist custom_anchor gets above.
+        local validAnchor = function(v)
+            return v == "TOPLEFT" or v == "TOPRIGHT" or v == "BOTTOMLEFT"
+                or v == "BOTTOMRIGHT" or v == "CENTER"
+        end
+        if (type(cp) ~= "table" or not validAnchor(cp[1]) or not validAnchor(cp[2])
+                or badNum(cp[3], -10000, 10000) or badNum(cp[4], -10000, 10000)) then
+            config.custom_pos = nil
+        end
+    end
+    for _, strKey in ipairs {
+        "locale_override", "tooltip_font", "tooltip_bar_texture",
+        "tooltip_background_texture", "tooltip_border_texture",
+    } do
+        if (config[strKey] ~= nil and type(config[strKey]) ~= "string") then
+            config[strKey] = defaults[strKey]
+        end
     end
     if (config.tooltip_border_texture == "Tooltip enlarged" or config.tooltip_border_texture == nil) then
         config.tooltip_border_texture = defaults.tooltip_border_texture
@@ -272,8 +302,7 @@ function TT:SafeSanitizeConfig(config)
         "inspect_ilvl_offset_x", "inspect_ilvl_offset_y",
     } do
         local val = config[key]
-        if (type(val) ~= "number" or val ~= val or val == math.huge or val == -math.huge
-                or val < -300 or val > 300) then
+        if (badNum(val, -300, 300)) then
             config[key] = defaults[key] or 0
         end
     end
@@ -285,7 +314,7 @@ function TT:SafeSanitizeConfig(config)
         "tooltip_background_color_r", "tooltip_background_color_g", "tooltip_background_color_b",
     } do
         local val = config[key]
-        if (type(val) ~= "number" or val < 0 or val > 1) then
+        if (badNum(val, 0, 1)) then
             config[key] = defaults[key]
         end
     end
@@ -327,6 +356,10 @@ end
 
 local function resetCfg()
     local hadConfig = TacoTipConfig and true or false
+    local savedProgression = TacoTipConfig and TacoTipConfig.progression or nil
+    local savedRecentCache = TacoTipConfig and TacoTipConfig.recentCache or nil
+    local savedChangelog = TacoTipConfig and TacoTipConfig.last_seen_changelog or nil
+    local savedLocale = TacoTipConfig and TacoTipConfig.locale_override or nil
     local dragBtn = TacoTipDragButton --[[@as TacoTipDragButtonFrame?]]
     if (dragBtn) then
         dragBtn:_Disable()
@@ -345,6 +378,10 @@ local function resetCfg()
     if (hadConfig) then
         TacoTipConfig.conf_version = addOnVersion
     end
+    if (savedProgression ~= nil) then TacoTipConfig.progression = savedProgression end
+    if (savedRecentCache ~= nil) then TacoTipConfig.recentCache = savedRecentCache end
+    if (savedChangelog ~= nil) then TacoTipConfig.last_seen_changelog = savedChangelog end
+    if (savedLocale ~= nil) then TacoTipConfig.locale_override = savedLocale end
     -- Invalidated here, at the choke point, because the two reset routes do NOT
     -- agree: the reset button goes on to call RefreshOptionsUI -> modernGetConfig
     -- (which invalidates), while /tacotip reset only refreshes the root page. So
@@ -358,6 +395,13 @@ local function resetCfg()
     end
     if (TT.SyncMouseAnchorUpdate) then
         TT.SyncMouseAnchorUpdate()
+    end
+    local extrasSync = rawget(_G, "TacoTipExtrasSyncTooltipStyle")
+    if (type(extrasSync) == "function") then
+        pcall(extrasSync, TacoTipConfig.tip_style)
+    end
+    if (TT.RefreshProgressionDashboard) then
+        pcall(TT.RefreshProgressionDashboard, TT)
     end
     if (TT.SetMinimapIconShown) then
         TacoTipConfig.minimap = { hide = false }
@@ -454,10 +498,16 @@ local function registerSlashCommands()
                 dragBtn:_Disable(true)
             end
             TacoTipConfig.custom_pos = nil
+            if (TT.SyncTooltipMover) then
+                pcall(TT.SyncTooltipMover, TT)
+            end
+            if (TT.RefreshOptionsUI) then
+                pcall(TT.RefreshOptionsUI, TT)
+            end
         elseif (cmd == "reset") then
             resetCfg()
-            if (optionsFrame and optionsFrame:IsShown() and optionsFrame.Refresh) then
-                optionsFrame:Refresh()
+            if (TT.RefreshOptionsUI) then
+                pcall(TT.RefreshOptionsUI, TT)
             end
             print("|cff59f0dcTacoTip:|r " .. L["Configuration has been reset to default."])
         elseif (cmd == "save") then
@@ -468,11 +518,14 @@ local function registerSlashCommands()
         elseif (cmd == "help") then
             print("|cff59f0dcTacoTip:|r /tacotip - open TacoTip options")
             print("|cff59f0dcTacoTip:|r /tacotip raid - open Group/Raid Readiness & Gear Audit")
+            print("|cff59f0dcTacoTip:|r /tacotip guild - open Online Guild Roster")
             print("|cff59f0dcTacoTip:|r /tacotip profile - open Profile Import/Export")
+            print("|cff59f0dcTacoTip:|r /tacotip lb - toggle Extras Server Leaderboard")
+            print("|cff59f0dcTacoTip:|r /tacotip diag | diagui | report - diagnostics & export")
             print("|cff59f0dcTacoTip:|r /tacotip changelog - show What's New release notes")
             print("|cff59f0dcTacoTip:|r /tacotip minimap - toggle TacoTip minimap icon")
-            print("|cff59f0dcTacoTip:|r /tacotip custom - show the tooltip mover")
-            print("|cff59f0dcTacoTip:|r /tacotip reset - reset TacoTip settings")
+            print("|cff59f0dcTacoTip:|r /tacotip custom | default - show mover or reset to default")
+            print("|cff59f0dcTacoTip:|r /tacotip reset - reset TacoTip settings (preserves progression)")
             print("|cff59f0dcTacoTip:|r " .. L["TEXT_HELP_ANCHOR"])
         elseif (cmd == "minimap" or cmd == "icon") then
             local nextState = (TacoTipConfig.show_minimap == false)
@@ -489,21 +542,27 @@ local function registerSlashCommands()
             end
             print("|cff59f0dcTacoTip:|r Minimap button " .. (nextState and "shown." or "hidden."))
         elseif (strfind(cmd, "anchor")) then
+            local setA = nil
             if (strfind(cmd, "topleft")) then
-                TacoTipConfig.custom_anchor = "TOPLEFT"
-                print("|cff59f0dcTacoTip:|r " .. L["Custom position anchor set"] .. ": 'TOPLEFT'")
+                setA = "TOPLEFT"
             elseif (strfind(cmd, "topright")) then
-                TacoTipConfig.custom_anchor = "TOPRIGHT"
-                print("|cff59f0dcTacoTip:|r " .. L["Custom position anchor set"] .. ": 'TOPRIGHT'")
+                setA = "TOPRIGHT"
             elseif (strfind(cmd, "bottomleft")) then
-                TacoTipConfig.custom_anchor = "BOTTOMLEFT"
-                print("|cff59f0dcTacoTip:|r " .. L["Custom position anchor set"] .. ": 'BOTTOMLEFT'")
+                setA = "BOTTOMLEFT"
             elseif (strfind(cmd, "bottomright")) then
-                TacoTipConfig.custom_anchor = "BOTTOMRIGHT"
-                print("|cff59f0dcTacoTip:|r " .. L["Custom position anchor set"] .. ": 'BOTTOMRIGHT'")
+                setA = "BOTTOMRIGHT"
             elseif (strfind(cmd, "center")) then
-                TacoTipConfig.custom_anchor = "CENTER"
-                print("|cff59f0dcTacoTip:|r " .. L["Custom position anchor set"] .. ": 'CENTER'")
+                setA = "CENTER"
+            end
+            if (setA) then
+                TacoTipConfig.custom_anchor = setA
+                print("|cff59f0dcTacoTip:|r " .. L["Custom position anchor set"] .. ": '" .. setA .. "'")
+                if (TT.SyncTooltipMover) then
+                    pcall(TT.SyncTooltipMover, TT)
+                end
+                if (TT.RefreshOptionsUI) then
+                    pcall(TT.RefreshOptionsUI, TT)
+                end
             else
                 print("|cff59f0dcTacoTip:|r " .. L["TEXT_HELP_ANCHOR"])
             end
@@ -2241,7 +2300,8 @@ local function getClientFamilyDisplayLabel()
     elseif (fam == "forever") then
         return "WoW Forever (16001)"
     elseif (fam == "retail" or fam == "live") then
-        return "Retail (120105)"
+        local iv = tonumber(CI.interfaceVersion) or 120105
+        return string.format("Retail (%d)", iv)
     end
     return fam ~= "" and fam or "WoW"
 end
@@ -2251,14 +2311,15 @@ local function buildRootPage()
         return
     end
 
-    local panel = optionsFrame
+    paintFlatBox(optionsFrame, DASH_THEME.windowBg, DASH_THEME.borderSubtle)
+    local _, panel = createScrollPage(optionsFrame)
+    panel:SetHeight(720)
     local controls = modernOptionsState.controls
-    paintFlatBox(panel, DASH_THEME.windowBg, DASH_THEME.borderSubtle)
 
-    -- Hero Banner Card (Logo + Version + 200k Milestone + Dashboard / Discord / Diag Launchers)
+    -- Hero Banner Card (Logo + Version + 850k Milestone + Dashboard / Discord / Diag Launchers)
     local heroCard = CreateFrame("Frame", nil, panel)
-    heroCard:SetPoint("TOPLEFT", panel, "TOPLEFT", 14, -12)
-    heroCard:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -14, -12)
+    heroCard:SetPoint("TOPLEFT", panel, "TOPLEFT", 2, 0)
+    heroCard:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -2, 0)
     heroCard:SetHeight(92)
     paintFlatBox(heroCard, DASH_THEME.headerBg, DASH_THEME.borderGold)
 
@@ -2272,8 +2333,8 @@ local function buildRootPage()
     title:SetText("|cffffffffTACO|cffffb81cT|cff7be046I|cff2ecc71P|r  |cffb4e634" ..
         addOnTitle .. " v" .. addOnVersion .. "|r")
 
-    local description = createWrappedText(panel, "GameFontHighlightSmall", 540,
-        "|cffffd100700,000+ Downloads Milestone!|r Thank you to our community! " ..
+    local description = createWrappedText(panel, "GameFontHighlightSmall", 520,
+        "|cffffd100850,000+ Downloads Milestone!|r Thank you to our community! " ..
         (L["OPTIONS_ROOT_DESCRIPTION"] or L["TEXT_OPT_DESC"] or ""))
     description:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
 
@@ -2285,7 +2346,7 @@ local function buildRootPage()
             end
         end,
         "TacoTip Settings Dashboard",
-        "Open the full standalone TacoTip Settings window with 6 tabs, instant search, visual presets, and live diagnostics.")
+        "Open the full standalone TacoTip Settings window with instant search, visual presets, Raid Audit, Guild Roster, and live diagnostics.")
     openDashCard:SetPoint("BOTTOMLEFT", heroCard, "BOTTOMLEFT", 12, 10)
 
     local openDiscordCard = createFlatActionCard(heroCard, 210, 24,
@@ -2535,7 +2596,7 @@ local function buildRootPage()
     modernOptionsState.rootSummary:SetPoint("TOPLEFT",
         controls.rootCombatModifier.description or controls.rootCombatModifier, "BOTTOMLEFT", -2, -10)
 
-    panel.Refresh = function()
+    optionsFrame.Refresh = function()
         modernOptionsState.rootSummary:SetText(getRootSummaryText())
         controls.rootLanguage:SetValues(buildLocaleDropdownChoices())
         controls.rootLanguage:SetValue(getSavedLocaleOverride() or CLIENT_DEFAULT_LOCALE_VALUE)
@@ -3734,13 +3795,21 @@ end
 -- by the C API with "bad argument #2 to 'SetScript'" -- these three names are
 -- reserved canvas handlers, not script slots. OnShow is kept because the classic
 -- InterfaceOptions_AddCategory path has no such handlers and relies on it.
+local function onPanelDefault(panel)
+    resetCfg()
+    if (TT.RefreshOptionsUI) then
+        pcall(TT.RefreshOptionsUI, TT)
+    end
+    return onPageShow(panel)
+end
+
 local PAGES_WITH_REFRESH = { optionsPages.tooltips, optionsPages.positioning, optionsPages.characterInspect }
 for _, page in ipairs(PAGES_WITH_REFRESH) do
     page:SetScript("OnShow", function(panel, ...)
         return safeCall(onPageShow, panel, ...)
     end)
     rawset(page, "OnRefresh", onPageShow)
-    rawset(page, "OnDefault", onPageShow)
+    rawset(page, "OnDefault", onPanelDefault)
     rawset(page, "OnCommit", onPageShow)
 end
 
@@ -3748,5 +3817,11 @@ optionsFrame:SetScript("OnShow", function(panel, ...)
     return safeCall(onOptionsFrameShow, panel, ...)
 end)
 rawset(optionsFrame, "OnRefresh", onOptionsFrameShow)
-rawset(optionsFrame, "OnDefault", onOptionsFrameShow)
+rawset(optionsFrame, "OnDefault", function(panel)
+    resetCfg()
+    if (TT.RefreshOptionsUI) then
+        pcall(TT.RefreshOptionsUI, TT)
+    end
+    return onOptionsFrameShow(panel)
+end)
 rawset(optionsFrame, "OnCommit", onOptionsFrameShow)

@@ -4306,6 +4306,73 @@ do
     check("v1.2.5 incomplete INSPECT_READY pre-warms resolved staged items (skips slot 4)",
         #warmedIDs == 1 and warmedIDs[1] == 19019,
         "warmed=" .. tostring(#warmedIDs) .. " first=" .. tostring(warmedIDs[1]))
+
+    -- v1.3.2: C_NamePlate.GetNamePlates scan + IsForbidden() skip. Drives the
+    -- real scan path (lib.ScanNearby) with a forbidden plate FIRST and an
+    -- allowed plate second. Asserts: GetNamePlates is actually consulted, the
+    -- allowed plate's GUID is enqueued/scan-counted, and the forbidden plate's
+    -- unit never reaches UnitGUID (its token is never even read).
+    do
+        local npCalled = false
+        local npGuidLookups = {}
+        local npNotified = {}
+        local npForbidden = {
+            IsForbidden = function() return true end,
+            GetUnit = function() return "nameplate1" end,
+        }
+        local npAllowed = {
+            IsForbidden = function() return false end,
+            GetUnit = function() return "nameplate2" end,
+        }
+        local npClock = 5000
+        local npCI = run(18, 16001, "np", CAMELOT_CONSTS, {
+            C_NamePlate = {
+                GetNamePlates = function()
+                    npCalled = true
+                    return { npForbidden, npAllowed }
+                end,
+            },
+            GetTime = function() return npClock end,
+            C_Timer = { After = function() end, NewTicker = function() end },
+            UnitExists = function(u) return u == "player" or u == "nameplate2" end,
+            UnitIsPlayer = function(u) return u == "player" or u == "nameplate2" end,
+            UnitIsConnected = function(u) return u == "player" or u == "nameplate2" end,
+            UnitIsDeadOrGhost = function() return false end,
+            CanInspect = function() return true end,
+            CheckInteractDistance = function() return true end,
+            NotifyInspect = function(u)
+                npNotified[#npNotified + 1] = u
+                return true
+            end,
+            UnitGUID = function(u)
+                npGuidLookups[#npGuidLookups + 1] = u
+                if u == "nameplate2" then return "Player-np-2" end
+                if u == "player" then return "Player-self" end
+                return nil
+            end,
+            UnitIsUnit = function(a, b) return a == b end,
+        })
+        npCI.ScanNearby()
+        local stats = npCI:GetInspectStats()
+        local sawForbiddenLookup = false
+        for _, u in ipairs(npGuidLookups) do
+            if u == "nameplate1" then sawForbiddenLookup = true end
+        end
+        local notifiedAllowed = false
+        for _, u in ipairs(npNotified) do
+            if u == "nameplate2" then notifiedAllowed = true end
+        end
+        check("v1.3.2 C_NamePlate scan consults GetNamePlates, skips forbidden, enqueues allowed",
+            npCalled == true
+            and (stats and (stats.scanEnqueued or 0) >= 1)
+            and notifiedAllowed == true
+            and sawForbiddenLookup == false,
+            ("npCalled=%s scanEnqueued=%s notifiedAllowed=%s forbiddenLookup=%s"):format(
+                tostring(npCalled),
+                tostring(stats and stats.scanEnqueued),
+                tostring(notifiedAllowed),
+                tostring(sawForbiddenLookup)))
+    end
 end
 
 STD.io.write(table.concat(results, "\n") .. "\n")

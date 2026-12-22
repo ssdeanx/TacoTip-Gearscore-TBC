@@ -590,6 +590,84 @@ do
 
     env.GetRealmName = function() return "" end
     env.RegionalUniqueNamesEnabled = nil
+
+    -- 13) v1.3.2: 2H weapon (slot 17 empty) & Retail (slot 18 absent) trophies
+    env.GetRealmName = function() return "ClassicEraRealm" end
+    curName = "TwoHandHero"
+    curSurname = nil
+    env.UnitGUID = function(u) return u == "player" and "Player-11509-00000501" or nil end
+    for s = 1, 18 do
+        if s ~= 4 and s ~= 17 then
+            env._testSlots[s] = "|cffa335ee|Hitem:" .. (19000 + s) .. ":0:0:0:0:0:0:0:60|h[Epic" .. s .. "]|h|r"
+        else
+            env._testSlots[s] = nil
+        end
+    end
+    local savedGetItemInfo = env.GetItemInfo
+    local savedCItemGetInfo = env.C_Item and env.C_Item.GetItemInfo
+    local savedGetInst = env.GetItemInfoInstant
+    local savedCItemGetInst = env.C_Item and env.C_Item.GetItemInfoInstant
+    local savedGetScore = env.TT_GS and env.TT_GS.GetScore
+    local savedGetItemScore = env.TT_GS and env.TT_GS.GetItemScore
+    local mockItemInfo = function(link)
+        local equipLoc = (type(link) == "string" and link:find("19016", 1, true)) and "INVTYPE_2HWEAPON" or "INVTYPE_HEAD"
+        return "EpicItem", link, 4, 60, 60, "Armor", "Plate", 1, equipLoc, 135349, 1000
+    end
+    local mockInst = function(link)
+        local equipLoc = (type(link) == "string" and link:find("19016", 1, true)) and "INVTYPE_2HWEAPON" or "INVTYPE_HEAD"
+        return 19016, "Armor", "Plate", equipLoc, 135349
+    end
+    env.GetItemInfo = mockItemInfo
+    if env.C_Item then env.C_Item.GetItemInfo = mockItemInfo end
+    env.GetItemInfoInstant = mockInst
+    if env.C_Item then env.C_Item.GetItemInfoInstant = mockInst end
+    if env.TT_GS then
+        env.TT_GS.GetScore = function() return 1300, 60 end
+        env.TT_GS.GetItemScore = function(_, _) return 80, 60 end
+    end
+    TT:ClearPlayerProgression()
+    TT:EvaluatePlayerEquipment(false, true)
+    local p2H = TT:GetPlayerProgression()
+    env.GetItemInfo = savedGetItemInfo
+    if env.C_Item then env.C_Item.GetItemInfo = savedCItemGetInfo end
+    env.GetItemInfoInstant = savedGetInst
+    if env.C_Item then env.C_Item.GetItemInfoInstant = savedCItemGetInst end
+    if env.TT_GS then
+        env.TT_GS.GetScore = savedGetScore
+        env.TT_GS.GetItemScore = savedGetItemScore
+    end
+    check("v1.3.2 2H weapon (slot 17 empty) awards first_steps and purple_reign",
+        type(p2H) == "table" and type(p2H.trophies) == "table"
+        and p2H.trophies.first_steps ~= nil and p2H.trophies.purple_reign ~= nil,
+        "first_steps=" .. tostring(p2H and p2H.trophies and p2H.trophies.first_steps)
+        .. " purple_reign=" .. tostring(p2H and p2H.trophies and p2H.trophies.purple_reign))
+
+    local rEnv, rTT = loadAddonIn(1, 120107, "retail")
+    for s = 1, 17 do
+        if s ~= 4 then
+            rEnv._testSlots[s] = "|cffa335ee|Hitem:" .. (220000 + s) .. ":0:0:0:0:0:0:0:80|h[RetailEpic" .. s .. "]|h|r"
+        else
+            rEnv._testSlots[s] = nil
+        end
+    end
+    rEnv._testSlots[18] = nil
+    local rMockInfo = function(link)
+        return "RetailEpic", link, 4, 620, 80, "Armor", "Plate", 1, "INVTYPE_HEAD", 135349, 1000
+    end
+    rEnv.GetItemInfo = rMockInfo
+    if rEnv.C_Item then rEnv.C_Item.GetItemInfo = rMockInfo end
+    if rEnv.TT_GS then
+        rEnv.TT_GS.GetScore = function() return 4500, 620 end
+        rEnv.TT_GS.GetItemScore = function(_, _) return 280, 620 end
+    end
+    rTT:ClearPlayerProgression()
+    rTT:EvaluatePlayerEquipment(false, true)
+    local pRetail = rTT:GetPlayerProgression()
+    check("v1.3.2 Retail (slot 18 absent) awards first_steps and purple_reign",
+        type(pRetail) == "table" and type(pRetail.trophies) == "table"
+        and pRetail.trophies.first_steps ~= nil and pRetail.trophies.purple_reign ~= nil,
+        "first_steps=" .. tostring(pRetail and pRetail.trophies and pRetail.trophies.first_steps)
+        .. " purple_reign=" .. tostring(pRetail and pRetail.trophies and pRetail.trophies.purple_reign))
 end
 
 local fails = 0

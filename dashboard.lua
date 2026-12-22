@@ -249,6 +249,13 @@ local function createDashboardScrollPage(parent, scrollName)
             self:SetFlatColors({ 0.30, 0.40, 0.22, 0.90 }, DASH_THEME.borderAccentDim)
         end
     end)
+    thumb:SetScript("OnHide", function(self)
+        if (isDragging) then
+            isDragging = false
+            self:SetScript("OnUpdate", nil)
+            self:SetFlatColors({ 0.30, 0.40, 0.22, 0.90 }, DASH_THEME.borderAccentDim)
+        end
+    end)
 
     track:SetScript("OnMouseDown", function(self, button)
         if (button ~= "LeftButton") then return end
@@ -1313,7 +1320,13 @@ local function buildDashboardLeaderboard(parent, frame, cardWidth, helpers)
             end
         end
 
-        local realmName = _G.GetRealmName and _G.GetRealmName() or "Realm"
+        local realmName = "Realm"
+        if (type(_G.GetRealmName) == "function") then
+            local okRN, rawRN = pcall(_G.GetRealmName)
+            if (okRN and type(rawRN) == "string" and not isSecretValue(rawRN) and rawRN ~= "") then
+                realmName = rawRN
+            end
+        end
         if (total == 0) then
             if (currentTab == "guild" and searchQuery == "" and currentClassFilter == "ALL") then
                 local apiGuild = rawget(_G, "GetGuildInfo")
@@ -1434,36 +1447,45 @@ local function buildDashboardLeaderboard(parent, frame, cardWidth, helpers)
         end
 
         local dbTab = (currentTab == "guild") and "all" or currentTab
-        local rawList = rankDB.GetLeaderboard(nil, dbTab, currentClassFilter, searchQuery, nil)
+        local rawList = rankDB.GetLeaderboard(nil, dbTab, currentClassFilter, "", nil)
         -- GetLeaderboard returns RankDB's live cached GS-ordered list which
         -- BuildSortedIndices wipes in place; copy into a dashboard-owned
         -- array (reusing cachedLeaderboardList to avoid 42k-entry allocations).
         local prevLen = #cachedLeaderboardList
         local writeCount = 0
+        local qLower = (type(searchQuery) == "string" and searchQuery ~= "") and string.lower(searchQuery) or nil
         if (type(rawList) == "table") then
+            local pGuild = nil
             if (currentTab == "guild") then
                 local apiGuild = rawget(_G, "GetGuildInfo")
-                local pGuild = nil
                 if (type(apiGuild) == "function") then
                     local okG, gn = pcall(apiGuild, "player")
                     if (okG and type(gn) == "string" and not isSecretValue(gn) and gn ~= "") then
                         pGuild = string.lower(gn)
                     end
                 end
-                if (pGuild) then
-                    for i = 1, #rawList do
-                        local r = rawList[i]
-                        if (type(r) == "table" and type(r.guild) == "string" and string.lower(r.guild) == pGuild) then
-                            writeCount = writeCount + 1
-                            cachedLeaderboardList[writeCount] = r
+            end
+            if (currentTab ~= "guild" or pGuild) then
+                for i = 1, #rawList do
+                    local r = rawList[i]
+                    if (type(r) == "table") then
+                        local okGuild = (currentTab ~= "guild")
+                            or (type(r.guild) == "string" and string.lower(r.guild) == pGuild)
+                        if (okGuild) then
+                            local okQuery = true
+                            if (qLower) then
+                                local rName = (type(r.name) == "string") and string.lower(r.name) or ""
+                                local rGuild = (type(r.guild) == "string") and string.lower(r.guild) or ""
+                                okQuery = (rName:find(qLower, 1, true) ~= nil)
+                                    or (rGuild ~= "" and rGuild:find(qLower, 1, true) ~= nil)
+                            end
+                            if (okQuery) then
+                                writeCount = writeCount + 1
+                                cachedLeaderboardList[writeCount] = r
+                            end
                         end
                     end
                 end
-            else
-                for i = 1, #rawList do
-                    cachedLeaderboardList[i] = rawList[i]
-                end
-                writeCount = #rawList
             end
         end
         for i = writeCount + 1, prevLen do
@@ -1667,20 +1689,34 @@ local function buildDashboardLeaderboard(parent, frame, cardWidth, helpers)
     hordeBtn:SetScript("OnMouseDown", function() setTab("horde") end)
     guildBtn:SetScript("OnMouseDown", function() setTab("guild") end)
 
-    lbSearch:SetScript("OnTextChanged", function(self)
-        local q = self:GetText() or ""
-        if (q == "") then
-            lbSearchPlaceholder:Show()
-            lbSearchClearBtn:Hide()
-        else
-            lbSearchPlaceholder:Hide()
-            lbSearchClearBtn:Show()
-        end
-        searchQuery = q
-        currentOffset = 0
-        scrollBar:SetValue(0)
-        refreshLeaderboardData()
-    end)
+    do
+        local lbSearchSeq = 0
+        lbSearch:SetScript("OnTextChanged", function(self)
+            local q = self:GetText() or ""
+            if (q == "") then
+                lbSearchPlaceholder:Show()
+                lbSearchClearBtn:Hide()
+            else
+                lbSearchPlaceholder:Hide()
+                lbSearchClearBtn:Show()
+            end
+            searchQuery = q
+            currentOffset = 0
+            scrollBar:SetValue(0)
+            lbSearchSeq = lbSearchSeq + 1
+            local seq = lbSearchSeq
+            local timerAfter = _G.C_Timer and _G.C_Timer.After
+            if (q == "" or type(timerAfter) ~= "function") then
+                refreshLeaderboardData()
+            else
+                pcall(timerAfter, 0.12, function()
+                    if (seq == lbSearchSeq) then
+                        refreshLeaderboardData()
+                    end
+                end)
+            end
+        end)
+    end
 
     syncQuickBtn:SetScript("OnMouseDown", function()
         local syncNow = rawget(_G, "TacoTipExtrasSyncNow")
@@ -1869,7 +1905,7 @@ local function dashCanReadUnitAuras()
     local enumRA = rawget(_G, "Enum")
     local rType = type(enumRA) == "table" and enumRA.AddOnRestrictionType or nil
     if (type(cRA) == "table" and type(cRA.IsAddOnRestrictionActive) == "function" and type(rType) == "table") then
-        for _, kind in ipairs({ rType.Combat, rType.Encounter }) do
+        for _, kind in ipairs({ rType.Combat, rType.Encounter, rType.ChallengeMode, rType.PvPMatch, rType.Map }) do
             if (kind ~= nil) then
                 local okR, active = pcall(cRA.IsAddOnRestrictionActive, kind)
                 if (okR and active == true) then return false end
@@ -1968,20 +2004,23 @@ local function dashScanUnitConsumables(unit)
             if (not okB or type(aura) ~= "table") then
                 break
             end
+            local readable = true
             if (type(canAccess) == "function") then
-                local okAcc, readable = pcall(canAccess, aura)
-                if (not okAcc or readable ~= true) then
-                    break
+                local okAcc, canAcc = pcall(canAccess, aura)
+                if (not okAcc or canAcc ~= true) then
+                    readable = false
                 end
             end
-            if (not isSecretValue(aura.name) and type(aura.name) == "string") then
-                auraName = aura.name
-            end
+            if (readable) then
+                if (not isSecretValue(aura.name) and type(aura.name) == "string") then
+                    auraName = aura.name
+                end
             if (not isSecretValue(aura.icon) and type(aura.icon) == "number") then
                 auraIcon = aura.icon
             end
             if (not isSecretValue(aura.spellId) and type(aura.spellId) == "number") then
                 auraSpellId = aura.spellId
+            end
             end
         elseif (type(legacyBuff) == "function") then
             local okB, name, icon, _, _, _, _, _, _, _, spellId = pcall(legacyBuff, unit, idx)
@@ -2044,7 +2083,7 @@ local function dashInferRaidRole(assignedRole, raidRole, classToken, specText)
                 or low:find("preservation", 1, true) or low:find("heal", 1, true)) then
             return "HEALER", true
         end
-        if (low:find("[", 1, true) or low:find(" ", 1, true)) then
+        if (low:find("[", 1, true)) then
             return "DAMAGER", true
         end
     end
@@ -2172,6 +2211,10 @@ local function dashFormatMemberName(rawName, localRealm, isForeverNames)
                 return left, right, left
             end
             if (right and right ~= "") then
+                if (localRealm and localRealm ~= ""
+                        and right:gsub("%s+", ""):lower() == localRealm:gsub("%s+", ""):lower()) then
+                    return left, right, left
+                end
                 local consts = rawget(_G, "Constants")
                 local sepTbl = type(consts) == "table" and consts.CharacterNameSeparatorConsts or nil
                 local sep = (type(sepTbl) == "table" and type(sepTbl.CHARACTERNAME_SURNAME_SEPARATOR) == "string"
@@ -2621,7 +2664,7 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
                 if (type(rRank) == "number" and not isSecretValue(rRank)) then raidRank = rRank end
                 if (type(rZone) == "string" and not isSecretValue(rZone) and rZone ~= "") then zone = rZone end
                 if (type(rRaidRole) == "string" and not isSecretValue(rRaidRole)) then raidRole = rRaidRole end
-                if (rML == true) then isML = true end
+                if (not isSecretValue(rML) and rML == true) then isML = true end
             end
         end
 
@@ -2713,10 +2756,29 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
                     end
                 end
             end
-        elseif (CI and type(CI.GetSpecialization) == "function") then
-            local okSp, spName = pcall(CI.GetSpecialization, CI, unit)
-            if (okSp and type(spName) == "string" and not isSecretValue(spName) and spName ~= ""
-                    and spName ~= classDisplay) then
+        elseif (CI) then
+            local spName = nil
+            if (type(CI.GetLocalizedSpecName) == "function") then
+                local okLoc, locName = pcall(CI.GetLocalizedSpecName, CI, unit)
+                if (okLoc and type(locName) == "string" and not isSecretValue(locName) and locName ~= "") then
+                    spName = locName
+                end
+            end
+            if (not spName and type(CI.GetSpecialization) == "function"
+                    and type(CI.GetSpecializationName) == "function" and classToken) then
+                local okIdx, spVal = pcall(CI.GetSpecialization, CI, unit)
+                if (okIdx and not isSecretValue(spVal)) then
+                    if (type(spVal) == "string" and spVal ~= "") then
+                        spName = spVal
+                    elseif (type(spVal) == "number" and spVal > 0) then
+                        local okNm, nm = pcall(CI.GetSpecializationName, CI, classToken, spVal, true)
+                        if (okNm and type(nm) == "string" and not isSecretValue(nm) and nm ~= "") then
+                            spName = nm
+                        end
+                    end
+                end
+            end
+            if (spName and spName ~= classDisplay) then
                 specText = spName .. " " .. (classDisplay or classToken or "")
             end
         end
@@ -3048,13 +3110,15 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
             statusFooter:SetText("|cff9ba3aeSolo mode — join a party or raid to inspect group members.|r")
             return
         end
-        if (type(_G.InCombatLockdown) == "function" and _G.InCombatLockdown()) then
-            statusFooter:SetText("|cffffd100Cannot inspect during combat — try again after combat.|r")
+        if (not dashCanReadUnitAuras()) then
+            statusFooter:SetText("|cffffd100Cannot inspect during combat or restricted encounter.|r")
             return
         end
         if (not CI or type(CI.DoInspect) ~= "function") then return end
         local queued = 0
+        local maxBatch = 10
         for i = 1, #st.roster do
+            if (queued >= maxBatch) then break end
             local d = st.roster[i]
             if (d.unit and not d.isMe and d.gs == 0) then
                 local okI, res = pcall(CI.DoInspect, CI, d.unit)
@@ -3567,7 +3631,7 @@ local function buildGuildRosterPanel(parent, frame, cardWidth)
             for i = 1, numTotal do
                 local okI, rawName, rankName, rankIndex, level, _, zone, publicNote, officerNote,
                 isOnline, status, classFileName, _, _, _, _, _, guid = pcall(getInfo, i)
-                if (okI and isOnline == true) then
+                if (okI and not isSecretValue(isOnline) and isOnline == true) then
                     local lvlNum = (not isSecretValue(level)) and (tonumber(level) or 0) or 0
                     if (lvlNum > highestLevel) then highestLevel = lvlNum end
                     local cleanGuid = (type(guid) == "string" and not isSecretValue(guid) and guid ~= "") and guid or nil
@@ -3759,17 +3823,31 @@ local function buildGuildRosterPanel(parent, frame, cardWidth)
     allOnlineBtn:SetScript("OnMouseDown", function() setMaxLevelMode(false) end)
     maxLvlBtn:SetScript("OnMouseDown", function() setMaxLevelMode(true) end)
 
-    searchBox:SetScript("OnTextChanged", function(self)
-        local txt = self:GetText() or ""
-        searchHint:SetShown(txt == "")
-        searchClearBtn:SetShown(txt ~= "")
-        if (txt ~= st.search) then
-            st.search = txt
-            st.offset = 0
-            scrollBar:SetValue(0)
-            refreshGuildRoster()
-        end
-    end)
+    do
+        local guildSearchSeq = 0
+        searchBox:SetScript("OnTextChanged", function(self)
+            local txt = self:GetText() or ""
+            searchHint:SetShown(txt == "")
+            searchClearBtn:SetShown(txt ~= "")
+            if (txt ~= st.search) then
+                st.search = txt
+                st.offset = 0
+                scrollBar:SetValue(0)
+                guildSearchSeq = guildSearchSeq + 1
+                local seq = guildSearchSeq
+                local timerAfter = _G.C_Timer and _G.C_Timer.After
+                if (txt == "" or type(timerAfter) ~= "function") then
+                    refreshGuildRoster()
+                else
+                    pcall(timerAfter, 0.10, function()
+                        if (seq == guildSearchSeq) then
+                            refreshGuildRoster()
+                        end
+                    end)
+                end
+            end
+        end)
+    end
     searchBox:SetScript("OnEditFocusGained", function()
         searchHint:Hide()
         searchWrap:SetFlatColors(DASH_THEME.inputBg or { 0.05, 0.06, 0.08, 0.98 }, DASH_THEME.borderAccent)
@@ -4952,6 +5030,13 @@ local function createDashboard()
                 track:SetFlatColors({ 0.048, 0.052, 0.060, 1.0 }, DASH_THEME.borderSubtle)
             end
         end)
+        track:SetScript("OnHide", function(self)
+            if (isDragging) then
+                isDragging = false
+                self:SetScript("OnUpdate", nil)
+                track:SetFlatColors({ 0.048, 0.052, 0.060, 1.0 }, DASH_THEME.borderSubtle)
+            end
+        end)
         track:SetScript("OnMouseWheel", function(_, delta)
             if (isDisabled) then return end
             local mult = (type(_G.IsShiftKeyDown) == "function" and _G.IsShiftKeyDown()) and 5 or 1
@@ -5364,7 +5449,7 @@ local function createDashboard()
         end
         frame.activeTab = id
         if (applySearch and not inSearchUpdate) then
-            applySearch()
+            applySearch(true)
         end
         if (id == "diagnostics" and frame.RefreshDiagnostics) then frame:RefreshDiagnostics() end
         if (id == "extras" and frame.RefreshEmbeddedLeaderboard) then frame:RefreshEmbeddedLeaderboard() end
@@ -6103,6 +6188,7 @@ local function createDashboard()
                     tooltip_background_color_r = 0,
                     tooltip_background_color_g = 0,
                     tooltip_background_color_b = 0,
+                    tooltip_border_use_class = false,
                     tooltip_background_use_class = false,
                 },
             },
@@ -6187,9 +6273,9 @@ local function createDashboard()
                 w = 86,
                 style = "emerald",
                 patch = {
-                    tooltip_border_texture = "Interface\\Buttons\\WHITE8X8",
+                    tooltip_border_texture = "Interface\\AddOns\\TacoTip\\Media\\Borders\\Tooltip-BigBorder.blp",
                     tooltip_background_texture = "Interface\\Buttons\\WHITE8X8",
-                    tooltip_border_edge_size = 2,
+                    tooltip_border_edge_size = 4,
                     tooltip_border_inset = -2,
                     tooltip_background_tile_size = 0,
                     tooltip_border_alpha = 0.95,
@@ -6370,7 +6456,7 @@ local function createDashboard()
         ay = registerRow(appChild, syncControls.tooltip_background_color, "appearance", ay, 46)
 
         syncControls.tooltip_border_edge_size = createDashboardSlider(appChild, "Border Thickness",
-            "Pixel thickness of the tooltip border edge (4 to 48 px; default 20 px).", 4, 48, 1,
+            "Pixel thickness of the tooltip border edge (4 to 48 px; default 12 px).", 4, 48, 1,
             TacoTipConfig.tooltip_border_edge_size or DEFAULTS.tooltip_border_edge_size or 12, function(v)
                 TacoTipConfig.tooltip_border_edge_size = v
                 onSettingChanged()
@@ -7054,7 +7140,7 @@ local function createDashboard()
                     end
                     desc = desc .. "\n|cff888888Status: Locked|r"
                 end
-                showHoverTooltip(self, "🏆 " .. self.def.name, desc)
+                showHoverTooltip(self, self.def.name, desc)
             end
         end)
         tBtn:SetScript("OnLeave", function(self)
@@ -7101,8 +7187,7 @@ local function createDashboard()
     filterAccBtn:SetPoint("LEFT", filterArmorBtn, "RIGHT", 6, 0)
 
     local chronicleCountText = chronicleContainer:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    chronicleCountText:SetPoint("RIGHT", chronicleContainer, "RIGHT", -12, 0)
-    chronicleCountText:SetPoint("CENTER", filterAllBtn, "CENTER", 0, 0)
+    chronicleCountText:SetPoint("TOPRIGHT", chronicleContainer, "TOPRIGHT", -12, -13)
     chronicleCountText:SetText("|cff9ba3ae0 upgrades recorded|r")
 
     -- Column Header Bar
@@ -7615,6 +7700,7 @@ local function createDashboard()
         local _, raidChild = createScrollCategory("raid", "Raid Audit", "Group & Raid Readiness Audit",
             "Live party and raid GearScore, average item level, role breakdown, and missing-inspect audit.", 8)
         local raidPanel = buildRaidAuditPanel(raidChild, frame, DASH_CARD_W)
+        raidPanel.searchText = "raid audit party group readiness inspect buffs tier consumables role"
         frame.RefreshRaidAudit = function()
             if (raidPanel and raidPanel.Refresh) then
                 raidPanel.Refresh()
@@ -7654,6 +7740,7 @@ local function createDashboard()
         local _, guildChild = createScrollCategory("guild", "Guild", "Guild Roster (Online)",
             "Live online guild GearScore, item level, rank, zone, and readiness overview.", 9)
         local guildPanel = buildGuildRosterPanel(guildChild, frame, DASH_CARD_W)
+        guildPanel.searchText = "guild roster online members officer note motd rank whisper"
         frame.RefreshGuildRoster = function()
             if (guildPanel and guildPanel.Refresh) then
                 guildPanel.Refresh()
@@ -8059,7 +8146,7 @@ local function createDashboard()
         ch:SetText("|cffffd100Community Hub & Credits|r")
 
         local cd = createWrappedText(community, "GameFontHighlightSmall", DASH_CARD_W,
-            "|cffffd100700,000+ downloads|r - thank you for helping TacoTip grow! Click |cffffd100Select|r beside any link and press |cffffd100Ctrl+C|r to copy.")
+            "|cffffd100850,000+ downloads|r - thank you for helping TacoTip grow! Click |cffffd100Select|r beside any link and press |cffffd100Ctrl+C|r to copy.")
         cd:SetPoint("TOPLEFT", ch, "BOTTOMLEFT", 0, -6)
 
         local function createCommunityLinkCard(anchor, offsetY, badgeText, titleText, url)
@@ -8316,7 +8403,7 @@ local function createDashboard()
             syncControls.tooltip_portrait_scale:SetValueSilently(TacoTipConfig.tooltip_portrait_scale or 1.0)
         end
         if (syncControls.tooltip_portrait_zoom) then
-            syncControls.tooltip_portrait_zoom:SetValueSilently(TacoTipConfig.tooltip_portrait_zoom or 0.7)
+            syncControls.tooltip_portrait_zoom:SetValueSilently(TacoTipConfig.tooltip_portrait_zoom or 0.75)
         end
         if (syncControls.class_icon_size) then
             syncControls.class_icon_size:SetValueSilently(TacoTipConfig.class_icon_size or 20)
@@ -8335,7 +8422,7 @@ local function createDashboard()
         if (frame._refreshPositionSummary) then frame._refreshPositionSummary() end
         if (frame.RefreshDependencyStates) then frame:RefreshDependencyStates() end
         if (refreshAppearancePreview) then refreshAppearancePreview() end
-        if (frame.RefreshDiagnostics) then frame:RefreshDiagnostics() end
+        if (frame.RefreshDiagnostics and frame.activeTab == "diagnostics") then frame:RefreshDiagnostics() end
         if (frame.RefreshHeaderProgress) then frame:RefreshHeaderProgress() end
         if (frame.RefreshProgression and frame.activeTab == "progression") then frame:RefreshProgression() end
         if (frame._footerStatusText) then
@@ -8379,7 +8466,7 @@ local function createDashboard()
                         if (child and entry.defaultY) then
                             entry.frame:ClearAllPoints()
                             entry.frame:SetPoint("TOPLEFT", child, "TOPLEFT",
-                                entry.defaultX ~= nil and entry.defaultX or (entry.kind == "header" and 6 or 0),
+                                entry.defaultX ~= nil and entry.defaultX or 0,
                                 entry.defaultY)
                         end
                     end
@@ -8557,6 +8644,29 @@ end
 
 local whatsNewFrame
 local WHATS_NEW_RELEASES = {
+    {
+        version = "1.3.2",
+        date = "2026-12-22",
+        headline = "Forever 16001/1.60.2 PTR Hardening, Lua 5.1 Budget & Sync Polish + Extras v1.5.2",
+        summary = "Enterprise hardening release across all five client families: LibForeverInspector local-variable budget reclaimed (177/200 slots at final verification; Forever talent aliases and suppressor rationale restored), Forever two-name & C_NamePlate fixes with Camelot/Retail paths kept separate, tooltip/diagnostics/options/dashboard/progression polish, RankBrowser CreateUI upvalue reduction (60 -> 41/60) and My Guild crash fix, Titan's Grip 0.5 scaling in Extras Scoring, RankSync G; self-echo & 1.60.2 senderGUID guards, and InspectFrame:UnitChanged method hook. Ships alongside TacoTip Extras v1.5.2.",
+        items = {
+            {
+                tag = "FIX",
+                title = "WoW Forever & 1.60.2 PTR Readiness",
+                desc = "Added TT.GetFullUnitName gated on RegionalUniqueNamesEnabled(), guarded secret-value power-bar/tooltip/UI aspects, fixed RankSync G; self-echo skipping via senderGUID, hooked InspectFrame:UnitChanged for 1.60.2 PTR/Retail, and updated Forever selfProfile derived stat reads.",
+            },
+            {
+                tag = "PERF",
+                title = "Lua 5.1 Budget & Zero-Spin Seeding",
+                desc = "Reclaimed Lua 5.1 local budget in LibForeverInspector (177/200 slots at final verification, with Forever talent aliases restored) and upvalue budget in RankBrowser.CreateUI (60 -> 41/60), eliminated the 6.67 Hz cache-saturation seed spin in Extras Core, and excluded 12.58 MB dev/unused assets from release zips.",
+            },
+            {
+                tag = "FIX",
+                title = "Dashboard, Progression & Extras UI Polish",
+                desc = "Fixed Progression 2H/Retail trophy checks, Dashboard raid role inference, paginated What's New, RankBrowser My Guild crash and keyboard propagation, Options GuildOnlySync overlap, and Extras Scoring Titan's Grip 0.5x scaling.",
+            },
+        },
+    },
     {
         version = "1.3.1",
         date = "2026-12-20",
@@ -9027,6 +9137,17 @@ local function createWhatsNewPopup()
 
     local verBtns = {}
     local selectedVerIdx = 1
+    -- The popup intentionally exposes only the newest five releases. Older
+    -- entries remain in WHATS_NEW_RELEASES (and the changelog) but are never
+    -- rendered here, so the selector cannot overflow the popup width.
+    local VER_VISIBLE_COUNT = math.min(5, #WHATS_NEW_RELEASES)
+
+    local verPrevBtn = createFlatActionCard(verBar, 26, 24, "<", "plain")
+    verPrevBtn:SetPoint("LEFT", verBar, "LEFT", 0, 0)
+    verPrevBtn:Hide()
+    local verNextBtn = createFlatActionCard(verBar, 26, 24, ">", "plain")
+    verNextBtn:SetPoint("RIGHT", verBar, "RIGHT", 0, 0)
+    verNextBtn:Hide()
 
     -- Hero summary card
     local hero = CreateFrame("Frame", nil, f) --[[@as TacoTipFlatFrame]]
@@ -9054,27 +9175,56 @@ local function createWhatsNewPopup()
     local itemCards = {}
     local tagColors = {
         ["NEW"] = "|cffa8ff28[NEW]|r",
+        ["FEAT"] = "|cffa8ff28[FEAT]|r",
         ["UI/UX"] = "|cff59f0dc[UI/UX]|r",
+        ["UI"] = "|cff59f0dc[UI]|r",
         ["FIX"] = "|cffffd100[FIX]|r",
         ["PERF"] = "|cff7be046[PERF]|r",
+        ["OPT"] = "|cff7be046[OPT]|r",
+        ["MILESTONE"] = "|cffffb81c[MILESTONE]|r",
     }
 
-    local function renderRelease(idx)
-        selectedVerIdx = idx
-        local rel = WHATS_NEW_RELEASES[idx] or WHATS_NEW_RELEASES[1]
-        for bIdx, btn in ipairs(verBtns) do
-            local active = (bIdx == idx)
-            btn:SetFlatColors(active and DASH_THEME.cardActiveBg or DASH_THEME.cardBg,
-                active and DASH_THEME.borderAccent or DASH_THEME.borderSubtle)
-            if (btn.text) then
-                btn.text:SetText((active and "|cffa8ff28" or "|cffb0b8c4") ..
-                "v" .. WHATS_NEW_RELEASES[bIdx].version .. "|r")
+    local function updateVerButtons()
+        if (selectedVerIdx < 1 or selectedVerIdx > VER_VISIBLE_COUNT) then
+            selectedVerIdx = 1
+        end
+        for slot = 1, VER_VISIBLE_COUNT do
+            local relIdx = slot
+            local btn = verBtns[slot]
+            if (btn) then
+                local rel = WHATS_NEW_RELEASES[relIdx]
+                if (rel) then
+                    local active = (relIdx == selectedVerIdx)
+                    btn._relIdx = relIdx
+                    btn:SetFlatColors(active and DASH_THEME.cardActiveBg or DASH_THEME.cardBg,
+                        active and DASH_THEME.borderAccent or DASH_THEME.borderSubtle)
+                    if (btn.text) then
+                        btn.text:SetText((active and "|cffa8ff28" or "|cffb0b8c4") .. "v" .. rel.version .. "|r")
+                    end
+                    btn:Show()
+                else
+                    btn._relIdx = nil
+                    btn:Hide()
+                end
             end
         end
+        verPrevBtn:Hide()
+        verNextBtn:Hide()
+    end
+
+    local function renderRelease(idx)
+        if (type(idx) ~= "number" or idx ~= idx or idx < 1 or idx > VER_VISIBLE_COUNT) then
+            idx = 1
+        end
+        selectedVerIdx = idx
+        local rel = WHATS_NEW_RELEASES[idx] or WHATS_NEW_RELEASES[1]
+        updateVerButtons()
 
         heroVer:SetText("|cffa8ff28v" .. rel.version .. "|r · |cffffffff" .. rel.headline .. "|r")
         heroDate:SetText("Released " .. tostring(rel.date))
         heroSummary:SetText(rel.summary)
+        local sumH = (heroSummary.GetStringHeight and heroSummary:GetStringHeight()) or 32
+        hero:SetHeight(math.max(76, math.ceil(sumH) + 38))
 
         for _, c in ipairs(itemCards) do
             c:Hide()
@@ -9117,17 +9267,21 @@ local function createWhatsNewPopup()
         end
     end
 
-    for idx, rel in ipairs(WHATS_NEW_RELEASES) do
-        local vBtn = createFlatActionCard(verBar, 76, 24, "v" .. rel.version, "plain", function()
-            renderRelease(idx)
+    for slot = 1, VER_VISIBLE_COUNT do
+        local vBtn = createFlatActionCard(verBar, 88, 24, "", "plain", function(self)
+            if (self._relIdx) then
+                renderRelease(self._relIdx)
+            end
         end)
-        if (idx == 1) then
+        if (slot == 1) then
             vBtn:SetPoint("LEFT", verBar, "LEFT", 0, 0)
         else
-            vBtn:SetPoint("LEFT", verBtns[idx - 1], "RIGHT", 8, 0)
+            vBtn:SetPoint("LEFT", verBtns[slot - 1], "RIGHT", 6, 0)
         end
-        verBtns[idx] = vBtn
+        verBtns[slot] = vBtn
     end
+    verPrevBtn:SetScript("OnMouseDown", function() end)
+    verNextBtn:SetScript("OnMouseDown", function() end)
 
     -- Footer controls
     local footer = CreateFrame("Frame", nil, f)

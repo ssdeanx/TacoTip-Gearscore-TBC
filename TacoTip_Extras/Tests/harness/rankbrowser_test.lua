@@ -3929,6 +3929,31 @@ end
 check(PASS + FAIL >= 345, "pin-count floor (347 measured per scenario)",
     "count=" .. tostring(PASS + FAIL))
 
+-- v1.5.2: My Guild button OnClick/OnEnter uses isSecretValue (never undeclared global Core)
+do
+    local f = RankBrowser.CreateUI()
+    local clicked = false
+    if f then
+        local children = f:GetChildren() or {}
+        for _, child in ipairs(children) do
+            if type(child) == "table" and type(child.GetText) == "function"
+                and child:GetText() == "My Guild" then
+                local onClick = child:GetScript("OnClick")
+                if type(onClick) == "function" then
+                    local okC = pcall(onClick, child)
+                    clicked = okC == true
+                end
+                local onEnter = child:GetScript("OnEnter")
+                if type(onEnter) == "function" then
+                    local okE = pcall(onEnter, child)
+                    clicked = clicked and (okE == true)
+                end
+            end
+        end
+    end
+    check(clicked == true, "v1.5.2 RankBrowser My Guild button OnClick/OnEnter succeeds without global Core crash")
+end
+
 out(("%d checks, %d failed"):format(PASS + FAIL, FAIL))
 for _, f in ipairs(failures) do
     out("  failed: " .. f)

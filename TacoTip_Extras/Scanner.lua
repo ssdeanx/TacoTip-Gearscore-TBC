@@ -1778,9 +1778,10 @@ local function captureSelfDerived()
         if type(fn) ~= "function" then
             return
         end
-        local ok, base, posBuff = pcall(fn, "player")
+        local ok, base, posBuff, negBuff = pcall(fn, "player")
         if ok and selfPlainFiniteNumber(base) and selfPlainFiniteNumber(posBuff) then
-            derived[field] = base + posBuff
+            local neg = selfPlainFiniteNumber(negBuff) and negBuff or 0
+            derived[field] = math.max(0, base + posBuff + neg)
         end
     end
     captureAttackPower("attackPower", "UnitAttackPower")
@@ -1810,14 +1811,25 @@ local function captureSelfDerived()
     -- Spell damage/healing/penetration.
     local getSpellBonusDamage = rawget(g, "GetSpellBonusDamage")
     if type(getSpellBonusDamage) == "function" then
-        local ok, minValue, maxValue = pcall(getSpellBonusDamage, 2)
-        if ok then
-            if selfPlainFiniteNumber(minValue) then
-                derived.spellPowerMin = minValue
+        local minSP, maxSP
+        for school = 2, 7 do
+            local ok, val, val2 = pcall(getSpellBonusDamage, school)
+            if ok then
+                if selfPlainFiniteNumber(val) then
+                    if minSP == nil or val < minSP then minSP = val end
+                    if maxSP == nil or val > maxSP then maxSP = val end
+                end
+                if school == 2 and selfPlainFiniteNumber(val2) then
+                    if minSP == nil or val2 < minSP then minSP = val2 end
+                    if maxSP == nil or val2 > maxSP then maxSP = val2 end
+                end
             end
-            if selfPlainFiniteNumber(maxValue) then
-                derived.spellPowerMax = maxValue
-            end
+        end
+        if minSP ~= nil then
+            derived.spellPowerMin = minSP
+        end
+        if maxSP ~= nil then
+            derived.spellPowerMax = maxSP
         end
     end
     local getSpellBonusHealing = rawget(g, "GetSpellBonusHealing")
@@ -1866,16 +1878,24 @@ local function captureSelfDerived()
                     damageClass = enumValue
                 end
             end
-            local ok, _, effectiveResistance =
+            local ok, _, realResistance, effectiveResistance =
                 pcall(unitResistance, "player", damageClass)
-            if ok and selfPlainFiniteNumber(effectiveResistance) then
-                derived[school.field] = effectiveResistance
+            if ok then
+                local chosenRes = (type(effectiveResistance) == "nil") and realResistance or effectiveResistance
+                if selfPlainFiniteNumber(chosenRes) then
+                    derived[school.field] = chosenRes
+                end
             end
         end
     end
 
     local getUnitSpeed = rawget(g, "GetUnitSpeed")
     if type(getUnitSpeed) == "function" then
+        -- Documented returns (UnitDocumentation.lua): currentSpeed, runSpeed,
+        -- flightSpeed, swimSpeed -- none nilable. moveSpeed has always meant
+        -- the FIRST return (the unit's actual current speed); runSpeed is a
+        -- different quantity (ground run speed) and must not replace it. An
+        -- older mock shaped as a single return still lands in `speed`.
         local ok, speed = pcall(getUnitSpeed, "player")
         if ok and selfPlainFiniteNumber(speed) then
             derived.moveSpeed = speed
@@ -1955,6 +1975,11 @@ local function captureSelfProfile(mode)
     if type(_G.InCombatLockdown) == "function" then
         local okC, inCombat = pcall(_G.InCombatLockdown)
         if okC and inCombat == true then
+            local reqMode = (mode == "derived" or mode == "stats" or mode == "full") and mode or "full"
+            selfCaptureDirty = true
+            if reqMode == "full" or (reqMode == "stats" and selfCaptureDirtyMode ~= "full") then
+                selfCaptureDirtyMode = reqMode
+            end
             return false
         end
     end
@@ -2031,6 +2056,11 @@ function Scanner.RequestSelfProfileCapture(mode)
     if type(_G.InCombatLockdown) == "function" then
         local okC, inCombat = pcall(_G.InCombatLockdown)
         if okC and inCombat == true then
+            local reqMode = (mode == "derived" or mode == "stats" or mode == "full") and mode or "full"
+            selfCaptureDirty = true
+            if reqMode == "full" or (reqMode == "stats" and selfCaptureDirtyMode ~= "full") then
+                selfCaptureDirtyMode = reqMode
+            end
             return false
         end
     end
@@ -2080,14 +2110,28 @@ function Scanner.RequestSelfProfileCapture(mode)
     return true
 end
 
+function Scanner.FlushDirtySelfProfile()
+    if not selfCaptureDirty or not Core.IsForeverClient() then
+        return false
+    end
+    return Scanner.RequestSelfProfileCapture(selfCaptureDirtyMode)
+end
+
 local function captureTemporaryEffects()
     local unavailable = blocked("unavailable", "temporary-weapon-state-unavailable")
-    if type(GetWeaponEnchantInfo) ~= "function" then
+    local getWeaponEnchantInfo = rawget(_G, "GetWeaponEnchantInfo")
+    if type(getWeaponEnchantInfo) ~= "function" then
+        local cItem = rawget(_G, "C_Item")
+        if type(cItem) == "table" and type(cItem.GetWeaponEnchantInfo) == "function" then
+            getWeaponEnchantInfo = cItem.GetWeaponEnchantInfo
+        end
+    end
+    if type(getWeaponEnchantInfo) ~= "function" then
         return unavailable, unavailable
     end
 
     local ok, mainHas, _, _, _, offHas =
-        pcall(GetWeaponEnchantInfo)
+        pcall(getWeaponEnchantInfo)
     if not ok then
         return unavailable, unavailable
     end
@@ -2174,14 +2218,20 @@ local function isSocketCapabilityAvailable()
     if not clientHasSockets() then
         return true
     end
-    if isRetailClient() and type(_G.GetItemStats) ~= "function" then
+    local cItem = _G.C_Item
+    local getItemStats = rawget(_G, "GetItemStats")
+    if type(getItemStats) ~= "function"
+        and type(cItem) == "table"
+        and type(cItem.GetItemStats) == "function" then
+        getItemStats = cItem.GetItemStats
+    end
+    if isRetailClient() and type(getItemStats) ~= "function" then
         return false
     end
-    local cItem = _G.C_Item
     if type(cItem) == "table" and type(cItem.GetItemNumSockets) == "function" then
         return true
     end
-    if type(_G.GetItemStats) == "function" then
+    if type(getItemStats) == "function" then
         return true
     end
     return false
@@ -2195,11 +2245,17 @@ local function readSocketCapacity(nativeLink)
         return 0
     end
 
-    if isRetailClient() and type(_G.GetItemStats) ~= "function" then
+    local cItem = _G.C_Item
+    local getItemStats = rawget(_G, "GetItemStats")
+    if type(getItemStats) ~= "function"
+        and type(cItem) == "table"
+        and type(cItem.GetItemStats) == "function" then
+        getItemStats = cItem.GetItemStats
+    end
+    if isRetailClient() and type(getItemStats) ~= "function" then
         return nil, "socket-capability-unavailable"
     end
 
-    local cItem = _G.C_Item
     if type(cItem) == "table" and type(cItem.GetItemNumSockets) == "function" then
         local ok, socketCount = pcall(cItem.GetItemNumSockets, nativeLink)
         if ok and isNonnegativeInteger(socketCount) then
@@ -2211,7 +2267,6 @@ local function readSocketCapacity(nativeLink)
         return nil, "socket-capacity-invalid"
     end
 
-    local getItemStats = _G.GetItemStats
     if type(getItemStats) == "function" then
         local ok, stats = pcall(getItemStats, nativeLink)
         if ok and type(stats) == "table" then
@@ -3587,6 +3642,12 @@ function Scanner.HandleTalentsReady(_, guid, unit)
     local specPending = existing ~= nil and existing.inspSpecID == nil
         and cachedForGate ~= nil and not isSecretValue(cachedForGate.specID)
         and type(cachedForGate.specID) == "number" and cachedForGate.specID > 0
+    local foreverTreesPending = existing ~= nil and existing.foreverTrees == nil
+        and cachedForGate ~= nil and type(cachedForGate.foreverTrees) == "table"
+    local achievementsPending = existing ~= nil
+        and (tonumber(existing.achievements) or 0) == 0
+        and cachedForGate ~= nil and not isSecretValue(cachedForGate.achievements)
+        and type(cachedForGate.achievements) == "number" and cachedForGate.achievements > 0
     if not existing or seededRecordGUIDs[guid] == true
             or (tonumber(existing.ilvl) or 0) <= 0
             or (tonumber(existing.classID) or 0) == 0
@@ -3595,7 +3656,9 @@ function Scanner.HandleTalentsReady(_, guid, unit)
             -- Talents/spec may settle after INVENTORY_READY stored the row;
             -- re-queue while the cache supplies fields the row lacks.
             or talentPending
-            or specPending then
+            or specPending
+            or foreverTreesPending
+            or achievementsPending then
         clearSeededGUID(guid)
         meta.deferTooltipRefresh = true
         queueRankSync(guid, resolved, revision.classToken, result, "inspect", revision.level, meta, revision)
@@ -3758,6 +3821,8 @@ function Scanner.Reevaluate()
         and type(currentState.revision) == "table" then
         local result = evaluate(currentState.revision)
         if type(result) == "table" then
+            generation = generation + 1
+            currentState.generation = generation
             currentState.result = result
             replaced = replaced + 1
             for listener in pairs(listeners) do

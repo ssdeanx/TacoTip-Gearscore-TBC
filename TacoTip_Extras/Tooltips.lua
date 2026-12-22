@@ -1085,7 +1085,9 @@ local function getRankRow(guid, unit, mode, wide)
     local orr, org, orb = rankColor(overall, totalRanked)
     local crr, crg, crb = rankColor(classRank or overall, totalRanked)
     local classRed, classGreen, classBlue, resolvedClassToken = playerClassColor(unit)
-    if (type(resolvedClassToken) ~= "string" or Core.SafeEquals(resolvedClassToken, ""))
+    if (type(resolvedClassToken) ~= "string"
+            or Core.SafeEquals(resolvedClassToken, "")
+            or Core.SafeEquals(resolvedClassToken, "unknown"))
             and type(classFile) == "string"
             and classFile ~= "" and classFile ~= "UNKNOWN"
             and type(Core) == "table" and type(Core.GetClassColor) == "function" then
@@ -1988,9 +1990,16 @@ local function refreshBinding()
         clearBinding()
         return false
     end
+    if type(tooltip.IsForbidden) == "function" then
+        local okForb, forbidden = pcall(tooltip.IsForbidden, tooltip)
+        if okForb and forbidden == true then
+            clearBinding()
+            return false
+        end
+    end
     if type(tooltip.IsShown) == "function" then
         local okShown, shown = pcall(tooltip.IsShown, tooltip)
-        if not okShown or not shown then
+        if not okShown or shown ~= true then
             clearBinding()
             return false
         end
@@ -2003,26 +2012,30 @@ local function refreshBinding()
     current.unit = liveUnit
 
     refreshing = true
-    local ok = false
-    local owner = type(tooltip.GetOwner) == "function" and tooltip:GetOwner() or nil
-    local ownerUnit = owner and rawget(owner, "unit") or nil
-    local unitUpdater = rawget(_G, "UnitFrame_UpdateTooltip")
-    if owner and Core.SafeEquals(ownerUnit, current.unit)
-        and type(unitUpdater) == "function" and owner.UpdateTooltip == unitUpdater then
-        ok = pcall(unitUpdater, owner)
-    elseif type(tooltip.RefreshData) == "function" then
-        if type(tooltip.GetPrimaryTooltipInfo) == "function" then
-            local okInfo, info = pcall(tooltip.GetPrimaryTooltipInfo, tooltip)
-            if okInfo and type(info) == "table" then
-                ok = pcall(tooltip.RefreshData, tooltip)
+    local okCall, okRefresh = pcall(function()
+        local owner = type(tooltip.GetOwner) == "function" and tooltip:GetOwner() or nil
+        local ownerUnit = owner and rawget(owner, "unit") or nil
+        local unitUpdater = rawget(_G, "UnitFrame_UpdateTooltip")
+        if owner and Core.SafeEquals(ownerUnit, current.unit)
+            and type(unitUpdater) == "function" and owner.UpdateTooltip == unitUpdater then
+            return pcall(unitUpdater, owner)
+        elseif type(tooltip.RefreshData) == "function" then
+            if type(tooltip.GetPrimaryTooltipInfo) == "function" then
+                local okInfo, info = pcall(tooltip.GetPrimaryTooltipInfo, tooltip)
+                if okInfo and type(info) == "table" then
+                    return pcall(tooltip.RefreshData, tooltip)
+                end
+                return false
+            else
+                return pcall(tooltip.RefreshData, tooltip)
             end
-        else
-            ok = pcall(tooltip.RefreshData, tooltip)
+        elseif type(tooltip.SetUnit) == "function" then
+            return pcall(tooltip.SetUnit, tooltip, current.unit)
         end
-    elseif type(tooltip.SetUnit) == "function" then
-        ok = pcall(tooltip.SetUnit, tooltip, current.unit)
-    end
+        return false
+    end)
     refreshing = false
+    local ok = okCall and okRefresh == true
     if not ok then
         clearBinding()
     end
@@ -2219,8 +2232,11 @@ local function onTooltipUpdatePoll(target)
         return
     end
     pollWorkTicks = pollWorkTicks + 1
-    if type(target.IsShown) == "function" and not target:IsShown() then
-        return
+    if type(target.IsShown) == "function" then
+        local okShown, shown = pcall(target.IsShown, target)
+        if not okShown or shown ~= true then
+            return
+        end
     end
     local unit = tooltipUnit(target)
     if not unit then

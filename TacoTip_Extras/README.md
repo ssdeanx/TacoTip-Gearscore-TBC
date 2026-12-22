@@ -2,7 +2,7 @@
 
 <p style="text-align:center;">![TacoTip Extras](https://media.forgecdn.net/attachments/2065/485/2-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-20,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Version](https://img.shields.io/badge/Release-v1.5.1-d4a84b?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Dependency](https://img.shields.io/badge/Requires-TacoTip-2ecc71?style=for-the-badge&logo=curseforge&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-20,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Version](https://img.shields.io/badge/Release-v1.5.2-d4a84b?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Dependency](https://img.shields.io/badge/Requires-TacoTip-2ecc71?style=for-the-badge&logo=curseforge&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
 <p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![Harness 14/14 Lua 5.1](<https://img.shields.io/badge/Verification-14/14 Lua-5.1 Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
@@ -61,6 +61,16 @@
 | 🖱️ **<span style="color:#d4a84b">Minimap Right-Click</span>** | Toggle the **TacoTip Extras** Settings category |
 
 ---
+
+## 🆕 <span style="color:#d4a84b">What's New in v1.5.2</span>
+
+_Current build status: offline verification gates passed (Lua 5.1 harness 14/14, `wowlua_ls` 0 errors); in-game verification pending._
+
+⚡ **<span style="color:#b4e634">WoW Forever 16001 / 1.60.2 PTR Readiness, Lua 5.1 Upvalue Reduction &amp; Sync/Scoring Hardening:</span>**
+
+* **Zero-Spin Seeding &amp; Forever Self-Profile (`Core.lua`, `Scanner.lua`):** Stopped the `6.67 Hz` cache-saturation seed spin in `Core.scheduleSeedFromInspector`, updated Forever `selfProfile` derived-stat reads (`GetSpellBonusDamage` schools `2..7`, `UnitResistance` 3rd return, `UnitAttackPower` `negBuff`, `GetUnitSpeed` 1st return `currentSpeed`, combat dirty flush), and added `C_Item.GetItemStats` / `C_Item.GetWeaponEnchantInfo` fallbacks.
+* **Titan's Grip Scoring &amp; RankDB/RankSync (`Scoring.lua`, `Cache.lua`, `RankDB.lua`, `RankSync.lua`):** Applied Titan's Grip `0.5` scaling across `baseGS`, `gearScore`, and `delta`; invalidated stale per-slot extras in `StoreGear`; restarted cache expiry on re-evaluation; skipped `G;` self-echoes via `1.60.2` 10th-arg `senderGUID`; purged the sync channel from chat-tab channel lists; and handled `Enum.SendAddonMessageResult.AddOnMessageLockdown` (`11`).
+* **RankBrowser Upvalues &amp; 1.60.2 PTR Inspect Hook (`RankBrowser.lua`, `Frames.lua`, `Options.lua`, `Tooltips.lua`, `Minimap.lua`, `TacoTipAdapter.lua`):** Reduced `RankBrowser.CreateUI()` from `60/60` to `41/60` upvalues, fixed the `My Guild` undeclared `Core` crash, hooked `InspectFrame:UnitChanged` (`1.60.2` PTR / Retail) with a harness test that fires the captured hook, fixed `Options` `GuildOnlySync`/`reset` overlap, and added `/ex sync`. Ships alongside **TacoTip v1.3.2**.
 
 ## 🆕 <span style="color:#d4a84b">What's New in v1.5.1</span>
 
@@ -328,7 +338,7 @@ Character and Inspect windows share one summary mode (`Disabled`, `Basic`, `Deta
 
 ## ⚠️ <span style="color:#d4a84b">Known Limitations &amp; Technical Contracts</span>
 
-* **Release Status:** **v1.5.1** is the current repository build (offline verification passed; in-game verification pending).
+* **Release Status:** **v1.5.2** is the current repository build (offline verification passed; in-game verification pending).
 * **Partial English Status Lines:** While all core UI, columns, tooltips, class names, options controls, and 11 locales are translated, the three Options diagnostic status strings (`TacoTip integration: …`, `Remote enhancement analysis: …`, `Remote enhancement blocker: …`), `Reset summary positions`, `How these scores work`, the `Drag` handle label, and gear panel `Last synced …` notes remain English-only.
 * **`GetItemStats` & Socket Contract:** Classic Era, TBC Anniversary, and Titanforge lack `GetItemStats`, so gem bonuses still score from item links while empty sockets / Potential GS / Completion stay omitted rather than guessed. On Retail & WoW Forever, `C_Item.GetItemNumSockets` is cross-checked in both directions against parsed link gems; contradictory items withhold socket-based metrics instead of guessing.
 * **Capability Gating (`TacoTipAdapter`):** Enforces TacoTip `>= 0.8.0` and probes required `LibForeverInspector` capabilities rather than hardcoding inspector versions (`Adapter.GetCapabilityReport()` exposes every probe).
@@ -355,7 +365,7 @@ bash TacoTip_Extras/Tests/harness/run_all.sh
 
 Every driver scenario drives the real `Scanner`, `Cache`, `GameTooltip`, and driver scripts end-to-end across `ok`, `devname`, `older`, `nocaps`, `nostats`, and `nosettings` variants plus live leaderboard behavior assertions.
 
-***
+---
 
 ## 🌍 <span style="color:#d4a84b">Localization</span>
 
@@ -381,5 +391,5 @@ TacoTip Extras is released under the **MIT License** — see [LICENSE](LICENSE) 
 
 <!--
 release-metadata (verified by Tools/verify_release_extras.sh --worktree)
-version: 1.5.1
+version: 1.5.2
 -->

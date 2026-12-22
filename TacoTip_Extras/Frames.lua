@@ -264,13 +264,13 @@ local function frameVisible(frame)
     end
     if type(frame.IsVisible) == "function" then
         local ok, visible = pcall(frame.IsVisible, frame)
-        if ok then
+        if ok and not Core.IsSecretValue(visible) then
             return visible == true
         end
     end
     if type(frame.IsShown) == "function" then
         local ok, shown = pcall(frame.IsShown, frame)
-        return ok and shown == true
+        return ok and not Core.IsSecretValue(shown) and shown == true
     end
     return false
 end
@@ -1448,6 +1448,13 @@ local function createContextFrames(context)
     )
     block:SetSize(MINIMUM_WIDTH, ROW_SPACING)
     block:EnableMouse(false)
+    if context.model and type(context.model.GetFrameLevel) == "function"
+        and type(block.SetFrameLevel) == "function" then
+        local okLvl, modelLvl = pcall(context.model.GetFrameLevel, context.model)
+        if okLvl and isFiniteNumber(modelLvl) then
+            pcall(block.SetFrameLevel, block, modelLvl + 5)
+        end
+    end
     context.block = block
     context.rows = {}
     for index = 1, 6 do
@@ -1638,6 +1645,12 @@ local function bindInspect()
     safeSecureHook(nil, "InspectFrame_UnitChanged", boundedCallback("InspectFrame_UnitChanged", function()
         bindInspectUnit(true)
     end), "InspectFrame_UnitChanged")
+    local unitChangedFn = rawget(context.inspectFrame, "UnitChanged")
+    if type(unitChangedFn) == "function" then
+        safeSecureHook(context.inspectFrame, "UnitChanged", boundedCallback("InspectFrame.UnitChanged", function()
+            bindInspectUnit(true)
+        end), "InspectFrame.UnitChanged")
+    end
     safeSecureHook(nil, "InspectSwitchTabs", boundedCallback("InspectSwitchTabs", function(newID)
         if newID == 1 then
             onInspectShow()

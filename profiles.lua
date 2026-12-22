@@ -221,6 +221,12 @@ local function refreshAfterProfileChange(prevCustomPos)
             TacoTipDragButton:_Enable()
         end
     end
+    if (TT.SyncTooltipMover) then
+        pcall(TT.SyncTooltipMover, TT)
+    end
+    if (TT.SyncMouseAnchorUpdate) then
+        pcall(TT.SyncMouseAnchorUpdate)
+    end
     if (TT.UpdateInstantFadeState) then
         pcall(TT.UpdateInstantFadeState, TacoTipConfig.instant_fade == true)
     end
@@ -232,6 +238,13 @@ local function refreshAfterProfileChange(prevCustomPos)
     end
     if (TT.ApplyTooltipScale) then
         pcall(TT.ApplyTooltipScale, TT)
+    end
+    if (TT.RefreshShownTooltipAppearance) then
+        pcall(TT.RefreshShownTooltipAppearance)
+    end
+    local extrasSync = rawget(_G, "TacoTipExtrasSyncTooltipStyle")
+    if (type(extrasSync) == "function") then
+        pcall(extrasSync, TacoTipConfig.tip_style)
     end
     if (TT.RefreshOptionsUI) then
         pcall(TT.RefreshOptionsUI, TT)
@@ -449,13 +462,15 @@ local function buildSanitizedCandidate(parsed, opts)
         end
     end
 
-    -- Enforce mutual exclusion between custom_pos and anchor_mouse
-    if (candidate.anchor_mouse == true) then
-        candidate.custom_pos = nil
-        candidate.anchor_mouse_world = false
-    elseif (parsed.custom_pos ~= nil and not (type(opts) == "table" and opts.applyPosition == false)
-            and parsed.anchor_mouse ~= true) then
+    -- Enforce mutual exclusion between custom_pos and anchor_mouse.
+    -- When the imported string explicitly carries custom_pos without anchor_mouse,
+    -- let the imported custom_pos win instead of letting receiver's old anchor_mouse wipe it.
+    local importSetsCustomPos = (parsed.custom_pos ~= nil and not (type(opts) == "table" and opts.applyPosition == false))
+    if (importSetsCustomPos and parsed.anchor_mouse ~= true) then
         candidate.anchor_mouse = false
+        candidate.anchor_mouse_world = false
+    elseif (candidate.anchor_mouse == true) then
+        candidate.custom_pos = nil
         candidate.anchor_mouse_world = false
     end
 

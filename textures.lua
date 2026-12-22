@@ -618,9 +618,9 @@ local FACE_SCRIPT_COVERAGE = {
     -- ARIALN is in ruRU's SCRIPT_FONTS set on LibSharedMedia's coverage table
     -- (Cyrillic + Latin), and a Russian player who picked it must keep it.
     ["fonts\\arialn.ttf"] = SCRIPT_CYRILLIC,
-    ["fonts\\2002.ttf"] = SCRIPT_HANGUL,
-    ["fonts\\2002b.ttf"] = SCRIPT_HANGUL,
-    ["fonts\\k_pagetext.ttf"] = SCRIPT_HANGUL,
+    ["fonts\\2002.ttf"] = SCRIPT_HANGUL + SCRIPT_CYRILLIC,
+    ["fonts\\2002b.ttf"] = SCRIPT_HANGUL + SCRIPT_CYRILLIC,
+    ["fonts\\k_pagetext.ttf"] = SCRIPT_HANGUL + SCRIPT_CYRILLIC,
     ["fonts\\arkai_t.ttf"] = SCRIPT_CJK,
     ["fonts\\arkai_c.ttf"] = SCRIPT_CJK,
     ["fonts\\blei00d.ttf"] = SCRIPT_CJK,
@@ -642,20 +642,37 @@ end
 --   U+2E80-U+2FDF / U+3000-U+9FFF / U+F900-U+FFEF / U+20000+  CJK, kana, compat, fullwidth
 -- ASCII short-circuits first: almost every line is plain Latin and must not
 -- pay pattern scans for it.
+---@secret-guard v is-secret
+local function isSecretValue(v)
+    if (type(v) == "nil") then return false end
+    if (type(issecretvalue) == "function") then
+        local okSecret, isSec = pcall(issecretvalue, v)
+        if (not okSecret or isSec == true) then return true end
+    end
+    local canaccess = rawget(_G, "canaccessvalue")
+    if (type(canaccess) == "function") then
+        local okAccess, canAcc = pcall(canaccess, v)
+        if (not okAccess or canAcc == false) then return true end
+    end
+    return false
+end
+
+local normalizedFacePaths = {}
+
 local function detectScripts(text)
-    if (type(text) ~= "string" or text == "") then return 0 end
+    if (isSecretValue(text) or type(text) ~= "string" or text == "") then return 0 end
     if (not string.find(text, "[\128-\255]")) then return 0 end
     local mask = 0
     if (string.find(text, "[\208-\211]") or string.find(text, "\212[\128-\175]")) then
         mask = mask + SCRIPT_CYRILLIC
     end
-    if (string.find(text, "[\234-\237]") or string.find(text, "\225[\132-\135]")) then
+    if (string.find(text, "\234[\176-\191]") or string.find(text, "[\235-\237]") or string.find(text, "\225[\132-\135]")) then
         mask = mask + SCRIPT_HANGUL
     end
     if (string.find(text, "[\227-\233]")
             or string.find(text, "\226[\186-\191]")
             or string.find(text, "\239[\164-\171\188-\191]")
-            or string.find(text, "\240")) then
+            or string.find(text, "\240[\160-\175]")) then
         mask = mask + SCRIPT_CJK
     end
     return mask
@@ -684,7 +701,11 @@ function TT.PickScriptFont(basePath, mask)
     if (type(mask) ~= "number" or mask == 0) then
         return basePath
     end
-    local normalized = (string.gsub(basePath, "/", "\\")):lower()
+    local normalized = normalizedFacePaths[basePath]
+    if (normalized == nil) then
+        normalized = (string.gsub(basePath, "/", "\\")):lower()
+        normalizedFacePaths[basePath] = normalized
+    end
     local have = FACE_SCRIPT_COVERAGE[normalized]
     if (have == nil) then
         return basePath
@@ -702,6 +723,9 @@ function TT.PickScriptFont(basePath, mask)
 end
 
 function TT.GetScriptFontPath(basePath, text)
+    if (isSecretValue(text)) then
+        return basePath
+    end
     return TT.PickScriptFont(basePath, detectScripts(text))
 end
 

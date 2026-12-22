@@ -694,7 +694,10 @@ local function objectIsShown(object)
         return false, nil
     end
     local ok, shown = pcall(method, object)
-    if not ok or type(shown) ~= "boolean" then
+    local core = namespace.Core
+    local isSecret = type(core) == "table" and type(core.IsSecretValue) == "function"
+        and core.IsSecretValue(shown)
+    if not ok or isSecret or type(shown) ~= "boolean" then
         return false, nil
     end
     return true, shown
@@ -2452,12 +2455,24 @@ local function noteScoreColorFallback(reason)
     lastScoreColorReason = reason
 end
 
+local eqColorMemoScore = nil
+local eqColorMemoR, eqColorMemoG, eqColorMemoB = nil, nil, nil
+local eqColorMemoAt = 0
+
 function Adapter.GetEquipmentScoreColor(score)
     if not isTacoTipLoaded()
         or not versionAtLeast(getMetadataVersion(), MINIMUM_TACOTIP_VERSION)
         or not qualityBehaviorValid() then
         noteScoreColorFallback("equipment-gate")
         return nil
+    end
+    local now = (type(_G.GetTime) == "function") and _G.GetTime() or 0
+    local core = namespace.Core
+    local scoreSecret = type(core) == "table" and type(core.IsSecretValue) == "function"
+        and core.IsSecretValue(score)
+    if type(score) == "number" and not scoreSecret
+        and eqColorMemoScore == score and now > 0 and (now - eqColorMemoAt) < 1.0 then
+        return eqColorMemoR, eqColorMemoG, eqColorMemoB
     end
     local gearScore = _G.TT_GS
     if type(gearScore) ~= "table" or type(gearScore.GetQuality) ~= "function" then
@@ -2473,6 +2488,11 @@ function Adapter.GetEquipmentScoreColor(score)
         and isFiniteUnitNumber(red)
         and isFiniteUnitNumber(green)
         and isFiniteUnitNumber(blue) then
+        if type(score) == "number" and not scoreSecret and now > 0 then
+            eqColorMemoScore = score
+            eqColorMemoR, eqColorMemoG, eqColorMemoB = red, green, blue
+            eqColorMemoAt = now
+        end
         return red, green, blue
     end
     noteScoreColorFallback(ok and "equipment-non-finite" or "equipment-pcall")

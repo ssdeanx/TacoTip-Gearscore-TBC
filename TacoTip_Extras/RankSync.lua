@@ -32,6 +32,7 @@ local MAX_PAYLOAD_BYTES = 240
 -- legacy SendAddonMessage global that returns nothing at all.
 local RESULT_SUCCESS = 0
 local RESULT_THROTTLE = 3
+local RESULT_LOCKDOWN = 11
 local RESULT_INVALID_CHANNEL = 7
 local RESULT_CHANNEL_THROTTLE = 8
 
@@ -221,6 +222,11 @@ local function suppressChannelFromChat(cName)
             if type(removeGroup) == "function" then
                 pcall(removeGroup, cf, cName)
             end
+            -- The Remove* calls above leave the channel listed in the chat
+            -- tab's channel lists on clients that track membership there;
+            -- purge the entry by hand (case-insensitive plain match, the same
+            -- shape filterChannelNotice uses) so the sync channel does not
+            -- linger as a visible tab entry after suppression.
             if type(cf.channelList) == "table" then
                 for idx, val in pairs(cf.channelList) do
                     if type(val) == "string" and val:lower() == cName:lower() then
@@ -455,7 +461,11 @@ function RankSync.SetGuildOnly(enabled)
         channel.state = "guild_only"
         transportRetryAfter["CHANNEL"] = nil
         for i = #sendQueue, 1, -1 do
-            if type(sendQueue[i]) == "table" and sendQueue[i].chatType == "CHANNEL" then
+            local item = sendQueue[i]
+            if type(item) == "table" and item.chatType == "CHANNEL" then
+                if item.gearQueryGuid then
+                    releaseGearQuery(item.gearQueryGuid, false)
+                end
                 table.remove(sendQueue, i)
             end
         end
@@ -489,7 +499,11 @@ local function joinSyncChannel()
         channel.state = "guild_only"
         transportRetryAfter["CHANNEL"] = nil
         for i = #sendQueue, 1, -1 do
-            if type(sendQueue[i]) == "table" and sendQueue[i].chatType == "CHANNEL" then
+            local item = sendQueue[i]
+            if type(item) == "table" and item.chatType == "CHANNEL" then
+                if item.gearQueryGuid then
+                    releaseGearQuery(item.gearQueryGuid, false)
+                end
                 table.remove(sendQueue, i)
             end
         end
@@ -811,9 +825,15 @@ local function rawSend(msg, chatType, target, countsAsQuery)
     end
 
     local outcome
+    local lockdownCode = RESULT_LOCKDOWN
+    local enums = rawget(_G, "Enum")
+    local samResult = type(enums) == "table" and enums.SendAddonMessageResult or nil
+    if type(samResult) == "table" and type(samResult.AddOnMessageLockdown) == "number" then
+        lockdownCode = samResult.AddOnMessageLockdown
+    end
     if result == RESULT_SUCCESS then
         outcome = "sendSuccess"
-    elseif result == RESULT_THROTTLE then
+    elseif result == RESULT_THROTTLE or result == lockdownCode then
         outcome = "sendThrottle"
     elseif result == RESULT_INVALID_CHANNEL then
         outcome = "sendInvalidChannel"
@@ -925,17 +945,28 @@ local function armQueueDriver()
     end
 end
 
+local nextWakeupAt = 0
+local wakeupGen = 0
+
 local function scheduleQueueWakeup(delaySeconds)
     local cTimer = rawget(_G, "C_Timer")
     if type(cTimer) == "table" and type(cTimer.After) == "function" then
         disarmQueueDriver()
-        if queueWakeupScheduled then
+        local delay = math.max(0.05, tonumber(delaySeconds) or THROTTLE_INTERVAL)
+        local targetAt = getClock() + delay
+        if queueWakeupScheduled and nextWakeupAt > 0 and targetAt >= nextWakeupAt - 0.01 then
             return
         end
+        wakeupGen = wakeupGen + 1
+        local myGen = wakeupGen
         queueWakeupScheduled = true
-        local delay = math.max(0.05, tonumber(delaySeconds) or THROTTLE_INTERVAL)
+        nextWakeupAt = targetAt
         local okTimer = pcall(cTimer.After, delay, function()
+            if myGen ~= wakeupGen then
+                return
+            end
             queueWakeupScheduled = false
+            nextWakeupAt = 0
             if inProcessQueue then
                 return
             end
@@ -945,6 +976,7 @@ local function scheduleQueueWakeup(delaySeconds)
         end)
         if not okTimer then
             queueWakeupScheduled = false
+            nextWakeupAt = 0
             armQueueDriver()
         end
     else
@@ -1583,39 +1615,42 @@ function RankSync.QueueInspectRecord(record)
             if record.deferTooltipRefresh ~= true then
                 notifyTooltipsForGUID(guid)
             end
-            if guid then
-                local now = type(_G.GetTime) == "function" and _G.GetTime() or 0
-                local sig = string.format("%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s",
-                    tostring(math.floor((tonumber(record.gs) or 0) + 0.5)),
-                    tostring(math.floor(((tonumber(record.ilvl) or 0) * 10) + 0.5)),
-                    tostring(record.name or ""),
-                    tostring(record.faction or ""),
-                    tostring(tonumber(record.classID) or 0),
-                    tostring(tonumber(record.specID) or 0),
-                    tostring(record.specName or ""),
-                    tostring(record.guild or ""),
-                    tostring(tonumber(record.level) or 0),
-                    tostring(tonumber(record.pvpRank) or 0),
-                    tostring(tonumber(record.arena) or 0))
-                local prev = recentInspectBroadcasts[guid]
-                if prev and prev.sig == sig and (now - prev.at) < INSPECT_BROADCAST_DEDUP_SECONDS then
-                    return
-                end
-                if not prev then
-                    if recentInspectBroadcastCount >= INSPECT_BROADCAST_DEDUP_MAX then
-                        pruneRecentInspectBroadcasts(now)
-                    end
-                    recentInspectBroadcastCount = recentInspectBroadcastCount + 1
-                end
-                recentInspectBroadcasts[guid] = { sig = sig, at = now }
-            end
             if record.skipBroadcast ~= true then
                 local isSelfRecord = (guid ~= nil and guid == ownGUID())
                 if not isSelfRecord and isInCombatLockdown() then
                     countOutcome("inspectBroadcastCombatSkipped")
+                    return
                 elseif #sendQueue >= 12 then
                     countOutcome("inspectBroadcastDeferred")
-                elseif not isSelfRecord then
+                    return
+                end
+                if guid then
+                    local now = type(_G.GetTime) == "function" and _G.GetTime() or 0
+                    local sig = string.format("%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s",
+                        tostring(math.floor((tonumber(record.gs) or 0) + 0.5)),
+                        tostring(math.floor(((tonumber(record.ilvl) or 0) * 10) + 0.5)),
+                        tostring(record.name or ""),
+                        tostring(record.faction or ""),
+                        tostring(tonumber(record.classID) or 0),
+                        tostring(tonumber(record.specID) or 0),
+                        tostring(record.specName or ""),
+                        tostring(record.guild or ""),
+                        tostring(tonumber(record.level) or 0),
+                        tostring(tonumber(record.pvpRank) or 0),
+                        tostring(tonumber(record.arena) or 0))
+                    local prev = recentInspectBroadcasts[guid]
+                    if prev and prev.sig == sig and (now - prev.at) < INSPECT_BROADCAST_DEDUP_SECONDS then
+                        return
+                    end
+                    if not prev then
+                        if recentInspectBroadcastCount >= INSPECT_BROADCAST_DEDUP_MAX then
+                            pruneRecentInspectBroadcasts(now)
+                        end
+                        recentInspectBroadcastCount = recentInspectBroadcastCount + 1
+                    end
+                    recentInspectBroadcasts[guid] = { sig = sig, at = now }
+                end
+                if not isSelfRecord then
                     local cTimer = rawget(_G, "C_Timer")
                     if type(cTimer) == "table" and type(cTimer.After) == "function" then
                         enqueueDeferredInspectBroadcast(guid, record)
@@ -1860,7 +1895,13 @@ local function inboundWindowAllows()
     return true
 end
 
-local function isOwnSender(sender)
+local function isOwnSender(sender, senderGUID)
+    if type(senderGUID) == "string" and not Core.IsSecretValue(senderGUID) and senderGUID ~= "" then
+        local selfGuid = ownGUID()
+        if selfGuid and senderGUID == selfGuid then
+            return true
+        end
+    end
     if type(sender) ~= "string" or Core.IsSecretValue(sender) or sender == "" then
         return false
     end
@@ -2240,8 +2281,8 @@ local function noteGearAnswer(senderKey, guid)
     if #lastGearOrder > GEAR_RING_BOUND then
         local evict = table.remove(lastGearOrder, 1)
         local stillListed = false
-        for _, key in ipairs(lastGearOrder) do
-            if key == evict then
+        for _, listedKey in ipairs(lastGearOrder) do
+            if listedKey == evict then
                 stillListed = true
                 break
             end
@@ -2632,8 +2673,8 @@ local function ingestRecords(payload)
             and type(namespace.RankDB.StoreRecord) == "function" then
             local storedOK, storeReason = namespace.RankDB.StoreRecord(record)
             if storedOK then
-                stored = stored + 1
                 if storeReason ~= "up-to-date" then
+                    stored = stored + 1
                     notifyTooltipsForGUID(record.guid)
                 end
             else
@@ -2671,7 +2712,7 @@ end
 -- arg4 sender). A query whose transport cannot carry an answer is a counted
 -- silent skip (answerNoTransport) -- never a guessed broadcast, and never a
 -- whisper: there is no whisper path anywhere.
-local function handlePayload(payload, chatType, sender)
+local function handlePayload(payload, chatType, sender, senderGUID)
     local kind = payload:sub(1, 1)
 
     if kind == "R" then
@@ -2679,17 +2720,16 @@ local function handlePayload(payload, chatType, sender)
         if rec and namespace.RankDB
             and type(namespace.RankDB.StoreRecord) == "function" then
             local storedOK, storeReason = namespace.RankDB.StoreRecord(rec)
-            recordSessionReceive(1, storedOK and 1 or 0)
-            if storedOK then
-                if storeReason ~= "up-to-date" then
-                    notifyTooltipsForGUID(rec.guid)
-                end
+            local isNewOrUpdated = storedOK and storeReason ~= "up-to-date"
+            recordSessionReceive(1, isNewOrUpdated and 1 or 0)
+            if isNewOrUpdated then
+                notifyTooltipsForGUID(rec.guid)
                 scheduleLiveLeaderboardRefresh()
                 local browser = namespace.RankBrowser
                 if browser and type(browser.AnnounceSyncReceived) == "function" then
                     pcall(browser.AnnounceSyncReceived, 1)
                 end
-            else
+            elseif not storedOK then
                 -- M-5, the single-record arm: same count, same reason.
                 countOutcome("recordRejected")
                 lastRecordRejectedReason = tostring(storeReason or "unknown")
@@ -2703,7 +2743,7 @@ local function handlePayload(payload, chatType, sender)
     if kind == "Q" then
         -- Ignore self-echoed queries returned by CHAT_MSG_ADDON before consuming
         -- inbound rate budget, spawning a timer, or arming the 20s respond cooldown.
-        if isOwnSender(sender) then
+        if isOwnSender(sender, senderGUID) then
             countOutcome("querySelfSkipped")
             return
         end
@@ -2723,8 +2763,8 @@ local function handlePayload(payload, chatType, sender)
             + math.random() * (RESPOND_JITTER_MAX - RESPOND_JITTER_MIN)
         local cTimer = rawget(_G, "C_Timer")
         if type(cTimer) == "table" and type(cTimer.After) == "function" then
-            cTimer.After(delay, function()
-                respondToQuery(requestId, chatType, sender)
+            pcall(cTimer.After, delay, function()
+                pcall(respondToQuery, requestId, chatType, sender)
             end)
         else
             respondToQuery(requestId, chatType, sender)
@@ -2738,6 +2778,10 @@ local function handlePayload(payload, chatType, sender)
     end
 
     if kind == "G" then
+        if isOwnSender(sender, senderGUID) then
+            countOutcome("querySelfSkipped")
+            return
+        end
         -- G;<ver>;<reqID>;<guid>. The version sits in field 2 like every
         -- other type, so the diet's single versionReject gate covers gear
         -- queries too -- an old (or future) client hears silence, exactly
@@ -2759,11 +2803,11 @@ local function handlePayload(payload, chatType, sender)
         local delay = RESPOND_JITTER_MIN
             + math.random() * (RESPOND_JITTER_MAX - RESPOND_JITTER_MIN)
         local cTimer = rawget(_G, "C_Timer")
-        if type(cTimer) == "table" and type(cTimer.After) == "function" then
-            cTimer.After(delay, function()
-                respondToGear(requestId, chatType, sender, guid)
+        local okTimer = type(cTimer) == "table" and type(cTimer.After) == "function"
+            and pcall(cTimer.After, delay, function()
+                pcall(respondToGear, requestId, chatType, sender, guid)
             end)
-        else
+        if not okTimer then
             respondToGear(requestId, chatType, sender, guid)
         end
         return
@@ -3073,18 +3117,20 @@ end
 local lastKnownGroupSize = 0
 local lastChannelSuppressAt = 0
 
-local function onEvent(_, event, arg1, arg2, arg3, arg4)
+local function onEvent(_, event, arg1, arg2, arg3, arg4, _, _, _, _, _, arg10)
     if event == "CHAT_MSG_ADDON" then
         if not Core.IsSecretValue(arg1) and arg1 == PREFIX
             and not Core.IsSecretValue(arg2) and type(arg2) == "string" then
             local safeChat = (not Core.IsSecretValue(arg3) and type(arg3) == "string") and arg3 or nil
             local safeSender = (not Core.IsSecretValue(arg4) and type(arg4) == "string") and arg4 or nil
+            local safeSenderGUID = (not Core.IsSecretValue(arg10) and type(arg10) == "string" and arg10 ~= "")
+                and arg10 or nil
             -- The wire is the least trusted input this addon sees, and the
             -- handler runs store/sanitizer/clock code inside the client's
             -- frame script. One raise used to abort the payload silently;
             -- it is now contained and counted, and the success path is
             -- byte-identical to the unguarded call.
-            local okPayload, payloadErr = pcall(RankSync.HandlePayload, arg2, safeChat, safeSender)
+            local okPayload, payloadErr = pcall(RankSync.HandlePayload, arg2, safeChat, safeSender, safeSenderGUID)
             if not okPayload then
                 countOutcome("payloadError")
                 lastRecordRejectedReason = tostring(payloadErr or "unknown")
@@ -3170,7 +3216,8 @@ local function onEvent(_, event, arg1, arg2, arg3, arg4)
                             keepG[#keepG + 1] = g
                             local senderKey = (type(g.sender) == "string" and not Core.IsSecretValue(g.sender) and g.sender ~= "")
                                 and g.sender or "?"
-                            local at = lastGearAnswerAt[senderKey]
+                            local cooldownKey = senderKey .. "\0" .. tostring(g.guid or "")
+                            local at = lastGearAnswerAt[cooldownKey]
                             local rem = (at and now > 0 and (now - at) < RESPOND_INTERVAL)
                                 and (RESPOND_INTERVAL - (now - at))
                                 or 2.0
@@ -3193,9 +3240,12 @@ local function onEvent(_, event, arg1, arg2, arg3, arg4)
                 local cTimer = rawget(_G, "C_Timer")
                 if type(cTimer) == "table" and type(cTimer.After) == "function" then
                     combatReplayScheduled = true
-                    cTimer.After(minWait + 0.05, function()
-                        flushPendingCombatRequests(true)
+                    local okReplay = pcall(cTimer.After, minWait + 0.05, function()
+                        pcall(flushPendingCombatRequests, true)
                     end)
+                    if not okReplay then
+                        combatReplayScheduled = false
+                    end
                 end
             end
         end

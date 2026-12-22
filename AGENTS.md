@@ -5,10 +5,14 @@ edit. this file is an index, not a second copy.
 
 ## what this repo is
 
-two addons, one repo: **TacoTip** (root, v1.3.1) and **TacoTip Extras**
-(`TacoTip_Extras/`, v1.5.1), for five client families (era 11509, tbc
+two addons, one repo: **TacoTip** (root, v1.3.2) and **TacoTip Extras**
+(`TacoTip_Extras/`, v1.5.2), for five client families (era 11509, tbc
 20506, titanforge 38002, forever 16001, retail 120105 / 120107).
-both READMEs carry a pending in-game verification status. the root doubles
+both READMEs carry a pending in-game verification status, and the 2026-12-22
+uncommitted `v1.3.2` / `v1.5.2` working tree has an open re-audit checklist in
+`workshop.md` and `hands-up.md` (recheck `LibForeverInspector.lua`, main
+`v1.3.2` diffs, and `TacoTip_Extras/` `v1.5.2` diffs against `wow-ui-source`
+and both `wowlua_ls` + IDE LuaLS before shipping). the root doubles
 as the workshop — `desks/`, `bench/`, `Tools/`, `docs/`, `Tests/` are not
 shipped; `OLD/` was removed in 45ea3ca.
 
@@ -320,7 +324,14 @@ instead of inheriting ours.
 **`wowlua_ls` is the linter, and `luacheck` is retired.** luacheck carries no
 WoW API model — it cannot see `C_*`/`Enum`, frame methods, or the client's
 secret-value annotations — so it is not a gate, and `.luacheckrc` is legacy
-(kept only so old branches still lint). the gate is `wowlua_ls check .`:
+(kept only so old branches still lint). **Do not use `luac` / `luac5.1` as a
+lint, syntax, or verification step** (operator directive, 2026-12-22): it only
+parses/compiles Lua — it cannot lint WoW APIs, flavors, secrets, or frame
+methods, and reporting it as verification is misleading. The one exception is
+the pre-existing compiler-budget pin inside
+`Tests/harness/contract_pins_test.lua`, which runs as part of the lua5.1
+harness and must not be copied into ad-hoc commands or summaries. the gate is
+`wowlua_ls check .`:
 **0 errors, and no new warnings above the baseline recorded in `README.md`'s
 `linter:` line**. the command exits 1 whenever any diagnostic exists, so
 "green" means 0 errors plus the baseline held — not exit 0. update that

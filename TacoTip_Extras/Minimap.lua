@@ -18,7 +18,7 @@ local BORDER_PATH = "Interface\\Minimap\\MiniMap-TrackingBorder"
 local HIGHLIGHT_PATH = "Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight"
 local BACKGROUND_PATH = "Interface\\Minimap\\UI-Minimap-Background"
 local DEFAULT_ANGLE = 225
-local MAX_RADIUS = 80
+local MAX_RADIUS = 140
 
 local settings
 local button
@@ -101,12 +101,15 @@ local function updateAngleFromCursor()
         return false
     end
 
-    local scale = minimap:GetEffectiveScale()
-    local centerX, centerY = minimap:GetCenter()
-    local cursorX, cursorY = _G.GetCursorPosition()
-    if not isFinite(scale) or scale <= 0
-        or not isFinite(centerX) or not isFinite(centerY)
-        or not isFinite(cursorX) or not isFinite(cursorY) then
+    local okS, scale = pcall(minimap.GetEffectiveScale, minimap)
+    local okC, centerX, centerY = pcall(minimap.GetCenter, minimap)
+    local okP, cursorX, cursorY = pcall(_G.GetCursorPosition)
+    if not okS or not okC or not okP
+        or type(scale) ~= "number" or not isFinite(scale) or scale <= 0
+        or type(centerX) ~= "number" or not isFinite(centerX)
+        or type(centerY) ~= "number" or not isFinite(centerY)
+        or type(cursorX) ~= "number" or not isFinite(cursorX)
+        or type(cursorY) ~= "number" or not isFinite(cursorY) then
         return false
     end
 
@@ -208,7 +211,10 @@ local function createButton()
     button:SetFrameStrata("MEDIUM")
     if type(button.SetFrameLevel) == "function"
         and type(minimap.GetFrameLevel) == "function" then
-        button:SetFrameLevel(minimap:GetFrameLevel() + 5)
+        local okLvl, lvl = pcall(minimap.GetFrameLevel, minimap)
+        if okLvl and isFinite(lvl) then
+            button:SetFrameLevel(lvl + 5)
+        end
     end
     -- BOTH buttons, or the right-click branch in onClick() is unreachable: WoW
     -- only delivers the mouse buttons a frame has registered for, so a button
@@ -239,6 +245,12 @@ local function createButton()
     button:SetScript("OnDragStop", onDragStop)
     button:SetScript("OnEnter", onEnter)
     button:SetScript("OnLeave", onLeave)
+    button:SetScript("OnHide", function(self)
+        if dragging then
+            dragging = false
+            self:SetScript("OnUpdate", nil)
+        end
+    end)
     return button
 end
 

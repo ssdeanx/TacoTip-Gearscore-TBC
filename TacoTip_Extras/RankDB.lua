@@ -1376,8 +1376,20 @@ function RankDB.StoreRecord(record, realm)
         -- the candidate re-files with the live timestamp instead of evicting
         -- newer data (a store never moves a timestamp backwards, and the heap
         -- stays smallest-first, so this converges); a match evicts.
+        local rebuiltOnce = false
+        local evictedInPass = 0
         while entryCount[realmKey] > MAX_CAPACITY do
             if heap.n == 0 then
+                if rebuiltOnce and evictedInPass == 0 then
+                    local measured = 0
+                    for _ in pairs(db) do
+                        measured = measured + 1
+                    end
+                    entryCount[realmKey] = measured
+                    break
+                end
+                rebuiltOnce = true
+                evictedInPass = 0
                 oldestHeap[realmKey] = nil
                 heap = ensureOldestHeap(realmKey, db)
                 if heap.n == 0 then
@@ -1405,6 +1417,7 @@ function RankDB.StoreRecord(record, realm)
                     -- Drop it and keep the count honest.
                     db[oldestGuid] = nil
                     entryCount[realmKey] = entryCount[realmKey] - 1
+                    evictedInPass = evictedInPass + 1
                 elseif rowTs ~= oldestTs then
                     -- Forward-replaced row: re-file the candidate with the
                     -- live timestamp rather than evicting newer data.
@@ -1412,6 +1425,7 @@ function RankDB.StoreRecord(record, realm)
                 else
                     db[oldestGuid] = nil
                     entryCount[realmKey] = entryCount[realmKey] - 1
+                    evictedInPass = evictedInPass + 1
                 end
             end
             -- row == nil: a stale entry -- the row already left the table
@@ -1584,6 +1598,8 @@ local function lazyRebuildThreshold(total)
     return math.min(1000, math.max(LAZY_REBUILD_DIRTY_BATCH, math.floor(n / 50)))
 end
 
+local dirtyRebuildToken = {}
+
 local function scheduleIdleRebuild(realmKey, total)
     if dirtyRebuildScheduled[realmKey] then
         return
@@ -1594,7 +1610,12 @@ local function scheduleIdleRebuild(realmKey, total)
     end
     local delay = (tonumber(total) or 0) > 10000 and 30.0 or 5.0
     dirtyRebuildScheduled[realmKey] = true
-    pcall(cTimer.After, delay, function()
+    local token = (dirtyRebuildToken[realmKey] or 0) + 1
+    dirtyRebuildToken[realmKey] = token
+    local okTimer = pcall(cTimer.After, delay, function()
+        if dirtyRebuildToken[realmKey] ~= token then
+            return
+        end
         dirtyRebuildScheduled[realmKey] = false
         if not dirtyFlags[realmKey] then
             return
@@ -1615,6 +1636,9 @@ local function scheduleIdleRebuild(realmKey, total)
         end
         RankDB.BuildSortedIndices(realmKey)
     end)
+    if not okTimer then
+        dirtyRebuildScheduled[realmKey] = false
+    end
 end
 
 function RankDB.GetPlayerRank(guid, realm)
@@ -1629,6 +1653,11 @@ function RankDB.GetPlayerRank(guid, realm)
         local total = math.max(cachedIdx.total or 0, entryCount[realmKey] or 0)
         local entry = db[guid]
         if type(entry) ~= "table" or type(entry.gs) ~= "number" then
+            return nil, nil, nil, total
+        end
+        local now = GetServerTime and GetServerTime() or 0
+        local cutoff = now > MAX_AGE_SECONDS and (now - MAX_AGE_SECONDS) or 0
+        if (entry.timestamp or 0) < cutoff then
             return nil, nil, nil, total
         end
         if (dirtyCount[realmKey] or 0) >= lazyRebuildThreshold(total) then
@@ -2435,7 +2464,26 @@ function RankDB.StoreGear(guid, t, ids, realm, extras)
             return true, "filled"
         end
     end
+    local function stripChangedExtraSlots(extraStr, changedSlots)
+        if type(extraStr) ~= "string" or extraStr == "" or next(changedSlots) == nil then
+            return extraStr
+        end
+        local kept = {}
+        for part in extraStr:gmatch("[^,]+") do
+            local sText = part:match("^(%d+)=")
+            local sNum = sText and tonumber(sText)
+            if not sNum or not changedSlots[sNum] then
+                kept[#kept + 1] = part
+            end
+        end
+        if #kept == 0 then
+            return nil
+        end
+        return table.concat(kept, ",")
+    end
+
     local slotMap = {}
+    local changedSlots = {}
     if type(existing) == "table" and type(existing.ids) == "string" then
         slotMap = mapGearRun(existing.ids)
     end
@@ -2444,6 +2492,9 @@ function RankDB.StoreGear(guid, t, ids, realm, extras)
         local slot = tonumber(slotText)
         local itemID = tonumber(itemText)
         if slot and itemID then
+            if slotMap[slot] ~= nil and slotMap[slot] ~= itemID then
+                changedSlots[slot] = true
+            end
             slotMap[slot] = itemID
         end
     end
@@ -2484,17 +2535,17 @@ function RankDB.StoreGear(guid, t, ids, realm, extras)
     if cleanEnch then
         rowObj.ench = cleanEnch
     elseif type(existing) == "table" and type(existing.ench) == "string" and existing.ench ~= "" then
-        rowObj.ench = existing.ench
+        rowObj.ench = stripChangedExtraSlots(existing.ench, changedSlots)
     end
     if cleanGems then
         rowObj.gems = cleanGems
     elseif type(existing) == "table" and type(existing.gems) == "string" and existing.gems ~= "" then
-        rowObj.gems = existing.gems
+        rowObj.gems = stripChangedExtraSlots(existing.gems, changedSlots)
     end
     if cleanIls then
         rowObj.ils = cleanIls
     elseif type(existing) == "table" and type(existing.ils) == "string" and existing.ils ~= "" then
-        rowObj.ils = existing.ils
+        rowObj.ils = stripChangedExtraSlots(existing.ils, changedSlots)
     end
     db[clean] = rowObj
 
@@ -2508,8 +2559,20 @@ function RankDB.StoreGear(guid, t, ids, realm, extras)
             heapPush(heap, stamp, clean)
         end
         local localGuid = localPlayerGUID()
+        local gearRebuiltOnce = false
+        local gearEvictedInPass = 0
         while gearEntryCount[realmKey] > RankDB.GEAR_MAX_ENTRIES do
             if heap.n == 0 then
+                if gearRebuiltOnce and gearEvictedInPass == 0 then
+                    local measured = 0
+                    for _ in pairs(db) do
+                        measured = measured + 1
+                    end
+                    gearEntryCount[realmKey] = measured
+                    break
+                end
+                gearRebuiltOnce = true
+                gearEvictedInPass = 0
                 gearOldestHeap[realmKey] = nil
                 heap = ensureGearOldestHeap(realmKey, db)
                 if heap.n == 0 then
@@ -2536,6 +2599,7 @@ function RankDB.StoreGear(guid, t, ids, realm, extras)
                     -- Drop it and keep the count honest.
                     db[oldestGuid] = nil
                     gearEntryCount[realmKey] = gearEntryCount[realmKey] - 1
+                    gearEvictedInPass = gearEvictedInPass + 1
                 elseif rowTs ~= oldestTs then
                     -- Forward-replaced row: re-file the candidate with the
                     -- live timestamp rather than evicting newer data.
@@ -2543,6 +2607,7 @@ function RankDB.StoreGear(guid, t, ids, realm, extras)
                 elseif oldestGuid ~= localGuid then
                     db[oldestGuid] = nil
                     gearEntryCount[realmKey] = gearEntryCount[realmKey] - 1
+                    gearEvictedInPass = gearEvictedInPass + 1
                 end
             end
             -- row == nil: a stale entry -- the row already left the table
@@ -2707,6 +2772,21 @@ function RankDB.PruneAllRealms(maxAgeDays, maxCapacity)
     local gearRemoved = 0
     if type(root["gear"]) == "table" then
         gearRemoved = pruneAllGear(root["gear"], maxAgeDays, maxCapacity)
+    end
+
+    if type(root["meta"]) == "table" then
+        local metaKeys = {}
+        for key in pairs(root["meta"]) do
+            metaKeys[#metaKeys + 1] = key
+        end
+        for _, realmKey in ipairs(metaKeys) do
+            local hasRanks = type(root["ranks"]) == "table" and type(root["ranks"][realmKey]) == "table"
+            local hasGear = type(root["gear"]) == "table" and type(root["gear"][realmKey]) == "table"
+            local hasSelf = type(root["selfProfile"]) == "table" and type(root["selfProfile"][realmKey]) == "table"
+            if not hasRanks and not hasGear and not hasSelf then
+                root["meta"][realmKey] = nil
+            end
+        end
     end
 
     return removedTotal, realmsDeleted, gearRemoved

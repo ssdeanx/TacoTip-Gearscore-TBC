@@ -1,9 +1,10 @@
 # TacoTip — Project Memory
 
-> **Version:** `1.3.1` | **CurseForge ID:** `1555962` | **License:** MIT (`AcidBomb` & `kebabstorm`)  
+> **Version:** `1.3.2` | **CurseForge ID:** `1555962` | **License:** MIT (`AcidBomb` & `kebabstorm`)  
 > **Upstream Lineage:** Based on original TacoTip by `kebabstorm` (`https://www.curseforge.com/wow/addons/tacotip-gearscore-talents`) and `GearScoreLite` (`Mirrikat45 & others`)  
 > **Supported Interfaces:** `11509` (Classic Era / SoD), `20506` (TBC Anniversary), `38002` (WotLK Titanforge), `16001` (WoW Forever / Camelot), `120105` & `120107` (Retail)  
-> **Companion Addon:** `TacoTip_Extras/` (`v1.5.1`, separate package & CurseForge project — see [TacoTip_Extras/MEMORY.md](file:///home/sam/TacoTip-Gearscore-TBC/TacoTip_Extras/MEMORY.md))
+> **Companion Addon:** `TacoTip_Extras/` (`v1.5.2`, separate package & CurseForge project — see [TacoTip_Extras/MEMORY.md](file:///home/sam/TacoTip-Gearscore-TBC/TacoTip_Extras/MEMORY.md))  
+> **2026-12-22 Recheck Status:** `v1.3.2` / `v1.5.2` working tree is uncommitted. The branch audit against `wow-ui-source` (`classic_era`, `classic_anniversary`, `classic_titan`, `forever`, `live`) and the final review fixes are complete (offline gates 82/82 + 14/14, `wowlua_ls` 0 errors / 6 baseline warnings, both `--worktree` verifiers PASS; LibForeverInspector 177/200 slots). Remaining: IDE LuaLS pass and in-game verification on Forever `16001`/`1.60.2` PTR and Retail (Era mouseover preemption, Forever nameplate scan, `_itemMixins` retry refresh). See `workshop.md` & `hands-up.md`.
 
 ---
 
@@ -34,7 +35,7 @@ All WoW API verification references read-only `/home/sam/wow-ui-source` (`origin
   - **Forever Project ID:** `Blizzard_ProjectConstants/Camelot/ProjectConstants.lua` sets `WOW_PROJECT_CAMELOT = 18; WOW_PROJECT_ID = WOW_PROJECT_CAMELOT;` (**not** `MAINLINE`). `LibForeverInspector` tests `WOW_PROJECT_CAMELOT` first and uses `16000–19999` interface band as fallback.
   - **Talents Separation:** Classic/TBC/Titanforge use `GetNumTalentTabs`/`GetTalentInfo`/`GetActiveTalentGroup` (+ `C_SpecializationInfo.GetTalentInfo` query structs). Forever uses a separate `show_talents and isForever` branch reading Camelot `C_Traits` (`INSPECT_TRAIT_CONFIG_ID = -1`, `C_Traits.HasValidInspectData()`, `GetGroupDisplayInfoByTreeID`, `GetGroupCurrencyInfo`) + inactive spec via `C_SpecializationInfo.GetTalentInfo` when `GetNumSpecGroups() > 1`. Never cross classic `spec_table`/`talents_table` data into Forever.
   - **Zone Row (Forever):** Drawn on unit tooltips below Pawn/GS using `C_Map.GetBestMapForUnit(unit)` + `C_Map.GetMapInfo(mapID).name` and localized `ZONE`, strictly for `player`/`target`/`party`/`raid` (never nameplates, focus, pets, or target-of-target).
-  - **Achievement Row:** Retail-only (`CI:IsRetail()`); disabled and suppressed on all other clients.
+  - **Achievement Row:** Retail-only (`CI:IsRetail()`); disabled and suppressed on all other clients. The inspector's bare `GetComparisonAchievementPoints`/`GetTotalAchievementPoints` reads are nil-guarded engine globals that resolve only on the Mainline/Retail path; on Forever (Camelot) achievements are Legacy Challenges backed by `C_Traits.GetTraitCurrencyForAchievement`, so `data.achievements` stays unset there (and is absent entirely on Classic Era/Anniversary). Never borrow Retail achievement behaviour for Camelot.
   - **Shaman Blue (`shaman_blue`):** Classic Era (`CI:IsClassic()`) only.
 - **Forever Secrecy Rules (`main.lua` `isSecretValue` / `safeEquals` / `tooltipDataReadable` / `safeUnit*`):**
   - **`SecretArguments = "AllowedWhenUntainted"`:** Never pass possibly-secret tokens to `UnitExists`, `UnitIsPlayer`, `UnitIsConnected`, `UnitIsDeadOrGhost`, `UnitInParty`, `UnitGroupRolesAssigned`, `UnitIsSameServer`, `UnitDistanceSquared`, or `UnitFactionGroup`; route through `TT.safe*` / `LibForeverInspector` wrappers.

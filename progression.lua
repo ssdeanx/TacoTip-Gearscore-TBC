@@ -157,6 +157,16 @@ local function getProgressionCharKey()
         end
     end
 
+    if (not realm) then
+        local getRealmID = rawget(_G, "GetRealmID")
+        if (type(getRealmID) == "function") then
+            local okID, rid = pcall(getRealmID)
+            if (okID and not isSecretValue(rid) and type(rid) == "number" and rid > 0) then
+                realm = "Realm-" .. tostring(math.floor(rid))
+            end
+        end
+    end
+
     if (name and realm) then
         return name .. "-" .. realm, playerGUID, name, firstName, realm
     elseif (name) then
@@ -541,15 +551,33 @@ function TT:CheckTrophies(rec, currentScore, levelInfo, isSilent)
     local newlyUnlocked = {}
     local historyCount = #rec.history
 
+    local isRetail = (CI and type(CI.IsRetail) == "function" and CI:IsRetail()) and true or false
+    local mainHandSnap = rec.snapshots[16]
+    local twoHandInMain = false
+    if (mainHandSnap and type(mainHandSnap.link) == "string" and mainHandSnap.link ~= "") then
+        local getInst = (_G.C_Item and _G.C_Item.GetItemInfoInstant) or _G.GetItemInfoInstant
+        if (type(getInst) == "function") then
+            local okInst, _, _, _, equipLoc = pcall(getInst, mainHandSnap.link)
+            if (okInst and not isSecretValue(equipLoc)
+                    and (equipLoc == "INVTYPE_2HWEAPON" or equipLoc == "INVTYPE_RANGED"
+                        or equipLoc == "INVTYPE_RANGEDRIGHT")) then
+                twoHandInMain = true
+            end
+        end
+    end
+
     local allSlotsFilled = true
     local allSlotsEpic = true
     for _, slotID in ipairs(GEAR_SLOTS_ORDERED) do
-        local snap = rec.snapshots[slotID]
-        if (not snap or not snap.link or snap.link == "") then
-            allSlotsFilled = false
-            allSlotsEpic = false
-        elseif (snap.rarity and snap.rarity < 4) then
-            allSlotsEpic = false
+        local skipSlot = (slotID == 17 and twoHandInMain) or (slotID == 18 and isRetail)
+        if (not skipSlot) then
+            local snap = rec.snapshots[slotID]
+            if (not snap or not snap.link or snap.link == "") then
+                allSlotsFilled = false
+                allSlotsEpic = false
+            elseif (type(snap.rarity) ~= "number" or snap.rarity < 4) then
+                allSlotsEpic = false
+            end
         end
     end
 
@@ -702,7 +730,7 @@ function TT:EvaluatePlayerEquipment(isSilent, forceBaseline)
                         }
                         if (TacoTipConfig.progression_chat ~= false and chat and chat.AddMessage) then
                             chat:AddMessage(string.format(
-                                "|cFFFFB81C[TacoTip]|r |cFFB4E634🏆 Achievement Unlocked:|r |cFFFFD100Giant Leap|r (+%d GearScore upgrade)!",
+                                "|cFFFFB81C[TacoTip]|r |cFFB4E634[Trophy] Achievement Unlocked:|r |cFFFFD100Giant Leap|r (+%d GearScore upgrade)!",
                                 deltaGS))
                         end
                     end
@@ -748,8 +776,10 @@ function TT:EvaluatePlayerEquipment(isSilent, forceBaseline)
         end
     end
 
-    rec.currentScore = currentScore
-    rec.avgItemLevel = avgILvl
+    if (not hadUncachedSlot or currentScore >= (rec.currentScore or 0)) then
+        rec.currentScore = currentScore
+        rec.avgItemLevel = avgILvl
+    end
     if (currentScore > (rec.peakScore or 0)) then
         rec.peakScore = currentScore
         rec.peakDate = now
@@ -766,7 +796,7 @@ function TT:EvaluatePlayerEquipment(isSilent, forceBaseline)
         end
     end
     local prevTimeline = rec.timeline[#rec.timeline]
-    if ((not prevTimeline) or forceBaseline or math.abs((prevTimeline.totalGS or 0) - currentScore) >= 1) then
+    if (not hadUncachedSlot and ((not prevTimeline) or forceBaseline or math.abs((prevTimeline.totalGS or 0) - currentScore) >= 1)) then
         rec.timeline[#rec.timeline + 1] = {
             time = now,
             totalGS = currentScore,
@@ -792,7 +822,7 @@ function TT:EvaluatePlayerEquipment(isSilent, forceBaseline)
         rec.currentLevel = levelInfo.level
         if (TacoTipConfig.progression_chat ~= false and chat and chat.AddMessage) then
             chat:AddMessage(string.format(
-                "|cFFFFB81C[TacoTip]|r |cFFB4E634★ LEVEL UP! ★|r You reached |c%sGear Level %d: %s|r (|cFFFFD100%d GS|r)!",
+                "|cFFFFB81C[TacoTip]|r |cFFB4E634* LEVEL UP! *|r You reached |c%sGear Level %d: %s|r (|cFFFFD100%d GS|r)!",
                 levelInfo.tierColorHex or "FFFFD100",
                 levelInfo.level, levelInfo.title, currentScore))
         end
@@ -814,7 +844,7 @@ function TT:EvaluatePlayerEquipment(isSilent, forceBaseline)
         for _, trophy in ipairs(newlyUnlocked) do
             if (chat and chat.AddMessage) then
                 chat:AddMessage(string.format(
-                    "|cFFFFB81C[TacoTip]|r |cFFB4E634🏆 Achievement Unlocked:|r |cFFFFD100%s|r - %s",
+                    "|cFFFFB81C[TacoTip]|r |cFFB4E634[Trophy] Achievement Unlocked:|r |cFFFFD100%s|r - %s",
                     trophy.name, trophy.desc))
             end
         end
@@ -919,7 +949,7 @@ function TT:ExportProgressionReport()
     local rec, key = TT:GetPlayerProgression()
     local info = TT:GetGearLevelInfo(rec.currentScore or 0)
     local lines = {}
-    lines[#lines + 1] = string.format("# ⚡ TacoTip Progression Report — %s", tostring(key))
+    lines[#lines + 1] = string.format("# TacoTip Progression Report — %s", tostring(key))
     lines[#lines + 1] = ""
     lines[#lines + 1] = string.format("- **Gear Level:** Level %d (%s)", info.level, info.title)
     lines[#lines + 1] = string.format("- **Current GearScore:** %d", info.score)
@@ -931,7 +961,7 @@ function TT:ExportProgressionReport()
     for _ in pairs(rec.trophies) do unlockedCount = unlockedCount + 1 end
     lines[#lines + 1] = string.format("- **Trophies Unlocked:** %d / %d", unlockedCount, #TROPHY_DEFINITIONS)
     lines[#lines + 1] = ""
-    lines[#lines + 1] = "### 🏆 Unlocked Achievements"
+    lines[#lines + 1] = "### Unlocked Achievements"
     for _, def in ipairs(TROPHY_DEFINITIONS) do
         local tr = rec.trophies[def.id]
         if (tr) then
@@ -942,14 +972,14 @@ function TT:ExportProgressionReport()
     end
 
     lines[#lines + 1] = ""
-    lines[#lines + 1] = "### 📜 Recent Equipment Upgrades"
+    lines[#lines + 1] = "### Recent Equipment Upgrades"
     local count = math.min(10, #rec.history)
     if (count == 0) then
         lines[#lines + 1] = "_No upgrades recorded yet._"
     else
         for i = 1, count do
             local h = rec.history[i]
-            lines[#lines + 1] = string.format("%d. **%s** (%s) ➔ +%d GS (iLvl %d ➔ %d)",
+            lines[#lines + 1] = string.format("%d. **%s** (%s) -> +%d GS (iLvl %d -> %d)",
                 i, h.slotName, h.newLink or "Unknown", h.deltaGS, h.oldILvl or 0, h.newILvl or 0)
         end
     end

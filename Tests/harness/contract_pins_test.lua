@@ -2113,6 +2113,44 @@ do
     check("diagnostics: markdown export accepts the redact option",
         okMd and type(md) == "string" and #md > 0,
         "ok=" .. describe(okMd) .. " bytes=" .. describe(type(md) == "string" and #md))
+
+    check("diagnostics: JSON export includes status, healthy, severity, and summary",
+        okJson and type(json) == "string"
+        and json:find('"status":"', 1, true) ~= nil
+        and json:find('"healthy":', 1, true) ~= nil
+        and json:find('"severity":"', 1, true) ~= nil
+        and json:find('"summary":"', 1, true) ~= nil,
+        "json=" .. describe(type(json) == "string" and json:sub(1, 160)))
+
+    -- Forever two-name helper (show_titles == false safe)
+    local savedReg = _G.RegionalUniqueNamesEnabled
+    local savedUName = _G.UnitName
+    _G.RegionalUniqueNamesEnabled = function() return true end
+    _G.UnitName = function(u)
+        if u == "player" then return "Jaina", "Proudmoore" end
+        return nil
+    end
+    local okFull, fullName = STD.pcall(TT.GetFullUnitName, "player")
+    _G.RegionalUniqueNamesEnabled = savedReg
+    _G.UnitName = savedUName
+    check("v1.3.2 TT.GetFullUnitName joins Forever first+surname when RegionalUniqueNamesEnabled()",
+        okFull and fullName == "Jaina Proudmoore",
+        "ok=" .. describe(okFull) .. " full=" .. describe(fullName))
+
+    -- LibForeverInspector Lua 5.1 simultaneous local budget pin (<= 185/200)
+    local p = STD.io.popen("luac5.1 -l -p Libs/LibForeverInspector/LibForeverInspector.lua 2>&1")
+    local maxSlots = 0
+    if p then
+        local outStr = p:read("*a") or ""
+        p:close()
+        for slotCount in outStr:gmatch("(%d+) slots") do
+            local n = STD.tonumber(slotCount) or 0
+            if n > maxSlots then maxSlots = n end
+        end
+    end
+    check("v1.3.2 LibForeverInspector stays within Lua 5.1 slot budget (<= 185/200)",
+        maxSlots > 0 and maxSlots <= 185,
+        "maxSlots=" .. describe(maxSlots))
 end
 
 --------------------------------------------------------------------------
