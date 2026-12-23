@@ -85,6 +85,13 @@ local renderAttempts = 0
 local renderRows = 0
 local pollTicks = 0
 local pollWorkTicks = 0
+-- The OnUpdate poll is throttled to the client's own TOOLTIP_UPDATE_TIME (0.2s)
+-- so an armed poll does not run the change-gate chain every frame. The first
+-- tick after arming still runs immediately, and a tick with no `elapsed`
+-- argument (harness driver) bypasses the throttle.
+local pollThrottleAccum = 0
+local pollAwaitFirstTick = true
+local POLL_THROTTLE_SECONDS = 0.2
 
 -- Stage 5 tooltip session clock (epoch, guarded server-clock read). The
 -- freshness line mirrors the browser's W7 ticks: it renders only for rank
@@ -2226,11 +2233,19 @@ end
 --   4. IT MUST BE IDEMPOTENT. renderPlayerTooltip's change gate compares
 --      stored scalars, so a tick where nothing happened returns without
 --      touching the tooltip.
-local function onTooltipUpdatePoll(target)
+local function onTooltipUpdatePoll(target, elapsed)
     pollTicks = pollTicks + 1
     if not initialized or target ~= tooltip or not pollArmed then
         return
     end
+    if type(elapsed) == "number" and elapsed == elapsed and not pollAwaitFirstTick then
+        pollThrottleAccum = pollThrottleAccum + elapsed
+        if pollThrottleAccum < POLL_THROTTLE_SECONDS then
+            return
+        end
+    end
+    pollThrottleAccum = 0
+    pollAwaitFirstTick = false
     pollWorkTicks = pollWorkTicks + 1
     if type(target.IsShown) == "function" then
         local okShown, shown = pcall(target.IsShown, target)
@@ -2263,6 +2278,8 @@ local function onTooltipShow()
     -- and append a duplicate copy of Extras' rows until the 0.2s refresh.
     if not postCallRenderedThisShow then
         pollArmed = true
+        pollThrottleAccum = 0
+        pollAwaitFirstTick = true
     end
 end
 

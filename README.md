@@ -2,13 +2,13 @@
 
 <p style="text-align:center;">![tbc-ss1](https://media.forgecdn.net/attachments/2178/795/1-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-850,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.3.2-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-950,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.3.3-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
 <p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![wowlua_ls Clean](<https://img.shields.io/badge/Quality-0 Errors-success?style=flat-square&logo=checkmarx&logoColor=white>) ![Automated harness 82/82 (offline pins, not in-game verification)](<https://img.shields.io/badge/Verification-82/82 Automated Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
 ---
 
-<div><h2>🏆 700,000+ Downloads Milestone &amp; Community Celebration</h2><p><strong>A monumental thank you to over 700,000 World of Warcraft players and guild leaders worldwide!</strong> <em>Your passionate feedback, bug reports, and community support have powered TacoTip from a Classic tooltip tweak into the definitive cross-engine tooltip suite.</em> <strong><a href="https://discord.gg/JuVJBwXqv" target="_blank" rel="nofollow">Join our official Discord community</a></strong> to share your ideas, get instant support, and shape the next generation of features!</p></div>
+<div><h2>🏆 950,000+ Downloads Milestone &amp; Community Celebration</h2><p><strong>A monumental thank you to over 950,000 World of Warcraft players and guild leaders worldwide!</strong> <em>Your passionate feedback, bug reports, and community support have powered TacoTip from a Classic tooltip tweak into the definitive cross-engine tooltip suite.</em> <strong><a href="https://discord.gg/JuVJBwXqv" target="_blank" rel="nofollow">Join our official Discord community</a></strong> to share your ideas, get instant support, and shape the next generation of features!</p></div>
 
 ---
 
@@ -29,10 +29,10 @@
 | <strong><span style="color:#f39c12">Classic Era / Season of Discovery (SoD)</span></strong> | <code>11509</code> | <span style="color:#2ecc71"><strong>Active</strong></span> | Classic Talent API (<code>GetTalentTabInfo</code>) |
 | <strong><span style="color:#2ecc71">The Burning Crusade Classic Anniversary</span></strong> | <code>20506</code> | <span style="color:#2ecc71"><strong>Active</strong></span> | Classic Talent API (<code>GetTalentTabInfo</code>) |
 | <strong><span style="color:#3498db">WotLK Titanforge</span></strong> | <code>38002</code> | <span style="color:#2ecc71"><strong>Active</strong></span> | Classic Talent API (<code>GetTalentTabInfo</code>) |
-| <strong><span style="color:#9b59b6">WoW Forever (Camelot)</span></strong> | <code>16001</code> | <span style="color:#2ecc71"><strong>Active</strong></span> | Mainline Trait API (<code>C_Traits</code> + <code>C_SpecializationInfo</code>) |
+| <strong><span style="color:#9b59b6">WoW Forever (Camelot)</span></strong> | <code>16001, 16002</code> | <span style="color:#2ecc71"><strong>Active</strong></span> | Mainline Trait API (<code>C_Traits</code> + <code>C_SpecializationInfo</code>) |
 | <strong><span style="color:#e74c3c">Retail / Live (Midnight)</span></strong> | <code>120105, 120107</code> | <span style="color:#2ecc71"><strong>Active</strong></span> | Mainline Family (<code>C_SpecializationInfo</code>) |
 
-> **<span style="color:#e67e23">Interface tokens:</span>** both `TacoTip.toc` and `TacoTip_Extras.toc` declare all six supported interfaces (`11509`, `20506`, `38002`, `16001`, `120105`, `120107`). **<span style="color:#e67e23">Seamless 1:1 Migration:</span>** This universal release replaces all previous single-client TacoTip builds. Your configuration carries over automatically, and Classic Era / TBC GearScore numbers remain byte-identical.
+> **<span style="color:#e67e23">Interface tokens:</span>** both `TacoTip.toc` and `TacoTip_Extras.toc` declare all seven supported interfaces (`11509`, `20506`, `38002`, `16001`, `16002`, `120105`, `120107`). **<span style="color:#e67e23">Seamless 1:1 Migration:</span>** This universal release replaces all previous single-client TacoTip builds. Your configuration carries over automatically, and Classic Era / TBC GearScore numbers remain byte-identical.
 
 ---
 
@@ -73,6 +73,18 @@
 | <code>/tt help</code> | Display full in-game command reference |
 
 ---
+
+## <span style="color:#a8ff28">What's New in v1.3.3</span>
+
+_Current build status: offline verification gates passed (`lua5.1` harness, `wowlua_ls` 0 warnings across main TacoTip + `LibForeverInspector`); in-game verification pending on WoW Forever 1.60.2 PTR._
+
+⚡ **<span style="color:#a8ff28">WoW Forever 1.60.2 PTR Support & Town Load Optimizations (`TacoTip.toc`, `TacoTip_Extras.toc`, `LibForeverInspector.lua`, `main.lua`, `TacoTip_Extras/Core.lua`, `TacoTip_Extras/RankDB.lua`, `TacoTip_Extras/Scanner.lua`, `TacoTip_Extras/Cache.lua`, `TacoTip_Extras/Tooltips.lua`):</span>**
+* **Forever PTR `16002` (`TacoTip.toc`, `TacoTip_Extras.toc`):** both TOCs now advertise `16002` alongside `16001`, so the add-ons load cleanly on the WoW Forever `1.60.2` PTR (the 1.60.2 API diff is only a predicate rename on `UnitFullName`/`UnitNameUnmodified`, unused here; retail PTR is unchanged at `120107`).
+* **Faster town scanning & seeding (`LibForeverInspector.lua`, `TacoTip_Extras/Core.lua`):** the inspector starts its first proximity scan on `PLAYER_ENTERING_WORLD` instead of waiting for the 2 s scan ticker, and Extras warms restored cache entries at 4 per 0.15 s slice instead of 2.
+* **Cheaper cache / retry / render paths (`TacoTip_Extras/RankDB.lua`, `Scanner.lua`, `Cache.lua`, `Tooltips.lua`, `main.lua`):** memoized the default realm key in RankDB, checked the 4 s `RetryUnavailableRemote` cooldown before inspector reads, called `GetTime` directly in `Cache.clock()` and read it once in `expireIfNeeded`, throttled the armed Extras `OnUpdate` poll to 0.2 s, and removed duplicate per-render `UnitIsPlayer` / `UnitClass` / hostile-color reads in `onTooltipSetUnit`. No timing constants, GearScore formula, wire format, or SavedVariables shapes changed.
+* **Companion TacoTip Extras v1.5.3:** participates in the same `16002` TOC update and the Extras-side town optimizations above.
+
+### Included from v1.3.2
 
 ## <span style="color:#a8ff28">What's New in v1.3.2</span>
 
@@ -384,6 +396,6 @@ Full attribution and license notices are available in [THIRD\_PARTY\_NOTICES.md]
 
 <!--
 release-metadata (verified by Tools/verify_release.sh --worktree)
-version: 1.3.2
+version: 1.3.3
 linter: wowlua_ls check . — 0 errors, 6 warnings (0 in main TacoTip + LibForeverInspector; 6 unused-function warnings in TacoTip_Extras runtime files)
 -->

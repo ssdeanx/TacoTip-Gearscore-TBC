@@ -1,0 +1,13 @@
+{
+  "timestamp": "2026-12-22T15:00:00Z",
+  "signal_type": "execution",
+  "subtype": "done",
+  "run_id": "v133-implementation-2026-12-22",
+  "summary": "Implemented TacoTip v1.3.3 / TacoTip Extras v1.5.3 per the approved plan: added WoW Forever 1.60.2 PTR interface 16002 to both TOCs, Tools/verify_release.sh and the Extras harness pin; fired scanNearby() on PLAYER_ENTERING_WORLD; raised Extras SEED_SLICE_SIZE 2->4; memoized the RankDB default realm key (+ ResetRealmKeyCache, called on zone-in and in the v1.4.8 harness block); moved RetryUnavailableRemote's cooldown check before inspector reads; replaced Cache.clock()'s pcall(GetTime) and read it once in expireIfNeeded; throttled the armed Extras OnUpdate poll to 0.2s with an immediate first tick; and deduplicated per-render safeUnitIsPlayer/UnitClass/hostile-color reads in main.lua. Atomic version bump across TOCs, Lua fallbacks, dashboard What's New, READMEs, CHANGELOGs, MEMORYs, AGENTS/workshop/hands-up, and both harness pins. Final gates: main 82/82 (lua5.1), Extras 14/14 (LUA=lua5.1), wowlua_ls 0 errors / 6 baseline warnings, both --worktree verifiers PASS. Remaining: in-game verification on WoW Forever (16001 / 16002 1.60.2 PTR) only.",
+  "artifacts": [
+    "bench/audits/2026-12-22-v1.3.3-prep-audit.md",
+    "desks/v1-3-3-16002-and-town-tuning/journal.md",
+    "~/.commandcode/plans/v1.3.3-16002-and-town-optimizations.md"
+  ],
+  "confidence": 0.9
+}

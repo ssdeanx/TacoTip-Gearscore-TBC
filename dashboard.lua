@@ -8645,6 +8645,24 @@ end
 local whatsNewFrame
 local WHATS_NEW_RELEASES = {
     {
+        version = "1.3.3",
+        date = "2026-12-22",
+        headline = "WoW Forever 1.60.2 PTR Support & Town Load Optimizations + Extras v1.5.3",
+        summary = "Both add-ons now advertise interface 16002 for the WoW Forever 1.60.2 PTR. Town hover and zone-in latency is reduced by starting the first proximity scan on zone-in, doubling the Extras warm-seed slice, memoizing the RankDB default realm key, checking the remote-retry cooldown before inspector reads, dropping the pcall around Cache's GetTime clock, throttling the Extras OnUpdate poll to 0.2s, and removing duplicate per-render UnitIsPlayer/UnitClass/hostile-color reads. No timing constants, GearScore formula, wire format, or SavedVariables shapes changed. Ships alongside TacoTip Extras v1.5.3.",
+        items = {
+            {
+                tag = "FIX",
+                title = "WoW Forever 1.60.2 PTR (interface 16002)",
+                desc = "TacoTip.toc and TacoTip_Extras.toc advertise 16002 alongside 16001, so both add-ons load cleanly on the 1.60.2 PTR. The 1.60.2 API diff is limited to a predicate rename on UnitFullName/UnitNameUnmodified (unused by either addon); retail PTR needs nothing new (12.1.7 = 120107).",
+            },
+            {
+                tag = "PERF",
+                title = "Town Load Optimizations",
+                desc = "LibForeverInspector triggers the first proximity scan on PLAYER_ENTERING_WORLD instead of waiting for the 2s scan ticker. Extras warms restored cache entries at 4 per 0.15s slice, memoizes the default realm key in RankDB, checks the 4s RetryUnavailableRemote cooldown before inspector reads, calls GetTime directly in Cache.clock(), and throttles the armed OnUpdate poll to 0.2s. main.lua computes UnitIsPlayer once per render, reuses its UnitClass token, and memoizes the hostile-level color across the render.",
+            },
+        },
+    },
+    {
         version = "1.3.2",
         date = "2026-12-22",
         headline = "Forever 16001/1.60.2 PTR Hardening, Lua 5.1 Budget & Sync Polish + Extras v1.5.2",

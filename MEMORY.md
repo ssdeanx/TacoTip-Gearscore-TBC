@@ -1,10 +1,10 @@
 # TacoTip — Project Memory
 
-> **Version:** `1.3.2` | **CurseForge ID:** `1555962` | **License:** MIT (`AcidBomb` & `kebabstorm`)  
+> **Version:** `1.3.3` | **CurseForge ID:** `1555962` | **License:** MIT (`AcidBomb` & `kebabstorm`)  
 > **Upstream Lineage:** Based on original TacoTip by `kebabstorm` (`https://www.curseforge.com/wow/addons/tacotip-gearscore-talents`) and `GearScoreLite` (`Mirrikat45 & others`)  
-> **Supported Interfaces:** `11509` (Classic Era / SoD), `20506` (TBC Anniversary), `38002` (WotLK Titanforge), `16001` (WoW Forever / Camelot), `120105` & `120107` (Retail)  
-> **Companion Addon:** `TacoTip_Extras/` (`v1.5.2`, separate package & CurseForge project — see [TacoTip_Extras/MEMORY.md](file:///home/sam/TacoTip-Gearscore-TBC/TacoTip_Extras/MEMORY.md))  
-> **2026-12-22 Recheck Status:** `v1.3.2` / `v1.5.2` working tree is uncommitted. The branch audit against `wow-ui-source` (`classic_era`, `classic_anniversary`, `classic_titan`, `forever`, `live`) and the final review fixes are complete (offline gates 82/82 + 14/14, `wowlua_ls` 0 errors / 6 baseline warnings, both `--worktree` verifiers PASS; LibForeverInspector 177/200 slots). Remaining: IDE LuaLS pass and in-game verification on Forever `16001`/`1.60.2` PTR and Retail (Era mouseover preemption, Forever nameplate scan, `_itemMixins` retry refresh). See `workshop.md` & `hands-up.md`.
+> **Supported Interfaces:** `11509` (Classic Era / SoD), `20506` (TBC Anniversary), `38002` (WotLK Titanforge), `16001` & `16002` (WoW Forever / Camelot, 1.60.2 PTR), `120105` & `120107` (Retail)  
+> **Companion Addon:** `TacoTip_Extras/` (`v1.5.3`, separate package & CurseForge project — see [TacoTip_Extras/MEMORY.md](file:///home/sam/TacoTip-Gearscore-TBC/TacoTip_Extras/MEMORY.md))  
+> **2026-12-22 Status:** `v1.3.3` / `v1.5.3` adds WoW Forever 1.60.2 PTR interface `16002` and town load optimizations (first scan on zone-in, Extras warm-seed slice 4, RankDB realm-key memo, RetryUnavailableRemote cooldown-first, Cache clock without pcall, Extras poll 0.2s throttle, per-render guarded-read dedupe in `onTooltipSetUnit`). Offline gates: 82/82 + 14/14, `wowlua_ls` 0 errors / 6 baseline warnings, both `--worktree` verifiers PASS. Remaining: in-game verification on WoW Forever (`16001` / `16002` 1.60.2 PTR). See `workshop.md` & `hands-up.md`.
 
 ---
 

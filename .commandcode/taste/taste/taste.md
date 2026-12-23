@@ -7,3 +7,5 @@
 - Delegate client identity entirely to the inspector (`inspector:IsForever()`, `IsClassic()`, etc.); never re-derive it from `WOW_PROJECT_ID` or `GetBuildInfo` bands inside feature code. Confidence: 0.7
 - Respect Lua 5.1's 200 file-scope local and 60 upvalue ceilings: group helpers inside `do ... end` blocks, expose shared helpers on `TT.*`, and extract large builders (e.g. `createDashboard`) into dedicated modules instead of letting one file grow past the limit. Confidence: 0.8
 - Keep `AGENTS.md` a thin index that points at `MEMORY.md`; never duplicate the full project memory into it — it is an index, not a second copy. Confidence: 0.7
+- Focus testing on WoW Forever, but must not break other clients (Classic Era, TBC Anniversary, Titanforge, Retail): never add Classic Era-specific verification/checklist items, but every change must remain compatible with and not regress all five clients. Confidence: 0.95
+- Wants a plan presented for approval before implementation work begins, rather than jumping straight into coding. Confidence: 0.75

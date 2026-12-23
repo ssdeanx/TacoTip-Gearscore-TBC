@@ -5072,6 +5072,12 @@ frame:SetScript("OnEvent", function(_, event, ...)
         if (inspectQueueTick) then
             inspectQueueTick()
         end
+        -- Start the first proximity sweep immediately instead of waiting up
+        -- to lib.scanInterval (2s) for the scanTicker. scanNearby applies its
+        -- own combat / InspectFrame / hover-grace / queue guards.
+        if (type(lib.ScanNearby) == "function") then
+            lib.ScanNearby()
+        end
     elseif (event == "GROUP_ROSTER_UPDATE") then
         if (inspectQueueTick) then
             inspectQueueTick()

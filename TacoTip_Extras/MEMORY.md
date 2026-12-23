@@ -1,9 +1,9 @@
 # TacoTip Extras — Project Memory
 
-> **Version:** `1.5.2` | **License:** MIT (`AcidBomb` & `NS`) | **Required Dependency:** `TacoTip`  
-> **Supported Interfaces:** `11509` (Classic Era / SoD), `20506` (TBC Anniversary), `38002` (WotLK Titanforge), `16001` (WoW Forever / Camelot), `120105`, `120107` (Retail)  
+> **Version:** `1.5.3` | **License:** MIT (`AcidBomb` & `NS`) | **Required Dependency:** `TacoTip`  
+> **Supported Interfaces:** `11509` (Classic Era / SoD), `20506` (TBC Anniversary), `38002` (WotLK Titanforge), `16001` & `16002` (WoW Forever / Camelot, 1.60.2 PTR), `120105`, `120107` (Retail)  
 > **Upstream Lineage:** Based on *TacoTip GearScore Enhancer* (`https://www.curseforge.com/wow/addons/tacotip-gearscore-enhancer`) by NS  
-> **2026-12-22 Recheck Status:** `v1.5.2` working tree is uncommitted. The branch audit and final review fixes are complete (`Scanner` `GetUnitSpeed` first return, `Cache.ReevaluateAll` expiry restart, `RankSync` channel-list purge, real-path `InspectFrame:UnitChanged` and nameplate harness checks; offline gates 82/82 + 14/14, `wowlua_ls` 0 errors / 6 baseline warnings, both `--worktree` verifiers PASS). Remaining: IDE LuaLS pass and in-game verification on Forever `16001`/`1.60.2` PTR and Retail.
+> **2026-12-22 Status:** `v1.5.3` adds WoW Forever 1.60.2 PTR interface `16002` and town load optimizations (`SEED_SLICE_SIZE` 2 → 4, `RankDB` default realm-key memo + `ResetRealmKeyCache()`, `RetryUnavailableRemote` cooldown check first, `Cache.clock()` without pcall, armed `OnUpdate` poll throttled to 0.2s). Offline gates: 82/82 + 14/14, `wowlua_ls` 0 errors / 6 baseline warnings, both `--worktree` verifiers PASS. Remaining: in-game verification on WoW Forever (`16001` / `16002` 1.60.2 PTR).
 
 ---
 

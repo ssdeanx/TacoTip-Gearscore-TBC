@@ -252,6 +252,17 @@ end
 
 ---@type string?
 local lastForeverRealmKey = nil
+-- Session memo for the default (nil/empty realm) realm key. Resolving it costs
+-- up to three pcall'd client reads plus a string concatenation, and it runs on
+-- every RankDB.GetRecord/GetDB call (per tooltip render-gate tick, per hover
+-- fallback, per seed entry). Cleared by RankDB.ResetRealmKeyCache() when the
+-- realm identity is known to have changed (relog or harness swap).
+---@type string?
+local cachedDefaultRealmKey = nil
+local function resetRealmKeyCache()
+    cachedDefaultRealmKey = nil
+    lastForeverRealmKey = nil
+end
 
 -- Safe unit-GUID boundary helper for this module (mirrors LibForeverInspector.safeUnitGUID
 -- so UnitGUID("player") never leaks a secret token or raises into callers).
@@ -304,10 +315,14 @@ local function getRealmKey(customRealm)
     if not Core.IsSecretValue(customRealm) and type(customRealm) == "string" and customRealm ~= "" then
         return customRealm
     end
+    if cachedDefaultRealmKey ~= nil then
+        return cachedDefaultRealmKey
+    end
     local getNorm = rawget(_G, "GetNormalizedRealmName")
     if type(getNorm) == "function" then
         local ok, r = pcall(getNorm)
         if ok and not Core.IsSecretValue(r) and type(r) == "string" and r ~= "" then
+            cachedDefaultRealmKey = r
             return r
         end
     end
@@ -315,10 +330,17 @@ local function getRealmKey(customRealm)
     if type(getRealm) == "function" then
         local ok, r = pcall(getRealm)
         if ok and not Core.IsSecretValue(r) and type(r) == "string" and r ~= "" then
+            cachedDefaultRealmKey = r
             return r
         end
     end
     local fallbackKey = getForeverFallbackRealmKey(false)
+    -- Never cache the transient "DefaultRealm" placeholder: it is returned
+    -- when the client cannot resolve a realm identity yet, and caching it would
+    -- pin the session to that key even after the real key becomes available.
+    if type(fallbackKey) == "string" and fallbackKey ~= "" and fallbackKey ~= "DefaultRealm" then
+        cachedDefaultRealmKey = fallbackKey
+    end
     return fallbackKey
 end
 
@@ -2874,6 +2896,10 @@ function RankDB.GetMemoryStats()
         trackedRealms = trackedRealms,
         totalRows = totalRows,
     }
+end
+
+function RankDB.ResetRealmKeyCache()
+    resetRealmKeyCache()
 end
 
 rawset(_G, "TacoTipExtrasRankDB", RankDB)

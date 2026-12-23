@@ -218,14 +218,14 @@ fi
 # stale value is an "out of date" add-on on that client.
 interfaces_line="$(grep -m1 '^## Interface:' "$tree/TacoTip.toc" | tr -d '\r')"
 missing_iface=""
-for iface in 11509 20506 38002 16001 120105 120107; do
+for iface in 11509 20506 38002 16001 16002 120105 120107; do
   case "$interfaces_line" in
     *"$iface"*) ;;
     *) missing_iface="$missing_iface $iface" ;;
   esac
 done
 if [ -z "$missing_iface" ]; then
-  pass "TOC advertises all six interfaces (11509, 20506, 38002, 16001, 120105, 120107)"
+  pass "TOC advertises all seven interfaces (11509, 20506, 38002, 16001, 16002, 120105, 120107)"
 else
   fail "TOC is missing interface(s):$missing_iface"
 fi

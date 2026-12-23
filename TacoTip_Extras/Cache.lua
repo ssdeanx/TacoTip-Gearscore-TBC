@@ -44,8 +44,10 @@ end
 
 local function clock()
     if type(GetTime) == "function" then
-        local ok, value = pcall(GetTime)
-        if ok and type(value) == "number" and value == value then
+        -- GetTime is a plain engine global on all five client families and
+        -- never throws; calling it directly avoids a pcall frame per lookup.
+        local value = GetTime()
+        if type(value) == "number" and value == value then
             return value
         end
     end
@@ -245,12 +247,16 @@ local function evictIfNeeded()
 end
 
 local function expireIfNeeded(guid, entry)
-    if entry.state ~= "complete" or clock() <= entry.expiresAt then
+    if entry.state ~= "complete" then
+        return false
+    end
+    local now = clock()
+    if now <= entry.expiresAt then
         return false
     end
 
     entry.state = "stale"
-    entry.updatedAt = clock()
+    entry.updatedAt = now
     entry.reason = "freshness-expired"
     entry.pendingItemIDs = {}
     publishState(guid, entry)
