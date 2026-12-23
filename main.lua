@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.3.2"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.3.3"
 
 
 
@@ -1296,6 +1296,14 @@ end
 
 local questDifficultyColorCache = {}
 local lastPlayerLevel = nil
+-- Per-render memo: onTooltipSetUnit runs both colorizeUnitLevelLine and
+-- _formatPlayerIdentityAndIcons for the same unit in one render, and each
+-- calls getHostileDifficultyColor. One result per render is reused instead of
+-- repeating the UnitCanAttack/UnitIsPlayer/UnitLevel chain.
+local hostileColorRenderSeq = 0
+local hostileColorMemoSeq = nil
+local hostileColorMemoUnit = nil
+local hostileColorMemoColor = nil
 local function getHostileDifficultyColor(unit)
     local GetQuestDifficultyColor = _G.GetQuestDifficultyColor
     -- UnitCanAttack / UnitIsPlayer / UnitLevel below all declare
@@ -1305,6 +1313,10 @@ local function getHostileDifficultyColor(unit)
     -- colour the client gave it.
     if (type(unit) == "nil" or isSecretValue(unit) or type(GetQuestDifficultyColor) ~= "function") then
         return nil
+    end
+    if (hostileColorMemoSeq ~= nil and hostileColorMemoSeq == hostileColorRenderSeq
+            and hostileColorMemoUnit == unit) then
+        return hostileColorMemoColor
     end
 
     if (type(UnitCanAttack) == "function" and type(UnitIsPlayer) == "function") then
@@ -1318,6 +1330,9 @@ local function getHostileDifficultyColor(unit)
         -- when it is not -- so the answer is tested before it is compared.
         if (okAtk and not isSecretValue(canAtk) and canAtk == false
                 and okPlr and not isSecretValue(isPlr) and isPlr == true) then
+            hostileColorMemoSeq = hostileColorRenderSeq
+            hostileColorMemoUnit = unit
+            hostileColorMemoColor = nil
             return nil
         end
     end
@@ -1337,7 +1352,11 @@ local function getHostileDifficultyColor(unit)
         cachedColor = GetQuestDifficultyColor(targetLevel) or false
         questDifficultyColorCache[targetLevel] = cachedColor
     end
-    return (cachedColor ~= false and cachedColor) or nil
+    local result = (cachedColor ~= false and cachedColor) or nil
+    hostileColorMemoSeq = hostileColorRenderSeq
+    hostileColorMemoUnit = unit
+    hostileColorMemoColor = result
+    return result
 end
 
 local function colorizeUnitLevelLine(tooltip, unit, textLine, lineIndex)
@@ -4651,6 +4670,7 @@ do
         local class = (okC and not isSecretValue(rawClass)) and rawClass or nil
         local localizedRace = (okR and not isSecretValue(rawLocRace)) and rawLocRace or nil
         local level = (okL and not isSecretValue(rawLevel)) and rawLevel or nil
+        local isPlayerUnit = safeUnitIsPlayer(tooltipUnit)
 
         if (not TacoTipConfig.show_titles) then
             local fullName = TT.GetFullUnitName(tooltipUnit) or name
@@ -4787,7 +4807,7 @@ do
             end
         end
         local nameLineIcons = ""
-        if (TacoTipConfig.show_pvp_icon and safeUnitIsPlayer(tooltipUnit) and safeUnitIsPVP(tooltipUnit)) then
+        if (TacoTipConfig.show_pvp_icon and isPlayerUnit and safeUnitIsPVP(tooltipUnit)) then
             nameLineIcons = nameLineIcons .. PVP_FLAG_ICON_SPACED
             local pvpToken = (type(_G.PVP) == "string" and not isSecretValue(_G.PVP)) and _G.PVP or "PvP"
             for i = 2, numLines do
@@ -4809,16 +4829,15 @@ do
                 end
             end
         end
-        if (TacoTipConfig.show_class_icon and safeUnitIsPlayer(tooltipUnit)) then
-            local okClass, _, classFile = pcall(UnitClass, tooltipUnit)
-            if (okClass and classFile and not isSecretValue(classFile)) then
-                local iconMarkup = getClassIconMarkup(classFile)
+        if (TacoTipConfig.show_class_icon and isPlayerUnit) then
+            if (class) then
+                local iconMarkup = getClassIconMarkup(class)
                 if (iconMarkup and iconMarkup ~= "") then
                     nameLineIcons = nameLineIcons .. " " .. iconMarkup
                 end
             end
         end
-        if (TacoTipConfig.show_role_icon and safeUnitIsPlayer(tooltipUnit) and type(IsInGroup) == "function" and IsInGroup()) then
+        if (TacoTipConfig.show_role_icon and isPlayerUnit and type(IsInGroup) == "function" and IsInGroup()) then
             local okRole, role = pcall(UnitGroupRolesAssigned, tooltipUnit)
             if (okRole and role and not isSecretValue(role)) then
                 if (role ~= "NONE") then
@@ -5077,6 +5096,8 @@ local function onTooltipSetUnit(tooltip, data)
     if (not tooltip) then
         return
     end
+    -- New render generation for the per-render hostile-color memo.
+    hostileColorRenderSeq = hostileColorRenderSeq + 1
     local unitTipState = getTooltipState(tooltip)
     local wasFadingOut = (unitTipState.isFadingOut == true)
     unitTipState.isFadingOut = nil
@@ -5243,6 +5264,9 @@ local function onTooltipSetUnit(tooltip, data)
     end
 
     TT.ev.unitRender = (TT.ev.unitRender or 0) + 1
+    -- One UnitIsPlayer read per render, reused by every later branch below
+    -- (the same unit cannot change within this synchronous render).
+    local isPlayerUnit = safeUnitIsPlayer(tooltipUnit)
     local rawGuid = (TT.tooltipDataReadable(data) and data.guid) or safeUnitGUID(tooltipUnit)
     local guid = (rawGuid and not isSecretValue(rawGuid)) and rawGuid or nil
     -- Self has no inspect-cache record: CI:GetUnitData("player") is nil, so the
@@ -5296,7 +5320,7 @@ local function onTooltipSetUnit(tooltip, data)
         end
     end
 
-    if (CI and guid and safeUnitIsPlayer(tooltipUnit) and not safeUnitIsUnit(tooltipUnit, "player")) then
+    if (CI and guid and isPlayerUnit and not safeUnitIsUnit(tooltipUnit, "player")) then
         if (CI.DoInspect) then
             local okInspect, errInspect = pcall(CI.DoInspect, CI, tooltipUnit)
             if (not okInspect and errInspect) then
@@ -5336,7 +5360,7 @@ local function onTooltipSetUnit(tooltip, data)
         end
         return
     end
-    if (safeUnitIsPlayer(tooltipUnit) and (not text[2] or isSecretValue(text[2]) or text[2] == "")) then
+    if (isPlayerUnit and (not text[2] or isSecretValue(text[2]) or text[2] == "")) then
         if (not TT.ApplyRememberedLineFonts(tooltip, guid)) then
             TT.ApplyTooltipFonts(tooltip)
         end
@@ -5356,7 +5380,7 @@ local function onTooltipSetUnit(tooltip, data)
     end
     text[levelLineIndex] = colorizeUnitLevelLine(tooltip, tooltipUnit, text[levelLineIndex], levelLineIndex)
 
-    if (isForever and safeUnitIsPlayer(tooltipUnit)) then
+    if (isForever and isPlayerUnit) then
         -- Forever owns the final player tooltip. The client contributes the
         -- name / guild / level header, which was captured above and is
         -- rewritten in place (keeping its client-set colour). Every row past
@@ -5488,7 +5512,7 @@ local function onTooltipSetUnit(tooltip, data)
         end
     end
 
-    if (safeUnitIsPlayer(tooltipUnit)) then
+    if (isPlayerUnit) then
         local class
         text, class = TT._formatPlayerIdentityAndIcons(tooltip, tooltipUnit, name, text, numLines, wide_style)
         if (not TT:ShouldHideInCombat()) then
@@ -8693,7 +8717,7 @@ do
                     end
                     local clientTag = (CI and CI.GetClientLabel and CI:GetClientLabel()) or "WoW"
                     tooltip:AddLine(string.format("|cff59f0dcTacoTip|r |cffffb81cv%s|r",
-                        tostring(addOnVersion or "1.3.2")))
+                        tostring(addOnVersion or "1.3.3")))
                     tooltip:AddLine("|cff9ca3af" .. tostring(clientTag) .. "|r", 0.7, 0.72, 0.75)
                     if (TT.GetPlayerProgression) then
                         local okProg, rec = pcall(TT.GetPlayerProgression, TT)

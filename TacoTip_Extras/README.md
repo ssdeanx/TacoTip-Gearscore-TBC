@@ -2,7 +2,7 @@
 
 <p style="text-align:center;">![TacoTip Extras](https://media.forgecdn.net/attachments/2065/485/2-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-20,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Version](https://img.shields.io/badge/Release-v1.5.2-d4a84b?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Dependency](https://img.shields.io/badge/Requires-TacoTip-2ecc71?style=for-the-badge&logo=curseforge&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-30,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Version](https://img.shields.io/badge/Release-v1.5.3-d4a84b?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Dependency](https://img.shields.io/badge/Requires-TacoTip-2ecc71?style=for-the-badge&logo=curseforge&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
 <p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![Harness 14/14 Lua 5.1](<https://img.shields.io/badge/Verification-14/14 Lua-5.1 Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
@@ -27,7 +27,7 @@
 | <strong><span style="color:#f39c12">Classic Era / Season of Discovery (SoD)</span></strong> | <code>11509</code> | <span style="color:#2ecc71"><strong>Active</strong></span> | Classic <code>OnTooltipSetUnit</code> driver + Degraded Socket Path |
 | <strong><span style="color:#2ecc71">The Burning Crusade Classic Anniversary</span></strong> | <code>20506</code> | <span style="color:#2ecc71"><strong>Active</strong></span> | Classic <code>OnTooltipSetUnit</code> driver + Degraded Socket Path |
 | <strong><span style="color:#3498db">WotLK Titanforge</span></strong> | <code>38002</code> | <span style="color:#2ecc71"><strong>Active</strong></span> | Classic <code>OnTooltipSetUnit</code> driver + Degraded Socket Path |
-| <strong><span style="color:#9b59b6">WoW Forever (Camelot)</span></strong> | <code>16001</code> | <span style="color:#2ecc71"><strong>Active</strong></span> | Mainline <code>OnUpdate</code> Poll + Enchant Analysis (No Sockets) + All-Level Completion |
+| <strong><span style="color:#9b59b6">WoW Forever (Camelot)</span></strong> | <code>16001, 16002</code> | <span style="color:#2ecc71"><strong>Active</strong></span> | Mainline <code>OnUpdate</code> Poll + Enchant Analysis (No Sockets) + All-Level Completion |
 | <strong><span style="color:#e74c3c">Retail / Live (Midnight)</span></strong> | <code>120105, 120107</code> | <span style="color:#2ecc71"><strong>Active</strong></span> | Mainline <code>OnUpdate</code> Poll + Full Socket &amp; Enchant Analysis |
 
 > **<span style="color:#d4a84b">Separate Add-On Package:</span>** `TacoTip_Extras` is its own CurseForge project with its own TOC (`TacoTip_Extras.toc`), SavedVariables (`TacoTipExtrasDB`), and release verification. Drop the `TacoTip_Extras` folder into `Interface/AddOns/` alongside `TacoTip` — the folder name must match `TacoTip_Extras.toc`.
@@ -61,6 +61,16 @@
 | 🖱️ **<span style="color:#d4a84b">Minimap Right-Click</span>** | Toggle the **TacoTip Extras** Settings category |
 
 ---
+
+## 🆕 <span style="color:#d4a84b">What's New in v1.5.3</span>
+
+_Current build status: offline verification gates passed (Lua 5.1 harness 14/14, `wowlua_ls` 0 errors); in-game verification pending on WoW Forever 1.60.2 PTR._
+
+⚡ **<span style="color:#b4e634">WoW Forever 1.60.2 PTR Support &amp; Town Load Optimizations:</span>**
+
+* **Forever PTR `16002` (`TacoTip_Extras.toc`):** advertises interface `16002` alongside `16001` so Extras loads cleanly on the WoW Forever `1.60.2` PTR.
+* **Faster zone-in warm-up (`Core.lua`):** `SEED_SLICE_SIZE` 2 → 4 (still 0.15s per slice), so restored cache entries warm in about half the time.
+* **Cheaper cache / retry / hints (`RankDB.lua`, `Scanner.lua`, `Cache.lua`, `Tooltips.lua`):** memoized the default realm key (`RankDB.ResetRealmKeyCache()` to clear), checked the 4s `RetryUnavailableRemote` cooldown before inspector reads, called `GetTime` directly in `Cache.clock()` and read it once in `expireIfNeeded`, and throttled the armed `OnUpdate` poll to 0.2s while keeping the first tick immediate. No timing constants, wire format, or SavedVariables shapes changed.
 
 ## 🆕 <span style="color:#d4a84b">What's New in v1.5.2</span>
 
@@ -391,5 +401,5 @@ TacoTip Extras is released under the **MIT License** — see [LICENSE](LICENSE) 
 
 <!--
 release-metadata (verified by Tools/verify_release_extras.sh --worktree)
-version: 1.5.2
+version: 1.5.3
 -->

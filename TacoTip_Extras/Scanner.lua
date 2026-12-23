@@ -4241,6 +4241,14 @@ function Scanner.RetryUnavailableRemote(guid, unit, requireFresh)
         or type(inspector.GetUnitData) ~= "function" then
         return false
     end
+    -- Cooldown BEFORE the inspector reads: a hover that is still in its 4s
+    -- per-GUID cooldown must not pay for GetUnitData / GetCacheStatus or the
+    -- cooldown-table prune below.
+    local now = getScannerClock()
+    local nextAllowed = retryCooldownAt[guid]
+    if type(nextAllowed) == "number" and now > 0 and now < nextAllowed then
+        return false
+    end
     local okData, cached = pcall(inspector.GetUnitData, inspector, guid)
     if not okData or not hasCompleteInspectorSnapshot(cached) then
         return false
@@ -4250,11 +4258,6 @@ function Scanner.RetryUnavailableRemote(guid, unit, requireFresh)
         if not okSt or cacheStatus ~= "fresh" then
             return false
         end
-    end
-    local now = getScannerClock()
-    local nextAllowed = retryCooldownAt[guid]
-    if type(nextAllowed) == "number" and now > 0 and now < nextAllowed then
-        return false
     end
     local count = 0
     for k, ts in pairs(retryCooldownAt) do

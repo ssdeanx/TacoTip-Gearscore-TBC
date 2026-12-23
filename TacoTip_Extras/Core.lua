@@ -694,7 +694,7 @@ local function scheduleLoginPrune()
 end
 
 local seedScheduleToken = 0
-local SEED_SLICE_SIZE = 2
+local SEED_SLICE_SIZE = 4
 local SEED_SLICE_INTERVAL = 0.15
 local REGEN_SEED_COOLDOWN_SECONDS = 15
 local lastRegenSeedAt = 0
@@ -1799,7 +1799,7 @@ local function buildExtrasDiagnosticsReport()
         end
     end
 
-    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.5.2") .. ") ===")
+    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.5.3") .. ") ===")
 
     local adapter = namespace.TacoTipAdapter
     if type(adapter) == "table" and type(adapter.GetCapabilityReport) == "function" then
@@ -2188,6 +2188,9 @@ local function onEvent(self, event, ...)
     elseif event == "PLAYER_ENTERING_WORLD" then
         -- The login prune rides the same event; it must never block the scan
         -- (and vice versa), so both are deferred independently.
+        if namespace.RankDB and type(namespace.RankDB.ResetRealmKeyCache) == "function" then
+            namespace.RankDB.ResetRealmKeyCache()
+        end
         scheduleLoginPrune()
         scheduleLocalScan("entering-world")
         Core.RequestInspectorSeed(0.25)

@@ -1931,8 +1931,8 @@ end
 check(REALG.io.open(ROOT .. "/" .. ADDON_NAME .. ".toc", "r") ~= nil,
     "TOC filename equals add-on folder name",
     "WoW requires it; a mismatch means the add-on never loads at all")
-check(tocMeta.Version == "1.5.2",
-    "TOC ## Version is 1.5.2", "got " .. tostring(tocMeta.Version))
+check(tocMeta.Version == "1.5.3",
+    "TOC ## Version is 1.5.3", "got " .. tostring(tocMeta.Version))
 check(tocMeta.Dependencies == "TacoTip",
     "TOC ## Dependencies is TacoTip", "got " .. tostring(tocMeta.Dependencies))
 check(tocMeta.SavedVariables == "TacoTipExtrasDB",
@@ -1952,7 +1952,7 @@ check(type(tocMeta.IconTexture) == "string"
 -- deliberate expansion (bench/audits/2026-10-26-v088-readiness-cache-and-diag.md,
 -- G3a). Keep this literal in step with the TOC: retiring a client family is a
 -- release decision and must be made in BOTH places, never silently here.
-local WANTED_INTERFACES = "11509, 20506, 38002, 16001, 120105, 120107"
+local WANTED_INTERFACES = "11509, 20506, 38002, 16001, 16002, 120105, 120107"
 check(
     (tocMeta.Interface or "") == WANTED_INTERFACES or
     (tocMeta.Interface or "") == "11509, 20506, 38002, 16001, 110002, 110100, 110200, 120000, 120100",
@@ -16265,6 +16265,11 @@ end)()
         rawset(REALG, "GetRealmName", function() return "" end)
         rawset(REALG, "GetNormalizedRealmName", function() return "" end)
         rawset(REALG, "GetRealmID", function() return 4620 end)
+        -- The default realm key is memoized per session; drop the memo so the
+        -- swapped realm globals above are resolved from scratch.
+        if type(RankDB.ResetRealmKeyCache) == "function" then
+            RankDB.ResetRealmKeyCache()
+        end
         -- Different shard GUID prefix on same GetRealmID() server still migrates all sharded entries
         rawset(REALG, "UnitGUID", function(u)
             if u == "player" then return "Player-6123-00ABCDEF" end
@@ -16684,6 +16689,9 @@ end)()
         rawset(REALG, "GetNormalizedRealmName", savedNorm)
         rawset(REALG, "GetRealmID", savedRealmID)
         rawset(REALG, "UnitGUID", savedUG)
+        if type(RankDB.ResetRealmKeyCache) == "function" then
+            RankDB.ResetRealmKeyCache()
+        end
     end
 
     -- v1.5.2 Regression Pins:

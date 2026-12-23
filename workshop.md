@@ -18,34 +18,30 @@ blizzard truth lives outside the repo at `/home/sam/wow-ui-source`, one
 api claims.
 
 current version state lives in `README.md`, `CHANGELOG.md`, both TOCs, the
-`main.lua`/`options.lua` fallbacks and the `load_test.lua` pins (`v1.3.2` /
-Extras `v1.5.2`, uncommitted working tree, in-game verification pending).
-offline gates last run 2026-12-22 after the final review fixes: main 82/82
+`main.lua`/`options.lua` fallbacks and the `load_test.lua` pins (`v1.3.3` /
+Extras `v1.5.3`, uncommitted working tree, in-game verification pending on
+WoW Forever `16001` / `16002` 1.60.2 PTR).
+offline gates last run 2026-12-22: main 82/82
 (`lua5.1`), Extras 14/14 (`LUA=lua5.1`), `wowlua_ls check .` 6 warnings /
 0 errors (baseline), both `--worktree` verifiers PASS. Slot readout:
 `LibForeverInspector.lua` 177/200, `main.lua` 178/200.
 
-**2026-12-22 branch audit (completed; in-game checks remain):**
-- `Libs/LibForeverInspector/LibForeverInspector.lua`: family detection kept
-  Camelot-first with no Forever/Retail merge. Verified
-  `C_NamePlate.GetNamePlates`, plate `GetUnit`/`unitToken`, modern spec
-  queries, `UnitClass`/`UnitSex`/`UnitGUID` secrecy, and regional-name gating
-  against `classic_era`, `classic_anniversary`, `classic_titan`, `forever`,
-  and `live`. Restored Forever talent aliases and the suppressor/`CanInspect`
-  rationale comments; documented that Camelot achievements are Legacy
-  Challenges (`C_Traits` currency), so bare Retail point globals remain nil
-  there. Mouseover-preemption narrowing and the `_itemMixins` cache still
-  need in-game confirmation on Era/Forever.
-- Final review fixes landed in `main.lua` (`currentUnitToken`, wide-anchor
-  self-anchor guard), `options.lua` (`custom_pos` anchor whitelist), Extras
-  `Cache` (`expiresAt` on re-evaluation), `Scanner` (`GetUnitSpeed` first
-  return), and `RankSync` (channel-list purge). The nameplate and
-  `Frames` `InspectFrame:UnitChanged` harness checks now drive/fire the real
-  paths instead of passing on presence.
-- Still required before release: IDE LuaLS pass with no new diagnostics, then
-  in-game verification on WoW Forever (`16001` / `1.60.2` PTR) and Retail —
-  especially Era mouseover-vs-background-scan preemption and Forever
-  nameplate scanning.
+**2026-12-22 v1.3.3 / v1.5.3 prep audit (completed; in-game checks remain):**
+- Added WoW Forever 1.60.2 PTR interface `16002` to both TOCs and the release
+  verifier (`origin/forever_ptr` = 1.60.2.71567). Forever 1.60.2 API diff is
+  only a predicate rename on `UnitFullName`/`UnitNameUnmodified` (unused);
+  retail PTR is unchanged at 12.1.7 (`120107`).
+- Town load optimizations: `scanNearby()` on `PLAYER_ENTERING_WORLD`,
+  Extras `SEED_SLICE_SIZE` 2 → 4, `RankDB` default realm-key memo
+  (+ `ResetRealmKeyCache()`), `RetryUnavailableRemote` cooldown check first,
+  `Cache.clock()` without `pcall`, Extras armed poll throttled to 0.2s,
+  per-render `UnitIsPlayer`/`UnitClass`/hostile-color dedupe in
+  `onTooltipSetUnit`.
+- Full evidence in `bench/audits/2026-12-22-v1.3.3-prep-audit.md`; desk
+  `desks/v1-3-3-16002-and-town-tuning/`.
+- Still required before release: in-game verification on WoW Forever
+  (`16001` / `16002` 1.60.2 PTR) — especially the 1.60.2 PTR load, Forever
+  nameplate scanning, and the `_itemMixins` cache under retry refresh.
 
 ## the invariants — do not touch
 

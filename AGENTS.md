@@ -5,14 +5,14 @@ edit. this file is an index, not a second copy.
 
 ## what this repo is
 
-two addons, one repo: **TacoTip** (root, v1.3.2) and **TacoTip Extras**
-(`TacoTip_Extras/`, v1.5.2), for five client families (era 11509, tbc
-20506, titanforge 38002, forever 16001, retail 120105 / 120107).
-both READMEs carry a pending in-game verification status, and the 2026-12-22
-uncommitted `v1.3.2` / `v1.5.2` working tree has an open re-audit checklist in
-`workshop.md` and `hands-up.md` (recheck `LibForeverInspector.lua`, main
-`v1.3.2` diffs, and `TacoTip_Extras/` `v1.5.2` diffs against `wow-ui-source`
-and both `wowlua_ls` + IDE LuaLS before shipping). the root doubles
+two addons, one repo: **TacoTip** (root, v1.3.3) and **TacoTip Extras**
+(`TacoTip_Extras/`, v1.5.3), for five client families (era 11509, tbc
+20506, titanforge 38002, forever 16001 / 16002 (1.60.2 PTR), retail
+120105 / 120107).
+both READMEs carry a pending in-game verification status on WoW Forever
+(`16001` / `16002` 1.60.2 PTR); the 2026-12-22 `v1.3.3` / `v1.5.3` tree adds
+`16002` and the town load optimizations described in `CHANGELOG.md` and
+`bench/audits/2026-12-22-v1.3.3-prep-audit.md`. the root doubles
 as the workshop — `desks/`, `bench/`, `Tools/`, `docs/`, `Tests/` are not
 shipped; `OLD/` was removed in 45ea3ca.
 
