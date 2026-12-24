@@ -401,6 +401,7 @@ end
 -- ButtonFrameTemplate title is present (the template already owns the chrome
 -- band, so the add-on draws no title of its own), and BAND_TITLE when the
 -- add-on has to draw the title itself.
+---@return integer
 function RankBrowser.GetTitleBandHeight()
     return templateTitle and 0 or BAND_TITLE
 end
@@ -884,6 +885,7 @@ end
 
 -- Debug accessor for the M-NEW6 counter above (debug ONLY). Read-only: no
 -- display or behaviour change.
+---@return { rowTooltipErrors: integer, lastRowTooltipError: string? }
 function RankBrowser.GetDebugState()
     return {
         rowTooltipErrors = rowTooltipErrors,
@@ -1206,6 +1208,7 @@ local SYNC_TOOLTIP_TITLE = "Sync Leaderboard"
 local SYNC_TOOLTIP_DESC = "Share and synchronize leaderboard rankings with your guild, party/raid, and peers."
 
 -- Inspect scan is blocked (preventing inspect engine crashes).
+---@return boolean
 function RankBrowser.IsScanAvailable()
     return false
 end
@@ -1213,6 +1216,9 @@ end
 -- Style and arm the sync button. BOTH surfaces (the leaderboard footer and
 -- the options panel) call this, so the label, the enabled state, tooltip,
 -- and click action cannot drift.
+---@param button table?
+---@param explain boolean?
+---@return boolean
 function RankBrowser.StyleScanButton(button, explain)
     if type(button) ~= "table" then
         return false
@@ -1339,6 +1345,7 @@ function RankBrowser.StyleScanButton(button, explain)
     return true
 end
 
+---@return boolean
 function RankBrowser.StartScan()
     -- Inspect scanning is blocked (preventing inspect engine crashes).
     -- StartScan returns false safely so existing callers bump no generation.
@@ -1401,6 +1408,7 @@ local function announceScanComplete()
     end
 end
 
+---@param count number?
 function RankBrowser.AnnounceSyncReceived(count)
     local f = rankFrame
     if not f or type(f.scanStatus) ~= "table" then
@@ -1520,6 +1528,7 @@ end
 -- Hidden when there is nothing to show, so the window carries no dead rail when
 -- idle. Kept visible and full at 100% until the scan/sync reports inactive,
 -- because hiding it the instant it fills reads as "the operation failed".
+---@return boolean
 function RankBrowser.RefreshProgress()
     local f = rankFrame
     if not f or type(f.progressBar) ~= "table" then
@@ -1647,6 +1656,7 @@ local gearEntry = nil
 -- its English literal -- which is precisely the defect this table carried
 -- (INVTYPE_HANDS, a name no client publishes, so the Hands row read "Hands"
 -- in every client and every language).
+---@return { slot: integer, global: string, fallback: string }[]
 function RankBrowser.GetSlotRows()
     local rows = {}
     for i = 1, #SLOT_ROWS do
@@ -1884,6 +1894,8 @@ local function createBackdropFrame(name, parent)
     return f
 end
 
+---@param entry TacoTipExtrasRankRecord|table?
+---@return boolean
 function RankBrowser.ShowGear(entry)
     if type(entry) ~= "table" then
         return false
@@ -2214,11 +2226,13 @@ end
 -- Re-render the gear panel when an inbound D; answer (or any other gear
 -- update) lands for the guid already on screen. Called from RankSync's ingest
 -- path; a no-op when the panel is closed or showing someone else.
+---@param guid string?
+---@return boolean
 function RankBrowser.RefreshGearForGUID(guid)
     if type(guid) ~= "string" or isSecretValue(guid) then
         return false
     end
-    if type(gearEntry) ~= "table" or gearEntry.guid ~= guid then
+    if not gearEntry or type(gearEntry) ~= "table" or gearEntry.guid ~= guid then
         return false
     end
     if gearFrame == nil or gearFrame:IsShown() ~= true then
@@ -2302,6 +2316,7 @@ local function publishEmptyState(text)
     return true
 end
 
+---@return boolean
 function RankBrowser.IsShown()
     return (rankFrame and type(rankFrame.IsShown) == "function" and rankFrame:IsShown()) == true
 end
@@ -3034,6 +3049,7 @@ local function wireBrowserScripts(f)
     end)
 end
 
+---@return Frame?
 function RankBrowser.CreateUI()
     if rankFrame then return rankFrame end
     local g = _G
@@ -3300,6 +3316,7 @@ end
 -- The gear panel therefore does NOT register itself -- see the note at its
 -- creation in ShowGear. It is closed by THIS handler, which checks for the
 -- panel first.
+---@param frame Frame?
 function RankBrowser.RegisterEscapeClose(frame)
     if escapeFrame or type(frame) ~= "table" then return end
     escapeFrame = frame

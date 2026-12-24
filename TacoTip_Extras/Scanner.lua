@@ -916,7 +916,7 @@ local function snapshotRemoteMeta(meta, unit, guid)
             if not meta.classToken and not isSecretValue(cached.class) and type(cached.class) == "string" and cached.class ~= "" then
                 meta.classToken = cached.class
             end
-            if not meta.level and not isSecretValue(cached.level) and isNonnegativeInteger(cached.level) and cached.level > 0 then
+            if not meta.level and not isSecretValue(cached.level) and isNonnegativeInteger(cached.level) and cached.level and cached.level > 0 then
                 meta.level = cached.level
             end
             if (not meta.guild or meta.guild == "") and not isSecretValue(cached.guild) and type(cached.guild) == "string" and cached.guild ~= "" then
@@ -1311,7 +1311,7 @@ local function queueRankSync(guid, unit, classToken, result, sourceTag, levelCel
                                     local eName = entry.name
                                     if type(eName) == "string" and not isSecretValue(eName) then
                                         eName = eName:gsub("[%c;]", ""):match("^%s*(.-)%s*$")
-                                        if eName ~= "" then
+                                        if eName and eName ~= "" then
                                             cleanEntry.name = eName:sub(1, 32)
                                         end
                                     end
@@ -2026,6 +2026,8 @@ local function captureSelfProfile(mode)
     return ok and stored == true
 end
 
+---@param mode ("derived"|"stats"|"full")?
+---@return boolean
 function Scanner.CaptureSelfProfile(mode)
     local ok, result = pcall(captureSelfProfile, mode)
     return ok and result == true
@@ -2049,6 +2051,8 @@ local function flushSelfCapture(mode)
     return captured
 end
 
+---@param mode ("derived"|"stats"|"full")?
+---@return boolean
 function Scanner.RequestSelfProfileCapture(mode)
     if not Core.IsForeverClient() then
         return false
@@ -2110,6 +2114,7 @@ function Scanner.RequestSelfProfileCapture(mode)
     return true
 end
 
+---@return boolean
 function Scanner.FlushDirtySelfProfile()
     if not selfCaptureDirty or not Core.IsForeverClient() then
         return false
@@ -2197,7 +2202,7 @@ isRetailClient = function()
     local adapter = namespace.TacoTipAdapter
     if type(adapter) == "table" and type(adapter.GetInspector) == "function" then
         local ok, insp = pcall(adapter.GetInspector)
-        if ok and type(insp) == "table" and type(insp.IsRetail) == "function" then
+        if ok and insp and type(insp) == "table" and type(insp.IsRetail) == "function" then
             local ans, res = pcall(insp.IsRetail, insp)
             if ans and res == true then
                 return true
@@ -2559,7 +2564,7 @@ local function captureSlot(
         end
         if nativeLink == nil and inspector and type(inspector.GetInventoryItemMixin) == "function" then
             local okMixin, mixin = pcall(inspector.GetInventoryItemMixin, inspector, unit, slotID)
-            if okMixin and type(mixin) == "table" and type(mixin.GetItemLink) == "function" then
+            if okMixin and mixin and type(mixin) == "table" and type(mixin.GetItemLink) == "function" then
                 local okLink, link = pcall(mixin.GetItemLink, mixin)
                 if okLink and not isSecretValue(link) and type(link) == "string" and link ~= "" then
                     nativeLink = link
@@ -2571,7 +2576,7 @@ local function captureSlot(
         local lookupUnit = (type(targetGUID) == "string" and not isSecretValue(targetGUID) and targetGUID ~= "")
             and targetGUID or unit
         local okData, cached = pcall(inspector.GetUnitData, inspector, lookupUnit)
-        if okData and type(cached) == "table" and type(cached.items) == "table" then
+        if okData and cached and type(cached) == "table" and type(cached.items) == "table" then
             local link = cached.items[slotID]
             if not isSecretValue(link) and type(link) == "string" and link ~= "" then
                 nativeLink = link
@@ -2890,8 +2895,11 @@ local function capture(targetGeneration)
     end
 end
 
+---@param guid any
+---@return boolean
 local function isRemotePlayerGUID(guid)
     if Core.IsSecretValue(guid)
+        or not guid
         or type(guid) ~= "string"
         or not string.match(guid, "^Player%-%d+%-%x+$") then
         return false
@@ -3325,6 +3333,7 @@ local function handleRemoteItemDataLoad(itemID, succeeded)
     return handled
 end
 
+---@param activeInspector table?
 function Scanner.Initialize(activeInspector)
     initialized = true
     if type(activeInspector) == "table" then
@@ -3439,10 +3448,16 @@ local function enqueueAsyncCapture(guid)
     return scheduleAsyncCaptureDrain()
 end
 
+---@param event string?
+---@param guid string?
+---@param isInspect boolean?
+---@param unit string?
+---@return boolean
 function Scanner.HandleInventoryReady(event, guid, isInspect, unit)
     if not initialized
         or event ~= "INVENTORY_READY"
         or (isInspect ~= nil and isInspect ~= true)
+        or not guid
         or not isRemotePlayerGUID(guid) then
         return false
     end
@@ -3594,8 +3609,12 @@ end
 -- Automatically enriches a player's leaderboard row if talent/spec data
 -- settles right after INVENTORY_READY (or on a live target respec) without
 -- re-scanning all 17 equipped item slots.
+---@param _ any
+---@param guid string?
+---@param unit string?
+---@return boolean
 function Scanner.HandleTalentsReady(_, guid, unit)
-    if not initialized or not isRemotePlayerGUID(guid) then
+    if not initialized or not guid or not isRemotePlayerGUID(guid) then
         return false
     end
     local resolved = resolveRemoteUnit(guid, unit)
@@ -3660,6 +3679,8 @@ function Scanner.HandleTalentsReady(_, guid, unit)
     return false
 end
 
+---@param reason string?
+---@return integer
 function Scanner.BeginGeneration(reason)
     generation = generation + 1
     pendingItems = {}
@@ -3674,6 +3695,8 @@ function Scanner.BeginGeneration(reason)
     return generation
 end
 
+---@param targetGeneration integer
+---@return boolean
 function Scanner.RunGeneration(targetGeneration)
     if not initialized or targetGeneration ~= generation then
         return false
@@ -3682,11 +3705,14 @@ function Scanner.RunGeneration(targetGeneration)
     return true
 end
 
+---@param itemID integer?
+---@param succeeded any
+---@return boolean
 function Scanner.HandleItemDataLoad(itemID, succeeded)
     if next(pendingItems) == nil and next(remoteContexts) == nil then
         return false
     end
-    if not isPositiveInteger(itemID) then
+    if not itemID or not isPositiveInteger(itemID) then
         return false
     end
 
@@ -3724,6 +3750,7 @@ function Scanner.HandleItemDataLoad(itemID, succeeded)
     return handleRemoteItemDataLoad(itemID, succeeded) or handled
 end
 
+---@return table?
 function Scanner.GetCurrent()
     return currentState
 end
@@ -3780,6 +3807,7 @@ end
 -- evaluations that FAILED. The second value is what stops the caller from
 -- discarding the outcome -- a caller that ignores it would go on believing
 -- the toggle had taken effect.
+---@return integer replaced, integer failed
 function Scanner.Reevaluate()
     local policy = enhancementPolicy()
     local replaced = 0
@@ -3851,6 +3879,7 @@ end
 -- The completeness rule matters -- a scan with nothing pending is COMPLETE even
 -- if the status has not flipped yet, because otherwise the bar sits at 99% and
 -- looks stuck.
+---@return { status: string, generation: integer, pending: integer, total: integer, done: integer, percent: number, active: boolean }
 function Scanner.GetProgress()
     local state = currentState or {}
     local status = state.status or "idle"
@@ -3884,6 +3913,8 @@ function Scanner.GetProgress()
     }
 end
 
+---@param listener fun(state: table)
+---@return boolean
 function Scanner.Subscribe(listener)
     if type(listener) ~= "function" then
         return false
@@ -3892,12 +3923,14 @@ function Scanner.Subscribe(listener)
     return true
 end
 
+---@param listener fun(state: table)
 function Scanner.Unsubscribe(listener)
     listeners[listener] = nil
 end
 
 -- Debug accessor for the listener fan-out counter above (read-only). Printed
 -- by /ex debug (Core.lua) and read by the harness.
+---@return table
 function Scanner.GetDebugState()
     return {
         listenerErrors = listenerErrors,
@@ -3935,6 +3968,8 @@ local seededItemRevCursor = 1
 local seededItemRevCount = 0
 local SEEDED_ITEM_REVS_MAX = 512
 
+---@param maxSlice integer?
+---@return integer seeded, integer remaining, boolean capacityBlocked
 function Scanner.SeedFromInspectorCache(maxSlice)
     if not initialized
         or type(inspector) ~= "table"
@@ -4193,8 +4228,11 @@ end
 
 -- Breaks the 300s "item-data-timeout" / unavailable deadlock when hovering a
 -- player whose gear items later arrive in the client cache.
+---@param guid string?
+---@param unit string?
+---@return boolean
 function Scanner.PromotePendingRemote(guid, unit)
-    if not initialized or not isRemotePlayerGUID(guid) then
+    if not initialized or not guid or not isRemotePlayerGUID(guid) then
         return false
     end
     local context = remoteContexts[guid]
@@ -4233,8 +4271,13 @@ function Scanner.PromotePendingRemote(guid, unit)
     return true
 end
 
+---@param guid string?
+---@param unit string?
+---@param requireFresh boolean?
+---@return boolean
 function Scanner.RetryUnavailableRemote(guid, unit, requireFresh)
     if not initialized
+        or not guid
         or not isRemotePlayerGUID(guid)
         or remoteContexts[guid] ~= nil
         or type(inspector) ~= "table"
@@ -4281,18 +4324,26 @@ function Scanner.RetryUnavailableRemote(guid, unit, requireFresh)
     return Scanner.HandleInventoryReady("INVENTORY_READY", guid, true, unit or guid)
 end
 
+---@param guid string?
+---@return TacoTipExtrasCacheEntry?
 function Scanner.GetRemote(guid)
     return Cache.Get(guid)
 end
 
+---@param guid string?
+---@return TacoTipExtrasCacheEntry?
 function Scanner.GetFreshRemote(guid)
     return Cache.GetFresh(guid)
 end
 
+---@param listener fun(guid: string, snapshot: TacoTipExtrasCacheEntry?)
+---@param readOnly boolean?
+---@return boolean
 function Scanner.SubscribeRemote(listener, readOnly)
     return Cache.Subscribe(listener, readOnly)
 end
 
+---@param listener fun(guid: string, snapshot: TacoTipExtrasCacheEntry?)
 function Scanner.UnsubscribeRemote(listener)
     Cache.Unsubscribe(listener)
 end

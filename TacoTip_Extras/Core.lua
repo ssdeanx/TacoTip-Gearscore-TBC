@@ -51,6 +51,9 @@ end
 --- Runs a function so that it cannot taint the frame whose script chain it
 --- executes in. The fallback (no securecall on this client) keeps the
 --- add-on working; it only drops the taint guard.
+---@param fn function
+---@param ... any
+---@return any ...
 function Core.RunUntainted(fn, ...)
     if (secureCallFn) then
         return secureCallFn(fn, ...)
@@ -59,6 +62,8 @@ function Core.RunUntainted(fn, ...)
 end
 
 ---@secret-guard v is-secret
+---@param v any
+---@return boolean
 function Core.IsSecretValue(v)
     if (type(v) == "nil") then return false end
     if (type(issecretvalue) == "function") then
@@ -73,6 +78,9 @@ function Core.IsSecretValue(v)
     return false
 end
 
+---@param a any
+---@param b any
+---@return boolean
 function Core.SafeEquals(a, b)
     if (type(a) == "nil" or type(b) == "nil" or Core.IsSecretValue(a) or Core.IsSecretValue(b)) then
         return false
@@ -84,6 +92,7 @@ end
 -- Guard BackdropTemplateMixin:SetupTextureCoordinates on Extras backdrop frames
 -- against secret GetWidth/GetHeight dimensions (SecretWhenAnchoringSecret on
 -- Forever/Live) or nil/non-numeric reads, mirroring TacoTip's main.lua guard.
+---@param self Frame?
 function Core.SafeBackdropSetupTextureCoordinates(self)
     if (not self) then return end
     local mixin = rawget(_G, "BackdropTemplateMixin")
@@ -152,6 +161,7 @@ local factionMemoCount = 0
 --
 -- Fails closed to nil on every exceptional path: no client function, a
 -- refusal, a secret value, or an unknown race.
+---@param guid string?
 ---@return string|nil faction "Alliance", "Horde", or nil when unknown
 function Core.ResolveFactionForGUID(guid)
     if (Core.IsSecretValue(guid) or type(guid) ~= "string" or guid == "") then
@@ -380,6 +390,7 @@ local function setEquipmentDisplayDefaults(runtime)
     }
 end
 
+---@return string?
 function Core.GetVersion()
     local addOns = _G.C_AddOns
     if type(addOns) == "table"
@@ -424,6 +435,7 @@ end
 -- keeps the interface band as its fallback; asking IsClassic/IsTBC/IsWotlk (and
 -- IsForever/IsRetail elsewhere in this file) inherits that fix. The main add-on
 -- uses the same three methods for its classic-family check (main.lua:969).
+---@return boolean?
 function Core.IsClassicFamilyClient()
     local adapter = namespace.TacoTipAdapter
     if type(adapter) ~= "table"
@@ -451,6 +463,8 @@ function Core.IsClassicFamilyClient()
     return nil
 end
 
+---@flavor-narrows classic_era
+---@return boolean
 function Core.IsClassicEraClient()
     local adapter = namespace.TacoTipAdapter
     if type(adapter) ~= "table"
@@ -511,6 +525,8 @@ local function queryInspectorFlag(methodName)
     return nil
 end
 
+---@flavor-narrows forever
+---@return boolean
 function Core.IsForeverClient()
     local delegated = queryInspectorFlag("IsForever")
     if type(delegated) == "boolean" then
@@ -531,6 +547,8 @@ function Core.IsForeverClient()
     return false
 end
 
+---@flavor-narrows retail
+---@return boolean
 function Core.IsRetailClient()
     local delegated = queryInspectorFlag("IsRetail")
     if type(delegated) == "boolean" then
@@ -548,6 +566,7 @@ function Core.IsRetailClient()
     return _G.CharacterRangedSlot == nil and _G.CharacterModelScene ~= nil
 end
 
+---@return boolean
 function Core.ClientHasSockets()
     -- Sockets exist only in TBC (Classic Anniversary), WotLK (Titanforge), and Retail.
     -- WoW Forever (Camelot 16001) and Classic Era (11509) have NO sockets in the game.
@@ -624,6 +643,7 @@ end
 -- The capability probe survives only as the fallback for a client whose
 -- identity cannot be read (the harness's inspector shape, or an adapter that
 -- declined) -- which is exactly the behaviour before this change.
+---@return boolean
 function Core.UsesModernPvPSurface()
     local classic = Core.IsClassicFamilyClient()
     if classic ~= nil then
@@ -939,6 +959,7 @@ local function initializeDatabase()
     return root
 end
 
+---@return table
 function Core.GetSettings()
     local root = database or initializeDatabase()
     return root.settings
@@ -953,6 +974,7 @@ end
 -- normalise cannot drift apart.
 --
 -- Returns the mode in effect afterwards.
+---@return string?
 function Core.ApplyTooltipFieldModeRule()
     local runtime = database and database.settings or nil
     local tooltip = type(runtime) == "table" and runtime.tooltip or nil
@@ -981,6 +1003,7 @@ end
 local POLICY_RESTRICTED = { restrictEnhancementMetricsToLevel70 = true }
 local POLICY_UNRESTRICTED = { restrictEnhancementMetricsToLevel70 = false }
 
+---@return "forever"|"retail"|"classic_era"|"titanforge"|"tbc"|"classic"
 function Core.GetClientFamily()
     if Core.IsForeverClient() then
         return "forever"
@@ -1003,6 +1026,7 @@ function Core.GetClientFamily()
     return "classic"
 end
 
+---@return { restrictEnhancementMetricsToLevel70: boolean }
 function Core.GetEnhancementPolicy()
     -- Read the module's own settings table rather than Core.GetSettings():
     -- GetSettings() INITIALIALISES the database when it has not been
@@ -1079,8 +1103,10 @@ local SHAMAN_BLUE_COLOR = { r = 0.0, g = 0.44, b = 0.87 }
 -- Core.GetSettings(), for the same reason Core.GetEnhancementPolicy does it:
 -- a colour read happens during a tooltip render, and it must never have the
 -- side effect of initialising the database.
+---@return boolean
 function Core.IsShamanBlueEnabled()
     local runtime = database and database.settings or nil
+    ---@type boolean
     local own = true
     if type(runtime) == "table" and type(runtime.shamanBlue) == "boolean" then
         own = runtime.shamanBlue
@@ -1103,6 +1129,8 @@ end
 -- where a colour comes from.
 --
 -- Returns r, g, b or nil. A nil return means "carry on with the chain".
+---@param classToken string?
+---@return number? r, number? g, number? b
 function Core.GetClassColorOverride(classToken)
     if Core.IsSecretValue(classToken) then
         return nil
@@ -1163,6 +1191,9 @@ local function isClassColorUsable(accept, red, green, blue)
         and type(blue) == "number"
 end
 
+---@param classToken string?
+---@param options { accept?: fun(r?: number, g?: number, b?: number): boolean }?
+---@return number? r, number? g, number? b
 function Core.GetClassColor(classToken, options)
     if Core.IsSecretValue(classToken) then
         return nil
@@ -1213,6 +1244,7 @@ function Core.GetClassColor(classToken, options)
     return nil
 end
 
+---@return table
 function Core.ApplySettings()
     local runtime = normalizeSettings(Core.GetSettings())
     if namespace.Tooltips and type(namespace.Tooltips.ApplySettings) == "function" then
@@ -1230,6 +1262,7 @@ function Core.ApplySettings()
     return runtime
 end
 
+---@return table
 function Core.ApplyEquipmentSettings()
     local runtime = normalizeSettings(Core.GetSettings())
     if namespace.Frames and type(namespace.Frames.ApplySettings) == "function" then
@@ -1241,6 +1274,7 @@ function Core.ApplyEquipmentSettings()
     return runtime.equipmentDisplay
 end
 
+---@return table
 function Core.ResetSettings()
     local runtime = Core.GetSettings()
     for key in pairs(runtime) do
@@ -1261,6 +1295,7 @@ function Core.ResetSettings()
     return runtime
 end
 
+---@return boolean
 function Core.ResetEquipmentPositions()
     local runtime = Core.GetSettings()
     local equipmentDisplay = type(runtime) == "table"
@@ -1278,6 +1313,7 @@ function Core.ResetEquipmentPositions()
     return true
 end
 
+---@return boolean
 function Core.RestoreTacoTipSettings()
     local runtime = Core.GetSettings()
     runtime.tooltip.mode = "Disabled"
@@ -1799,7 +1835,7 @@ local function buildExtrasDiagnosticsReport()
         end
     end
 
-    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.5.3") .. ") ===")
+    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.5.4") .. ") ===")
 
     local adapter = namespace.TacoTipAdapter
     if type(adapter) == "table" and type(adapter.GetCapabilityReport) == "function" then

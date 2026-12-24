@@ -129,6 +129,7 @@ end
 
 -- The diagnostic snapshot /ex debug reads. Same shape as the other modules'
 -- GetDebugState accessors.
+---@return { actionFailures: integer, lastActionFailure: string? }
 function Options.GetDebugState()
     return {
         actionFailures = actionFailures,
@@ -940,6 +941,21 @@ local function refreshCheckboxLabel(check)
     applyCheckboxHitRect(check, label, check.optionLabelWidth or 0)
 end
 
+---@class TacoTipExtrasOptionCheckButton : CheckButton
+---@field optionLabel FontString
+---@field optionText string
+---@field optionHelpKey string
+---@field optionLabelWidth number
+
+---@class TacoTipExtrasOptionsPanel : Frame
+---@field name string
+
+---@param id string
+---@param text string
+---@param x number
+---@param y number
+---@param callback fun(checked: boolean)
+---@return TacoTipExtrasOptionCheckButton
 local function createCheckbox(id, text, x, y, callback)
     local name = addonName .. "Option" .. id
     local check = CreateFrame(
@@ -947,7 +963,7 @@ local function createCheckbox(id, text, x, y, callback)
         name,
         panel,
         "InterfaceOptionsCheckButtonTemplate"
-    )
+    ) --[[@as TacoTipExtrasOptionCheckButton]]
     check:SetPoint("TOPLEFT", panel, "TOPLEFT", x, y)
 
     local label = check:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
@@ -1092,13 +1108,18 @@ local function createEquipmentHelpRegion(id, x, y, width, height, helpKey)
     return region
 end
 
+---@param id string
+---@param text string
+---@param y number
+---@param callback fun(checked: boolean)
+---@return TacoTipExtrasOptionCheckButton
 local function createEquipmentCheckbox(id, text, y, callback)
     local check = CreateFrame(
         "CheckButton",
         addonName .. "Option" .. id,
         equipmentPanel,
         "InterfaceOptionsCheckButtonTemplate"
-    )
+    ) --[[@as TacoTipExtrasOptionCheckButton]]
     check:SetPoint("TOPLEFT", equipmentPanel, "TOPLEFT", 16, y)
     local label = check:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     label:SetPoint("LEFT", check, "RIGHT", LABEL_GAP, 1)
@@ -1240,7 +1261,7 @@ local function createEquipmentPanel()
     equipmentPanel = CreateFrame(
         "Frame",
         addonName .. "EquipmentOptionsPanel"
-    )
+    ) --[[@as TacoTipExtrasOptionsPanel]]
     equipmentPanel.name = EQUIPMENT_CATEGORY_NAME
 
     local title = equipmentPanel:CreateFontString(
@@ -1321,7 +1342,7 @@ local function safeIntegrationStatus()
     if supported == true then
         return true, "compatible"
     end
-    return false, INTEGRATION_REASONS[reason] or "details unavailable"
+    return false, (reason and INTEGRATION_REASONS[reason]) or "details unavailable"
 end
 
 local function normalizedEnhancementStatus(value)
@@ -1390,6 +1411,7 @@ local function safeEnhancementStatus()
     local safeReason, diagnosticOnly = resolveEnhancementReason(reason)
     local blocker
     if safeStatus == "unavailable"
+        and slotID
         and DIAGNOSTIC_SLOTS[slotID] == true
         and reasonCode then
         blocker = { slotID = slotID, reason = reasonCode }
@@ -1554,7 +1576,7 @@ local function createPanel()
         return
     end
 
-    panel = CreateFrame("Frame", addonName .. "OptionsPanel")
+    panel = CreateFrame("Frame", addonName .. "OptionsPanel") --[[@as TacoTipExtrasOptionsPanel]]
     panel.name = CATEGORY_NAME
 
     local icon = panel:CreateTexture(nil, "ARTWORK")
@@ -2172,6 +2194,8 @@ local function openLegacyCategory()
     return false
 end
 
+---@param runtimeSettings table?
+---@return boolean
 function Options.Initialize(runtimeSettings)
     if type(runtimeSettings) ~= "table" then
         return false
@@ -2217,6 +2241,7 @@ function Options.Initialize(runtimeSettings)
     return true
 end
 
+---@return boolean
 function Options.Open()
     if not initialized or type(category) ~= "table" then
         return false
@@ -2302,6 +2327,7 @@ local function enhancerCategoryIsActive()
     return currentID ~= nil and currentID == registeredID, settingsPanel
 end
 
+---@return boolean
 function Options.Toggle()
     local active, settingsPanel = enhancerCategoryIsActive()
     if active then
@@ -2321,6 +2347,7 @@ end
 -- that work is invisible (both panels refresh on OnShow), so the caller can
 -- skip it and keep the dozen font measurements per hover off the hot path.
 -- A direct Refresh() call always syncs, regardless of visibility.
+---@return boolean
 function Options.IsPanelVisible()
     if panel and type(panel.IsShown) == "function" and panel:IsShown() == true then
         return true
@@ -2332,6 +2359,7 @@ function Options.IsPanelVisible()
     return false
 end
 
+---@return boolean
 function Options.Refresh()
     if not panel or type(settings) ~= "table" then
         return false

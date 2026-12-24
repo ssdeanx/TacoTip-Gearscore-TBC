@@ -2061,21 +2061,23 @@ local function acquireLease()
         owningSurface = SURFACE,
         owned = owned,
     }
-    database.tacoTipRecovery = {
-        -- The identity is what the record IS; the fingerprint is only which
-        -- build wrote it. A record whose fingerprint no longer matches (an
-        -- upgraded TacoTip) is still OURS, and the recovery is restorative.
-        schema = RECOVERY_SCHEMA,
-        surface = SURFACE,
-        key = MANAGED_KEY,
-        identity = {
+    if type(database) == "table" then
+        database.tacoTipRecovery = {
+            -- The identity is what the record IS; the fingerprint is only which
+            -- build wrote it. A record whose fingerprint no longer matches (an
+            -- upgraded TacoTip) is still OURS, and the recovery is restorative.
+            schema = RECOVERY_SCHEMA,
             surface = SURFACE,
             key = MANAGED_KEY,
-            schema = RECOVERY_SCHEMA,
-        },
-        fingerprint = compatibility.fingerprint,
-        entries = { [MANAGED_KEY] = record },
-    }
+            identity = {
+                surface = SURFACE,
+                key = MANAGED_KEY,
+                schema = RECOVERY_SCHEMA,
+            },
+            fingerprint = compatibility.fingerprint,
+            entries = { [MANAGED_KEY] = record },
+        }
+    end
     lease = {
         configTable = config,
         originalValue = originalValue,
@@ -2133,6 +2135,8 @@ local function auditLease()
     return true
 end
 
+---@param savedDatabase table?
+---@return boolean
 function Adapter.Initialize(savedDatabase)
     runtimeCapMemoValid = nil
     database = savedDatabase
@@ -2190,12 +2194,14 @@ function Adapter.Initialize(savedDatabase)
     return compatibility.supported
 end
 
+---@return LibForeverInspector?
 function Adapter.GetInspector()
     return inspector
 end
 
 --- Register a callback to be invoked when inventory is ready.
---- @param callback function
+---@param callback function
+---@return boolean
 function Adapter.RegisterInventoryReady(callback)
     if callbackRegistered then
         return true
@@ -2245,7 +2251,8 @@ function Adapter.RegisterInventoryReady(callback)
 end
 
 --- Register a callback to be invoked when talent/spec inspect data settles.
---- @param callback function
+---@param callback function
+---@return boolean
 function Adapter.RegisterTalentsReady(callback)
     if talentsCallbackRegistered then
         return true
@@ -2280,6 +2287,8 @@ function Adapter.RegisterTalentsReady(callback)
     return false
 end
 
+---@param enabled boolean?
+---@return boolean
 function Adapter.SetTooltipSurfaceEnabled(enabled)
     surfaceRequested = enabled == true
     if not surfaceRequested then
@@ -2292,6 +2301,7 @@ function Adapter.SetTooltipSurfaceEnabled(enabled)
     return acquireLease()
 end
 
+---@return boolean
 function Adapter.IsTooltipSurfaceActive()
     if not surfaceRequested then
         return false
@@ -2302,8 +2312,11 @@ function Adapter.IsTooltipSurfaceActive()
     return false
 end
 
+---@param contextKey string?
+---@param enabled boolean?
+---@return boolean
 function Adapter.SetEquipmentSurfaceEnabled(contextKey, enabled)
-    if not EQUIPMENT_CONTEXTS[contextKey] then
+    if not contextKey or not EQUIPMENT_CONTEXTS[contextKey] then
         return false
     end
     local state = equipmentStates[contextKey]
@@ -2331,8 +2344,10 @@ function Adapter.SetEquipmentSurfaceEnabled(contextKey, enabled)
     return acquireEquipmentLease(contextKey, true)
 end
 
+---@param contextKey string?
+---@return boolean
 function Adapter.IsEquipmentSurfaceActive(contextKey)
-    if not EQUIPMENT_CONTEXTS[contextKey] then
+    if not contextKey or not EQUIPMENT_CONTEXTS[contextKey] then
         return false
     end
     local state = equipmentStates[contextKey]
@@ -2345,12 +2360,16 @@ function Adapter.IsEquipmentSurfaceActive(contextKey)
     return auditEquipmentLease(contextKey)
 end
 
+---@param contextKey string?
+---@return boolean
 function Adapter.AcquireEquipmentContext(contextKey)
     return Adapter.SetEquipmentSurfaceEnabled(contextKey, true)
 end
 
+---@param contextKey string?
+---@return boolean
 function Adapter.ReleaseEquipmentContext(contextKey)
-    if not EQUIPMENT_CONTEXTS[contextKey] then
+    if not contextKey or not EQUIPMENT_CONTEXTS[contextKey] then
         return false
     end
     local state = equipmentStates[contextKey]
@@ -2368,12 +2387,16 @@ function Adapter.ReleaseEquipmentContext(contextKey)
     return releaseEquipmentLease(contextKey, true, false)
 end
 
+---@param contextKey string?
+---@return boolean
 function Adapter.IsEquipmentContextActive(contextKey)
     return Adapter.IsEquipmentSurfaceActive(contextKey)
 end
 
+---@param contextKey string?
+---@return string?
 function Adapter.GetEquipmentSurfaceReason(contextKey)
-    if not EQUIPMENT_CONTEXTS[contextKey] then
+    if not contextKey or not EQUIPMENT_CONTEXTS[contextKey] then
         return "unknown-equipment-surface"
     end
     local state = equipmentStates[contextKey]
@@ -2387,9 +2410,11 @@ function Adapter.GetEquipmentSurfaceReason(contextKey)
     return "not-initialized"
 end
 
+---@param contextKey string?
+---@return table?
 function Adapter.GetEquipmentSurfaceDiagnostics(contextKey)
-    local spec = EQUIPMENT_CONTEXTS[contextKey]
-    if not spec then
+    local spec = contextKey and EQUIPMENT_CONTEXTS[contextKey] or nil
+    if not spec or not contextKey then
         return nil
     end
     local state = equipmentStates[contextKey] or {}
@@ -2440,6 +2465,7 @@ function Adapter.GetEquipmentSurfaceDiagnostics(contextKey)
     }
 end
 
+---@return boolean
 function Adapter.HandlePlayerRegenEnabled()
     return processEquipmentDeferred()
 end
@@ -2459,6 +2485,8 @@ local eqColorMemoScore = nil
 local eqColorMemoR, eqColorMemoG, eqColorMemoB = nil, nil, nil
 local eqColorMemoAt = 0
 
+---@param score number?
+---@return number? r, number? g, number? b
 function Adapter.GetEquipmentScoreColor(score)
     if not isTacoTipLoaded()
         or not versionAtLeast(getMetadataVersion(), MINIMUM_TACOTIP_VERSION)
@@ -2499,6 +2527,8 @@ function Adapter.GetEquipmentScoreColor(score)
     return nil
 end
 
+---@param score number?
+---@return number? r, number? g, number? b
 function Adapter.GetCurrentScoreColor(score)
     if not Adapter.IsTooltipSurfaceActive() then
         noteScoreColorFallback("current-surface-inactive")
@@ -2526,6 +2556,7 @@ end
 
 -- Debug accessor for the M-NEW1 counters above. Read-only: no display or
 -- behaviour change, for /ex debug-style surfaces and the harness only.
+---@return { scoreColorFallbacks: integer, lastScoreColorReason: string? }
 function Adapter.GetDebugState()
     return {
         scoreColorFallbacks = scoreColorFallbacks,
@@ -2533,6 +2564,7 @@ function Adapter.GetDebugState()
     }
 end
 
+---@return boolean supported, string? reason, string? fingerprint
 function Adapter.GetCompatibility()
     if not compatibility then
         return false, "not-initialized", nil
@@ -2542,6 +2574,7 @@ function Adapter.GetCompatibility()
         compatibility.fingerprint
 end
 
+---@return string?
 function Adapter.GetInternalReason()
     return internalReason
 end
@@ -2554,6 +2587,7 @@ end
 -- printed the inputs. Every probed capability, the TacoTip version against the
 -- minimum, and the name the private table was resolved under are all reported
 -- here so the verdict can be argued with.
+---@return table
 function Adapter.GetCapabilityReport()
     local tacoTip, tacoTipGlobal, tacoTipLabel = resolveTacoTipTable()
     local library = findInspector()
@@ -2589,6 +2623,7 @@ function Adapter.GetCapabilityReport()
     }
 end
 
+---@return boolean
 function Adapter.Shutdown()
     surfaceRequested = false
     local tooltipReleased = releaseLease("addon-shutdown")

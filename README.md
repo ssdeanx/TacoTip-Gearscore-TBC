@@ -2,13 +2,13 @@
 
 <p style="text-align:center;">![tbc-ss1](https://media.forgecdn.net/attachments/2178/795/1-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-950,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.3.3-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-Almost 1M!-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.3.4-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
-<p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![wowlua_ls Clean](<https://img.shields.io/badge/Quality-0 Errors-success?style=flat-square&logo=checkmarx&logoColor=white>) ![Automated harness 82/82 (offline pins, not in-game verification)](<https://img.shields.io/badge/Verification-82/82 Automated Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
+<p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01 | 16.0.02-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![wowlua_ls Clean](<https://img.shields.io/badge/Quality-0 Errors-success?style=flat-square&logo=checkmarx&logoColor=white>) ![Automated harness 82/82 (offline pins, not in-game verification)](<https://img.shields.io/badge/Verification-82/82 Automated Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
 ---
 
-<div><h2>🏆 950,000+ Downloads Milestone &amp; Community Celebration</h2><p><strong>A monumental thank you to over 950,000 World of Warcraft players and guild leaders worldwide!</strong> <em>Your passionate feedback, bug reports, and community support have powered TacoTip from a Classic tooltip tweak into the definitive cross-engine tooltip suite.</em> <strong><a href="https://discord.gg/JuVJBwXqv" target="_blank" rel="nofollow">Join our official Discord community</a></strong> to share your ideas, get instant support, and shape the next generation of features!</p></div>
+<div><h2>🏆 Approaching 1,000,000 Downloads &amp; Community Celebration</h2><p>**A monumental thank you to nearly 1,000,000 World of Warcraft players and guild leaders worldwide!** *Your passionate feedback, bug reports, and community support have powered TacoTip from a Classic tooltip tweak into the definitive cross-engine tooltip suite.* **<a href="https://discord.gg/JuVJBwXqv" target="_blank" rel="nofollow">Join our official Discord community</a>** to share your ideas, get instant support, and shape the next generation of features!</p></div>
 
 ---
 
@@ -26,11 +26,11 @@
 
 | Client Family | Supported Interface | Client Status | Architectural World |
 | :--- | :--- | :--- | :--- |
-| <strong><span style="color:#f39c12">Classic Era / Season of Discovery (SoD)</span></strong> | <code>11509</code> | <span style="color:#2ecc71"><strong>Active</strong></span> | Classic Talent API (<code>GetTalentTabInfo</code>) |
-| <strong><span style="color:#2ecc71">The Burning Crusade Classic Anniversary</span></strong> | <code>20506</code> | <span style="color:#2ecc71"><strong>Active</strong></span> | Classic Talent API (<code>GetTalentTabInfo</code>) |
-| <strong><span style="color:#3498db">WotLK Titanforge</span></strong> | <code>38002</code> | <span style="color:#2ecc71"><strong>Active</strong></span> | Classic Talent API (<code>GetTalentTabInfo</code>) |
-| <strong><span style="color:#9b59b6">WoW Forever (Camelot)</span></strong> | <code>16001, 16002</code> | <span style="color:#2ecc71"><strong>Active</strong></span> | Mainline Trait API (<code>C_Traits</code> + <code>C_SpecializationInfo</code>) |
-| <strong><span style="color:#e74c3c">Retail / Live (Midnight)</span></strong> | <code>120105, 120107</code> | <span style="color:#2ecc71"><strong>Active</strong></span> | Mainline Family (<code>C_SpecializationInfo</code>) |
+| **<span style="color:#f39c12">Classic Era / Season of Discovery (SoD)</span>** | <code>11509</code> | <span style="color:#2ecc71">**Active**</span> | Classic Talent API (<code>GetTalentTabInfo</code>) |
+| **<span style="color:#2ecc71">The Burning Crusade Classic Anniversary</span>** | <code>20506</code> | <span style="color:#2ecc71">**Active**</span> | Classic Talent API (<code>GetTalentTabInfo</code>) |
+| **<span style="color:#3498db">WotLK Titanforge</span>** | <code>38002</code> | <span style="color:#2ecc71">**Active**</span> | Classic Talent API (<code>GetTalentTabInfo</code>) |
+| **<span style="color:#9b59b6">WoW Forever (Camelot)</span>** | <code>16001, 16002</code> | <span style="color:#2ecc71">**Active**</span> | Mainline Trait API (<code>C_Traits</code> + <code>C_SpecializationInfo</code>) |
+| **<span style="color:#e74c3c">Retail / Live (Midnight)</span>** | <code>120105, 120107</code> | <span style="color:#2ecc71">**Active**</span> | Mainline Family (<code>C_SpecializationInfo</code>) |
 
 > **<span style="color:#e67e23">Interface tokens:</span>** both `TacoTip.toc` and `TacoTip_Extras.toc` declare all seven supported interfaces (`11509`, `20506`, `38002`, `16001`, `16002`, `120105`, `120107`). **<span style="color:#e67e23">Seamless 1:1 Migration:</span>** This universal release replaces all previous single-client TacoTip builds. Your configuration carries over automatically, and Classic Era / TBC GearScore numbers remain byte-identical.
 
@@ -40,19 +40,19 @@
 
 | Feature | Classic Era / TBC / Titanforge | WoW Forever (Camelot) | Retail Live |
 | :--- | :--- | :--- | :--- |
-| <strong>Classic GearScore &amp; Average iLvl</strong> | ✅ Fully Supported | ✅ Fully Supported | ✅ Fully Supported |
-| <strong>Personal Progression &amp; Gear Leveling</strong> | ✅ Level 1-60+ &amp; Trophies | ✅ Level 1-60+ &amp; Trophies | ✅ Level 1-60+ &amp; Trophies |
-| <strong>Equipment Upgrade Chronicle</strong> | ✅ 500-Item History | ✅ 500-Item History | ✅ 500-Item History |
-| <strong>Pawn Dual-Spec Pre-Calculation</strong> | ✅ Instant Spec Switching | ✅ Instant Spec Switching | ✅ Instant Spec Switching |
-| <strong>Specialization &amp; Talents Breakdown</strong> | ✅ <code>[p1/p2/p3]</code> Trees + Icons | ✅ Dual-Spec Trait Trees | ✅ Modern Spec &amp; Icon |
-| <strong>3D Character Model Portraits</strong> | ✅ Fully Stabilized | ✅ Fully Stabilized | ✅ Fully Stabilized |
-| <strong>Smooth Unit Power &amp; Health Bars</strong> | ✅ Smooth Fade-Out | ✅ Untainted Secret Values | ✅ AllowedWhenTainted |
-| <strong>Group Role-Priority Inspects</strong> | ✅ Tank &gt; Healer &gt; DPS | ✅ Tank &gt; Healer &gt; DPS | ✅ Tank &gt; Healer &gt; DPS |
-| <strong>Dynamic Zone Tracking</strong> | ✅ Native <code>C_Map</code> Readout | ✅ Native <code>C_Map</code> Readout | ✅ Native <code>C_Map</code> Readout |
-| <strong>Enterprise Dashboard (<code>/tt</code>)</strong> | ✅ <code>1120×680</code> Slate &amp; Lime | ✅ <code>1120×680</code> Slate &amp; Lime | ✅ <code>1120×680</code> Slate &amp; Lime |
-| <strong>Shareable Settings Profiles (<code>!TT1!</code>)</strong> | ✅ Checksummed Import/Export + Undo | ✅ Checksummed Import/Export + Undo | ✅ Checksummed Import/Export + Undo |
-| <strong>Directly Embedded Leaderboard</strong> | ✅ KPI Strip, Class Filter, Sorts &amp; 12k+ Scroll | ✅ KPI Strip, Class Filter, Sorts &amp; 12k+ Scroll | ✅ KPI Strip, Class Filter, Sorts &amp; 12k+ Scroll |
-| <strong>1-Click Markdown Diagnostic Export</strong> | ✅ <code>/tt report</code> | ✅ <code>/tt report</code> | ✅ <code>/tt report</code> |
+| **Classic GearScore &amp; Average iLvl** | ✅ Fully Supported | ✅ Fully Supported | ✅ Fully Supported |
+| **Personal Progression &amp; Gear Leveling** | ✅ Level 1-60+ &amp; Trophies | ✅ Level 1-60+ &amp; Trophies | ✅ Level 1-60+ &amp; Trophies |
+| **Equipment Upgrade Chronicle** | ✅ 500-Item History | ✅ 500-Item History | ✅ 500-Item History |
+| **Pawn Dual-Spec Pre-Calculation** | ✅ Instant Spec Switching | ✅ Instant Spec Switching | ✅ Instant Spec Switching |
+| **Specialization &amp; Talents Breakdown** | ✅ <code>[p1/p2/p3]</code> Trees + Icons | ✅ Dual-Spec Trait Trees | ✅ Modern Spec &amp; Icon |
+| **3D Character Model Portraits** | ✅ Fully Stabilized | ✅ Fully Stabilized | ✅ Fully Stabilized |
+| **Smooth Unit Power &amp; Health Bars** | ✅ Smooth Fade-Out | ✅ Untainted Secret Values | ✅ AllowedWhenTainted |
+| **Group Role-Priority Inspects** | ✅ Tank &gt; Healer &gt; DPS | ✅ Tank &gt; Healer &gt; DPS | ✅ Tank &gt; Healer &gt; DPS |
+| **Dynamic Zone Tracking** | ✅ Native <code>C_Map</code> Readout | ✅ Native <code>C_Map</code> Readout | ✅ Native <code>C_Map</code> Readout |
+| **Enterprise Dashboard (<code>/tt</code>)** | ✅ <code>1120×680</code> Slate &amp; Lime | ✅ <code>1120×680</code> Slate &amp; Lime | ✅ <code>1120×680</code> Slate &amp; Lime |
+| **Shareable Settings Profiles (<code>!TT1!</code>)** | ✅ Checksummed Import/Export + Undo | ✅ Checksummed Import/Export + Undo | ✅ Checksummed Import/Export + Undo |
+| **Directly Embedded Leaderboard** | ✅ KPI Strip, Class Filter, Sorts &amp; 12k+ Scroll | ✅ KPI Strip, Class Filter, Sorts &amp; 12k+ Scroll | ✅ KPI Strip, Class Filter, Sorts &amp; 12k+ Scroll |
+| **1-Click Markdown Diagnostic Export** | ✅ <code>/tt report</code> | ✅ <code>/tt report</code> | ✅ <code>/tt report</code> |
 
 ---
 
@@ -60,19 +60,30 @@
 
 | Command | Action |
 | :--- | :--- |
-| <code>/tt</code> or <code>/tacotip</code> | Toggle the modern <strong>1120×680 Enterprise Settings Dashboard</strong> |
-| <code>/tt raid</code> or <code>/tt audit</code> | Open the <strong>Group &amp; Raid Readiness Audit</strong> tab |
-| <code>/tt guild</code> or <code>/tt g</code> | Open the <strong>Online Guild Roster</strong> tab |
-| <code>/tt profile</code> or <code>/tt profiles</code> | Jump straight to the dashboard's <strong>Shareable Profile String (<code>!TT1!</code>)</strong> card (Export / Preview / Import / Undo) |
-| <code>/tt report</code> or <code>/tt export</code> | Generate a 1-click <strong>Markdown Diagnostic Report</strong> ready to paste into Discord or GitHub |
-| <code>/tt diag</code> | Print the real-time <strong>Diagnostic Report to chat</strong> (yardage, cache status, inspect queue depth) |
-| <code>/tt diag ui</code> or <code>/tt diagui</code> | Open the dashboard's <strong>Diagnostics tab</strong> — the interactive panel (copy button, live refresh, trace toggle, log clear) |
+| <code>/tt</code> or <code>/tacotip</code> | Toggle the modern **1120×680 Enterprise Settings Dashboard** |
+| <code>/tt raid</code> or <code>/tt audit</code> | Open the **Group &amp; Raid Readiness Audit** tab |
+| <code>/tt guild</code> or <code>/tt g</code> | Open the **Online Guild Roster** tab |
+| <code>/tt profile</code> or <code>/tt profiles</code> | Jump straight to the dashboard's **Shareable Profile String (<code>!TT1!</code>)** card (Export / Preview / Import / Undo) |
+| <code>/tt report</code> or <code>/tt export</code> | Generate a 1-click **Markdown Diagnostic Report** ready to paste into Discord or GitHub |
+| <code>/tt diag</code> | Print the real-time **Diagnostic Report to chat** (yardage, cache status, inspect queue depth) |
+| <code>/tt diag ui</code> or <code>/tt diagui</code> | Open the dashboard's **Diagnostics tab** — the interactive panel (copy button, live refresh, trace toggle, log clear) |
 | <code>/tt custom</code> | Show the draggable green anchor button to set custom tooltip position |
-| <code>/tt minimap</code> or <code>/tt icon</code> | Toggle the <strong>LibDBIcon minimap launcher button</strong> |
+| <code>/tt minimap</code> or <code>/tt icon</code> | Toggle the **LibDBIcon minimap launcher button** |
 | <code>/tt default</code> | Reset tooltip placement back to stock game default |
 | <code>/tt help</code> | Display full in-game command reference |
 
 ---
+
+## <span style="color:#a8ff28">What's New in v1.3.4</span>
+
+_Current build status: offline verification gates passed (`lua5.1` harness 82/82, `wowlua_ls` 0 errors / 0 warnings in main TacoTip root `*.lua`); in-game verification pending on WoW Forever 1.60.2 PTR._
+
+⚡ **<span style="color:#a8ff28">Stability, Nil-Safety &amp; Diagnostics Polish:</span>**
+* **Safer Diagnostics &amp; Progression UI:** Fixed client-family self-check calls in `/tt diag`, guarded trophy hover-leave callbacks and `What's New` cards against missing data, and hardened item-quality border color fallbacks.
+* **Hardened Inspect &amp; Talent Lookups:** Tightened nil and secret-value guards across cached unit/talent reads (`LibForeverInspector`, tooltips, dashboard, and Pawn) and legacy flat talent-point fallbacks so partial or restricted data never triggers Lua errors.
+* **Companion TacoTip Extras v1.5.4:** ships alongside with matching stability and nil-safety hardening across caching, scoring, leaderboard filtering, and gear inspection.
+
+### Included from v1.3.3
 
 ## <span style="color:#a8ff28">What's New in v1.3.3</span>
 
@@ -284,16 +295,16 @@ Configure TacoTip quickly from your chat bar using `/tt`, `/tacotip`, `/tip`, or
 
 | Command | Action |
 | :--- | :--- |
-| <strong><span style="color:#59f0dc">/tt</span></strong> or <strong><span style="color:#59f0dc">/tacotip</span></strong> | Opens the modern standalone dark-mode dashboard (with real-time search, pill toggles, and live presets). |
-| <strong><span style="color:#59f0dc">/tt profile</span></strong> or <strong><span style="color:#59f0dc">/tt profiles</span></strong> | Opens the General tab's <strong>Shareable Profile String (<code>!TT1!</code>)</strong> card for export, preview, import, and undo. |
-| <strong><span style="color:#59f0dc">/tt discord</span></strong> or <strong><span style="color:#59f0dc">/tt community</span></strong> | Opens the Community hub with our direct Discord invite link. |
-| <strong><span style="color:#59f0dc">/tt custom</span></strong> | Shows the draggable visual mover to place your tooltips anywhere on screen. |
-| <strong><span style="color:#59f0dc">/tt save</span></strong> | Saves the current position of the tooltip mover. |
-| <strong><span style="color:#59f0dc">/tt default</span></strong> | Disables custom positioning and restores Blizzard's default tooltip anchor. |
-| <strong><span style="color:#59f0dc">/tt anchor &lt;point&gt;</span></strong> | Sets custom anchor point (<code>topleft</code>, <code>topright</code>, <code>bottomleft</code>, <code>bottomright</code>). |
-| <strong><span style="color:#59f0dc">/tt reset</span></strong> | Restores all configuration settings to their factory defaults. |
-| <strong><span style="color:#59f0dc">/tt diag</span></strong> | Prints the live diagnostic telemetry to chat: target range, inspect flags, queue depth, and addon health. |
-| <strong><span style="color:#59f0dc">/tt diag ui</span></strong> | Opens the dashboard's interactive Diagnostics tab (copy button, live refresh, error/warning trace toggle). |
+| **<span style="color:#59f0dc">/tt</span>** or **<span style="color:#59f0dc">/tacotip</span>** | Opens the modern standalone dark-mode dashboard (with real-time search, pill toggles, and live presets). |
+| **<span style="color:#59f0dc">/tt profile</span>** or **<span style="color:#59f0dc">/tt profiles</span>** | Opens the General tab's **Shareable Profile String (<code>!TT1!</code>)** card for export, preview, import, and undo. |
+| **<span style="color:#59f0dc">/tt discord</span>** or **<span style="color:#59f0dc">/tt community</span>** | Opens the Community hub with our direct Discord invite link. |
+| **<span style="color:#59f0dc">/tt custom</span>** | Shows the draggable visual mover to place your tooltips anywhere on screen. |
+| **<span style="color:#59f0dc">/tt save</span>** | Saves the current position of the tooltip mover. |
+| **<span style="color:#59f0dc">/tt default</span>** | Disables custom positioning and restores Blizzard's default tooltip anchor. |
+| **<span style="color:#59f0dc">/tt anchor &lt;point&gt;</span>** | Sets custom anchor point (<code>topleft</code>, <code>topright</code>, <code>bottomleft</code>, <code>bottomright</code>). |
+| **<span style="color:#59f0dc">/tt reset</span>** | Restores all configuration settings to their factory defaults. |
+| **<span style="color:#59f0dc">/tt diag</span>** | Prints the live diagnostic telemetry to chat: target range, inspect flags, queue depth, and addon health. |
+| **<span style="color:#59f0dc">/tt diag ui</span>** | Opens the dashboard's interactive Diagnostics tab (copy button, live refresh, error/warning trace toggle). |
 
 ---
 
@@ -396,6 +407,6 @@ Full attribution and license notices are available in [THIRD\_PARTY\_NOTICES.md]
 
 <!--
 release-metadata (verified by Tools/verify_release.sh --worktree)
-version: 1.3.3
-linter: wowlua_ls check . — 0 errors, 6 warnings (0 in main TacoTip + LibForeverInspector; 6 unused-function warnings in TacoTip_Extras runtime files)
+version: 1.3.4
+linter: wowlua_ls check . — 0 errors, 25 warnings (0 in main TacoTip root *.lua; 19 public LibStub APIs/aliases in LibForeverInspector.lua; 6 unused-function warnings in TacoTip_Extras runtime files)
 -->

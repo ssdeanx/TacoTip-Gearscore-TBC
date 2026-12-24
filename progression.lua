@@ -177,6 +177,36 @@ local function getProgressionCharKey()
     return nil, nil, nil, nil, nil
 end
 
+---@class TacoTipGearLevelInfo
+---@field level integer
+---@field title string
+---@field tierColorHex string
+---@field score number
+---@field step integer
+---@field nextThreshold number
+---@field currentFloor number
+---@field progress number
+---@field percent integer
+---@field remaining number
+
+---@class TacoTipTrophyDefinition
+---@field id string
+---@field name string
+---@field desc string?
+---@field icon (number|string)?
+
+---@class TacoTipProgressionRecord
+---@field currentScore number
+---@field peakScore number
+---@field peakDate number
+---@field currentLevel integer
+---@field avgItemLevel number?
+---@field snapshots table<integer, table>
+---@field history table[]
+---@field timeline table[]
+---@field trophies table<string, { unlockedAt: number, score: number, level: integer }>
+
+---@return integer
 function TT:GetGearLevelStepSize()
     if (CI and CI.IsRetail and CI:IsRetail()) then
         return 150
@@ -189,6 +219,8 @@ function TT:GetGearLevelStepSize()
     end
 end
 
+---@param score number?
+---@return TacoTipGearLevelInfo
 function TT:GetGearLevelInfo(score)
     score = (type(score) == "number" and score > 0) and score or 0
     local step = TT:GetGearLevelStepSize()
@@ -252,6 +284,7 @@ function TT:GetGearLevelInfo(score)
     }
 end
 
+---@return TacoTipTrophyDefinition[]
 function TT:GetTrophyDefinitions()
     return TROPHY_DEFINITIONS
 end
@@ -326,6 +359,7 @@ local function isEmptyPlaceholderProgression(rec)
     return true
 end
 
+---@return TacoTipProgressionRecord rec, string? charKey
 function TT:GetPlayerProgression()
     if (not TacoTipConfig) then
         TacoTipConfig = {}
@@ -432,6 +466,9 @@ function TT:GetPlayerProgression()
     return rec, key
 end
 
+---@param currentScore number?
+---@param peakScore number?
+---@return number cap, number bracketSize, number baseCap
 function TT:GetGearScoreProgressCap(currentScore, peakScore)
     local gs = TT_GS or rawget(_G, "GearScore")
     local bracketSize = (gs and type(gs.BRACKET_SIZE) == "number" and gs.BRACKET_SIZE > 0) and gs.BRACKET_SIZE or nil
@@ -454,6 +491,8 @@ function TT:GetGearScoreProgressCap(currentScore, peakScore)
     return cap, bracketSize, baseCap
 end
 
+---@param maxPins integer?
+---@return table[] filtered, number cap
 function TT:GetProgressionBarSnapshots(maxPins)
     maxPins = maxPins or 18
     local rec = TT:GetPlayerProgression()
@@ -547,6 +586,11 @@ function TT:GetProgressionBarSnapshots(maxPins)
     return filtered, cap
 end
 
+---@param rec TacoTipProgressionRecord
+---@param currentScore number
+---@param levelInfo TacoTipGearLevelInfo
+---@param isSilent boolean?
+---@return TacoTipTrophyDefinition[]
 function TT:CheckTrophies(rec, currentScore, levelInfo, isSilent)
     local newlyUnlocked = {}
     local historyCount = #rec.history
@@ -614,6 +658,9 @@ function TT:CheckTrophies(rec, currentScore, levelInfo, isSilent)
     return newlyUnlocked
 end
 
+---@param isSilent boolean?
+---@param forceBaseline boolean?
+---@return boolean
 function TT:EvaluatePlayerEquipment(isSilent, forceBaseline)
     if (not TT_GS or type(TT_GS.GetScore) ~= "function") then
         return false
@@ -938,6 +985,7 @@ do
     end
 end
 
+---@return nil
 function TT:ClearPlayerProgression()
     local rec, _ = TT:GetPlayerProgression()
     rec.history = {}
@@ -948,6 +996,7 @@ function TT:ClearPlayerProgression()
     TT:EvaluatePlayerEquipment(true)
 end
 
+---@return string
 function TT:ExportProgressionReport()
     local rec, key = TT:GetPlayerProgression()
     local info = TT:GetGearLevelInfo(rec.currentScore or 0)

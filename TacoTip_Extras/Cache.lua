@@ -263,8 +263,25 @@ local function expireIfNeeded(guid, entry)
     return true
 end
 
+---@class TacoTipExtrasCacheEntry
+---@field state "pending"|"complete"|"unavailable"|"stale"
+---@field generation integer
+---@field revisionID integer?
+---@field startedAt number?
+---@field updatedAt number?
+---@field completedAt number?
+---@field expiresAt number?
+---@field revision table?
+---@field result table?
+---@field pendingItemIDs table?
+---@field reason string?
+
+---@param guid string?
+---@param generation integer?
+---@param reason string?
+---@return boolean ok, integer? evicted
 function Cache.Begin(guid, generation, reason)
-    if not validGUID(guid) or not isPositiveInteger(generation) then
+    if not guid or not validGUID(guid) or not isPositiveInteger(generation) then
         return false
     end
 
@@ -294,8 +311,13 @@ function Cache.Begin(guid, generation, reason)
     return true, evictIfNeeded()
 end
 
+---@param guid string?
+---@param generation integer?
+---@param pendingItemIDs table?
+---@param reason string?
+---@return boolean
 function Cache.SetPending(guid, generation, pendingItemIDs, reason)
-    if not validGUID(guid) then
+    if not guid or not validGUID(guid) then
         return false
     end
     local entry = entries[guid]
@@ -317,8 +339,13 @@ function Cache.SetPending(guid, generation, pendingItemIDs, reason)
     return true
 end
 
+---@param guid string?
+---@param generation integer?
+---@param revision table?
+---@param result table?
+---@return boolean
 function Cache.PublishComplete(guid, generation, revision, result)
-    if not validGUID(guid) then
+    if not guid or not validGUID(guid) then
         return false
     end
     local entry = entries[guid]
@@ -348,8 +375,12 @@ function Cache.PublishComplete(guid, generation, revision, result)
     return true
 end
 
+---@param guid string?
+---@param generation integer?
+---@param reason string?
+---@return boolean
 function Cache.PublishUnavailable(guid, generation, reason)
-    if not validGUID(guid) then
+    if not guid or not validGUID(guid) then
         return false
     end
     local entry = entries[guid]
@@ -371,16 +402,21 @@ function Cache.PublishUnavailable(guid, generation, reason)
     return true
 end
 
+---@param guid string?
+---@param generation integer?
+---@return boolean
 function Cache.IsCurrentGeneration(guid, generation)
-    if not validGUID(guid) then
+    if not guid or not validGUID(guid) then
         return false
     end
     local entry = entries[guid]
     return entry ~= nil and entry.generation == generation
 end
 
+---@param guid string?
+---@return TacoTipExtrasCacheEntry?
 function Cache.Get(guid)
-    if not validGUID(guid) then
+    if not guid or not validGUID(guid) then
         return nil
     end
     local entry = entries[guid]
@@ -397,8 +433,10 @@ end
 -- Scanner). `entry.revision` and `entry.result` are already immutable clones
 -- created on PublishComplete, so callers that never mutate them skip the ~100
 -- table allocations per hover/inspect.
+---@param guid string?
+---@return TacoTipExtrasCacheEntry?
 function Cache.Peek(guid)
-    if not validGUID(guid) then
+    if not guid or not validGUID(guid) then
         return nil
     end
     local entry = entries[guid]
@@ -411,6 +449,8 @@ function Cache.Peek(guid)
     return makeReadOnlyView(entry)
 end
 
+---@param guid string?
+---@return TacoTipExtrasCacheEntry?
 function Cache.PeekFresh(guid)
     local view = Cache.Peek(guid)
     if view and view.state == "complete" then
@@ -422,8 +462,10 @@ end
 -- Zero-allocation metadata lookup for hot per-frame change gates (Tooltips.lua
 -- OnUpdate poll on Mainline) and SeedFromInspectorCache scans. Returns scalars:
 -- state, generation, revisionID, reason (all nil if missing).
+---@param guid string?
+---@return string? state, integer? generation, integer? revisionID, string? reason
 function Cache.GetMeta(guid)
-    if not validGUID(guid) then
+    if not guid or not validGUID(guid) then
         return nil, nil, nil, nil
     end
     local entry = entries[guid]
@@ -435,6 +477,8 @@ function Cache.GetMeta(guid)
     return entry.state, entry.generation or 0, revisionID, entry.reason
 end
 
+---@param guid string?
+---@return TacoTipExtrasCacheEntry?
 function Cache.GetFresh(guid)
     local snapshot = Cache.Get(guid)
     if snapshot and snapshot.state == "complete" then
@@ -460,6 +504,8 @@ end
 -- The access order is deliberately NOT touched: a settings change is not a
 -- read, and moving the LRU order would evict an entry the user is looking at
 -- for a reason that has nothing to do with freshness.
+---@param evaluator fun(revision: table): table?
+---@return integer
 function Cache.ReevaluateAll(evaluator)
     if type(evaluator) ~= "function" then
         return 0
@@ -487,6 +533,9 @@ function Cache.ReevaluateAll(evaluator)
     return replaced
 end
 
+---@param listener fun(guid: string, snapshot: TacoTipExtrasCacheEntry?)
+---@param readOnly boolean?
+---@return boolean
 function Cache.Subscribe(listener, readOnly)
     if type(listener) ~= "function" then
         return false
@@ -495,6 +544,7 @@ function Cache.Subscribe(listener, readOnly)
     return true
 end
 
+---@param listener fun(guid: string, snapshot: TacoTipExtrasCacheEntry?)
 function Cache.Unsubscribe(listener)
     listeners[listener] = nil
 end
@@ -502,12 +552,14 @@ end
 -- Live entry count for the warm-seed saturation guard in Scanner.lua. The
 -- counter already exists (entryCount is maintained at every insertion and
 -- eviction); this is a read-only accessor over it, so it cannot drift.
+---@return integer
 function Cache.Count()
     return entryCount
 end
 
 -- Debug accessor for the listener fan-out counter above (read-only). Printed
 -- by /ex debug (Core.lua) and read by the harness.
+---@return { entryCount: integer, maxEntries: integer, listenerErrors: integer, lastListenerError: string? }
 function Cache.GetDebugState()
     return {
         entryCount = entryCount,

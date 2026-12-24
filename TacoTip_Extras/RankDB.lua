@@ -637,6 +637,38 @@ local function safeClientMetaValues()
     return region, regionName, iface, clientFamily, addonVersion
 end
 
+---@class TacoTipExtrasRankRecord
+---@field guid string
+---@field name string
+---@field realm string?
+---@field class string
+---@field classID integer
+---@field level integer?
+---@field faction string?
+---@field guild string?
+---@field gs number
+---@field ilvl number
+---@field peakGs number?
+---@field peakIlvl number?
+---@field potentialGs number?
+---@field deltaGs number?
+---@field completion number?
+---@field timestamp number
+---@field spec string?
+---@field specID integer?
+---@field specName string?
+---@field pvpRank integer?
+---@field arena integer?
+---@field arenaRating integer?
+---@field achievements integer?
+---@field [string] any
+
+---@class TacoTipExtrasGearSnapshot
+---@field t number
+---@field ids string
+---@field extras table?
+
+---@param realm string?
 function RankDB.TouchRealmMeta(realm)
     local realmKey = getRealmKey(realm)
     local g = _G
@@ -900,6 +932,8 @@ local function sanitizeForeverTrees(rawTrees)
     return { active = active, entries = entries }
 end
 
+---@param record table?
+---@return TacoTipExtrasRankRecord? cleaned, string? err
 function RankDB.ValidateRecord(record)
     if type(record) ~= "table" then
         return nil, "record must be a table"
@@ -1195,6 +1229,9 @@ local function mergeEnrichmentOnExisting(existing, clean)
     end
 end
 
+---@param record table?
+---@param realm string?
+---@return boolean stored, string? reason
 function RankDB.StoreRecord(record, realm)
     local clean, err = RankDB.ValidateRecord(record)
     if not clean then
@@ -1249,10 +1286,10 @@ function RankDB.StoreRecord(record, realm)
         if clean.ilvl == 0 and type(existing.ilvl) == "number" and existing.ilvl > 0 and existing.gs == clean.gs then
             clean.ilvl = existing.ilvl
         end
-        if record.clearSpec ~= true and clean.specName == "" and type(existing.specName) == "string" and existing.specName ~= "" then
+        if record and record.clearSpec ~= true and clean.specName == "" and type(existing.specName) == "string" and existing.specName ~= "" then
             clean.specName = existing.specName
         end
-        if record.clearSpec ~= true and clean.specID == 0 and type(existing.specID) == "number" and existing.specID > 0
+        if record and record.clearSpec ~= true and clean.specID == 0 and type(existing.specID) == "number" and existing.specID > 0
             and not (type(Core.IsForeverClient) == "function" and Core.IsForeverClient() and clean.specName ~= "") then
             clean.specID = existing.specID
         end
@@ -1265,20 +1302,32 @@ function RankDB.StoreRecord(record, realm)
         -- Preserve website enrichment fields if a minimal sync record omits them.
         if clean.race == nil and type(existing.race) == "string" and existing.race ~= "" then clean.race = existing.race end
         if clean.sex == nil and (existing.sex == 2 or existing.sex == 3) then clean.sex = existing.sex end
-        if clean.guildRank == nil and type(existing.guildRank) == "string" and existing.guildRank ~= "" then clean.guildRank =
-            existing.guildRank end
-        if clean.potGs == nil and type(existing.potGs) == "number" and existing.potGs > clean.gs then clean.potGs =
-            existing.potGs end
+        if clean.guildRank == nil and type(existing.guildRank) == "string" and existing.guildRank ~= "" then
+            clean.guildRank =
+                existing.guildRank
+        end
+        if clean.potGs == nil and type(existing.potGs) == "number" and existing.potGs > clean.gs then
+            clean.potGs =
+                existing.potGs
+        end
         if clean.baseGs == nil and type(existing.baseGs) == "number" then clean.baseGs = existing.baseGs end
         if clean.inspSpecID == nil and type(existing.inspSpecID) == "number" then clean.inspSpecID = existing.inspSpecID end
-        if clean.talentPoints == nil and type(existing.talentPoints) == "table" then clean.talentPoints = existing
-            .talentPoints end
-        if clean.talentPoints2 == nil and type(existing.talentPoints2) == "table" then clean.talentPoints2 = existing
-            .talentPoints2 end
-        if clean.activeGroup == nil and (existing.activeGroup == 1 or existing.activeGroup == 2) then clean.activeGroup =
-            existing.activeGroup end
-        if clean.foreverTrees == nil and type(existing.foreverTrees) == "table" then clean.foreverTrees = existing
-            .foreverTrees end
+        if clean.talentPoints == nil and type(existing.talentPoints) == "table" then
+            clean.talentPoints = existing
+                .talentPoints
+        end
+        if clean.talentPoints2 == nil and type(existing.talentPoints2) == "table" then
+            clean.talentPoints2 = existing
+                .talentPoints2
+        end
+        if clean.activeGroup == nil and (existing.activeGroup == 1 or existing.activeGroup == 2) then
+            clean.activeGroup =
+                existing.activeGroup
+        end
+        if clean.foreverTrees == nil and type(existing.foreverTrees) == "table" then
+            clean.foreverTrees = existing
+                .foreverTrees
+        end
         local mergedAchievements = math.max(tonumber(existing.achievements) or 0, tonumber(clean.achievements) or 0)
         clean.achievements = mergedAchievements > 0 and mergedAchievements or nil
         if clean.comp == nil and type(existing.comp) == "number" then clean.comp = existing.comp end
@@ -1305,8 +1354,10 @@ function RankDB.StoreRecord(record, realm)
         local mergedDishonorableKills = math.max(tonumber(existing.dishonorableKills) or 0,
             tonumber(clean.dishonorableKills) or 0)
         clean.dishonorableKills = mergedDishonorableKills > 0 and mergedDishonorableKills or nil
-        if clean.lastWeekStanding == nil and type(existing.lastWeekStanding) == "number" then clean.lastWeekStanding =
-            existing.lastWeekStanding end
+        if clean.lastWeekStanding == nil and type(existing.lastWeekStanding) == "number" then
+            clean.lastWeekStanding =
+                existing.lastWeekStanding
+        end
         if clean.pvpFlagged == nil and type(existing.pvpFlagged) == "number" then clean.pvpFlagged = existing.pvpFlagged end
     else
         if clean.firstSeen == nil and clean.timestamp > 0 then
@@ -1488,6 +1539,8 @@ local function wipeList(t)
     end
 end
 
+---@param realm string?
+---@return table indices, table lookups
 function RankDB.BuildSortedIndices(realm)
     local db, realmKey = getDB(realm)
 
@@ -1498,9 +1551,11 @@ function RankDB.BuildSortedIndices(realm)
 
     local prevIndices = cachedIndices[realmKey]
     local allList = (type(prevIndices) == "table" and type(prevIndices.all) == "table") and prevIndices.all or {}
-    local allianceList = (type(prevIndices) == "table" and type(prevIndices.alliance) == "table") and prevIndices.alliance or {}
+    local allianceList = (type(prevIndices) == "table" and type(prevIndices.alliance) == "table") and
+    prevIndices.alliance or {}
     local hordeList = (type(prevIndices) == "table" and type(prevIndices.horde) == "table") and prevIndices.horde or {}
-    local classLists = (type(prevIndices) == "table" and type(prevIndices.byClass) == "table") and prevIndices.byClass or {}
+    local classLists = (type(prevIndices) == "table" and type(prevIndices.byClass) == "table") and prevIndices.byClass or
+    {}
     wipeList(allList)
     wipeList(allianceList)
     wipeList(hordeList)
@@ -1663,6 +1718,9 @@ local function scheduleIdleRebuild(realmKey, total)
     end
 end
 
+---@param guid string?
+---@param realm string?
+---@return integer? overallRank, integer? factionRank, integer? classRank, integer total
 function RankDB.GetPlayerRank(guid, realm)
     if Core.IsSecretValue(guid) or type(guid) ~= "string" or guid == "" then
         return nil, nil, nil, 0
@@ -1717,6 +1775,9 @@ end
 -- it is always current, and it costs one message) plus a short digest of the
 -- best few we hold. The rank indices cannot supply that -- they carry ranks,
 -- not records.
+---@param guid string?
+---@param realm string?
+---@return TacoTipExtrasRankRecord?
 function RankDB.GetRecord(guid, realm)
     if Core.IsSecretValue(guid) or type(guid) ~= "string" or guid == "" then
         return nil
@@ -1735,6 +1796,9 @@ end
 -- roughly 90 of the 255 bytes an addon message allows, so an unbounded call
 -- would build a payload that cannot be sent. The clamp is the contract, not a
 -- courtesy.
+---@param limit integer?
+---@param realm string?
+---@return TacoTipExtrasRankRecord[]
 function RankDB.GetTopRecords(limit, realm)
     local count = tonumber(limit) or 0
     if count <= 0 then
@@ -1779,6 +1843,12 @@ function RankDB.GetTopRecords(limit, realm)
     return top
 end
 
+---@param realm string?
+---@param tab string?
+---@param classFilter string?
+---@param searchQuery string?
+---@param guildFilter string?
+---@return TacoTipExtrasRankRecord[] list, integer count
 function RankDB.GetLeaderboard(realm, tab, classFilter, searchQuery, guildFilter)
     local indices = RankDB.BuildSortedIndices(realm)
     local sourceList
@@ -1792,21 +1862,21 @@ function RankDB.GetLeaderboard(realm, tab, classFilter, searchQuery, guildFilter
         sourceList = indices.all
     end
 
-    local hasClass = type(classFilter) == "string" and classFilter ~= "" and classFilter ~= "ALL"
-    local hasQuery = type(searchQuery) == "string" and searchQuery:match("%S") ~= nil
-    local queryPattern = hasQuery and searchQuery:lower() or nil
+    local hasClass = classFilter ~= nil and type(classFilter) == "string" and classFilter ~= "" and classFilter ~= "ALL"
+    local hasQuery = searchQuery ~= nil and type(searchQuery) == "string" and searchQuery:match("%S") ~= nil
+    local queryPattern = (hasQuery and searchQuery) and searchQuery:lower() or nil
     -- Guild text filter (Stage 3): substring, case-insensitive plain find --
     -- the same shape as the name search above. Optional-positional: nil (or
     -- blank) means unchanged behaviour and every existing caller keeps
     -- working. Unguilded ("") rows survive whenever no filter is active.
-    local hasGuild = type(guildFilter) == "string" and guildFilter:match("%S") ~= nil
-    local guildPattern = hasGuild and guildFilter:lower() or nil
+    local hasGuild = guildFilter ~= nil and type(guildFilter) == "string" and guildFilter:match("%S") ~= nil
+    local guildPattern = (hasGuild and guildFilter) and guildFilter:lower() or nil
 
     if not hasClass and not hasQuery and not hasGuild then
         return sourceList, #sourceList
     end
 
-    if t == "all" and hasClass and not hasQuery and not hasGuild then
+    if t == "all" and hasClass and classFilter and not hasQuery and not hasGuild then
         local cList = indices.byClass and indices.byClass[classFilter]
         if cList then
             return cList, #cList
@@ -1841,6 +1911,10 @@ function RankDB.GetLeaderboard(realm, tab, classFilter, searchQuery, guildFilter
     return filtered, #filtered
 end
 
+---@param realm string?
+---@param maxAgeDays number?
+---@param maxCapacity integer?
+---@return integer
 function RankDB.PruneStaleRecords(realm, maxAgeDays, maxCapacity)
     local db, realmKey = getDB(realm)
     local ageLimit = (maxAgeDays or 60) * 24 * 3600
@@ -1978,6 +2052,8 @@ end
 -- Duplicate slots keep the FIRST (stable -- the equal-t fill-gaps path and
 -- the multi-chunk path both depend on it). Returns the ordered pair list and
 -- the canonical string, or nil when no pair survives.
+---@param ids string?
+---@return string[]? ordered, string? canonical
 function RankDB.ParseGearIDs(ids)
     if type(ids) ~= "string" or ids == "" then
         return nil
@@ -2006,6 +2082,9 @@ end
 
 -- Read-only by design: unlike getDB/getGearDB, a read never creates a realm
 -- table, so probing for gear cannot orphan one.
+---@param guid string?
+---@param realm string?
+---@return TacoTipExtrasGearSnapshot?
 function RankDB.GetGear(guid, realm)
     if Core.IsSecretValue(guid) or type(guid) ~= "string" or guid == "" then
         return nil
@@ -2223,6 +2302,10 @@ local function getSelfProfileDB(realm)
     return root["selfProfile"][realmKey], realmKey
 end
 
+---@param realmKey string?
+---@param guid string?
+---@param profile table?
+---@return boolean ok, string? err
 function RankDB.StoreSelfProfile(realmKey, guid, profile)
     if Core.IsSecretValue(guid) or type(guid) ~= "string" then
         return false, "bad-guid"
@@ -2277,6 +2360,9 @@ function RankDB.StoreSelfProfile(realmKey, guid, profile)
     return true
 end
 
+---@param realmKey string?
+---@param guid string?
+---@return table?
 function RankDB.GetSelfProfile(realmKey, guid)
     if Core.IsSecretValue(guid) or type(guid) ~= "string" or guid == "" then
         return nil
@@ -2426,6 +2512,12 @@ local function sanitizeGearIls(raw)
     return table.concat(out, ",")
 end
 
+---@param guid string?
+---@param t number?
+---@param ids string?
+---@param realm string?
+---@param extras table?
+---@return boolean stored, string? reason
 function RankDB.StoreGear(guid, t, ids, realm, extras)
     if Core.IsSecretValue(guid) or type(guid) ~= "string" then
         return false, "bad-guid"
@@ -2751,6 +2843,9 @@ end
 --
 -- Defaults match PruneStaleRecords: 60 days and MAX_CAPACITY. Returns the
 -- number of rows removed and the number of realm keys deleted.
+---@param maxAgeDays number?
+---@param maxCapacity integer?
+---@return integer pruned, integer? realmsPruned, integer? gearPruned
 function RankDB.PruneAllRealms(maxAgeDays, maxCapacity)
     local g = _G
     if type(g["TacoTipExtrasDB"]) ~= "table" then
@@ -2820,10 +2915,13 @@ end
 local AGGRESSIVE_MAX_AGE_DAYS = 7
 local AGGRESSIVE_MAX_CAPACITY = math.floor(MAX_CAPACITY / 2)
 
+---@return integer pruned, integer? realmsPruned, integer? gearPruned
 function RankDB.PruneAggressive()
     return RankDB.PruneAllRealms(AGGRESSIVE_MAX_AGE_DAYS, AGGRESSIVE_MAX_CAPACITY)
 end
 
+---@param realm string?
+---@return integer
 function RankDB.PurgeDatabase(realm)
     local db, realmKey = getDB(realm)
     local count = 0
@@ -2844,6 +2942,8 @@ function RankDB.PurgeDatabase(realm)
 end
 
 -- O(1) cached row count for the resolved realm (zero pairs() scan, zero sort).
+---@param realm string?
+---@return integer
 function RankDB.GetCachedRealmRowCount(realm)
     local realmKey = getRealmKey(realm)
     local count = entryCount[realmKey]
@@ -2859,6 +2959,8 @@ end
 
 -- Exact count of rows eligible under GetLeaderboard's 60-day expiration rule
 -- without sorting or mutating cachedIndices. O(1) when cachedIndices is clean.
+---@param realm string?
+---@return integer
 function RankDB.GetEligibleRowCount(realm)
     local db, realmKey = getDB(realm)
     local idx = cachedIndices[realmKey]
@@ -2876,6 +2978,7 @@ function RankDB.GetEligibleRowCount(realm)
     return eligible
 end
 
+---@return { cachedIndexRealms: integer, maxCachedIndexRealms: integer, trackedRealms: integer, totalRows: integer }
 function RankDB.GetMemoryStats()
     local trackedRealms = 0
     local totalRows = 0

@@ -285,6 +285,7 @@ local function createDashboardScrollPage(parent, scrollName)
     return scrollFrame, content, track
 end
 
+---@return Frame?
 function TT:GetDashboardFrame()
     return dashboard
 end
@@ -333,6 +334,9 @@ TT.FOREVER_GS_SECTIONS = {
     { label = "???",      minPct = 0.86, maxPct = 1.00, minGS = 1300, maxGS = 1500, r = 0.90, g = 0.80, b = 0.50, hex = "FFE6CC80" },
 }
 
+---@param score number?
+---@param dynamicCap number?
+---@return table section, number ratio, integer index
 function TT:GetForeverProgressSection(score, dynamicCap)
     local s = tonumber(score) or 0
     local list = self.FOREVER_GS_SECTIONS
@@ -2677,7 +2681,7 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
         local items = nil
         if (CI and type(CI.GetUnitData) == "function") then
             local okD, uData = pcall(CI.GetUnitData, CI, guid)
-            if (okD and type(uData) == "table" and not uData.incomplete) then
+            if (okD and uData and type(uData) == "table" and not uData.incomplete) then
                 items = uData.items
             end
         end
@@ -2733,7 +2737,7 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
         if (CI and type(CI.IsForever) == "function" and CI:IsForever()
                 and type(CI.GetForeverTalentData) == "function") then
             local okF, fData = pcall(CI.GetForeverTalentData, CI, unit)
-            if (okF and type(fData) == "table" and type(fData.entries) == "table" and #fData.entries > 0) then
+            if (okF and fData and type(fData) == "table" and type(fData.entries) == "table" and #fData.entries > 0) then
                 local activeGroup = fData.active or 1
                 local chosen = fData.entries[1]
                 for i = 1, #fData.entries do
@@ -3652,7 +3656,7 @@ local function buildGuildRosterPanel(parent, frame, cardWidth)
                     local items = nil
                     if (cleanGuid and CI and type(CI.GetUnitData) == "function") then
                         local okD, uData = pcall(CI.GetUnitData, CI, cleanGuid)
-                        if (okD and type(uData) == "table" and not uData.incomplete) then
+                        if (okD and uData and type(uData) == "table" and not uData.incomplete) then
                             items = uData.items
                         end
                     end
@@ -4758,8 +4762,11 @@ local function createDashboard()
         end
 
         local isChecked = initialVal and true or false
+        ---@type boolean
         local isDisabled = false
+        ---@type string?
         local disabledReason = nil
+        ---@type string?
         local statusTooltip = nil
         local baseDesc = descText or ""
 
@@ -7145,7 +7152,7 @@ local function createDashboard()
         end)
         tBtn:SetScript("OnLeave", function(self)
             local rec = TT and TT.GetPlayerProgression and TT:GetPlayerProgression()
-            local tr = rec and rec.trophies and rec.trophies[self.def.id]
+            local tr = rec and rec.trophies and self.def and rec.trophies[self.def.id]
             if (tr) then
                 self:SetFlatColors(DASH_THEME.headerBg, DASH_THEME.borderEmerald)
             else
@@ -8645,6 +8652,24 @@ end
 local whatsNewFrame
 local WHATS_NEW_RELEASES = {
     {
+        version = "1.3.4",
+        date = "2026-12-24",
+        headline = "Static Type Safety, wowlua-ls Annotations & Nil-Safety Hardening + Extras v1.5.4",
+        summary = "Comprehensive static type-safety pass across TacoTip, LibForeverInspector, and TacoTip Extras (72.7% -> 76.1% wowlua_ls type coverage, 10 -> 37 classes, 0 errors / 0 main warnings), fixing surfaced nil-safety and method-call issues without changing any GearScore formula, wire format, timing constant, or SavedVariables shape. Ships alongside TacoTip Extras v1.5.4.",
+        items = {
+            {
+                tag = "PERF",
+                title = "Type Safety & Flavor Narrowing (76.1% Coverage)",
+                desc = "Added domain classes, public/internal signatures, and flavor-narrowing annotations across LibForeverInspector, core TacoTip modules, and TacoTip Extras.",
+            },
+            {
+                tag = "FIX",
+                title = "Surfaced Nil & Method-Call Fixes",
+                desc = "Fixed CI:IsRetail()/IsForever()/IsUnknown() method calls in diagnostics.lua, guarded self.def in dashboard trophy OnLeave, tightened secret/nil checks in cloneForeverTalents and GetUnitData/GetForeverTalentData callers, and hardened Extras Cache/Scoring/RankDB/Frames/RankBrowser nil guards.",
+            },
+        },
+    },
+    {
         version = "1.3.3",
         date = "2026-12-22",
         headline = "WoW Forever 1.60.2 PTR Support & Town Load Optimizations + Extras v1.5.3",
@@ -9268,10 +9293,10 @@ local function createWhatsNewPopup()
                 card._desc = descFs
                 itemCards[i] = card
             end
-            card._tag:SetText(tagColors[item.tag] or "|cffa8ff28[INFO]|r")
-            card._title:SetText(item.title or "")
-            card._desc:SetText(item.desc or "")
-            local descH = (card._desc.GetStringHeight and card._desc:GetStringHeight()) or 28
+            if (card._tag) then card._tag:SetText(tagColors[item.tag] or "|cffa8ff28[INFO]|r") end
+            if (card._title) then card._title:SetText(item.title or "") end
+            if (card._desc) then card._desc:SetText(item.desc or "") end
+            local descH = (card._desc and card._desc.GetStringHeight and card._desc:GetStringHeight()) or 28
             local cardH = math.max(58, math.ceil(descH) + 34)
             card:SetSize(CARD_W, cardH)
             card:ClearAllPoints()
@@ -9364,6 +9389,7 @@ local function createWhatsNewPopup()
     return f
 end
 
+---@return TacoTipFlatFrame?
 function TT:GetWhatsNewFrame()
     return whatsNewFrame
 end

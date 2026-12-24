@@ -163,6 +163,7 @@ end
 
 -- The diagnostic snapshot /ex debug reads. Same shape as the other modules'
 -- GetDebugState accessors.
+---@return table
 function Frames.GetDebugState()
     return {
         hookCallbackErrors = hookCallbackErrors,
@@ -1727,6 +1728,7 @@ local function onEvent(_, event, ...)
     end
 end
 
+---@param runtimeSettings table?
 function Frames.Initialize(runtimeSettings)
     if type(runtimeSettings) ~= "table" then
         return false
@@ -1830,8 +1832,9 @@ function Frames.ResetPositions()
     return true
 end
 
+---@param contextKey string?
 function Frames.HandleCompatibilityChanged(contextKey)
-    local context = CONTEXTS[contextKey]
+    local context = contextKey and CONTEXTS[contextKey] or nil
     if not context then
         return false
     end

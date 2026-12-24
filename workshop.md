@@ -18,13 +18,27 @@ blizzard truth lives outside the repo at `/home/sam/wow-ui-source`, one
 api claims.
 
 current version state lives in `README.md`, `CHANGELOG.md`, both TOCs, the
-`main.lua`/`options.lua` fallbacks and the `load_test.lua` pins (`v1.3.3` /
-Extras `v1.5.3`, uncommitted working tree, in-game verification pending on
+`main.lua`/`options.lua` fallbacks and the `load_test.lua` pins (`v1.3.4` /
+Extras `v1.5.4`, uncommitted working tree, in-game verification pending on
 WoW Forever `16001` / `16002` 1.60.2 PTR).
-offline gates last run 2026-12-22: main 82/82
+offline gates last run 2026-12-24: main 82/82
 (`lua5.1`), Extras 14/14 (`LUA=lua5.1`), `wowlua_ls check .` 6 warnings /
-0 errors (baseline), both `--worktree` verifiers PASS. Slot readout:
+0 errors (baseline, 76.8% type coverage, 38 classes), both `--worktree`
+verifiers PASS. Slot readout:
 `LibForeverInspector.lua` 177/200, `main.lua` 178/200.
+
+**2026-12-24 v1.3.4 / v1.5.4 static type-safety pass (completed; in-game checks remain):**
+- Raised `wowlua_ls` type coverage `72.7% -> 76.8%` (`10 -> 38` classes,
+  `6,479 -> 5,481` hidden hints, 0 errors / 0 main warnings) across
+  `LibForeverInspector.lua`, core TacoTip modules, and `TacoTip_Extras`.
+- Surfaced fixes: `CI:IsRetail()`/`CI:IsForever()`/`CI:IsUnknown()` method
+  calls in `diagnostics.lua`, `self.def` guard in `dashboard.lua` trophy
+  `OnLeave`, `cloneForeverTalents` secret/nil ordering and
+  `isInspectCoolingDownImpl` nil narrowing in `LibForeverInspector.lua`,
+  nil guards on `GetUnitData`/`GetForeverTalentData`/`What's New` cards, and
+  Extras nil guards (`Cache`, `Scoring`, `RankDB`, `Frames`, `RankBrowser`).
+- Config hygiene: removed duplicate `"type-mismatch"` in `.wowluarc.json` and
+  duplicate `"Tests/"` in `TacoTip_Extras/.wowluarc.json`.
 
 **2026-12-22 v1.3.3 / v1.5.3 prep audit (completed; in-game checks remain):**
 - Added WoW Forever 1.60.2 PTR interface `16002` to both TOCs and the release

@@ -187,10 +187,10 @@ local function collectProblems()
     else
         local projectId = rawget(_G, "WOW_PROJECT_ID")
         local iv = CI.interfaceVersion or 0
-        if (CI.IsRetail and CI.IsRetail() and CI.IsForever and CI.IsForever()) then
+        if (CI.IsRetail and CI:IsRetail() and CI.IsForever and CI:IsForever()) then
             add("error", "client detected as BOTH Retail and WoW Forever (interface "
                 .. tostring(iv) .. ", project " .. tostring(projectId) .. ")")
-        elseif (CI.IsUnknown and CI.IsUnknown()) then
+        elseif (CI.IsUnknown and CI:IsUnknown()) then
             add("error", "client family could not be resolved (interface "
                 .. tostring(iv) .. ", project " .. tostring(projectId) .. ")")
         end
@@ -1647,6 +1647,35 @@ local function collectProblemSection(problems)
     return s
 end
 
+---@class TacoTipDiagRow
+---@field label string
+---@field value string|number|boolean|nil
+---@field status string?
+
+---@class TacoTipDiagSection
+---@field id string?
+---@field title string?
+---@field rows TacoTipDiagRow[]?
+---@field notes string[]?
+
+---@class TacoTipDiagVerdict
+---@field healthy boolean?
+---@field severity string?
+---@field status string?
+---@field text string?
+---@field summary string?
+
+---@class TacoTipDiagnosticReport
+---@field formatVersion integer
+---@field sessionId string
+---@field version string
+---@field uptime number
+---@field uptimeText string
+---@field verdict TacoTipDiagVerdict
+---@field sections TacoTipDiagSection[]
+---@field problems { severity: string, text: string }[]
+
+---@return TacoTipDiagnosticReport
 function TT:CollectDiagnostics()
     local elapsed, uptimeText = diagUptime()
     local okProblems, rawProblems = pcall(collectProblems)
@@ -1732,6 +1761,7 @@ function TT:PrintDiagnostics()
     print("|cff59f0dc================================|r")
 end
 
+---@return string
 function TT:FormatDiagnosticTraces()
     local lines = {}
     lines[#lines + 1] = "===== TACOTIP DETAILED TRACE & DIAGNOSTICS LOG ====="
@@ -1849,6 +1879,8 @@ end
 -- GLOBAL of the same name (nil at runtime) -- a raise, not a redaction.
 local diagRedact
 
+---@param opts { redact?: boolean }?
+---@return string
 function TT:FormatDiagnosticExport(opts)
     local lines = {}
     lines[#lines + 1] = "```markdown"

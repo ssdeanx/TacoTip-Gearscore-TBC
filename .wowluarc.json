@@ -141,7 +141,6 @@
             "shadowed-local",
             "trailing-space",
             "type-mismatch",
-            "type-mismatch",
             "unbalanced-assignments",
             "undefined-global",
             "unknown-callback-event",

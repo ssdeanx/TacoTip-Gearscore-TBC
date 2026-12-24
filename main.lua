@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.3.3"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.3.4"
 
 
 
@@ -140,6 +140,13 @@ end
 local tooltipLeftLineCache = setmetatable({}, { __mode = "k" })
 local tooltipRightLineCache = setmetatable({}, { __mode = "k" })
 
+---@class TacoTipLineFontString : FontString
+---@field _tacoTipMaxWidth? number
+---@field _tacoTipWideAnchor? boolean
+
+---@param tooltip GameTooltip?
+---@param index integer?
+---@return TacoTipLineFontString?
 function TT.GetTooltipLeftLine(tooltip, index)
     if (not tooltip or not index) then return nil end
     local lines = tooltipLeftLineCache[tooltip]
@@ -162,9 +169,12 @@ function TT.GetTooltipLeftLine(tooltip, index)
         end
         lines[index] = line
     end
-    return line
+    return line --[[@as TacoTipLineFontString?]]
 end
 
+---@param tooltip GameTooltip?
+---@param index integer?
+---@return TacoTipLineFontString?
 function TT.GetTooltipRightLine(tooltip, index)
     if (not tooltip or not index) then return nil end
     local lines = tooltipRightLineCache[tooltip]
@@ -187,7 +197,7 @@ function TT.GetTooltipRightLine(tooltip, index)
         end
         lines[index] = line
     end
-    return line
+    return line --[[@as TacoTipLineFontString?]]
 end
 
 local getTooltipLeftLine = TT.GetTooltipLeftLine
@@ -311,6 +321,8 @@ local GameTooltip_SetDefaultAnchor = _G.GameTooltip_SetDefaultAnchor
 local UnitClass = _G.UnitClass
 local UnitCanAttack = _G.UnitCanAttack
 ---@secret-guard v is-secret
+---@param v any
+---@return boolean
 function TT.isSecretValue(v)
     if (type(v) == "nil") then return false end
     if (type(issecretvalue) == "function") then
@@ -326,6 +338,8 @@ function TT.isSecretValue(v)
 end
 
 ---@secret-guard v is-secret
+---@param v any
+---@return boolean
 local function isSecretValue(v)
     return TT.isSecretValue(v)
 end
@@ -334,6 +348,9 @@ local function rawEquals(a, b)
     return a == b
 end
 
+---@param a any
+---@param b any
+---@return boolean
 function TT.safeEquals(a, b)
     if (type(a) == "nil" or type(b) == "nil" or isSecretValue(a) or isSecretValue(b)) then
         return false
@@ -342,6 +359,8 @@ function TT.safeEquals(a, b)
     return ok and eq == true
 end
 
+---@param unit string?
+---@return string?
 function TT.GetFullUnitName(unit)
     if (type(unit) ~= "string" or isSecretValue(unit) or type(UnitName) ~= "function") then
         return nil
@@ -391,6 +410,8 @@ local safeEquals = TT.safeEquals
 --
 -- Every `data.<field>` read in this file goes through here first. Presenting no
 -- row is the correct outcome when the payload cannot be read -- never a raise.
+---@param data any
+---@return boolean
 function TT.tooltipDataReadable(data)
     if (type(data) ~= "table") then return false end
     if (isSecretValue(data)) then return false end
@@ -402,6 +423,8 @@ function TT.tooltipDataReadable(data)
     return true
 end
 
+---@param unit any
+---@return string?
 function TT.safeUnitGUID(unit)
     if (type(unit) == "nil" or isSecretValue(unit) or type(UnitGUID) ~= "function") then return nil end
     local ok, guid = pcall(UnitGUID, unit)
@@ -413,6 +436,8 @@ end
 
 local safeUnitGUID = TT.safeUnitGUID
 
+---@param unit any
+---@return boolean
 function TT.safeUnitExists(unit)
     if (type(unit) == "nil" or isSecretValue(unit) or type(UnitExists) ~= "function") then
         return false
@@ -426,6 +451,8 @@ end
 
 local safeUnitExists = TT.safeUnitExists
 
+---@param unit any
+---@return boolean
 function TT.safeUnitIsPlayer(unit)
     if (type(unit) == "nil" or isSecretValue(unit) or type(UnitIsPlayer) ~= "function") then
         return false
@@ -439,6 +466,9 @@ end
 
 local safeUnitIsPlayer = TT.safeUnitIsPlayer
 
+---@param u1 any
+---@param u2 any
+---@return boolean
 function TT.safeUnitIsUnit(u1, u2)
     if (type(u1) == "nil" or type(u2) == "nil" or isSecretValue(u1) or isSecretValue(u2) or type(UnitIsUnit) ~= "function") then
         return false
@@ -452,6 +482,8 @@ end
 
 local safeUnitIsUnit = TT.safeUnitIsUnit
 
+---@param unit any
+---@return boolean
 function TT.safeUnitInParty(unit)
     if (type(unit) == "nil" or isSecretValue(unit) or type(UnitInParty) ~= "function") then
         return false
@@ -465,6 +497,8 @@ end
 
 local safeUnitInParty = TT.safeUnitInParty
 
+---@param unit any
+---@return boolean
 function TT.safeUnitInRaid(unit)
     if (type(unit) == "nil" or isSecretValue(unit) or type(UnitInRaid) ~= "function") then
         return false
@@ -478,6 +512,8 @@ end
 
 local safeUnitInRaid = TT.safeUnitInRaid
 
+---@param unit any
+---@return boolean
 function TT.safeUnitIsPVP(unit)
     if (type(unit) == "nil" or isSecretValue(unit) or type(UnitIsPVP) ~= "function") then
         return false
@@ -502,11 +538,11 @@ local safeUnitIsPVP = TT.safeUnitIsPVP
 -- clear/hide transition.
 ---@class tacoTipTooltipState
 ---@field _pooledItemInfo table
----@field _itemBorderColorTable {b: any?, g: any?, r: any}
----@field lateRefreshPendingGS nil
----@field restrictedUnit nil
----@field currentUnitToken any
----@field itemBorderColor nil
+---@field _itemBorderColorTable { r: number, g: number, b: number }
+---@field lateRefreshPendingGS boolean?
+---@field restrictedUnit boolean?
+---@field currentUnitToken string?
+---@field itemBorderColor { r: number, g: number, b: number }?
 ---@field generation integer           -- clear/hide epoch; stale callbacks bail on mismatch
 ---@field currentUnitGUID string|nil   -- GUID of the unit currently rendered
 ---@field currentItemLink string|nil   -- item link currently rendered
@@ -750,6 +786,14 @@ TT.totalErrorsCaught = TT.totalErrorsCaught or 0
 TT.errorLog = TT.errorLog or {}
 TT.warningLog = TT.warningLog or {}
 
+---@class TacoTipTooltipFrame : GameTooltip
+---@field TacoTipBackdropFrame? Frame & BackdropTemplate
+---@field TacoTipSpecIcon? Texture
+---@field _tacoTipState? tacoTipTooltipState
+
+---@param subsystem string?
+---@param message any
+---@param context? any
 function TT:RecordError(subsystem, message, context)
     if (message == nil) then
         return
@@ -775,6 +819,9 @@ function TT:RecordError(subsystem, message, context)
     end
 end
 
+---@param subsystem string?
+---@param message any
+---@param context? any
 function TT:RecordWarning(subsystem, message, context)
     if (message == nil) then
         return
@@ -1478,6 +1525,9 @@ end
 TT.GetModernSpecializationIcon = getModernSpecializationIcon
 
 -- Original, known-working Classic icon lookup. Left exactly as it was.
+---@param class string?
+---@param specIndex integer?
+---@return (number|string)?
 local function getSpecializationIcon(class, specIndex)
     if (not class or not specIndex) then
         return nil
@@ -2056,6 +2106,7 @@ function TT.SuppressNativeNineSlice(tooltip)
     end
 end
 
+---@param tooltip (GameTooltip|TacoTipTooltipFrame)?
 function TT.RestoreNativeNineSlice(tooltip)
     if (not tooltip) then
         return
@@ -2069,6 +2120,11 @@ function TT.RestoreNativeNineSlice(tooltip)
     end
 end
 
+---@param tooltip (GameTooltip|TacoTipTooltipFrame)?
+---@param r number
+---@param g number
+---@param b number
+---@param a number?
 function TT.ApplyTooltipBackgroundColor(tooltip, r, g, b, a)
     if (not tooltip) then
         return
@@ -2082,6 +2138,8 @@ function TT.ApplyTooltipBackgroundColor(tooltip, r, g, b, a)
     end
 end
 
+---@param frame Frame?
+---@return number
 function TT:GetPixelSize(frame)
     local getPhys = rawget(_G, "GetPhysicalScreenSize")
     if (type(getPhys) ~= "function") then
@@ -2111,6 +2169,9 @@ function TT:GetPixelSize(frame)
     return 768 / (physH * effScale)
 end
 
+---@param value number
+---@param frame Frame?
+---@return number
 function TT:SnapToPixel(value, frame)
     if (type(value) ~= "number") then
         return 0
@@ -3675,7 +3736,7 @@ do
         local gsEngine = _G.TT_GS or GearScore
         if (not (gsEngine and type(gsEngine.GetScore) == "function")) then return end
         local okD, data = pcall(CI.GetUnitData, CI, guid)
-        if (not okD or type(data) ~= "table" or not data.items or data.incomplete) then return end
+        if (not okD or not data or type(data) ~= "table" or not data.items or data.incomplete) then return end
         if (TT.getGearScoreMemo(guid, data.items)) then return end
         local okS, gs, ilvl = pcall(gsEngine.GetScore, gsEngine, guid, allowCallback == true)
         if (okS and type(gs) == "number" and gs > 0 and type(ilvl) == "number") then
@@ -3699,7 +3760,7 @@ do
         if (not (TacoTipConfig and TacoTipConfig.show_pawn_player)) then return end
         if (not (CI and type(CI.GetUnitData) == "function")) then return end
         local okD, data = pcall(CI.GetUnitData, CI, guid)
-        if (not okD or type(data) ~= "table" or not data.items or data.incomplete) then return end
+        if (not okD or not data or type(data) ~= "table" or not data.items or data.incomplete) then return end
         local activeGroup = (CI.GetActiveTalentGroup and CI:GetActiveTalentGroup(guid)) or 1
         if (TT.getPawnScoreMemo(guid, data.items, activeGroup) ~= nil) then return end
         local okP, pScore, pSpec, pColor, pReady = pcall(TT_PAWN.GetScore, TT_PAWN,
@@ -3813,6 +3874,7 @@ do
         TT.schedulePendingUnitRefresh(ttUnit, ttGUID, true, forceNow)
     end
 
+    ---@param guid string?
     function TacoTip_GSCallback(guid)
         if (not guid or TT.isSecretValue(guid)) then return end
         TT.ev.gsCallback = (TT.ev.gsCallback or 0) + 1
@@ -4634,6 +4696,7 @@ local function getUnitZoneName(unit)
     return name
 end
 
+---@return boolean
 function TT:IsCombatModifierDown()
     local mod = TacoTipConfig and TacoTipConfig.combat_modifier or "NONE"
     if (mod == "SHIFT") then
@@ -6414,7 +6477,7 @@ local function itemToolTipHook(self, data)
                 cTbl = {}
                 state._itemBorderColorTable = cTbl
             end
-            cTbl.r, cTbl.g, cTbl.b = qr, qg, qb
+            cTbl.r, cTbl.g, cTbl.b = qr, qg or 1, qb or 1
             state.itemBorderColor = cTbl
         else
             state.itemBorderColor = nil
@@ -7452,7 +7515,7 @@ end
 ---@field _Enable fun(self: TacoTipDragButtonFrame)
 ---@field _ResetPosition fun(self: TacoTipDragButtonFrame)
 ---@field ShowExample fun(self: TacoTipDragButtonFrame)
----@field ticker any
+---@field ticker FunctionContainer?
 
 local function CreateMover(parent, topkek, bottomright, callbackFunc)
     local mover = CreateFrame("Button", nil, parent)
@@ -8717,7 +8780,7 @@ do
                     end
                     local clientTag = (CI and CI.GetClientLabel and CI:GetClientLabel()) or "WoW"
                     tooltip:AddLine(string.format("|cff59f0dcTacoTip|r |cffffb81cv%s|r",
-                        tostring(addOnVersion or "1.3.3")))
+                        tostring(addOnVersion or "1.3.4")))
                     tooltip:AddLine("|cff9ca3af" .. tostring(clientTag) .. "|r", 0.7, 0.72, 0.75)
                     if (TT.GetPlayerProgression) then
                         local okProg, rec = pcall(TT.GetPlayerProgression, TT)
@@ -8783,6 +8846,7 @@ end
 
 stage("mover-defined")
 
+---@param show boolean?
 function TacoTip_CustomPosEnable(show)
     if (not TacoTipDragButton) then
         TacoTipDragButton = CreateFrame("Button", nil, UIParent)

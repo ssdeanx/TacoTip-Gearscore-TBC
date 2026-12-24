@@ -127,6 +127,7 @@ local function safeUnitIsUnit(unit1, unit2)
     return isUnit == true
 end
 
+---@param arg any
 ---@return string?
 local function getPlayerGUID(arg)
     -- type()-based, not `arg and ...`: a truthiness test is itself a boolean
@@ -150,6 +151,11 @@ local function getPlayerGUID(arg)
     return nil
 end
 
+---@param itemLink string?
+---@param class string?
+---@param specIndex integer?
+---@param scaleName string?
+---@return number
 function TT_PAWN:GetItemScore(itemLink, class, specIndex, scaleName)
     if (isSecretValue(itemLink) or isSecretValue(class) or isSecretValue(specIndex) or isSecretValue(scaleName)) then
         return 0
@@ -198,6 +204,10 @@ local function itemcacheCB(tbl, id)
 end
 
 
+---@param unitorguid string?
+---@param useCallback boolean?
+---@param specGroup integer?
+---@return number score, string? specName, string? colorHex, boolean? isReady
 function TT_PAWN:GetScore(unitorguid, useCallback, specGroup)
     local guid = getPlayerGUID(unitorguid)
     if (guid) then
@@ -236,7 +246,7 @@ function TT_PAWN:GetScore(unitorguid, useCallback, specGroup)
             and PlayerEnglishClass ~= "") and PlayerEnglishClass or nil
         if (not class and CI and type(CI.GetUnitData) == "function") then
             local okU, uData = pcall(CI.GetUnitData, CI, guid)
-            if (okU and type(uData) == "table" and not isSecretValue(uData.class)
+            if (okU and uData and type(uData) == "table" and not isSecretValue(uData.class)
                     and type(uData.class) == "string" and uData.class ~= "") then
                 class = uData.class
             end
