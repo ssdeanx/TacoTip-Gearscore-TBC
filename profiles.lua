@@ -512,7 +512,7 @@ local function buildSanitizedCandidate(parsed, opts)
 end
 
 ---@param raw string?
----@param opts { includePosition?: boolean }?
+---@param opts { applyPosition?: boolean }?
 ---@return boolean ok, (TacoTipProfilePreview|string) previewOrErr
 function TT:PreviewProfileImport(raw, opts)
     local ok, parsedOrErr, meta = self:ParseProfileString(raw)
@@ -557,7 +557,7 @@ function TT:PreviewProfileImport(raw, opts)
 end
 
 ---@param raw string?
----@param opts { includePosition?: boolean }?
+---@param opts { applyPosition?: boolean }?
 ---@return boolean ok, (table|string) resultOrErr
 function TT:ImportProfileString(raw, opts)
     local ok, previewOrErr = self:PreviewProfileImport(raw, opts)
