@@ -317,6 +317,22 @@ local function extractPayload(nativeLink)
     return nil
 end
 
+---@class TacoTipExtrasParsedItem
+---@field itemID integer
+---@field permanentEnchantID integer
+---@field permanentEnchantEncoding string?
+---@field gemIDs integer[]
+---@field gemEncodings (string|nil)[]
+---@field fieldCount integer
+
+---@class TacoTipExtrasEvalResult
+---@field metrics table<string, table>
+---@field items table<integer, table>
+---@field policy { restrictEnhancementMetricsToLevel70?: boolean }?
+
+---@param nativeLink string?
+---@param expectedItemID integer?
+---@return TacoTipExtrasParsedItem? parsed, string? err
 function Scoring.ParseEquippedLink(nativeLink, expectedItemID)
     if not isPositiveInteger(expectedItemID) then
         return nil, "invalid-expected-item-id"
@@ -838,6 +854,7 @@ local function enhancementPolicy(revision, policy)
         return nil, makeBlocker("contradictory", "enhancement-policy")
     end
 
+    ---@type boolean
     local restrictLevel = true
     if policy.restrictEnhancementMetricsToLevel70 ~= nil then
         restrictLevel = policy.restrictEnhancementMetricsToLevel70
@@ -883,6 +900,9 @@ local function gateItemEnhancementMetrics(result, socketBlocker, policyBlocker)
     end
 end
 
+---@param revision table?
+---@param policy { restrictEnhancementMetricsToLevel70?: boolean }?
+---@return TacoTipExtrasEvalResult
 function Scoring.Evaluate(revision, policy)
     local result = { metrics = {}, items = {} }
     -- The policy the result was computed under, stamped onto the result.
@@ -898,12 +918,12 @@ function Scoring.Evaluate(revision, policy)
     -- A nil value means "no boolean policy was applied" -- an invalid or
     -- missing policy -- which is distinct from both true and false.
     local appliedPolicy
-    if type(policy) == "table"
+    if type(policy) == "table" and policy
         and type(policy.restrictEnhancementMetricsToLevel70) == "boolean" then
         appliedPolicy = policy.restrictEnhancementMetricsToLevel70
     end
     result.policy = { restrictEnhancementMetricsToLevel70 = appliedPolicy }
-    if type(revision) ~= "table" or type(revision.slots) ~= "table" then
+    if not revision or type(revision) ~= "table" or type(revision.slots) ~= "table" then
         local blocker = makeBlocker("unknown", "revision")
         result.metrics.baseGS = blockedMetric(blocker)
         result.metrics.gearScore = blockedMetric(blocker)
@@ -1134,6 +1154,8 @@ local QUALITY_BANDS = {
 
 -- Returns r, g, b. Grey when the fraction is unknown or below every band, so a
 -- caller with no data gets the muted colour rather than a wrong bright one.
+---@param fraction number?
+---@return number r, number g, number b
 function Scoring.QualityColor(fraction)
     local value = tonumber(fraction)
     if value == nil then
@@ -1154,6 +1176,9 @@ function Scoring.QualityColor(fraction)
 end
 
 -- Fraction helpers, so every caller computes "how good is this" the same way.
+---@param value number?
+---@param best number?
+---@return number?
 function Scoring.ScoreFraction(value, best)
     local score, top = tonumber(value), tonumber(best)
     if not score or not top or top <= 0 or score <= 0 then
@@ -1163,6 +1188,9 @@ function Scoring.ScoreFraction(value, best)
 end
 
 -- Rank 1 of `total` is a 1.0 fraction; the last place is just above 0.
+---@param rank number?
+---@param total number?
+---@return number?
 function Scoring.RankFraction(rank, total)
     local place, count = tonumber(rank), tonumber(total)
     if not place or not count or count <= 0 or place <= 0 then
@@ -1195,6 +1223,9 @@ local RANK_MEDALS = {
 --
 -- Returns r, g, b, or nil when the standing is unknown, so each caller keeps its
 -- own muted fallback.
+---@param rank number?
+---@param total number?
+---@return number? r, number? g, number? b
 function Scoring.RankColor(rank, total)
     local place, count = tonumber(rank), tonumber(total)
     if not place then

@@ -1,14 +1,14 @@
-<h1 style="text-align:center;">⚡ <strong><span style="color:#d4a84b">TacoTip</span> <span style="color:#bcc3cc">Extras</span></strong> ⚡</h1>
+<h1 style="text-align:center;">⚡ **<span style="color:#d4a84b">TacoTip</span> <span style="color:#bcc3cc">Extras</span>** ⚡</h1>
 
 <p style="text-align:center;">![TacoTip Extras](https://media.forgecdn.net/attachments/2065/485/2-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-30,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Version](https://img.shields.io/badge/Release-v1.5.3-d4a84b?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Dependency](https://img.shields.io/badge/Requires-TacoTip-2ecc71?style=for-the-badge&logo=curseforge&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-30,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Version](https://img.shields.io/badge/Release-v1.5.4-d4a84b?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Dependency](https://img.shields.io/badge/Requires-TacoTip-2ecc71?style=for-the-badge&logo=curseforge&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
-<p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![Harness 14/14 Lua 5.1](<https://img.shields.io/badge/Verification-14/14 Lua-5.1 Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
+<p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01 | 16.0.02-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![Harness 14/14 Lua 5.1](<https://img.shields.io/badge/Verification-14/14 Lua-5.1 Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
 ---
 
-<div><h2>🏆 Built for 100,000-Player Realms &amp; Full Enhancement Transparency</h2><p><strong>TacoTip Extras</strong> extends <strong>TacoTip</strong> with enhancement-aware GearScore breakdowns (<code>Current GS</code>, <code>Potential GS</code>, <code>Delta</code>, <code>Completion</code>, <code>Average iLvl</code>), Character &amp; Inspect equipment summaries, and a decentralized <strong>100,000-player Realm Leaderboard</strong> with silent peer-to-peer sync. <strong><a href="https://discord.gg/JuVJBwXqv" target="_blank" rel="nofollow">Join our official Discord community</a></strong> for support, feedback, and updates!</p></div>
+<div><h2>🏆 Built for 100,000-Player Realms &amp; Full Enhancement Transparency</h2><p>**TacoTip Extras** extends **TacoTip** with enhancement-aware GearScore breakdowns (<code>Current GS</code>, <code>Potential GS</code>, <code>Delta</code>, <code>Completion</code>, <code>Average iLvl</code>), Character &amp; Inspect equipment summaries, and a decentralized **100,000-player Realm Leaderboard** with silent peer-to-peer sync. **<a href="https://discord.gg/JuVJBwXqv" target="_blank" rel="nofollow">Join our official Discord community</a>** for support, feedback, and updates!</p></div>
 
 ---
 
@@ -24,11 +24,11 @@
 
 | Client Family | Supported Interface | Client Status | Extras Architecture |
 | :--- | :--- | :--- | :--- |
-| <strong><span style="color:#f39c12">Classic Era / Season of Discovery (SoD)</span></strong> | <code>11509</code> | <span style="color:#2ecc71"><strong>Active</strong></span> | Classic <code>OnTooltipSetUnit</code> driver + Degraded Socket Path |
-| <strong><span style="color:#2ecc71">The Burning Crusade Classic Anniversary</span></strong> | <code>20506</code> | <span style="color:#2ecc71"><strong>Active</strong></span> | Classic <code>OnTooltipSetUnit</code> driver + Degraded Socket Path |
-| <strong><span style="color:#3498db">WotLK Titanforge</span></strong> | <code>38002</code> | <span style="color:#2ecc71"><strong>Active</strong></span> | Classic <code>OnTooltipSetUnit</code> driver + Degraded Socket Path |
-| <strong><span style="color:#9b59b6">WoW Forever (Camelot)</span></strong> | <code>16001, 16002</code> | <span style="color:#2ecc71"><strong>Active</strong></span> | Mainline <code>OnUpdate</code> Poll + Enchant Analysis (No Sockets) + All-Level Completion |
-| <strong><span style="color:#e74c3c">Retail / Live (Midnight)</span></strong> | <code>120105, 120107</code> | <span style="color:#2ecc71"><strong>Active</strong></span> | Mainline <code>OnUpdate</code> Poll + Full Socket &amp; Enchant Analysis |
+| **<span style="color:#f39c12">Classic Era / Season of Discovery (SoD)</span>** | <code>11509</code> | <span style="color:#2ecc71">**Active**</span> | Classic <code>OnTooltipSetUnit</code> driver + Degraded Socket Path |
+| **<span style="color:#2ecc71">The Burning Crusade Classic Anniversary</span>** | <code>20506</code> | <span style="color:#2ecc71">**Active**</span> | Classic <code>OnTooltipSetUnit</code> driver + Degraded Socket Path |
+| **<span style="color:#3498db">WotLK Titanforge</span>** | <code>38002</code> | <span style="color:#2ecc71">**Active**</span> | Classic <code>OnTooltipSetUnit</code> driver + Degraded Socket Path |
+| **<span style="color:#9b59b6">WoW Forever (Camelot)</span>** | <code>16001, 16002</code> | <span style="color:#2ecc71">**Active**</span> | Mainline <code>OnUpdate</code> Poll + Enchant Analysis (No Sockets) + All-Level Completion |
+| **<span style="color:#e74c3c">Retail / Live (Midnight)</span>** | <code>120105, 120107</code> | <span style="color:#2ecc71">**Active**</span> | Mainline <code>OnUpdate</code> Poll + Full Socket &amp; Enchant Analysis |
 
 > **<span style="color:#d4a84b">Separate Add-On Package:</span>** `TacoTip_Extras` is its own CurseForge project with its own TOC (`TacoTip_Extras.toc`), SavedVariables (`TacoTipExtrasDB`), and release verification. Drop the `TacoTip_Extras` folder into `Interface/AddOns/` alongside `TacoTip` — the folder name must match `TacoTip_Extras.toc`.
 
@@ -38,15 +38,15 @@
 
 | Feature | Classic Era / TBC / Titanforge | WoW Forever (Camelot) | Retail Live |
 | :--- | :--- | :--- | :--- |
-| <strong>Current GS &amp; Average iLvl</strong> | ✅ Base GS + Enchants + iLvl | ✅ Full Enchant &amp; Gem Scoring | ✅ Full Enchant &amp; Gem Scoring |
-| <strong>Potential GS, Delta &amp; Completion</strong> | ⚠️ Gems counted; sockets omitted (no <code>GetItemStats</code>) | ✅ All-Level Tracking (no Lv70 gate) | ✅ Full Socket &amp; Enchant Audit |
-| <strong>100,000-Player Realm Leaderboard</strong> | ✅ Class-Only + P2P Sync | ✅ Class-Only (12k+ tuned) + P2P Sync | ✅ Class-Only + P2P Sync |
-| <strong>TacoTip <code>/tt</code> Dashboard Tab</strong> | ✅ KPI Strip, Class Filter, Sorts &amp; Bars | ✅ KPI Strip, Class Filter, Sorts &amp; Bars | ✅ KPI Strip, Class Filter, Sorts &amp; Bars |
-| <strong>17-Slot Gear Inspector Panel</strong> | ✅ Click Any Row to Inspect | ✅ Click Any Row to Inspect | ✅ Click Any Row to Inspect |
-| <strong>Tooltip Rank Line (<code>GS Rank: #14 [#2 Warrior]</code>)</strong> | ✅ Percentile-Colored + <code>RankDB</code> Fallback | ✅ Percentile-Colored + <code>RankDB</code> Fallback | ✅ Percentile-Colored + <code>RankDB</code> Fallback |
-| <strong>Character &amp; Inspect Summaries</strong> | ✅ Basic / Detailed + Drag Handles | ✅ Native Char Footer + Extras Inspect | ✅ Basic / Detailed + Drag Handles |
-| <strong>Stealth P2P Sync (<code>ttgssync</code>)</strong> | ✅ Passworded &amp; Rate-Limited | ✅ Chat-Restriction Aware | ✅ Chat-Restriction Aware |
-| <strong>11-Language Localization</strong> | ✅ All 11 WoW Locales | ✅ All 11 WoW Locales | ✅ All 11 WoW Locales |
+| **Current GS &amp; Average iLvl** | ✅ Base GS + Enchants + iLvl | ✅ Full Enchant &amp; Gem Scoring | ✅ Full Enchant &amp; Gem Scoring |
+| **Potential GS, Delta &amp; Completion** | ⚠️ Gems counted; sockets omitted (no <code>GetItemStats</code>) | ✅ All-Level Tracking (no Lv70 gate) | ✅ Full Socket &amp; Enchant Audit |
+| **100,000-Player Realm Leaderboard** | ✅ Class-Only + P2P Sync | ✅ Class-Only (12k+ tuned) + P2P Sync | ✅ Class-Only + P2P Sync |
+| **TacoTip <code>/tt</code> Dashboard Tab** | ✅ KPI Strip, Class Filter, Sorts &amp; Bars | ✅ KPI Strip, Class Filter, Sorts &amp; Bars | ✅ KPI Strip, Class Filter, Sorts &amp; Bars |
+| **17-Slot Gear Inspector Panel** | ✅ Click Any Row to Inspect | ✅ Click Any Row to Inspect | ✅ Click Any Row to Inspect |
+| **Tooltip Rank Line (<code>GS Rank: #14 [#2 Warrior]</code>)** | ✅ Percentile-Colored + <code>RankDB</code> Fallback | ✅ Percentile-Colored + <code>RankDB</code> Fallback | ✅ Percentile-Colored + <code>RankDB</code> Fallback |
+| **Character &amp; Inspect Summaries** | ✅ Basic / Detailed + Drag Handles | ✅ Native Char Footer + Extras Inspect | ✅ Basic / Detailed + Drag Handles |
+| **Stealth P2P Sync (<code>ttgssync</code>)** | ✅ Passworded &amp; Rate-Limited | ✅ Chat-Restriction Aware | ✅ Chat-Restriction Aware |
+| **11-Language Localization** | ✅ All 11 WoW Locales | ✅ All 11 WoW Locales | ✅ All 11 WoW Locales |
 
 ---
 
@@ -54,13 +54,22 @@
 
 | Command / Control | Action |
 | :--- | :--- |
-| <strong><span style="color:#59f0dc">/ex</span></strong>, <strong><span style="color:#59f0dc">/extras</span></strong>, or <strong><span style="color:#59f0dc">/tte</span></strong> | Open **TacoTip Extras** Settings (nested cleanly under TacoTip in Esc → Options → AddOns) |
-| <strong><span style="color:#59f0dc">/ex ranks</span></strong>, <strong><span style="color:#59f0dc">/ex lb</span></strong>, <strong><span style="color:#59f0dc">/ex rank</span></strong>, or <strong><span style="color:#59f0dc">/ex leaderboard</span></strong> | Open the interactive **Realm GearScore Leaderboard** centered on your own rank |
-| <strong><span style="color:#59f0dc">/ex debug</span></strong> | Print live diagnostic snapshot to chat (scan state, metrics, sync buckets, listener errors) |
+| **<span style="color:#59f0dc">/ex</span>**, **<span style="color:#59f0dc">/extras</span>**, or **<span style="color:#59f0dc">/tte</span>** | Open **TacoTip Extras** Settings (nested cleanly under TacoTip in Esc → Options → AddOns) |
+| **<span style="color:#59f0dc">/ex ranks</span>**, **<span style="color:#59f0dc">/ex lb</span>**, **<span style="color:#59f0dc">/ex rank</span>**, or **<span style="color:#59f0dc">/ex leaderboard</span>** | Open the interactive **Realm GearScore Leaderboard** centered on your own rank |
+| **<span style="color:#59f0dc">/ex debug</span>** | Print live diagnostic snapshot to chat (scan state, metrics, sync buckets, listener errors) |
 | 🖱️ **<span style="color:#d4a84b">Minimap Left-Click</span>** | Toggle the **Realm GearScore Leaderboard** window |
 | 🖱️ **<span style="color:#d4a84b">Minimap Right-Click</span>** | Toggle the **TacoTip Extras** Settings category |
 
 ---
+
+## 🆕 <span style="color:#d4a84b">What's New in v1.5.4</span>
+
+_Current build status: offline verification gates passed (Lua 5.1 harness 14/14, `wowlua_ls` 0 errors); in-game verification pending on WoW Forever 1.60.2 PTR._
+
+⚡ **<span style="color:#b4e634">Stability &amp; Nil-Safety Hardening:</span>**
+
+* **Hardened Cache, Scoring &amp; Leaderboard Paths:** Added stricter nil and type guards across session cache lookups, enhancement scoring, leaderboard search/class/guild filtering, equipment compatibility handling, and gear-panel refreshes so incomplete or missing data degrades cleanly without Lua errors.
+* **Synced with TacoTip v1.3.4:** ships alongside **TacoTip v1.3.4** with zero changes to GearScore scoring, `R;2` sync wire format, or SavedVariables layout.
 
 ## 🆕 <span style="color:#d4a84b">What's New in v1.5.3</span>
 
@@ -401,5 +410,5 @@ TacoTip Extras is released under the **MIT License** — see [LICENSE](LICENSE) 
 
 <!--
 release-metadata (verified by Tools/verify_release_extras.sh --worktree)
-version: 1.5.3
+version: 1.5.4
 -->

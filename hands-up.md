@@ -16,13 +16,12 @@ with a later outcome signal.
   secure aura pipeline. it is not a generic filter for every addon. the
   UnitFrame mover text and the UnitAura secret taint are separate problems;
   the block is not a lever for either.
-- **current tree is TacoTip `v1.3.3` / Extras `v1.5.3` (uncommitted working
-  tree).** Adds WoW Forever 1.60.2 PTR interface `16002` to both TOCs and
-  the town load optimizations (first `scanNearby()` on `PLAYER_ENTERING_WORLD`,
-  Extras `SEED_SLICE_SIZE` 4, `RankDB` realm-key memo, `RetryUnavailableRemote`
-  cooldown check first, `Cache.clock()` without pcall, Extras poll 0.2s
-  throttle, per-render guarded-read dedupe in `onTooltipSetUnit`).
-  Offline gates on 2026-12-22: main `82/82` (`lua5.1`), Extras `14/14`
+- **current tree is TacoTip `v1.3.4` / Extras `v1.5.4` (uncommitted working
+  tree).** Builds on `v1.3.3` / `v1.5.3` (`16002` PTR + town load
+  optimizations) with the 2026-12-24 `wowlua_ls` static type-safety pass
+  (`72.7% -> 76.8%` coverage, `10 -> 38` classes) and surfaced nil/method-call
+  fixes across `LibForeverInspector`, core TacoTip, and `TacoTip_Extras`.
+  Offline gates on 2026-12-24: main `82/82` (`lua5.1`), Extras `14/14`
   (`LUA=lua5.1`), `wowlua_ls check .` `0 errors / 6 warnings`, both
   `--worktree` verifiers PASS. **Remaining before release:** in-game
   verification on WoW Forever (`16001` / `16002` 1.60.2 PTR) — specifically

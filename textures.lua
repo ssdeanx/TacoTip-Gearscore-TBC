@@ -189,6 +189,7 @@ TT.builtinStatusBarTextures = {
 --
 -- Resolved lazily and defensively: it must never raise on the way, and the
 -- library may not be present yet.
+---@return string
 function TT:GetDefaultTooltipBorder()
     return "Interface\\AddOns\\TacoTip\\Media\\Borders\\Tooltip-BigBorder.blp"
 end
@@ -196,6 +197,7 @@ end
 -- Per-client default background, for the same reason. Only consumed on the legacy
 -- full-backdrop path, which no current client takes, but kept in step with the
 -- border so the two defaults cannot drift apart.
+---@return string
 function TT:GetDefaultTooltipBackground()
     return "Interface\\Tooltips\\UI-Tooltip-Background"
 end
@@ -694,6 +696,9 @@ end
 -- it back here. That is why the decision is split: a mask is a plain number
 -- derived from text the addon was allowed to read, never a secret value, and
 -- the restricted pass touches no text at all.
+---@param basePath string?
+---@param mask integer?
+---@return string?
 function TT.PickScriptFont(basePath, mask)
     if (type(basePath) ~= "string" or basePath == "") then
         return basePath
@@ -722,6 +727,9 @@ function TT.PickScriptFont(basePath, mask)
     return basePath
 end
 
+---@param basePath string?
+---@param text any
+---@return string?
 function TT.GetScriptFontPath(basePath, text)
     if (isSecretValue(text)) then
         return basePath

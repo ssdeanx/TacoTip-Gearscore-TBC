@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.3.3"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.3.4"
 local addOnTitle = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Title")) or
     (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Title")) or addOnName
 local LoadAddOn = _G.LoadAddOn
@@ -146,6 +146,7 @@ local DEFAULTS = {
     show_whats_new = true,
 }
 
+---@return table<string, any>
 function TT:GetDefaults()
     local copy = {}
     for k, v in pairs(DEFAULTS) do
@@ -154,6 +155,7 @@ function TT:GetDefaults()
     return copy
 end
 
+---@param config table?
 function TT:ApplyConfigDefaults(config)
     if (not config or type(config) ~= "table") then
         return
@@ -173,6 +175,7 @@ end
 -- cause the tooltip to break silently (wrong types, out-of-range values).
 -- Called after defaults are applied every load, so even partially-corrupt
 -- configs are repaired without requiring the user to delete SavedVariables.
+---@param config table?
 function TT:SafeSanitizeConfig(config)
     if (not config or type(config) ~= "table") then
         return
@@ -1898,7 +1901,7 @@ local function openColorPicker(initialR, initialG, initialB, onChanged)
 end
 
 ---@class TacoTipColorSwatchFrame : Frame
----@field description any
+---@field description FontString
 ---@field swatch Texture
 ---@field swatchBorder Texture
 ---@field button Button & UIPanelButtonTemplate
@@ -2120,7 +2123,7 @@ local DASH_THEME = {
 
 ---@class TacoTipFlatFrame : Frame
 ---@field status FontString
----@field def any
+---@field def table?
 ---@field icon Texture
 ---@field SetFlatColors fun(self: TacoTipFlatFrame, nextBg?: table, nextBorder?: table)
 ---@field text FontString
@@ -2131,13 +2134,30 @@ local DASH_THEME = {
 ---@field SetDisabled? fun(self: TacoTipFlatFrame, disabled: boolean, reason?: string)
 ---@field SetValueSilently? fun(self: TacoTipFlatFrame, val: any)
 ---@field SetValue? fun(self: TacoTipFlatFrame, val: any)
+---@field _grid? boolean
+---@field _gridWidth? number
+---@field _badge? FontString
+---@field _pill? TacoTipFlatFrame
+---@field _progressFill? StatusBar
+---@field _valueEditBox? EditBox
+---@field _track? Frame
+---@field _tag? FontString
+---@field _title? FontString
+---@field _desc? FontString
+---@field _renderRelease? fun(idx: integer)
+---@field _refreshAutoToggle? fun()
+---@field _verBtns? TacoTipFlatFrame[]
+---@field _relIdx? integer
+---@field _selectedVerIdx? fun(): integer
 
 ---@class TacoTipFlatButton : Button
 ---@field SetFlatColors fun(self: TacoTipFlatButton, nextBg?: table, nextBorder?: table)
 ---@field txt FontString
 ---@field _choice table?
 
----@param frame any
+---@param frame Frame?
+---@param bg number[]?
+---@param border number[]?
 local function paintFlatBox(frame, bg, border)
     if (not frame) then
         return
@@ -2218,6 +2238,14 @@ local function syncExtrasTooltipStyle(styleValue)
     end
 end
 
+---@param parent Frame
+---@param width number
+---@param height number
+---@param labelText string
+---@param variant string?
+---@param onClick fun(self: TacoTipFlatFrame, button?: string)?
+---@param tooltipTitle string?
+---@param tooltipDesc string?
 ---@return TacoTipFlatFrame
 local function createFlatActionCard(parent, width, height, labelText, variant, onClick, tooltipTitle, tooltipDesc)
     local card = CreateFrame("Frame", nil, parent) --[[@as TacoTipFlatFrame]]

@@ -14,6 +14,129 @@ local MAJOR, MINOR = "LibForeverInspector", 2
 assert(LibStub, "LibForeverInspector requires LibStub")
 assert(LibStub:GetLibrary("CallbackHandler-1.0", true), "LibForeverInspector requires CallbackHandler-1.0")
 
+---@class LibForeverInspectorCaps
+---@field dataPipeline boolean
+---@field tooltipUtil boolean
+---@field cItemNamespace boolean
+---@field legacyItemObject boolean
+---@field specializationInspect boolean
+---@field talentTabs boolean
+---@field settingsPanel boolean
+---@field colorPicker boolean
+
+---@class LibForeverInspectorInspectStats
+---@field requests integer?
+---@field completed integer?
+---@field failed integer?
+---@field retries integer?
+---@field timeouts integer?
+---@field skippedRange integer?
+---@field skippedCooldown integer?
+---@field scanFallback integer?
+---@field inspectReadyErrors integer?
+---@field suppressed integer?
+---@field learnedRange number?
+---@field queueLength integer?
+---@field pendingUnit string?
+---@field pendingGUID string?
+---@field pendingDuration number?
+---@field cacheCount integer?
+---@field staleCount integer?
+---@field incompleteCount integer?
+---@field [string] any
+
+---@class LibForeverInspectorForeverTree
+---@field name string?
+---@field icon (number|string)?
+---@field points number?
+
+---@class LibForeverInspectorForeverGroupEntry
+---@field index integer?
+---@field name string?
+---@field icon (number|string)?
+---@field p1 number?
+---@field p2 number?
+---@field p3 number?
+---@field group number?
+---@field primary string?
+---@field points number[]?
+---@field trees LibForeverInspectorForeverTree[]?
+
+---@class LibForeverInspectorForeverTalentData
+---@field active number
+---@field entries LibForeverInspectorForeverGroupEntry[]
+
+---@class LibForeverInspectorCacheEntry
+---@field items table<integer, string>?
+---@field _itemsRev integer?
+---@field _itemMixins table<integer, table>?
+---@field time number?
+---@field savedAt number?
+---@field lastAttempt number?
+---@field stale boolean?
+---@field incomplete boolean?
+---@field retryPending boolean?
+---@field retryGeneration integer?
+---@field retryCount integer?
+---@field failedCount integer?
+---@field failedUntil number?
+---@field talentPoints (table<integer, number[]> | number[])?
+---@field activeGroup integer?
+---@field specName string?
+---@field specIcon (number|string)?
+---@field specID integer?
+---@field specIndex integer?
+---@field specIndexByGroup table<integer, integer>?
+---@field achievements number?
+---@field foreverTalents LibForeverInspectorForeverTalentData?
+---@field name string?
+---@field realm string?
+---@field class string?
+---@field level integer?
+---@field faction string?
+---@field guild string?
+
+---@class LibForeverInspectorRecentEntry
+---@field t number
+---@field i table<integer, string>
+---@field ir integer?
+---@field tp table<integer, number[]>?
+---@field ag integer?
+---@field sn string?
+---@field si (number|string)?
+---@field sd integer?
+---@field sx integer?
+---@field sg table<integer, integer>?
+---@field ap number?
+---@field ft LibForeverInspectorForeverTalentData?
+---@field nm string?
+---@field rm string?
+---@field cl string?
+---@field lv integer?
+---@field fa string?
+---@field gu string?
+
+---@class LibForeverInspector
+---@field callbacks table
+---@field cache table<string, LibForeverInspectorCacheEntry>
+---@field family string
+---@field interfaceVersion integer
+---@field caps LibForeverInspectorCaps
+---@field spec_table table<string, string[]>
+---@field spec_table_localized table<string, string[]>?
+---@field inspectStats LibForeverInspectorInspectStats?
+---@field inspectRangeLimit table<string, number>?
+---@field scanEnabled boolean?
+---@field scanBudget integer?
+---@field scanInterval number?
+---@field ScanNearby fun()?
+---@field queueTicker FunctionContainer?
+---@field scanTicker FunctionContainer?
+---@field lastInspectGUID string?
+---@field foreverPlayerTalentMemo { time: number, active: integer, data: LibForeverInspectorForeverTalentData? }?
+---@field RegisterCallback fun(self: any, eventName: string, method?: function|string, ...: any)
+---@field UnregisterCallback fun(self: any, eventName: string)
+---@field UnregisterAllCallbacks fun(self: any)
 local lib = LibStub:NewLibrary(MAJOR, MINOR)
 if (not lib) then return end
 
@@ -51,6 +174,7 @@ end
 -- is no longer read at all: the Classic talent path now sums per-talent `rank`
 -- through GetTalentInfo, exactly as the working LibClassicInspector does, which
 -- is independent of whether that CVar is set.
+---@return (fun(): integer)?
 local function getNumTalentTabs()
     return _G.GetNumTalentTabs
 end
@@ -73,11 +197,14 @@ lib.cache = lib.cache or {}
 -- ever unavailable then cacheUnitData would have stamped entries with 0 too, so
 -- freshness compares 0-0 and the cache simply never expires instead of
 -- re-inspecting every player on every tick.
+---@return number
 local function uptimeSeconds()
     return (type(GetTime) == "function") and GetTime() or 0
 end
 
 ---@secret-guard v is-secret
+---@param v any
+---@return boolean
 local function isSecretValue(v)
     if (type(v) == "nil") then return false end
     if (type(issecretvalue) == "function") then
@@ -92,10 +219,16 @@ local function isSecretValue(v)
     return false
 end
 
+---@param a unknown
+---@param b unknown
+---@return boolean
 local function rawEquals(a, b)
     return a == b
 end
 
+---@param a unknown
+---@param b unknown
+---@return boolean
 local function safeEquals(a, b)
     if (type(a) == "nil" or type(b) == "nil" or isSecretValue(a) or isSecretValue(b)) then
         return false
@@ -104,6 +237,7 @@ local function safeEquals(a, b)
     return ok and eq == true
 end
 
+---@param unit any
 ---@return string?
 local function safeUnitGUID(unit)
     if (type(unit) == "nil" or type(UnitGUID) ~= "function" or isSecretValue(unit)) then return nil end
@@ -124,6 +258,9 @@ end
 -- guard. A comparison that cannot be verified reads as false, matching main.lua's
 -- TT.safeUnitIsUnit: the caller then falls through to the GUID checks
 -- (safeUnitGUID/safeEquals), which remain authoritative.
+---@param unit1 string?
+---@param unit2 string?
+---@return boolean
 local function safeUnitIsUnit(unit1, unit2)
     if (type(unit1) == "nil" or type(unit2) == "nil" or type(UnitIsUnit) ~= "function") then
         return false
@@ -165,6 +302,8 @@ end
 -- cheap: these four carry no SecretReturns/SecretWhen on their returns, so the
 -- result is a plain bool we can test normally. UnitIsUnit is the opposite case
 -- (secret BOOLEAN return) and has its own helper above.
+---@param unit string?
+---@return boolean
 local function safeUnitExists(unit)
     if (type(unit) == "nil" or isSecretValue(unit) or type(UnitExists) ~= "function") then
         return false
@@ -176,6 +315,8 @@ local function safeUnitExists(unit)
     return exists == true
 end
 
+---@param unit string?
+---@return boolean
 local function safeUnitIsPlayer(unit)
     if (type(unit) == "nil" or isSecretValue(unit) or type(UnitIsPlayer) ~= "function") then
         return false
@@ -187,6 +328,8 @@ local function safeUnitIsPlayer(unit)
     return isPlayer == true
 end
 
+---@param unit string?
+---@return boolean
 local function safeUnitIsConnected(unit)
     if (type(unit) == "nil" or isSecretValue(unit) or type(UnitIsConnected) ~= "function") then
         return false
@@ -198,6 +341,8 @@ local function safeUnitIsConnected(unit)
     return connected == true
 end
 
+---@param unit string?
+---@return boolean
 local function safeUnitIsDeadOrGhost(unit)
     if (type(unit) == "nil" or isSecretValue(unit) or type(UnitIsDeadOrGhost) ~= "function") then
         return false
@@ -322,30 +467,44 @@ lib.interfaceVersion = interfaceVersion
 -- Per-tab talent count cap, from the known-good LibClassicInspector.
 local MAX_TALENTS_PER_TAB = 31
 
+---@flavor-narrows retail
+---@return boolean
 function lib:IsRetail()
     return isRetail
 end
 
+---@flavor-narrows forever
+---@return boolean
 function lib:IsForever()
     return isForever
 end
 
+---@flavor-narrows classic_era
+---@return boolean
 function lib:IsClassic()
     return isClassic
 end
 
+---@flavor-narrows classic
+---@return boolean
 function lib:IsTBC()
     return isTBC
 end
 
+-- Public LibStub API consumed by companion/external addons.
+---@flavor-narrows classic
+---@return boolean
 function lib:IsAnniversary()
     return isTBC
 end
 
+---@return boolean
 function lib:IsWotlk()
     return isWotlk
 end
 
+-- Public LibStub API consumed by companion/external addons.
+---@return boolean
 function lib:IsTitanforge()
     return isWotlk
 end
@@ -353,6 +512,7 @@ end
 -- True when the client matched none of the known families. Consumers that pick
 -- a default (e.g. a GearScore bracket) should check this rather than silently
 -- inheriting a fallback value for a client nobody has looked at.
+---@return boolean
 function lib:IsUnknown()
     return (family == "unknown")
 end
@@ -576,6 +736,7 @@ lib.inspectStats = lib.inspectStats or {
     inspectReadyErrors = 0,
 }
 
+---@return LibForeverInspectorInspectStats?
 function lib:GetInspectStats()
     -- learnedRange is reported here rather than stored in inspectStats because
     -- it is derived state (the tightest distance this client has refused), not
@@ -3153,6 +3314,10 @@ local talents_table = lib.talents_table
 --  Returns
 --     @number numTalents          - number of talents in tab
 --
+-- Public LibStub API consumed by companion/external addons.
+---@param class string
+---@param tabIndex number
+---@return integer
 function lib:GetNumTalentsByClass(class, tabIndex)
     if (type(talents_table) ~= "table") then return 0 end
     assert(
@@ -3185,6 +3350,10 @@ end
 --     @number available           - always 1
 --     @number talentID            - talent ID
 --
+---@param class string
+---@param tabIndex number
+---@param talentIndex number
+---@return string? name, number? iconTexture, number? tier, number? column, number? rank, number? maxRank, number? isExceptional, number? available, number? talentID
 function lib:GetTalentInfoByClass(class, tabIndex, talentIndex)
     if (type(talents_table) ~= "table") then return nil end
     assert(
@@ -3212,6 +3381,7 @@ end
 local defaultGetTalentInfoByClass = lib.GetTalentInfoByClass
 local specIconByClassTab = {}
 
+---@param arg any
 ---@return string?
 local function getPlayerGUID(arg)
     if (not arg or isSecretValue(arg)) then return nil end
@@ -3254,9 +3424,15 @@ end
 
 local rawGetTalentInfo = _G.GetTalentInfo
 
+---@param tabIndex integer
+---@param talentIndex integer
+---@param isInspect boolean?
+---@param isPet boolean?
+---@param groupIndex integer?
+---@return unknown, unknown, unknown, unknown, integer?, integer?, unknown, unknown, integer?
 local function GetTalentInfo(tabIndex, talentIndex, isInspect, isPet, groupIndex)
     if (rawGetTalentInfo) then
-        local ok, a, b, c, d, e, f, g, h, i = pcall(rawGetTalentInfo, tabIndex, talentIndex,
+        local ok, a, b, c, d, e, f, g, h, i = pcall(rawGetTalentInfo --[[@as function]], tabIndex, talentIndex,
             isInspect, isPet, groupIndex)
         if (ok) then
             return a, b, c, d, e, f, g, h, i
@@ -3295,6 +3471,10 @@ end
 -- distinguishes "two talent groups" from "one".
 local hasDualSpec = isClassic or isTBC or isWotlk
 
+---@param tabIndex integer
+---@param isInspect boolean?
+---@param isPet boolean?
+---@return integer
 local function getNumTalents(tabIndex, isInspect, isPet)
     if (_G.GetNumTalents) then
         local ok, n = pcall(_G.GetNumTalents, tabIndex, isInspect, isPet)
@@ -3308,6 +3488,11 @@ end
 -- Total points invested in one talent tab, by summing each talent's rank.
 -- This is the same number GetSpecializationInfo reports as pointsSpent, so the
 -- [p1/p2/p3] readout is identical either way.
+---@param tabIndex integer
+---@param isInspect boolean?
+---@param isPet boolean?
+---@param groupIndex integer?
+---@return integer
 local function getTalentTabPoints(tabIndex, isInspect, isPet, groupIndex)
     local total = 0
     local numTalents = getNumTalents(tabIndex, isInspect, isPet)
@@ -3324,6 +3509,10 @@ local function getTalentTabPoints(tabIndex, isInspect, isPet, groupIndex)
 end
 
 -- Points for all three tabs of one group, as an indexed table.
+---@param isInspect boolean?
+---@param isPet boolean?
+---@param groupIndex integer?
+---@return integer[]
 local function getTabPointsForGroup(isInspect, isPet, groupIndex)
     return {
         getTalentTabPoints(1, isInspect, isPet, groupIndex),
@@ -3335,6 +3524,8 @@ end
 -- Which specialization group is currently active. `isInspect` selects the
 -- inspected unit's group rather than the player's.
 -- Ported from the working LibClassicInspector (GetActiveSpecGroupFor).
+---@param isInspect boolean?
+---@return integer
 local function GetActiveSpecGroupFor(isInspect)
     if (C_SpecializationInfo and C_SpecializationInfo.GetActiveSpecGroup) then
         local ok, g = pcall(C_SpecializationInfo.GetActiveSpecGroup, isInspect and true or false, false)
@@ -3366,6 +3557,14 @@ end
 --       inspectTarget, gender, groupIndex, classID)
 -- (CooldownViewerUtil.lua:73 on live).
 
+---@param specIndex integer
+---@param isInspect boolean?
+---@param isPet boolean?
+---@param inspectTarget string?
+---@param sex integer?
+---@param groupIndex integer?
+---@param classID integer?
+---@return { specID: integer?, name: string?, icon: (number|string)?, points: number }?
 local function getModernSpecInfo(specIndex, isInspect, isPet, inspectTarget, sex, groupIndex, classID)
     if (not (C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfo)) then
         return nil
@@ -3395,6 +3594,9 @@ end
 -- Resolves a live unit's specialization data on the modern API.
 -- Returns specIndex (1-based, the form GetSpecializationName indexes by),
 -- specID, the engine's localized name/icon, and points[1..n].
+---@param unit string
+---@param groupIndex integer?
+---@return { specIndex: integer?, specID: integer?, specName: string?, specIcon: (number|string)?, points: number[] }?
 local function getModernSpecData(unit, groupIndex)
     if (not (C_SpecializationInfo and C_SpecializationInfo.GetSpecialization)) then
         return nil
@@ -3589,6 +3791,7 @@ end
 -- "no Talents line", never to a thrown error that aborts the render.
 local FOREVER_TALENT_MEMO_TTL = 2
 
+---@return boolean
 local function foreverTraitsAvailable()
     return (type(C_Traits) == "table"
         and type(C_Traits.GetConfigInfo) == "function"
@@ -3598,6 +3801,8 @@ end
 
 -- One trait config -> the three trees with their names, icons and point
 -- totals. Returns nil when the config does not answer.
+---@param configID integer?
+---@return table?
 local function readForeverConfig(configID)
     if (type(configID) ~= "number" or isSecretValue(configID) or configID == 0 or not foreverTraitsAvailable()) then return nil end
     local ok, info = pcall(C_Traits.GetConfigInfo, configID)
@@ -3664,6 +3869,10 @@ local MAX_FOREVER_TALENT_COLUMNS = 3
 -- Picks the tree with the most points (the Classic/TBC rule) and returns the
 -- three point totals in tree order. A character with no points yet resolves
 -- to the first tree and [0/0/0].
+---@param trees LibForeverInspectorForeverTree[]?
+---@param points number[]
+---@param groupIndex integer
+---@return LibForeverInspectorForeverGroupEntry?
 local function buildForeverEntryFromPoints(trees, points, groupIndex)
     if (not trees or #trees == 0) then return nil end
     local count = math.min(#trees, 3)
@@ -3684,6 +3893,9 @@ local function buildForeverEntryFromPoints(trees, points, groupIndex)
     }
 end
 
+---@param trees LibForeverInspectorForeverTree[]?
+---@param groupIndex integer
+---@return LibForeverInspectorForeverGroupEntry?
 local function buildForeverGroupEntry(trees, groupIndex)
     if (not trees or #trees == 0) then return nil end
     local points = {}
@@ -3697,6 +3909,10 @@ end
 -- unit and group index -- never another player's data. Both query forms are
 -- probed once (the linear per-tab form first, the modern tier/column form
 -- second); a silent client returns nil and the caller draws no second line.
+---@param unit string?
+---@param groupIndex integer
+---@param treeCount integer
+---@return number[]?
 local function readInspectGroupPoints(unit, groupIndex, treeCount)
     if (not (C_SpecializationInfo and C_SpecializationInfo.GetTalentInfo)) then return nil end
     if (isSecretValue(unit) or not unit) then return nil end
@@ -3781,6 +3997,7 @@ end
 -- The player's own groups. A second group is read only when the client says
 -- it exists; before level 40 GetNumSpecGroups() is 1 and no second line is
 -- fabricated.
+---@return LibForeverInspectorForeverTalentData?
 local function buildPlayerForeverTalents()
     if (not isForever or not foreverTraitsAvailable()) then return nil end
     -- Primary always renders; a second spec group is read only when the
@@ -3814,6 +4031,8 @@ end
 
 -- An inspected player's active group, captured at INSPECT_READY so the data
 -- is tied to the GUID that fired the event and never to a later hover.
+---@param unit string?
+---@return LibForeverInspectorForeverTalentData?
 local function buildInspectForeverTalents(unit)
     if (not isForever or not foreverTraitsAvailable()) then return nil end
     if (type(C_Traits.HasValidInspectData) == "function") then
@@ -3856,6 +4075,7 @@ end
 -- directly from C_Traits using Constants.TraitConsts.INSPECT_TRAIT_CONFIG_ID.
 -- Returns nil on non-Forever clients, when any required API is missing, or
 -- when the config does not answer. Never throws.
+---@return table?
 local function readForeverInspectTalentData()
     if (not isForever) then return nil end
     local constants = Constants
@@ -3912,6 +4132,9 @@ local function readForeverInspectTalentData()
     return result
 end
 
+-- Public LibStub API consumed by companion/external addons.
+---@param unitorguid string?
+---@return table?
 function lib:GetForeverInspectTalentData(unitorguid)
     return readForeverInspectTalentData()
 end
@@ -3968,6 +4191,11 @@ local MAX_GRID_COLUMNS = 5
 -- every query can never turn a tooltip hover into a long pcall loop.
 local MAX_ICON_QUERIES = 120
 
+---@param specIndex integer
+---@param groupIndex integer
+---@param isInspect boolean?
+---@param target string?
+---@return (number|string)? icon, boolean found
 local function queryTalentIcon(specIndex, groupIndex, isInspect, target)
     if (not (C_SpecializationInfo and C_SpecializationInfo.GetTalentInfo)) then
         return nil, false
@@ -4081,6 +4309,11 @@ local specializationIconMissUntil = {}
 --   groupIndex spec group, 1 or 2
 --   isInspect  true when reading another unit
 --   target     that unit token, required for the grid query form
+---@param specIndex number?
+---@param groupIndex number?
+---@param isInspect boolean?
+---@param target string?
+---@return (number|string)?
 function lib:GetModernSpecializationIcon(specIndex, groupIndex, isInspect, target)
     -- Hard gate: never let this run on the Classic family.
     if (not (isRetail or isForever)) then
@@ -4164,11 +4397,14 @@ function lib:GetModernSpecializationIcon(specIndex, groupIndex, isInspect, targe
     return icon
 end
 
+-- Public LibStub API consumed by companion/external addons.
 function lib:InvalidateModernSpecializationIconCache()
     specializationIconCache = {}
     specializationIconMissUntil = {}
 end
 
+---@param link string?
+---@return table?
 local function createItemWrapper(link)
     if (type(link) ~= "string" or isSecretValue(link)) then return nil end
     if (_G.Item and _G.Item.CreateFromItemLink) then
@@ -4238,6 +4474,9 @@ end
 -- The old cache only ever stored group 1, so inspecting a dual-spec'd player
 -- returned group 1's data for group 2 as well and the inactive spec could never
 -- be distinguished from the active one.
+---@param isInspect boolean
+---@param unit string?
+---@return table<integer, number[]>
 local function buildGroupTalentPoints(isInspect, unit)
     local out = {}
     local groups = hasDualSpec and 2 or 1
@@ -4252,6 +4491,8 @@ local function buildGroupTalentPoints(isInspect, unit)
 end
 
 -- specIndexByGroup[group] = the tab with the most points in that group.
+---@param unit string?
+---@return table<integer, integer>?
 local function buildSpecIndexByGroup(unit)
     -- if (not unit) then return end
     local out = {}
@@ -4285,6 +4526,9 @@ end
 --     INSPECT_READY handler.
 -- Anything that is not a string is treated as "no link", so a shim returning
 -- nil/0/false leaves the slot empty instead of poisoning it.
+---@param unit string?
+---@param slot integer
+---@return string?
 local function inventoryItemLink(unit, slot)
     if (isSecretValue(unit) or type(unit) ~= "string") then return nil end
     local api = _G.GetInventoryItemLink
@@ -4327,6 +4571,7 @@ local RECENT_CACHE_TTL = 1800
 lib.RECENT_CACHE_MAX_ENTRIES = RECENT_CACHE_MAX_ENTRIES
 lib.RECENT_CACHE_TTL = RECENT_CACHE_TTL
 
+---@return number?
 local function epochSeconds()
     local srv = _G.GetServerTime
     if (type(srv) == "function") then
@@ -4353,6 +4598,8 @@ for i = 1, 40 do RAID_TOKENS[i] = "raid" .. i end
 local PARTY_TOKENS = {}
 for i = 1, 4 do PARTY_TOKENS[i] = "party" .. i end
 
+---@param currentGuid string?
+---@return table<string, boolean>
 local function buildLiveGUIDSet(currentGuid)
     local live = {}
     if (currentGuid and not isSecretValue(currentGuid)) then
@@ -4393,6 +4640,7 @@ end
 -- of inheriting a stale count, so eviction decisions stay identical to a live
 -- pairs() count under both normal play and test table replacement.
 local cacheEntryCounts = setmetatable({}, { __mode = "k" })
+---@return integer
 local function getCacheEntryCount()
     local n = cacheEntryCounts[lib.cache]
     if (type(n) ~= "number") then
@@ -4402,6 +4650,7 @@ local function getCacheEntryCount()
     end
     return n
 end
+---@param delta integer
 local function addCacheEntryCount(delta)
     cacheEntryCounts[lib.cache] = getCacheEntryCount() + delta
 end
@@ -4411,6 +4660,8 @@ end
 -- pushed the cache above CACHE_MAX_ENTRIES before 10 minutes elapsed, evicts
 -- oldest completed/non-live entries down to the cap so scans never grow
 -- unbounded or stall every frame.
+---@param currentGuid string?
+---@param now number
 local function evictCacheEntries(currentGuid, now)
     local count = getCacheEntryCount()
     if (count <= CACHE_MAX_ENTRIES) then return end
@@ -4461,6 +4712,8 @@ local enqueueInspectUnit
 
 -- Returns true while Blizzard's single inspect buffer is still being held briefly
 -- for a pending incomplete-gear retry timer on lib.lastInspectGUID.
+---@param now number
+---@return boolean
 local function isHoldingRetryBuffer(now)
     if (type(now) ~= "number" or now <= 0 or now >= inspectBufferHoldUntil) then
         return false
@@ -4476,6 +4729,7 @@ end
 -- Coalesced one-shot wakeup for queued inspects waiting on INSPECT_DELAY or
 -- INSPECT_PENDING_TIMEOUT, so hovers dispatch immediately when the gate opens
 -- instead of waiting up to 0.5s for the periodic queueTicker.
+---@param targetTime number
 local function scheduleQueueWakeup(targetTime)
     if (not inspectQueueTick or type(targetTime) ~= "number") then return end
     local timer = _G.C_Timer
@@ -4505,10 +4759,15 @@ local noteInspectTimeout
 local isPendingUnitDead
 local safeCacheUnitData
 
+---@param unit string?
+---@return boolean
 local function isBackgroundScanUnit(unit)
     return type(unit) == "string" and unit:match("^nameplate%d+$") ~= nil
 end
 
+---@param unit string?
+---@param guid string?
+---@param isRetry boolean?
 local function cacheUnitData(unit, guid, isRetry)
     if (type(unit) ~= "string" or isSecretValue(unit) or type(guid) ~= "string" or isSecretValue(guid)) then return end
     local now = uptimeSeconds()
@@ -4742,6 +5001,7 @@ local function cacheUnitData(unit, guid, isRetry)
             end
             _G.C_Timer.After(delay, function()
                 if (data.retryGeneration ~= retryGeneration) then return end
+                ---@type string?
                 local targetUnit = unit
                 if (not safeUnitExists(targetUnit)
                         or not safeEquals(safeUnitGUID(targetUnit), guid)) then
@@ -5133,6 +5393,7 @@ local hookedInspectUnit = false
 local lastBlizzInspectTriggerGUID = nil
 local lastBlizzInspectTriggerAt = 0
 
+---@param unit string?
 local function onBlizzardInspectTrigger(unit)
     local insFrame = rawget(_G, "InspectFrame")
     local targetUnit = unit
@@ -5246,6 +5507,9 @@ end
 -- Public freshness queries for callers outside this file. IsCacheFresh answers
 -- "may I skip an inspect?"; IsCacheStale is only true for a unit we have a
 -- record for (a never-inspected unit is unknown, not stale).
+-- Public LibStub API consumed by companion/external addons.
+---@param unitorguid string?
+---@return boolean
 function lib:IsCacheFresh(unitorguid)
     local guid = getPlayerGUID(unitorguid)
     if (not guid or isSecretValue(guid)) then return false end
@@ -5253,6 +5517,9 @@ function lib:IsCacheFresh(unitorguid)
     return isCacheFresh(lib.cache[guid])
 end
 
+-- Public LibStub API consumed by companion/external addons.
+---@param unitorguid string?
+---@return boolean
 function lib:IsCacheStale(unitorguid)
     local guid = getPlayerGUID(unitorguid)
     if (not guid or isSecretValue(guid) or safeEquals(guid, safeUnitGUID("player"))) then return false end
@@ -5273,6 +5540,8 @@ end
 local isInspectCoolingDown, exceedsLearnedRange, noteInspectRejected
 local probeCanInspect, probeInteractDistance, requestNotifyInspect
 
+---@param unit string?
+---@return boolean
 function lib:CanInspect(unit)
     -- OUTER boundary for the whole inspect queue, and the most important single
     -- guard in this file.
@@ -5429,6 +5698,8 @@ end
 
 -- Token tables hoisted above buildLiveGUIDSet
 
+---@param guid string?
+---@return string?
 function lib:PlayerGUIDToUnitToken(guid)
     if (not guid or isSecretValue(guid)) then return nil end
     if (type(UnitGUID) == "function") then
@@ -5507,6 +5778,8 @@ end
 -- UnitDistanceCheckUpdate -- the same trap as any loose grep. It is retained
 -- only defensively, in case a future build exposes it; do not reason about
 -- behaviour as though this path can execute today.
+---@param unit string?
+---@return number?
 local function inspectDistance(unit)
     if (not unit or isSecretValue(unit)) then return nil end
     if (type(_G.UnitDistanceSquared) == "function") then
@@ -5529,6 +5802,8 @@ end
 -- Squared yards between unit and player, or nil when unmeasurable. The learned
 -- limit is stored squared: comparing squares is exact, while sqrt-then-compare
 -- rounds and can accept a distance the client just refused.
+---@param unit string?
+---@return number?
 local function inspectDistanceSquared(unit)
     if (not unit or isSecretValue(unit)) then return nil end
     if (type(_G.UnitDistanceSquared) == "function") then
@@ -5555,6 +5830,8 @@ end
 -- sentinel so a nil result is cached too instead of being reread.
 local tickActive = false
 local tickDistCache = {}
+---@param unit string?
+---@return number?
 local function tickedDistanceSquared(unit)
     if (not tickActive or not unit or isSecretValue(unit)) then
         return inspectDistanceSquared(unit)
@@ -5597,6 +5874,8 @@ local INSPECT_REJECT_COOLDOWN = 10.0
 -- is a best-effort match; a false positive at worst marks a unit out of range a
 -- little early, and the mark is re-checked against the live distance signal and
 -- lifted the moment the unit is back in range. It cannot wedge a unit.
+---@param err string?
+---@return boolean
 local function isRangeRejection(err)
     if (err == nil) then return false end
     local msg = type(err) == "string" and err or tostring(err)
@@ -5607,6 +5886,10 @@ end
 
 local REJECT_LEDGER_CAP = 512
 
+---@param tbl table
+---@param now number
+---@param maxAge number
+---@param isTimeTable boolean?
 local function pruneRejectLedger(tbl, now, maxAge, isTimeTable)
     if (not tbl) then return end
     local count = 0
@@ -5629,6 +5912,9 @@ local function pruneRejectLedger(tbl, now, maxAge, isTimeTable)
     end
 end
 
+---@param unit string?
+---@param yards number?
+---@param err string?
 local function noteInspectRejectedImpl(unit, yards, err)
     if (lib.inspectStats) then
         lib.inspectStats.rejected = (lib.inspectStats.rejected or 0) + 1
@@ -5718,6 +6004,8 @@ noteInspectTimeout = function(guid)
     }
 end
 
+---@param unit string?
+---@return boolean
 local function isInspectCoolingDownImpl(unit)
     local guid = safeUnitGUID(unit)
     if (not guid or isSecretValue(guid)) then return false end
@@ -5748,11 +6036,9 @@ local function isInspectCoolingDownImpl(unit)
         -- interact-distance signal agrees. A refused unit sitting still at 15yd
         -- no longer lifts, which is what stops the repeat NotifyInspect.
         local movedCloser
-        if (storedDist == nil and dist == nil) then
+        if (storedDist == nil) then
             movedCloser = true
-        elseif (storedDist == nil and dist ~= nil) then
-            movedCloser = true
-        elseif (storedDist ~= nil and dist == nil) then
+        elseif (dist == nil) then
             movedCloser = false
         else
             movedCloser = (dist < storedDist)
@@ -5783,6 +6069,8 @@ end
 -- just rejected. Only applies once a limit exists -- UnitDistanceSquared was, for
 -- a long time, never read at all (see inspectDistance), so this guard used to be
 -- unreachable code and the learning never happened.
+---@param unit string?
+---@return boolean
 local function exceedsLearnedRangeImpl(unit)
     if (not lib.family or not lib.inspectRangeLimit) then return false end
     local limit = lib.inspectRangeLimit[lib.family]
@@ -5798,6 +6086,9 @@ noteInspectRejected = noteInspectRejectedImpl
 isInspectCoolingDown = isInspectCoolingDownImpl
 exceedsLearnedRange = exceedsLearnedRangeImpl
 
+---@param unit string?
+---@param gateAlreadyChecked boolean?
+---@return boolean
 local function requestInspectImpl(unit, gateAlreadyChecked)
     if (type(_G.NotifyInspect) ~= "function") then return false end
     if (not safeUnitGUID(unit)) then return false end
@@ -6049,6 +6340,8 @@ local errGuard = {
 }
 local inspectErrorAddMessage, inspectPlayVocal, inspectPlayVocalID, inspectGameMessageInfo
 
+---@param messageType integer?
+---@return string?, number?, number?, number?
 local function gameMessageInfo(messageType)
     local getter = inspectGameMessageInfo or _G.GetGameMessageInfo
     if (type(messageType) ~= "number" or type(getter) ~= "function") then
@@ -6061,15 +6354,19 @@ local function gameMessageInfo(messageType)
     return name, soundKitID, voiceID
 end
 
+---@param name string?
+---@return boolean
 local function isInspectRefusalName(name)
     return (type(name) == "string" and errGuard.SUPPRESSIBLE_NAMES[name] == true) and true or false
 end
 
+---@return boolean
 local function playerIsInspecting()
     local insFrame = rawget(_G, "InspectFrame")
     return (insFrame and type(insFrame.IsShown) == "function" and insFrame:IsShown()) and true or false
 end
 
+---@return boolean
 local function guardWindowOpen()
     if (pendingRefusal ~= nil) then return true end
     return (errGuard.guardUnit ~= nil and uptimeSeconds() <= errGuard.guardUntil) and true or false
@@ -6079,6 +6376,7 @@ local function closeGuardWindow()
     errGuard.guardUnit, errGuard.guardUntil = nil, 0
 end
 
+---@return string? unit, number? yards, boolean isPending, boolean isGuard
 local function blamedProbe()
     if (errGuard.probeUnit) then
         return errGuard.probeUnit, nil, false, false
@@ -6092,10 +6390,13 @@ local function blamedProbe()
     return nil, nil, false, false
 end
 
+---@param unit string?
 local function armGuardWindow(unit)
     errGuard.guardUnit, errGuard.guardUntil = unit, uptimeSeconds() + errGuard.WINDOW
 end
 
+---@param messageType integer?
+---@param name string?
 local function noteSuppressedRefusal(messageType, name)
     local stats = lib.inspectStats
     if (stats) then
@@ -6140,6 +6441,9 @@ local function noteSuppressedRefusal(messageType, name)
     end
 end
 
+---@param self table?
+---@param message string?
+---@param ... unknown
 local function inspectErrorSink(self, message, ...)
     local argc = select("#", ...)
     local messageType = (argc >= 5) and select(5, ...) or nil
@@ -6160,6 +6464,8 @@ local function inspectErrorSink(self, message, ...)
     return nil
 end
 
+---@param voiceID integer?
+---@param ... unknown
 local function inspectVoiceSink(voiceID, ...)
     if (errGuard.swallowedVoiceID ~= nil and voiceID == errGuard.swallowedVoiceID) then
         errGuard.swallowedVoiceID = nil
@@ -6177,6 +6483,8 @@ local function inspectVoiceSink(voiceID, ...)
     return nil
 end
 
+---@param messageType integer?
+---@param ... unknown
 local function inspectGameMessageInfoSink(messageType, ...)
     local errorName, soundKitID, voiceID = inspectGameMessageInfo(messageType, ...)
     if (errGuard.swallowedSoundKitID == nil or soundKitID == nil
@@ -6390,6 +6698,8 @@ isPendingUnitDead = function()
     return true
 end
 
+---@param newGUID string?
+---@return boolean
 local function isScanPendingPreemptable(newGUID)
     local p = inspectPendingUnit
     if (type(p) ~= "string" or isSecretValue(p)) then return false end
@@ -6401,8 +6711,12 @@ local function isScanPendingPreemptable(newGUID)
     return true
 end
 
+---@param unitorguid string?
+---@param gateAlreadyChecked boolean?
+---@return boolean
 local function doInspectInternal(unitorguid, gateAlreadyChecked)
     if (not unitorguid or isSecretValue(unitorguid)) then return false end
+    ---@type string?
     local unit = unitorguid
     if (type(unitorguid) == "string" and unitorguid:find("^Player%-")) then
         unit = lib:PlayerGUIDToUnitToken(unitorguid)
@@ -6509,12 +6823,16 @@ local function doInspectInternal(unitorguid, gateAlreadyChecked)
     return enqueued
 end
 
+---@param unitorguid string?
+---@return boolean
 function lib:DoInspect(unitorguid)
     return doInspectInternal(unitorguid, false)
 end
 
 local roleBuckets = { {}, {}, {}, {} }
 
+---@param unit string?
+---@return integer
 local function getGroupUnitRolePriority(unit)
     if (type(UnitGroupRolesAssigned) == "function") then
         local ok, role = pcall(UnitGroupRolesAssigned, unit)
@@ -6756,6 +7074,8 @@ end
 -- the exact case where the nameplate pass alone would silently do nothing.
 local SCAN_FALLBACK_UNITS = { "mouseover", "target", "focus" }
 
+---@param unit string?
+---@return boolean
 local function scanCandidate(unit)
     if (type(unit) ~= "string") then return false end
     -- type() is NOT a secrecy test: a secret string reports "string". Nameplate
@@ -6787,6 +7107,7 @@ end
 -- Runs whether or not nameplates exist. Deliberately NOT gated on
 -- GetNamePlates: this is what makes the feature work with friendly nameplates
 -- off, which is the default on every one of the five clients.
+---@return boolean
 local function scanFallbackUnits()
     for i = 1, #SCAN_FALLBACK_UNITS do
         if (scanCandidate(SCAN_FALLBACK_UNITS[i])) then
@@ -6798,24 +7119,34 @@ end
 
 local SCAN_SLICE_LIMIT = 20
 
+---@class LibForeverInspectorNamePlate : Frame
+---@field GetUnit? fun(self: Frame): string?
+---@field unit? string
+---@field unitToken? string
+---@field namePlateUnitToken? string
+
+---@param plate NamePlateFrame?
+---@param selfGUID string?
+---@return boolean hasUnit, boolean? queued
 local function tryScanPlate(plate, selfGUID)
     local unit
-    if (type(plate) == "table") then
-        if (type(plate.IsForbidden) == "function") then
-            local okF, forb = pcall(plate.IsForbidden, plate)
+    local p = plate --[[@as LibForeverInspectorNamePlate?]]
+    if (type(p) == "table" and p) then
+        if (type(p.IsForbidden) == "function") then
+            local okF, forb = pcall(p.IsForbidden, p)
             if (not okF or isSecretValue(forb) or forb == true) then
                 return false
             end
         end
-        if (type(plate.GetUnit) == "function") then
-            local gok, res = pcall(plate.GetUnit, plate)
+        if (type(p.GetUnit) == "function") then
+            local gok, res = pcall(p.GetUnit, p)
             if (gok) then unit = res end
-        elseif (type(plate.unit) == "string") then
-            unit = plate.unit
-        elseif (type(plate.unitToken) == "string") then
-            unit = plate.unitToken
-        elseif (type(plate.namePlateUnitToken) == "string") then
-            unit = plate.namePlateUnitToken
+        elseif (type(p.unit) == "string") then
+            unit = p.unit
+        elseif (type(p.unitToken) == "string") then
+            unit = p.unitToken
+        elseif (type(p.namePlateUnitToken) == "string") then
+            unit = p.namePlateUnitToken
         end
     end
     if (type(unit) == "string" and not isSecretValue(unit) and safeUnitExists(unit)
@@ -6842,6 +7173,11 @@ local function tryScanPlate(plate, selfGUID)
     return false, false
 end
 
+---@param plates NamePlateFrame[]
+---@param startIndex integer
+---@param maxSteps integer
+---@param budget integer
+---@return integer scanned, integer platesWithUnit, integer nextIndex
 local function runScanSlice(plates, startIndex, maxSteps, budget)
     local totalPlates = #plates
     if (totalPlates == 0) then
@@ -6876,6 +7212,7 @@ local function runScanSlice(plates, startIndex, maxSteps, budget)
     return platesWithUnit, scanned, idx
 end
 
+---@return boolean
 local function hasQueuedActiveMouseover()
     if (#queue == 0 or not safeUnitExists("mouseover")) then return false end
     local moGUID = safeUnitGUID("mouseover")
@@ -6891,6 +7228,9 @@ local function hasQueuedActiveMouseover()
     return false
 end
 
+---@param totalPlates integer
+---@param baseBudget integer
+---@return integer effBudget, integer sliceLimit, number sliceDelay, boolean crowded
 local function adaptiveScanParams(totalPlates, baseBudget)
     if (totalPlates <= 25) then
         return baseBudget, SCAN_SLICE_LIMIT, 0.05, false
@@ -6900,6 +7240,7 @@ local function adaptiveScanParams(totalPlates, baseBudget)
     return 1, SCAN_SLICE_LIMIT, 0.12, true
 end
 
+---@param remaining integer
 local function scanNearbySlice(remaining)
     scanNearbyContinuePending = false
     if (not lib.scanEnabled) then return end
@@ -6936,6 +7277,7 @@ local function scanNearbySlice(remaining)
     end
 end
 
+-- Public LibStub API (`lib.ScanNearby`) and internal ticker callback.
 local function scanNearby()
     if (not lib.scanEnabled) then return end
     if (lib.inspectStats) then
@@ -7000,6 +7342,9 @@ local function scanNearby()
 end
 
 -- Diagnostic status helper for UI/Companion addons without reading internal cache tables.
+-- Public LibStub API consumed by companion/external addons.
+---@param unitorguid string?
+---@return "missing"|"backoff"|"retrying"|"incomplete"|"stale"|"fresh" status, LibForeverInspectorCacheEntry? cached
 function lib:GetCacheStatus(unitorguid)
     local guid = getPlayerGUID(unitorguid)
     local cached = guid and lib.cache and lib.cache[guid] or nil
@@ -7028,6 +7373,8 @@ lib.scanBudget = lib.scanBudget or 1
 lib.scanInterval = lib.scanInterval or 2.0
 lib.ScanNearby = scanNearby
 
+-- Public LibStub API consumed by companion/external addons.
+---@param enabled boolean
 function lib:SetScanEnabled(enabled)
     lib.scanEnabled = (enabled and true) or false
 end
@@ -7049,6 +7396,8 @@ end
 -- complete snapshot, and hiding it for the length of a retry would blink the
 -- GearScore/iLvl rows off and on. Freshness for request-making is isCacheFresh,
 -- not this.
+---@param unitorguid string?
+---@return number, number
 function lib:GetLastCacheTime(unitorguid)
     local guid = getPlayerGUID(unitorguid)
     if (guid and safeEquals(guid, safeUnitGUID("player"))) then
@@ -7066,11 +7415,15 @@ end
 -- mutate the returned table. /tt diag uses this to show what is actually in the
 -- cache; the old code read gearScore/avgItemLevel/specialization fields that
 -- this library never writes.
+---@param unitorguid string?
+---@return LibForeverInspectorCacheEntry?
 function lib:GetUnitData(unitorguid)
     local guid = getPlayerGUID(unitorguid)
     return guid and lib.cache[guid] or nil
 end
 
+---@param v unknown
+---@return number?
 local function clonePlainNum(v)
     if (type(v) == "number" and not isSecretValue(v) and v == v and v ~= math.huge and v ~= -math.huge) then
         return v
@@ -7078,6 +7431,8 @@ local function clonePlainNum(v)
     return nil
 end
 
+---@param v unknown
+---@return string?
 local function clonePlainString(v)
     if (type(v) == "string" and not isSecretValue(v) and v ~= "") then
         return v
@@ -7085,6 +7440,8 @@ local function clonePlainString(v)
     return nil
 end
 
+---@param v unknown
+---@return (number|string)?
 local function clonePlainIcon(v)
     if (isSecretValue(v)) then return nil end
     if (type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge) then
@@ -7096,6 +7453,8 @@ local function clonePlainIcon(v)
     return nil
 end
 
+---@param tp unknown
+---@return table<integer, number[]>?
 local function cloneTalentPoints(tp)
     if (type(tp) ~= "table" or isSecretValue(tp)) then return nil end
     local out
@@ -7112,13 +7471,19 @@ local function cloneTalentPoints(tp)
     return out
 end
 
+---@param ft LibForeverInspectorForeverTalentData?
+---@return LibForeverInspectorForeverTalentData?
 local function cloneForeverTalents(ft)
-    if (type(ft) ~= "table" or isSecretValue(ft) or type(ft.entries) ~= "table" or isSecretValue(ft.entries)) then
+    if (type(ft) ~= "table" or isSecretValue(ft)) then
+        return nil
+    end
+    local entries = ft.entries
+    if (type(entries) ~= "table" or isSecretValue(entries)) then
         return nil
     end
     local entriesOut = {}
-    for i = 1, math.min(#ft.entries, 2) do
-        local e = ft.entries[i]
+    for i = 1, math.min(#entries, 2) do
+        local e = entries[i]
         if (type(e) == "table" and not isSecretValue(e)) then
             entriesOut[#entriesOut + 1] = {
                 index = clonePlainNum(e.index) or i,
@@ -7139,6 +7504,8 @@ end
 
 -- Exports a compact, secret-free, self-excluding snapshot for persistence across
 -- /reload (stored inside TacoTipConfig.recentCache by TacoTip/main.lua).
+---@param guid string?
+---@return LibForeverInspectorRecentEntry?
 function lib:ExportRecentEntry(guid)
     if (not guid or isSecretValue(guid) or type(guid) ~= "string" or not guid:find("^Player%-")) then
         return nil
@@ -7214,6 +7581,10 @@ function lib:ExportRecentEntry(guid)
 end
 
 -- Removes invalid or expired records and trims oldest beyond maxEntries (default 128).
+---@param recentTable table<string, LibForeverInspectorRecentEntry>?
+---@param maxEntries integer?
+---@param maxAgeSeconds number?
+---@return integer
 function lib:PruneAndTrimRecentTable(recentTable, maxEntries, maxAgeSeconds)
     if (type(recentTable) ~= "table") then return 0 end
     local cap = (type(maxEntries) == "number" and maxEntries > 0) and maxEntries or RECENT_CACHE_MAX_ENTRIES
@@ -7256,6 +7627,9 @@ end
 -- live entries. Maps epoch timestamps back onto the GetTime clock (never 0) so
 -- <300s entries skip immediate re-inspects across /reload while 300s-1800s entries
 -- remain scorable on hover/seeding and eligible for background refresh.
+---@param recentTable table<string, LibForeverInspectorRecentEntry>?
+---@param maxAgeSeconds number?
+---@return integer
 function lib:RestoreRecentCache(recentTable, maxAgeSeconds)
     if (type(recentTable) ~= "table") then return 0 end
     local maxAge = (type(maxAgeSeconds) == "number" and maxAgeSeconds > 0) and maxAgeSeconds or RECENT_CACHE_TTL
@@ -7333,6 +7707,9 @@ function lib:RestoreRecentCache(recentTable, maxAgeSeconds)
     return restored
 end
 
+---@param unitorguid string?
+---@param slot integer?
+---@return table?
 function lib:GetInventoryItemMixin(unitorguid, slot)
     local guid = getPlayerGUID(unitorguid)
     if (not guid or not slot) then return nil end
@@ -7379,6 +7756,9 @@ end
 -- clients the old code returned GetSpecialization() (an ID such as 71) here,
 -- so lib.spec_table[class][71] was nil and the whole specialization line
 -- silently disappeared on Retail and WoW Forever.
+---@param unitorguid string?
+---@param groupIndex integer?
+---@return integer?
 function lib:GetSpecialization(unitorguid, groupIndex)
     local guid = getPlayerGUID(unitorguid)
     if (not guid) then return nil end
@@ -7436,6 +7816,9 @@ end
 -- Prefers this over the built-in English spec_table so the spec line follows
 -- the client's language on Retail and WoW Forever. Returns nil on the Classic
 -- family, which has no equivalent, and nil whenever the unit has no spec.
+---@param unitorguid string?
+---@param groupIndex integer?
+---@return string?
 function lib:GetLocalizedSpecName(unitorguid, groupIndex)
     local guid = getPlayerGUID(unitorguid)
     if (not guid) then return nil end
@@ -7455,6 +7838,9 @@ function lib:GetLocalizedSpecName(unitorguid, groupIndex)
 end
 
 -- Icon that goes with GetLocalizedSpecName, for the same reason.
+---@param unitorguid string?
+---@param groupIndex integer?
+---@return (number|string)?
 function lib:GetLocalizedSpecIcon(unitorguid, groupIndex)
     local guid = getPlayerGUID(unitorguid)
     if (not guid) then return nil end
@@ -7473,6 +7859,10 @@ function lib:GetLocalizedSpecIcon(unitorguid, groupIndex)
     return cached and cached.specIcon or nil
 end
 
+---@param class string?
+---@param specIndex integer?
+---@param localized boolean?
+---@return string?
 function lib:GetSpecializationName(class, specIndex, localized)
     if (not class or not specIndex) then return nil end
     if (localized) then
@@ -7497,6 +7887,10 @@ function lib:GetSpecializationName(class, specIndex, localized)
     return nil
 end
 
+-- Public LibStub API consumed by companion/external addons.
+---@param class string?
+---@param specIndex integer?
+---@return (number|string)?
 function lib:GetSpecializationIcon(class, specIndex)
     if (isSecretValue(class) or isSecretValue(specIndex) or not class or not specIndex) then return nil end
     if (_G.GetSpecializationInfoForClassID) then
@@ -7559,6 +7953,9 @@ end
 -- loop and GetNumTalentTabs does not exist there. That also suppressed the
 -- readout entirely, because formatSpecializationText hides "[p1/p2/p3]" when
 -- all three are zero on a non-Classic client.
+---@param unitorguid string?
+---@param groupIndex integer?
+---@return number, number, number
 function lib:GetTalentPoints(unitorguid, groupIndex)
     local guid = getPlayerGUID(unitorguid)
     if (not guid) then return 0, 0, 0 end
@@ -7587,7 +7984,7 @@ function lib:GetTalentPoints(unitorguid, groupIndex)
     end
     -- Flat per-tab array from a cache written before the per-group shape.
     if (byGroup and type(byGroup[1]) == "number") then
-        return byGroup[1] or 0, byGroup[2] or 0, byGroup[3] or 0
+        return tonumber(byGroup[1]) or 0, tonumber(byGroup[2]) or 0, tonumber(byGroup[3]) or 0
     end
     return 0, 0, 0
 end
@@ -7596,6 +7993,8 @@ end
 -- specialization and greys the other one, so this has to be right for inspected
 -- units too -- it used to return 1 unconditionally for them, which marked
 -- group 1 as active even when the inspected player was on group 2.
+---@param unitorguid string?
+---@return integer
 function lib:GetActiveTalentGroup(unitorguid)
     local guid = getPlayerGUID(unitorguid)
     if (not guid) then return 1 end
@@ -7618,6 +8017,8 @@ end
 -- there are two). An inspected player's readout comes from the cache record
 -- built at INSPECT_READY and carries the active group only -- the single
 -- inspect trait config does not contain the inactive group.
+---@param unitorguid string?
+---@return LibForeverInspectorForeverTalentData?
 function lib:GetForeverTalentData(unitorguid)
     if (not isForever) then return nil end
     local guid = getPlayerGUID(unitorguid)
@@ -7642,7 +8043,7 @@ function lib:GetForeverTalentData(unitorguid)
     -- stale GUID never reads another player's config.
     if (safeEquals(lib.lastInspectGUID, guid)) then
         local unit = unitorguid
-        if (type(unit) ~= "string" or string.find(unit, "Player-", 1, true) == 1) then
+        if (not unit or type(unit) ~= "string" or string.find(unit, "Player-", 1, true) == 1) then
             unit = lib.PlayerGUIDToUnitToken and lib:PlayerGUIDToUnitToken(guid) or nil
         end
         local data = buildInspectForeverTalents(unit)
@@ -7654,6 +8055,8 @@ function lib:GetForeverTalentData(unitorguid)
     return nil
 end
 
+---@param unitorguid string?
+---@return number?
 function lib:GetTotalAchievementPoints(unitorguid)
     local guid = getPlayerGUID(unitorguid)
     if (guid and safeEquals(guid, safeUnitGUID("player")) and GetTotalAchievementPoints) then

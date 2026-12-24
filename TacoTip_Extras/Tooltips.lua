@@ -1209,6 +1209,7 @@ end
 -- Debug accessor for the Adapter M-NEW1 score-colour fallback counters
 -- (hunter M-NEW1, debug ONLY). Read-only: reports what the adapter counted,
 -- changes nothing displayed. Nil adapter state reads as zero/unknown.
+---@return { scoreColorFallbacks: integer, lastScoreColorReason: string?, rankRecordErrors: integer, lastRankRecordError: string? }
 function Tooltips.GetDebugState()
     local adapterState = nil
     if (Adapter and type(Adapter.GetDebugState) == "function") then
@@ -1227,6 +1228,8 @@ end
 
 -- The Stage-5 trailing line for one GUID, exposed for the harness: the
 -- only new tooltip surface, pinnable without driving a full unit render.
+---@param guid string?
+---@return { text: string, red: number, green: number, blue: number }[]
 function Tooltips.GetRankExtraLines(guid)
     local lines = {}
     if type(guid) ~= "string" or guid == "" then
@@ -1748,7 +1751,7 @@ local function captureRenderInputs(into, guid, source, mode, unit)
     into.fieldDelta = fieldEnabled("delta")
     into.fieldAverageItemLevel = fieldEnabled("averageItemLevel")
     into.fieldCompletion = fieldEnabled("completion")
-    local t = settings.tooltip or {}
+    local t = (settings and settings.tooltip) or {}
     into.warningColors = t.warningColors == true
     into.restrictToLevel70 = level70RestrictionEnabled()
     into.showServerRank = serverRankEnabled()
@@ -1784,7 +1787,7 @@ local function renderInputsUnchanged(current, target, guid, source, mode, unit)
         and current.fieldDelta == fieldEnabled("delta")
         and current.fieldAverageItemLevel == fieldEnabled("averageItemLevel")
         and current.fieldCompletion == fieldEnabled("completion")
-        and current.warningColors == (settings.tooltip.warningColors == true)
+        and current.warningColors == (type(settings) == "table" and type(settings.tooltip) == "table" and settings.tooltip.warningColors == true)
         and current.restrictToLevel70 == level70RestrictionEnabled()
         and current.showServerRank == serverRankEnabled()
         and current.hasRankRecord == hasRankRecord
@@ -2283,6 +2286,7 @@ local function onTooltipShow()
     end
 end
 
+---@return table
 function Tooltips.GetDriverState()
     return {
         mode = driverMode,
@@ -2301,6 +2305,8 @@ function Tooltips.GetDriverState()
     }
 end
 
+---@param runtimeSettings table?
+---@return boolean
 function Tooltips.Initialize(runtimeSettings)
     if initialized then
         return true
@@ -2508,6 +2514,7 @@ function Tooltips.Initialize(runtimeSettings)
     return true
 end
 
+---@return boolean
 function Tooltips.ApplySettings()
     local active = settings
         and settings.enabled == true
@@ -2519,6 +2526,8 @@ function Tooltips.ApplySettings()
     return Adapter.IsTooltipSurfaceActive()
 end
 
+---@param key string?
+---@return boolean
 function Tooltips.HandleModifierStateChanged(key)
     if key ~= "LSHIFT" and key ~= "RSHIFT" then
         return false
@@ -2534,6 +2543,7 @@ function Tooltips.HandleModifierStateChanged(key)
     local style = mainTipStyle()
     local mainShiftWide = (style == 2 or style == 4)
     local extrasShiftDetailed = (mode == "Minimal" or mode == "Compact")
+        and type(settings) == "table" and type(settings.tooltip) == "table"
         and settings.tooltip.shiftToDetailed == true
     if not mainShiftWide and not extrasShiftDetailed then
         return false
@@ -2546,10 +2556,13 @@ function Tooltips.HandleModifierStateChanged(key)
     return scheduleBindingRefresh()
 end
 
+---@return boolean
 function Tooltips.RefreshVisible()
     return scheduleBindingRefresh()
 end
 
+---@param guid string?
+---@return boolean
 function Tooltips.RefreshIfBound(guid)
     if not initialized or refreshing or rendering or not binding or not guid then
         return false
@@ -2560,6 +2573,7 @@ function Tooltips.RefreshIfBound(guid)
     return scheduleBindingRefresh()
 end
 
+---@return string? status, string? reason, string? scope, integer? slotID, integer? itemID
 function Tooltips.GetEnhancementStatus()
     return lastEnhancementStatus.status,
         lastEnhancementStatus.reason,

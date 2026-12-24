@@ -254,6 +254,22 @@ local function refreshAfterProfileChange(prevCustomPos)
     end
 end
 
+---@class TacoTipProfileExportMeta
+---@field version integer
+---@field keyCount integer
+---@field includesPosition boolean
+
+---@class TacoTipProfilePreview
+---@field changes integer
+---@field unchanged integer
+---@field skipped integer
+---@field skippedKeys string[]
+---@field includesPosition boolean
+---@field changedKeys string[]
+---@field candidate table<string, any>
+
+---@param opts { includePosition?: boolean }?
+---@return string? encoded, (TacoTipProfileExportMeta|string) metaOrErr
 function TT:ExportProfileString(opts)
     if (type(self.GetDefaults) ~= "function") then
         return nil, "Configuration defaults unavailable."
@@ -310,6 +326,8 @@ function TT:ExportProfileString(opts)
     }
 end
 
+---@param raw string?
+---@return boolean ok, (table<string, any>|string) parsedOrErr, table? meta
 function TT:ParseProfileString(raw)
     if (type(raw) ~= "string" or isSecretValue(raw)) then
         return false, "Profile string must be plain text."
@@ -493,6 +511,9 @@ local function buildSanitizedCandidate(parsed, opts)
     return candidate
 end
 
+---@param raw string?
+---@param opts { applyPosition?: boolean }?
+---@return boolean ok, (TacoTipProfilePreview|string) previewOrErr
 function TT:PreviewProfileImport(raw, opts)
     local ok, parsedOrErr, meta = self:ParseProfileString(raw)
     if (not ok) then
@@ -535,6 +556,9 @@ function TT:PreviewProfileImport(raw, opts)
     }
 end
 
+---@param raw string?
+---@param opts { applyPosition?: boolean }?
+---@return boolean ok, (table|string) resultOrErr
 function TT:ImportProfileString(raw, opts)
     local ok, previewOrErr = self:PreviewProfileImport(raw, opts)
     if (not ok) then
@@ -581,6 +605,7 @@ function TT:ImportProfileString(raw, opts)
     }
 end
 
+---@return boolean ok, (table|string) resultOrErr
 function TT:UndoProfileImport()
     local backup = self._lastProfileBackup
     if (type(backup) ~= "table" or type(backup.values) ~= "table") then

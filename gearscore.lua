@@ -300,6 +300,7 @@ local function safeUnitIsUnit(unit1, unit2)
     return isUnit == true
 end
 
+---@param arg any
 ---@return string?
 local function getPlayerGUID(arg)
     -- type()-based, not `arg and ...`: a truthiness test is itself a boolean
@@ -322,6 +323,8 @@ local function getPlayerGUID(arg)
     return nil
 end
 
+---@param ItemScore number?
+---@return number r, number g, number b, string? description
 function TT_GS:GetQuality(ItemScore)
     ItemScore = tonumber(ItemScore)
     if (not ItemScore) then
@@ -444,12 +447,16 @@ end
 
 -- Public entry: score from a caller-provided GetItemInfo result table.
 -- Performs no GetItemInfo call of its own; see scoreFromItemInfo.
+---@param info table?
+---@return number score, number itemLevel, number r, number g, number b, (string|number)? equipLoc
 function TT_GS:GetItemScoreFromInfo(info)
     return scoreFromItemInfo(info)
 end
 
 -- Public entry: score directly from an item link. Retained for callers
 -- (frame overlays, tests) that do not already hold a GetItemInfo result.
+---@param ItemLink string?
+---@return number score, number itemLevel, number r, number g, number b, (string|number)? equipLoc
 function TT_GS:GetItemScore(ItemLink)
     if not (ItemLink) or isSecretValue(ItemLink) then
         return 0, 0, 0.1, 0.1, 0.1
@@ -460,6 +467,9 @@ end
 
 -- Hunter-adjusted score. Accepts an optional pre-fetched GetItemInfo table
 -- so item-tooltip callers reuse one fetch across ilvl/GearScore/HunterScore.
+---@param ItemLink string?
+---@param info table?
+---@return number score, number itemLevel, number r, number g, number b, (string|number)? equipLoc
 function TT_GS:GetItemHunterScore(ItemLink, info)
     if (ItemLink and isSecretValue(ItemLink)) then
         return 0, 0, 0.1, 0.1, 0.1
@@ -536,6 +546,9 @@ local function queueItemLoad(cb_table, item, itemID, useCallback)
     end
 end
 
+---@param unitorguid string?
+---@param useCallback boolean?
+---@return number gearScore, number avgItemLevel
 function TT_GS:GetScore(unitorguid, useCallback)
     local guid = getPlayerGUID(unitorguid)
     if (guid) then

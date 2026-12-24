@@ -120,6 +120,21 @@ local function notifySyncProgress(isTerminal)
     end
 end
 
+---@class TacoTipExtrasSyncProgress
+---@field active boolean
+---@field status string
+---@field percent number
+---@field sent integer
+---@field queued integer
+---@field received integer
+---@field stored integer
+---@field dispatched integer
+---@field failedSends integer
+---@field transports integer
+---@field message string
+---@field reason string?
+
+---@return TacoTipExtrasSyncProgress
 function RankSync.GetSyncProgress()
     return {
         active = syncSession.active == true,
@@ -438,10 +453,12 @@ local function isGuildOnlySync()
     return type(s) == "table" and type(s.sync) == "table" and s.sync.guildOnly == true
 end
 
+---@return boolean
 function RankSync.IsGuildOnly()
     return isGuildOnlySync()
 end
 
+---@param enabled boolean?
 function RankSync.SetGuildOnly(enabled)
     local s = Core.GetSettings and Core.GetSettings()
     if type(s) == "table" then
@@ -523,6 +540,7 @@ local function joinSyncChannel()
     -- value: a join that lands without effect (GetChannelName still 0/nil) used
     -- to leave the STALE id live, so addon traffic kept being aimed at a
     -- channel we were no longer in.
+    ---@type number?
     local resolved = nil
     if type(getChan) == "function" then
         local ok, id = pcall(getChan, CHANNEL_NAME)
@@ -624,6 +642,8 @@ local function safeString(val)
     return val
 end
 
+---@param rec TacoTipExtrasRankRecord|table?
+---@return string?
 function RankSync.SerializeRecord(rec)
     if type(rec) ~= "table" then return nil end
     local specID = math.floor(safeNumber(rec.specID, 0))
@@ -703,6 +723,8 @@ local function splitFields(payload)
     return fields
 end
 
+---@param payload string?
+---@return TacoTipExtrasRankRecord?
 function RankSync.DeserializeRecord(payload)
     if Core.IsSecretValue(payload) then return nil end
     if type(payload) ~= "string" then return nil end
@@ -1195,11 +1217,16 @@ local function enqueueWithoutDispatch(msg, chatType, target, gearQueryGuid)
     end
 end
 
+---@param msg string
+---@param chatType string
+---@param target string?
+---@param gearQueryGuid string?
 function RankSync.Enqueue(msg, chatType, target, gearQueryGuid)
     enqueueWithoutDispatch(msg, chatType, target, gearQueryGuid)
     processQueue()
 end
 
+---@param record TacoTipExtrasRankRecord|table?
 function RankSync.BroadcastRecord(record)
     if type(record) ~= "table" then return end
     local payload = RankSync.SerializeRecord(record)
@@ -1603,6 +1630,7 @@ local function enqueueDeferredInspectBroadcast(guid, record)
     scheduleDeferredInspectFlush()
 end
 
+---@param record TacoTipExtrasRankRecord|table?
 function RankSync.QueueInspectRecord(record)
     if type(record) ~= "table" then return end
     if (tonumber(record.classID) or 0) == 0 and type(record.class) == "string" then
@@ -1771,6 +1799,7 @@ end
 
 -- Ask the channel to re-send. Safe to call often: it is one short message, and
 -- peers throttle their answers themselves.
+---@return string
 function RankSync.RequestSync()
     local id = makeRequestId()
     if syncSession.active then
@@ -2199,6 +2228,8 @@ end
 -- itemID and are omitted, like non-positive ids). Ascending canonical
 -- order, so chunk splits and dedup comparisons are deterministic. Empty
 -- gear (nothing equipped) is nil -- an empty blob is never sent.
+---@param slots table<integer, table|string>?
+---@return string?
 function RankSync.BuildGearBlob(slots)
     if type(slots) ~= "table" then
         return nil
@@ -2391,6 +2422,8 @@ end
 -- on the normal Enqueue path -- a query keeps rank-query priority and is never
 -- a whisper, never isGear detail. The answer arrives as D and is ingested by
 -- ingestGearMessage.
+---@param guid string?
+---@return boolean
 function RankSync.RequestGear(guid)
     if Core.IsSecretValue(guid) or type(guid) ~= "string" then
         countOutcome("gearBadGuid")
@@ -3098,6 +3131,7 @@ RankSync.SYNC_THROTTLE_SECONDS = SYNC_THROTTLE_SECONDS
 -- bucketed by client-declared outcome, queue pressure, the channel machine,
 -- and the counted-skip buckets (dead-transport answers, version rejects).
 -- It is a snapshot copy, not a live reference.
+---@return table
 function RankSync.GetDebugState()
     local copy = {}
     for key, value in pairs(outcomes) do
@@ -3116,6 +3150,7 @@ function RankSync.GetDebugState()
     }
 end
 
+---@return boolean registered, (number|string)? result
 function RankSync.GetPrefixStatus()
     return prefixRegistered, prefixResult
 end
