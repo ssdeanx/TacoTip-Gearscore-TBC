@@ -22,7 +22,7 @@ local function isSecretValue(val)
         local ok, isSec = pcall(issecretvalue, val)
         if not ok or isSec == true then return true end
     end
-    local canaccess = rawget(_G, "canaccessvalue")
+    local canaccess = rawget(_G, "canaccessvalue") --[[@as function?]]
     if type(canaccess) == "function" then
         local okAccess, canAcc = pcall(canaccess, val)
         if not okAccess or canAcc == false then return true end
@@ -300,6 +300,9 @@ local focusedEntry = nil
 -- __index on table mocks (no miss, no metamethod) and raises on userdata
 -- (real frames) -- where the guarded direct read below then applies. Plain
 -- tables without the key (the focused harness) simply lack it.
+---@param obj table?
+---@param name string?
+---@return function?
 local function widgetMethod(obj, name)
     if type(obj) ~= "table" or type(name) ~= "string" or name == "" then
         return nil
@@ -318,6 +321,7 @@ local function widgetMethod(obj, name)
     return nil
 end
 
+---@return integer
 local function rowHeight()
     return currentRowHeight
 end
@@ -325,6 +329,9 @@ end
 -- Raise a top-level window above the Blizzard settings surfaces (item: browser
 -- behind Settings menu). Guarded per call like the rest of this file: a
 -- client lacking one method still gets the others, never a raise.
+---@param frame Frame?
+---@param strata string
+---@param level integer
 local function applyTopmost(frame, strata, level)
     if type(frame) ~= "table" then
         return
@@ -350,9 +357,15 @@ end
 -- `rowsBandHeight` is the table band's own height -- the rows, exactly --
 -- and `titleBandHeight` is zero when the frame's chrome already provides the
 -- title, so the title band is not paid for twice.
+---@param contentHeight number
+---@param rowsBandHeight number
+---@param titleBandHeight number
+---@return table<string, number>
 local function layoutBands(contentHeight, rowsBandHeight, titleBandHeight)
     local tops = {}
     local cursor = contentHeight - BAND_PADDING
+    ---@param bandHeight number
+    ---@return number
     local function take(bandHeight)
         cursor = cursor - bandHeight
         return cursor
@@ -373,8 +386,9 @@ end
 -- Its own function rather than a block inside CreateUI: Lua 5.1 caps a
 -- function at 60 upvalues and CreateUI is already at the ceiling, so the
 -- layout arithmetic lives here instead of in the caller.
+---@param frame Frame
 local function applyBandLayout(frame)
-    local title = rawget(_G, "TacoTipRankFrameTitleText")
+    local title = rawget(_G, "TacoTipRankFrameTitleText") --[[@as FontString?]]
     local hasTemplateTitle = type(title) == "table"
         and type(title.SetText) == "function"
     -- The title band is only paid for when this add-on draws the title
@@ -409,53 +423,64 @@ end
 -- The frame-relative y of a band top. The content area starts BELOW the
 -- chrome band (the template's own title), so every accessor adds chromePad to
 -- the distance and negates it.
+---@param distanceDown number
+---@return number
 local function bandY(distanceDown)
     return -(distanceDown + chromePad)
 end
 
+---@return number
 local function titleTop()
     return bandY(bandTitle)
 end
 
+---@return number
 local function rowTop()
     return bandY(bandTable)
 end
 
+---@return number
 local function controlTop()
     return bandY(bandFilter)
 end
 
 -- The stat strip's band.
+---@return number
 local function statTop()
     return bandY(bandStat)
 end
 
 -- The sort readout's OWN band. Separate from the stat strip above it and from
 -- the column headers below it, so it can never be drawn on either.
+---@return number
 local function hintTop()
     return bandY(bandHint)
 end
 
+---@return number
 local function headerTop()
     return bandY(bandHeader)
 end
 
 -- The bands that are anchored to the frame's BOTTOM edge, read from the other
 -- end of the same stack. Each is a distance UP from the frame's bottom.
+---@return number
 local function footerBottom()
     return BAND_PADDING
 end
 
+---@return number
 local function progressBottom()
     return BAND_PADDING + BAND_FOOTER
 end
 
+---@return number
 local function tableBottom()
     return BAND_PADDING + BAND_FOOTER + BAND_PROGRESS
 end
 
 local function markSessionStart()
-    local clock = rawget(_G, "GetServerTime")
+    local clock = rawget(_G, "GetServerTime") --[[@as function?]]
     if type(clock) == "function" then
         local okClock, nowClock = pcall(clock)
         if okClock and type(nowClock) == "number" then
@@ -482,12 +507,18 @@ end
 --     reads neutral grey.
 --
 -- Both are preserved exactly. This is a refactor, not a behaviour change.
+---@param red any
+---@param green any
+---@param blue any
+---@return boolean
 local PERMISSIVE_COLOR = function(red, green, blue)
     return type(red) == "number"
         and type(green) == "number"
         and type(blue) == "number"
 end
 
+---@param class string?
+---@return number[]
 local function getClassColor(class)
     local core = namespace.Core
     if type(core) == "table"
@@ -500,7 +531,7 @@ local function getClassColor(class)
         end
     end
     -- Core owns the chain; the fallback below is the leaderboard's own.
-    return CLASS_COLORS[class] or DEFAULT_CLASS_COLOR
+    return (class and CLASS_COLORS[class]) or DEFAULT_CLASS_COLOR
 end
 
 -- Numeric class id back to the file token, the inverse of Scanner's
@@ -514,6 +545,8 @@ local CLASS_FILE_BY_ID = {
     [13] = "EVOKER",
 }
 
+---@param entry table?
+---@return string
 local function classTokenOf(entry)
     if type(entry) == "table" then
         local id = tonumber(entry.classID)
@@ -533,6 +566,8 @@ end
 -- Class atlas at render (W2): resolved through the client's GetClassAtlas,
 -- never stored, never synced. Nil when the client cannot resolve (or has no
 -- such API) -- the callers degrade to the class-colour-bar-only look.
+---@param classToken string?
+---@return string?
 local function classAtlasOf(classToken)
     if type(classToken) ~= "string"
         or isSecretValue(classToken)
@@ -540,7 +575,7 @@ local function classAtlasOf(classToken)
         or classToken == "UNKNOWN" then
         return nil
     end
-    local getAtlas = rawget(_G, "GetClassAtlas")
+    local getAtlas = rawget(_G, "GetClassAtlas") --[[@as function?]]
     if type(getAtlas) ~= "function" then
         return nil
     end
@@ -554,6 +589,8 @@ local function classAtlasOf(classToken)
 end
 
 -- Localized class display name from classID or stored class token.
+---@param entry table?
+---@return string
 local function classDisplayOf(entry)
     local token = classTokenOf(entry)
     if token == "UNKNOWN" then
@@ -563,11 +600,11 @@ local function classDisplayOf(entry)
     if type(clsLocal) == "string" and clsLocal ~= "" then
         return clsLocal
     end
-    local male = rawget(_G, "LOCALIZED_CLASS_NAMES_MALE")
+    local male = rawget(_G, "LOCALIZED_CLASS_NAMES_MALE") --[[@as table?]]
     if type(male) == "table" and type(male[token]) == "string" and male[token] ~= "" then
         return male[token]
     end
-    local female = rawget(_G, "LOCALIZED_CLASS_NAMES_FEMALE")
+    local female = rawget(_G, "LOCALIZED_CLASS_NAMES_FEMALE") --[[@as table?]]
     if type(female) == "table" and type(female[token]) == "string" and female[token] ~= "" then
         return female[token]
     end
@@ -586,17 +623,20 @@ end
 -- and the raw arena best. The local player's own rating is never shown: there is
 -- no verified data to show (no self-rating display; the wire rule stands
 -- regardless).
+---@return boolean
 local function modernPvPSurface()
     local core = namespace.Core
     if type(core) == "table"
         and type(core.UsesModernPvPSurface) == "function" then
         return core.UsesModernPvPSurface() == true
     end
-    local paperDoll = rawget(_G, "C_PaperDollInfo")
+    local paperDoll = rawget(_G, "C_PaperDollInfo") --[[@as table?]]
     return type(paperDoll) == "table"
         and type(paperDoll.GetInspectRatedBGData) == "function"
 end
 
+---@param entry table?
+---@return string?, string?
 local function pvpLinesOf(entry)
     if type(entry) ~= "table" then
         return nil, nil
@@ -608,7 +648,7 @@ local function pvpLinesOf(entry)
     local pvpRank = tonumber(entry.pvpRank)
     if pvpRank and pvpRank > 0 then
         local name = nil
-        local byRank = rawget(_G, "GetPVPRankInfo")
+        local byRank = rawget(_G, "GetPVPRankInfo") --[[@as function?]]
         if type(byRank) == "function" then
             local ok, rankName = pcall(byRank, pvpRank)
             if ok and type(rankName) == "string" and rankName ~= "" then
@@ -625,6 +665,8 @@ local function pvpLinesOf(entry)
     return rankLine, arenaLine
 end
 
+---@param timestamp number?
+---@return string
 local function formatRelativeTime(timestamp)
     if not timestamp or timestamp <= 0 then return L["TIME_UNKNOWN"] or "Unknown" end
     local now = 0
@@ -656,6 +698,9 @@ local viewBestGS = 0
 local viewBestILVL = 0
 local viewTotal = 0
 
+---@param score number?
+---@param best number?
+---@return number, number, number
 local function getGSQualityColor(score, best)
     -- Absolute first: the tooltip grades through TT_GS:GetQuality (Era 200,
     -- TBC 400, Titanforge/Retail 1000 -- main-addon owned, never reimplemented
@@ -691,6 +736,9 @@ end
 -- The `#` column. The scale itself lives in Scoring.RankColor so the leaderboard
 -- and the tooltip rank line cannot drift apart again; all this adds is the muted
 -- fallback for a standing the database cannot answer.
+---@param index integer?
+---@param total integer?
+---@return number, number, number
 local function getRankColor(index, total)
     local scoring = namespace.Scoring
     if scoring and type(scoring.RankColor) == "function" then
@@ -723,6 +771,8 @@ end
 
 -- Locate the player's row in the CURRENT view. Used by the jump logic and by
 -- "My Rank"; the GearScore rank map is authoritative for the `#` column.
+---@param data table[]?
+---@return integer?
 local function findPlayerRowIndex(data)
     local myGUID = getPlayerGUID()
     if not myGUID or type(data) ~= "table" then return nil end
@@ -735,6 +785,8 @@ local function findPlayerRowIndex(data)
     return nil
 end
 
+---@param totalCount integer?
+---@return integer
 local function getMaxOffset(totalCount)
     return math.max(0, (totalCount or 0) - NUM_ROWS)
 end
@@ -746,6 +798,11 @@ end
 -- offset alone therefore moves the rows while leaving the scrollbar at the top
 -- -- visible desync. FauxScrollFrame_OnVerticalScroll is the only documented
 -- path that writes both (scrollbar value + frame.offset), so use it.
+---@class TacoTipExtrasScrollFrame : ScrollFrame
+---@field offset? integer
+
+---@param scrollFrame TacoTipExtrasScrollFrame?
+---@param offset integer
 local function scrollToOffset(scrollFrame, offset)
     if not scrollFrame then return end
     if type(_G.FauxScrollFrame_OnVerticalScroll) == "function" then
@@ -790,6 +847,10 @@ local ARROW_UP = "\226\150\178"
 -- equal-score rows swap places when the player flips direction, which reads
 -- as jitter rather than as a reversal. An unknown `mode` returns the copy
 -- unsorted, exactly as the old fall-through did.
+---@param data TacoTipExtrasRankRecord[]
+---@param mode string?
+---@param asc boolean?
+---@return TacoTipExtrasRankRecord[]
 local function sortEntries(data, mode, asc)
     local arr = {}
     for i = 1, #data do
@@ -801,6 +862,9 @@ local function sortEntries(data, mode, asc)
 
     -- Returns the descending-axis difference, or nil when the sortable keys
     -- tie and only the name decides.
+    ---@param a TacoTipExtrasRankRecord
+    ---@param b TacoTipExtrasRankRecord
+    ---@return number?
     local function compare(a, b)
         local ka, kb
         if mode == "ilvl" then
@@ -827,6 +891,9 @@ local function sortEntries(data, mode, asc)
         return nil
     end
 
+    ---@param a TacoTipExtrasRankRecord
+    ---@param b TacoTipExtrasRankRecord
+    ---@return boolean
     table.sort(arr, function(a, b)
         local d = compare(a, b)
         if d == nil then
@@ -844,6 +911,8 @@ end
 --
 -- Always DESCENDING -- rank 1 is the highest GearScore -- whatever direction
 -- the display list currently happens to face (`sortAsc` never reaches here).
+---@param data TacoTipExtrasRankRecord[]
+---@return table<string, integer>
 local function buildGearScoreRanks(data)
     local isSorted = true
     for i = 1, #data - 1 do
@@ -878,6 +947,7 @@ end
 -- GetDebugState below; the valid path is byte-identical.
 local rowTooltipErrors = 0
 local lastRowTooltipError = nil
+---@param err any
 local function noteRowTooltipError(err)
     rowTooltipErrors = rowTooltipErrors + 1
     lastRowTooltipError = tostring(err)
@@ -898,6 +968,8 @@ end
 --
 -- The shared GameTooltip is safe here: Tooltips.lua's OnUpdate poll returns
 -- early when the tooltip has no unit, and nothing below ever sets one.
+---@param row TacoTipExtrasRankRow
+---@param entry TacoTipExtrasRankRecord
 local function showRowTooltip(row, entry)
     local tip = _G.GameTooltip
     if not row or not entry or type(tip) ~= "table" or type(tip.SetOwner) ~= "function" then
@@ -921,6 +993,10 @@ local function showRowTooltip(row, entry)
         pcall(tip.ClearLines, tip)
     end
 
+    ---@param text string?
+    ---@param r number?
+    ---@param g number?
+    ---@param b number?
     local function add(text, r, g, b)
         if text then
             pcall(tip.AddLine, tip, text, r, g, b)
@@ -1002,7 +1078,8 @@ local function applyRowOverlay(row)
 end
 
 -- Leaderboard records class-only data; keep the legacy specIconTexture hidden.
-local function applySpecIcon(row, _)
+---@param row TacoTipExtrasRankRow
+local function applySpecIcon(row)
     local tex = row.specIconTexture
     if tex then
         tex:Hide()
@@ -1014,6 +1091,8 @@ end
 -- the atlas resolves at render through GetClassAtlas, is applied through a
 -- guarded SetAtlas, and absence hides the texture -- never an error, never a
 -- broken-looking box. The class-colour bar and name colour are untouched.
+---@param row TacoTipExtrasRankRow
+---@param entry TacoTipExtrasRankRecord
 local function applyClassIcon(row, entry)
     local tex = row.classIconTexture
     if not tex then return end
@@ -1057,7 +1136,9 @@ local function renderRow(row, entry, index, gsRank, myGUID)
     if isSecretValue(pName) then pName = "Restricted" end
     row.nameText:SetText(pName or L["LB_TIP_UNKNOWN"])
     row.nameText:SetTextColor(c[1], c[2], c[3])
-    row.classBar:SetColorTexture(c[1], c[2], c[3], 0.85)
+    if row.classBar then
+        row.classBar:SetColorTexture(c[1], c[2], c[3], 0.85)
+    end
 
     -- Dedicated Guild column: "<GuildName>" when guilded, always "" when unguilded.
     local guildLabel = (type(entry.guild) == "string" and entry.guild ~= "")
@@ -1102,7 +1183,7 @@ local function renderRow(row, entry, index, gsRank, myGUID)
     row.seenText:SetText(formatRelativeTime(entry.timestamp))
     row.seenText:SetTextColor(MUTED_R, MUTED_G, MUTED_B)
 
-    applySpecIcon(row, entry)
+    applySpecIcon(row)
     applyClassIcon(row, entry)
 
     -- W7 fresh-row tick: stamped at or after the browser opened, i.e. synced
@@ -1145,6 +1226,7 @@ local function refreshFocusFlags()
     end
 end
 
+---@param delta integer
 local function moveFocus(delta)
     local view = lastView
     if type(view) ~= "table" or #view == 0 then
@@ -1258,7 +1340,7 @@ function RankBrowser.StyleScanButton(button, explain)
         if ok and started then
             if type(self.SetText) == "function" then
                 pcall(self.SetText, self, "Syncing...")
-                local cTimer = rawget(_G, "C_Timer")
+                local cTimer = rawget(_G, "C_Timer") --[[@as table?]]
                 if type(cTimer) == "table" and type(cTimer.After) == "function" then
                     pcall(cTimer.After, 2.5, function()
                         local prog = type(sync.GetSyncProgress) == "function" and sync.GetSyncProgress() or nil
@@ -1281,7 +1363,7 @@ function RankBrowser.StyleScanButton(button, explain)
                     if type(f.scanStatus.Show) == "function" then
                         pcall(f.scanStatus.Show, f.scanStatus)
                     end
-                    local cTimer = rawget(_G, "C_Timer")
+                    local cTimer = rawget(_G, "C_Timer") --[[@as table?]]
                     if type(cTimer) == "table" and type(cTimer.After) == "function" then
                         pcall(cTimer.After, 4.0, function()
                             if f and type(f.scanStatus) == "table" and type(f.scanStatus.GetText) == "function"
@@ -1304,7 +1386,7 @@ function RankBrowser.StyleScanButton(button, explain)
                 if type(f.scanStatus.Show) == "function" then
                     pcall(f.scanStatus.Show, f.scanStatus)
                 end
-                local cTimer = rawget(_G, "C_Timer")
+                local cTimer = rawget(_G, "C_Timer") --[[@as table?]]
                 if type(cTimer) == "table" and type(cTimer.After) == "function" then
                     pcall(cTimer.After, 3.0, function()
                         if f and type(f.scanStatus) == "table" and type(f.scanStatus.GetText) == "function"
@@ -1455,6 +1537,8 @@ function RankBrowser.AnnounceSyncReceived(count)
     end
 end
 
+---@param f table
+---@return boolean
 local function paintSyncProgress(f)
     local sync = namespace.RankSync
     local syncProg = type(sync) == "table" and type(sync.GetSyncProgress) == "function"
@@ -1666,9 +1750,11 @@ function RankBrowser.GetSlotRows()
     return rows
 end
 
+---@param row table
+---@return string
 local function slotLabel(row)
     local g = _G
-    local text = rawget(g, row.global)
+    local text = rawget(g, row.global) --[[@as FontString?]]
     if type(text) == "string" and text ~= "" then
         return text
     end
@@ -1692,8 +1778,8 @@ local function sessionItemLevel(itemID)
         or itemID ~= math.floor(itemID) then
         return nil
     end
-    local itemAPI = rawget(_G, "C_Item")
-    if type(itemAPI) ~= "table" or type(itemAPI.GetItemInfo) ~= "function" then
+    local itemAPI = rawget(_G, "C_Item") --[[@as table?]]
+    if not itemAPI or type(itemAPI) ~= "table" or type(itemAPI.GetItemInfo) ~= "function" then
         return nil
     end
     local ok, _, _, _, itemLevel = pcall(itemAPI.GetItemInfo, itemID)
@@ -1715,6 +1801,9 @@ local function sessionItemLevel(itemID)
     return nil
 end
 
+---@param slot table?
+---@param withILvl boolean?
+---@return string?
 local function slotValueText(slot, withILvl)
     if type(slot) ~= "table" then
         return nil
@@ -1814,8 +1903,9 @@ local function adoptGearParent()
     if type(gearFrame.ClearAllPoints) == "function" then
         pcall(gearFrame.ClearAllPoints, gearFrame)
     end
-    if type(gearFrame.SetPoint) == "function" then
-        pcall(gearFrame.SetPoint, gearFrame, "CENTER", 0, 0)
+    local setPoint = gearFrame.SetPoint --[[@as function?]]
+    if type(setPoint) == "function" then
+        pcall(setPoint, gearFrame, "CENTER", 0, 0)
     end
 end
 
@@ -1871,6 +1961,17 @@ end
 -- The Mixin is the belt to the template's braces, and it is the same shape
 -- the main add-on's tooltip path uses (main.lua getOrCreateBackdropFrame):
 -- if the template was unavailable for any reason, mix the API in by hand.
+---@class TacoTipExtrasGearFrame : Frame, BackdropTemplate
+---@field title FontString
+---@field close Button
+---@field rows table[]
+---@field dotEnchant Texture
+---@field dotSocket Texture
+---@field note FontString
+
+---@param name string?
+---@param parent Frame?
+---@return TacoTipExtrasGearFrame?
 local function createBackdropFrame(name, parent)
     local g = _G
     local ok, f = pcall(g.CreateFrame, "Frame", name, parent, "BackdropTemplate")
@@ -1881,8 +1982,8 @@ local function createBackdropFrame(name, parent)
         return nil
     end
     if not f.SetBackdrop then
-        local mixin = rawget(g, "BackdropTemplateMixin")
-        local mix = rawget(g, "Mixin")
+        local mixin = rawget(g, "BackdropTemplateMixin") --[[@as table?]]
+        local mix = rawget(g, "Mixin") --[[@as function?]]
         if type(mixin) == "table" and type(mix) == "function" then
             pcall(mix, f, mixin)
         end
@@ -1891,7 +1992,7 @@ local function createBackdropFrame(name, parent)
     if type(core) == "table" and type(core.SafeBackdropSetupTextureCoordinates) == "function" then
         f.SetupTextureCoordinates = core.SafeBackdropSetupTextureCoordinates
     end
-    return f
+    return f --[[@as TacoTipExtrasGearFrame]]
 end
 
 ---@param entry TacoTipExtrasRankRecord|table?
@@ -2129,11 +2230,16 @@ function RankBrowser.ShowGear(entry)
         end
     end
 
+    ---@param tex Texture?
+    ---@param show boolean
+    ---@param red number?
+    ---@param green number?
+    ---@param blue number?
     local function setDot(tex, show, red, green, blue)
         if type(tex) ~= "table" then return end
         if show then
             if type(tex.SetColorTexture) == "function" then
-                tex:SetColorTexture(red, green, blue, 1)
+                tex:SetColorTexture(red or 1, green or 1, blue or 1, 1)
             end
             if type(tex.Show) == "function" then
                 tex:Show()
@@ -2280,6 +2386,7 @@ end
 local footerNotice = nil
 local footerNoticeToken = 0
 
+---@param text string?
 local function setFooterNotice(text)
     footerNotice = text
     footerNoticeToken = footerNoticeToken + 1
@@ -2307,6 +2414,8 @@ end
 -- inline at the END of UpdateUI: the early return for a missing database
 -- skipped it, and the window was left with headers, an empty table and no
 -- explanation at all.
+---@param text string
+---@return boolean
 local function publishEmptyState(text)
     if not emptyStateText then
         return false
@@ -2565,6 +2674,9 @@ end
 ---@field levelText FontString
 ---@field seenText FontString
 
+---@param parent Frame
+---@param index integer
+---@return TacoTipExtrasRankRow
 local function createRow(parent, index)
     local g = _G
     local row = g.CreateFrame("Button", nil, parent) --[[@as TacoTipExtrasRankRow]]
@@ -2676,7 +2788,9 @@ local function createRow(parent, index)
         function(self)
             self.hovered = true
             applyRowOverlay(self)
-            showRowTooltip(self, self.entry)
+            if self.entry then
+                showRowTooltip(self, self.entry)
+            end
         end)
     row:SetScript("OnLeave", ---@param self TacoTipExtrasRankRow
         function(self)
@@ -2746,6 +2860,10 @@ local function flushGuildSearch()
     RankBrowser.UpdateUI()
 end
 
+---@param f table
+---@param g table
+---@param searchLabel FontString
+---@return boolean
 local function buildBrowserFilters(f, g, searchLabel)
     local guildSearch
     do
@@ -2763,7 +2881,8 @@ local function buildBrowserFilters(f, g, searchLabel)
     if guildSearch.SetAutoFocus then
         guildSearch:SetAutoFocus(false)
     end
-    guildSearch:SetScript("OnTextChanged", function(self)
+    guildSearch:SetScript("OnTextChanged", ---@param self EditBox
+        function(self)
         currentGuild = self:GetText() or ""
         local timer = _G.C_Timer
         if type(timer) == "table" and type(timer.After) == "function" then
@@ -2784,7 +2903,7 @@ local function buildBrowserFilters(f, g, searchLabel)
     myGuildBtn:SetPoint("RIGHT", guildLabel, "LEFT", -8, 0)
     myGuildBtn:SetText("My Guild")
     myGuildBtn:SetScript("OnClick", function()
-        local apiGuild = rawget(g, "GetGuildInfo")
+        local apiGuild = rawget(g, "GetGuildInfo") --[[@as function?]]
         local pGuild = nil
         if type(apiGuild) == "function" then
             local okG, gn = pcall(apiGuild, "player")
@@ -2800,9 +2919,9 @@ local function buildBrowserFilters(f, g, searchLabel)
         end
     end)
     myGuildBtn:SetScript("OnEnter", function(self)
-        local tip = rawget(g, "GameTooltip")
-        if type(tip) ~= "table" or type(tip.SetOwner) ~= "function" then return end
-        local apiGuild = rawget(g, "GetGuildInfo")
+        local tip = rawget(g, "GameTooltip") --[[@as GameTooltip?]]
+        if not tip or type(tip) ~= "table" or type(tip.SetOwner) ~= "function" then return end
+        local apiGuild = rawget(g, "GetGuildInfo") --[[@as function?]]
         local pGuild = nil
         if type(apiGuild) == "function" then
             local okG, gn = pcall(apiGuild, "player")
@@ -2825,7 +2944,7 @@ local function buildBrowserFilters(f, g, searchLabel)
         end
     end)
     myGuildBtn:SetScript("OnLeave", function()
-        local tip = rawget(g, "GameTooltip")
+        local tip = rawget(g, "GameTooltip") --[[@as GameTooltip?]]
         if type(tip) == "table" and type(tip.Hide) == "function" then
             tip:Hide()
         end
@@ -2862,6 +2981,8 @@ local function buildBrowserFilters(f, g, searchLabel)
     return true
 end
 
+---@param f table
+---@param g table
 local function buildBrowserHeaders(f, g)
     for _, col in ipairs(COLUMNS) do
         local isSortable = false
@@ -2927,6 +3048,8 @@ local function buildBrowserHeaders(f, g)
     separator:SetColorTexture(1, 1, 1, 0.15)
 end
 
+---@param f table
+---@param g table
 local function buildBrowserFooterAndProgress(f, g)
     local footer = f:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     footer:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", ROW_LEFT, footerBottom() + 4)
@@ -2991,6 +3114,7 @@ local function buildBrowserFooterAndProgress(f, g)
     f.scanStatus = scanStatus
 end
 
+---@param f Frame
 local function wireBrowserScripts(f)
     f:SetScript("OnShow", function()
         markSessionStart()
@@ -3351,7 +3475,7 @@ function RankBrowser.RegisterEscapeClose(frame)
 
     -- Primary: the engine-recognised special-frames list. Defined on all five
     -- branches; an entry may be a frame or a frame NAME.
-    local special = rawget(_G, "UISpecialFrames")
+    local special = rawget(_G, "UISpecialFrames") --[[@as string[]?]]
     if type(special) == "table" and rankFrame then
         local frameName = rankFrame:GetName()
         if type(frameName) == "string" and frameName ~= "" then
@@ -3415,6 +3539,7 @@ end
 -- The frame and all row widgets are reconstructed; filters, sort and jump
 -- state are module-level and survive, so the rebuilt list shows the same
 -- content at the new row height.
+---@return Frame?
 function RankBrowser.RebuildUI()
     local wasShown = rankFrame and rankFrame:IsShown()
     -- The gear panel is closed BEFORE the frame swap and re-rendered AFTER the

@@ -5,15 +5,15 @@ edit. this file is an index, not a second copy.
 
 ## what this repo is
 
-two addons, one repo: **TacoTip** (root, v1.3.4) and **TacoTip Extras**
-(`TacoTip_Extras/`, v1.5.4), for five client families (era 11509, tbc
+two addons, one repo: **TacoTip** (root, v1.3.5) and **TacoTip Extras**
+(`TacoTip_Extras/`, v1.5.5), for five client families (era 11509, tbc
 20506, titanforge 38002, forever 16001 / 16002 (1.60.2 PTR), retail
 120105 / 120107).
 both READMEs carry a pending in-game verification status on WoW Forever
-(`16001` / `16002` 1.60.2 PTR); the 2026-12-24 `v1.3.4` / `v1.5.4` tree builds
-on `v1.3.3` / `v1.5.3` (`16002` + town load optimizations) with the static
-type-safety pass (`wowlua_ls` `72.7% -> 76.8%`, `10 -> 38` classes) and
-surfaced nil/method-call fixes recorded in `CHANGELOG.md`. the root doubles
+(`16001` / `16002` 1.60.2 PTR); the 2026-12-25 `v1.3.5` / `v1.5.5` tree builds
+on `v1.3.4` / `v1.5.4` with an expanded `wowlua_ls` static-typing pass
+(`76.7% -> 90.1%`, `38 -> 55` classes, `5,507 -> 2,834` hidden hints) and
+surfaced nil/secret/index fixes recorded in `CHANGELOG.md`. the root doubles
 as the workshop — `desks/`, `bench/`, `Tools/`, `docs/`, `Tests/` are not
 shipped; `OLD/` was removed in 45ea3ca.
 

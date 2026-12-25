@@ -65,6 +65,9 @@ local lastActionFailure = nil
 
 -- Record one failed options-page action: count it, keep the reason, and say
 -- it once in the chat frame.
+---@param reason string
+---@param err any
+---@param message string?
 local function noteActionFailure(reason, err, message)
     actionFailures = actionFailures + 1
     lastActionFailure = reason .. ": " .. tostring(err)
@@ -75,6 +78,9 @@ end
 -- Run one options-page action so that a raise can never be a silent no-op.
 --
 -- Returns the action's own result on success and false on a raise.
+---@param reason string
+---@param fn function
+---@return any
 local function runOptionsAction(reason, fn)
     local ok, result = pcall(fn)
     if not ok then
@@ -88,6 +94,8 @@ end
 --
 -- Returns true when the rebuild happened, false when it failed or the module
 -- is absent. The caller never has to guess.
+---@param reason string
+---@return boolean
 local function rebuildLeaderboard(reason)
     local browser = namespace.RankBrowser
     if type(browser) ~= "table" or type(browser.RebuildUI) ~= "function" then
@@ -111,6 +119,9 @@ end
 -- show for it. The result is captured, counted and named here. The MISSING
 -- module case keeps its own wording (the caller prints that one); only a
 -- RAISE is handled here.
+---@param methodName string
+---@param reason string
+---@return boolean
 local function runBrowserAction(methodName, reason)
     local browser = namespace.RankBrowser
     if type(browser) ~= "table" or type(browser[methodName]) ~= "function" then
@@ -332,6 +343,8 @@ local EQUIPMENT_MODE_CHOICES = {
 
 -- The display text of one choice: the locale's word when the locale has one,
 -- the English literal otherwise.
+---@param choice table?
+---@return string?
 local function choiceText(choice)
     if type(choice) ~= "table" then
         return nil
@@ -349,6 +362,9 @@ end
 -- The display text of a mode VALUE, for the control that shows the mode in
 -- effect. An unknown value is shown as it is: the mode is a stored string
 -- and an unrecognised one is better shown than hidden.
+---@param choices table[]
+---@param value string
+---@return string?
 local function modeText(choices, value)
     for _, choice in ipairs(choices) do
         if choice.value == value then
@@ -502,8 +518,9 @@ local function versionCredit()
     return "v? - " .. AUTHOR_CREDIT
 end
 
+---@param owner Frame?
 local function hideHelp(owner)
-    if activeHelpOwner ~= owner then
+    if not owner or activeHelpOwner ~= owner then
         return
     end
     local tooltip = _G.GameTooltip
@@ -536,6 +553,8 @@ end
 --
 -- The same helper feeds the control labels, because a checkbox label and its
 -- help heading are the same words -- that is what made them drift apart before.
+---@param helpKey string
+---@return string?, string[]?
 local function localizedHelp(helpKey)
     local entry = HELP[helpKey]
     if type(entry) ~= "table" then
@@ -551,15 +570,21 @@ local function localizedHelp(helpKey)
     return heading, lines
 end
 
+---@param helpKey string
+---@return string?
 local function helpHeading(helpKey)
     local heading = localizedHelp(helpKey)
     return heading
 end
 
+---@param owner Frame?
+---@param helpKey string
+---@param anchorPolicy string?
 local function showHelp(owner, helpKey, anchorPolicy)
     local help = HELP[helpKey]
     local tooltip = _G.GameTooltip
-    if type(help) ~= "table"
+    if not owner
+        or type(help) ~= "table"
         or type(tooltip) ~= "table"
         or type(tooltip.SetOwner) ~= "function"
         or type(tooltip.SetText) ~= "function"
@@ -613,13 +638,19 @@ end
 -- The fix is the pattern TacoTip_Forever/main.lua already uses everywhere: ask
 -- HasScript before hooking. A widget that declares neither script still gets
 -- SetScript, which is safe on any frame.
+---@param owner Frame?
+---@param helpKey string
+---@param anchorPolicy string?
+---@return boolean
 local function attachHelp(owner, helpKey, anchorPolicy)
-    if type(owner) ~= "table" or type(owner.SetScript) ~= "function" then
+    if not owner or type(owner) ~= "table" or type(owner.SetScript) ~= "function" then
         return false
     end
+    ---@param self Frame
     local function onEnter(self)
         showHelp(self, helpKey, anchorPolicy)
     end
+    ---@param self Frame
     local function onLeave(self)
         hideHelp(self)
     end
@@ -644,6 +675,13 @@ local function attachHelp(owner, helpKey, anchorPolicy)
     return true
 end
 
+---@param id string
+---@param x number
+---@param y number
+---@param width number
+---@param height number
+---@param helpKey string
+---@return Frame
 local function createHelpRegion(id, x, y, width, height, helpKey)
     local region = CreateFrame("Frame", addonName .. "Help" .. id, panel)
     region:SetPoint("TOPLEFT", panel, "TOPLEFT", x, y)
@@ -654,7 +692,14 @@ local function createHelpRegion(id, x, y, width, height, helpKey)
     return region
 end
 
+---@param fontString FontString?
+---@param method string
+---@param fallback number
+---@return number
 local function measuredTextDimension(fontString, method, fallback)
+    if not fontString then
+        return fallback
+    end
     local core = namespace.Core
     local reader = type(fontString) == "table" and fontString[method] or nil
     if type(reader) == "function" then
@@ -671,8 +716,11 @@ local function measuredTextDimension(fontString, method, fallback)
     return fallback
 end
 
+---@param fontString FontString?
+---@param region Region?
+---@return boolean
 local function updateStatusHelpRegion(fontString, region)
-    if type(region) ~= "table" or type(region.SetSize) ~= "function" then
+    if not region or type(region) ~= "table" or type(region.SetSize) ~= "function" then
         return false
     end
     region:SetSize(
@@ -682,6 +730,10 @@ local function updateStatusHelpRegion(fontString, region)
     return true
 end
 
+---@param id string
+---@param fontString FontString
+---@param helpKey string
+---@return Frame
 local function createStatusHelpRegion(id, fontString, helpKey)
     local region = CreateFrame("Frame", addonName .. "Help" .. id, panel)
     region:SetPoint("TOPLEFT", fontString, "TOPLEFT", 0, 0)
@@ -692,6 +744,7 @@ local function createStatusHelpRegion(id, fontString, helpKey)
     return region
 end
 
+---@return table?
 local function tooltipSettings()
     if type(settings) == "table" and type(settings.tooltip) == "table" then
         return settings.tooltip
@@ -699,6 +752,7 @@ local function tooltipSettings()
     return nil
 end
 
+---@return table?
 local function fieldSettings()
     local tooltip = tooltipSettings()
     if tooltip and type(tooltip.fields) == "table" then
@@ -707,6 +761,7 @@ local function fieldSettings()
     return nil
 end
 
+---@return table?
 local function minimapSettings()
     if type(settings) == "table" and type(settings.minimap) == "table" then
         return settings.minimap
@@ -714,6 +769,7 @@ local function minimapSettings()
     return nil
 end
 
+---@return table?
 local function equipmentDisplaySettings()
     if type(settings) == "table"
         and type(settings.equipmentDisplay) == "table" then
@@ -722,6 +778,7 @@ local function equipmentDisplaySettings()
     return nil
 end
 
+---@param value any
 local function adoptReturnedSettings(value)
     if type(value) ~= "table" then
         return
@@ -886,6 +943,10 @@ end
 -- The label's own width is the FLOOR: when the client cannot measure the
 -- text at all, the expansion falls back to the width the label already
 -- has instead of collapsing to nothing.
+---@param check CheckButton
+---@param label FontString
+---@param cap number
+---@return number
 local function applyCheckboxHitRect(check, label, cap)
     if type(check) ~= "table" or type(label) ~= "table" then
         return 0
@@ -949,6 +1010,7 @@ end
 
 ---@class TacoTipExtrasOptionsPanel : Frame
 ---@field name string
+---@field parent string?
 
 ---@param id string
 ---@param text string
@@ -1019,8 +1081,15 @@ local function applyEmptyFieldModeRule()
     return nil
 end
 
+---@param id string
+---@param text string
+---@param key string
+---@param x number
+---@param y number
+---@return CheckButton
 local function createFieldCheckbox(id, text, key, x, y)
-    return createCheckbox(id, text, x, y, function(value)
+    return createCheckbox(id, text, x, y, ---@param value boolean
+        function(value)
         local fields = fieldSettings()
         if not fields then
             return
@@ -1031,6 +1100,7 @@ local function createFieldCheckbox(id, text, key, x, y)
     end)
 end
 
+---@param value string
 local function setMode(value)
     local tooltip = tooltipSettings()
     if not tooltip then
@@ -1070,7 +1140,8 @@ local function createModeDropdown()
     )
     dropDown:SetPoint("TOPLEFT", panel, "TOPLEFT", 132, -96)
     UIDropDownMenu_SetWidth(dropDown, 150)
-    UIDropDownMenu_Initialize(dropDown, function(frame)
+    UIDropDownMenu_Initialize(dropDown, ---@param frame Frame
+        function(frame)
         for _, choice in ipairs(MODE_CHOICES) do
             local info = UIDropDownMenu_CreateInfo()
             -- The label comes from the locale, resolved at MENU-BUILD time --
@@ -1078,7 +1149,8 @@ local function createModeDropdown()
             info.text = choiceText(choice)
             info.value = choice.value
             info.checked = false
-            info.func = function(item)
+            info.func = ---@param item table
+                function(item)
                 local selected = item and item.value
                 UIDropDownMenu_SetSelectedValue(frame, selected)
                 setMode(selected)
@@ -1094,6 +1166,13 @@ local function createModeDropdown()
     controls.mode = dropDown
 end
 
+---@param id string
+---@param x number
+---@param y number
+---@param width number
+---@param height number
+---@param helpKey string
+---@return Frame
 local function createEquipmentHelpRegion(id, x, y, width, height, helpKey)
     local region = CreateFrame(
         "Frame",
@@ -1198,7 +1277,8 @@ local function createEquipmentModeDropdown()
     )
     dropDown:SetPoint("TOPLEFT", equipmentPanel, "TOPLEFT", 230, -50)
     UIDropDownMenu_SetWidth(dropDown, 150)
-    UIDropDownMenu_Initialize(dropDown, function(frame)
+    UIDropDownMenu_Initialize(dropDown, ---@param frame Frame
+        function(frame)
         for _, choice in ipairs(EQUIPMENT_MODE_CHOICES) do
             local info = UIDropDownMenu_CreateInfo()
             -- The label comes from the locale, exactly as the tooltip-mode
@@ -1206,7 +1286,8 @@ local function createEquipmentModeDropdown()
             info.text = choiceText(choice)
             info.value = choice.value
             info.checked = false
-            info.func = function(item)
+            info.func = ---@param item table
+                function(item)
                 local selected = item and item.value
                 UIDropDownMenu_SetSelectedValue(frame, selected)
                 setEquipmentMode(selected)
@@ -1536,6 +1617,13 @@ local function restoreTacoTipSettings()
     end)
 end
 
+---@param name string
+---@param text string
+---@param x number
+---@param callback fun(self: Button): any?
+---@param helpKey string
+---@param y number?
+---@return Button
 local function createActionButton(name, text, x, callback, helpKey, y)
     local button = CreateFrame("Button", name, panel, "UIPanelButtonTemplate")
     button:SetSize(210, 24)
@@ -1782,7 +1870,7 @@ local function createPanel()
             local browser = namespace.RankBrowser
             if type(browser) == "table" and type(browser.Toggle) == "function" then
                 runBrowserAction("Toggle", "open the server leaderboard")
-                return
+                return nil
             end
             -- The button was pressed and NOTHING happened. Say which module
             -- is missing, so the click is not a dead end.

@@ -22,8 +22,10 @@ assert(LibStub, "TacoTip requires LibStub")
 assert(LibStub:GetLibrary("LibForeverInspector", true), "TacoTip requires LibForeverInspector")
 assert(LibStub:GetLibrary("LibDetours-1.0", true), "TacoTip requires LibDetours-1.0")
 
-local CI = LibStub("LibForeverInspector")
+local CI = LibStub("LibForeverInspector") ---@type LibForeverInspector
 
+---@param guid any
+---@return boolean
 local function fallbackGUIDIsPlayer(guid)
     return type(guid) == "string" and string.find(guid, "Player-", 1, true) == 1
 end
@@ -62,6 +64,9 @@ local SCALE_LIBRARIES = {
 -- on a client whose provider has no scale for this class/spec -- in both cases
 -- the caller simply skips the colour, which is cosmetic. It must never return a
 -- name Pawn does not have.
+---@param class string?
+---@param spec (string|integer)?
+---@return string?
 local function pawnLoadedScaleName(class, spec)
     local scales = PawnCommon and PawnCommon.Scales
     if ((not scales) or (not class) or (not spec)) then
@@ -105,6 +110,9 @@ end
 -- pcall and the strong secret predicate above carry the guard. A comparison that
 -- cannot be verified reads as false -- this only skips the UnitIsUnit shortcut,
 -- and the GUID equality check inside GetScore stays authoritative.
+---@param unit1 any
+---@param unit2 any
+---@return boolean
 local function safeUnitIsUnit(unit1, unit2)
     if (type(unit1) == "nil" or type(unit2) == "nil" or type(UnitIsUnit) ~= "function") then
         return false
@@ -181,6 +189,8 @@ function TT_PAWN:GetItemScore(itemLink, class, specIndex, scaleName)
     return 0
 end
 
+---@param tbl table?
+---@param id (integer|string)?
 local function itemcacheCB(tbl, id)
     if (not tbl or not tbl.items or tbl.completed) then
         return

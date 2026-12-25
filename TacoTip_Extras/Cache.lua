@@ -279,7 +279,7 @@ end
 ---@param guid string?
 ---@param generation integer?
 ---@param reason string?
----@return boolean ok, integer? evicted
+---@return boolean ok, string? evicted
 function Cache.Begin(guid, generation, reason)
     if not guid or not validGUID(guid) or not isPositiveInteger(generation) then
         return false

@@ -70,7 +70,7 @@ function Core.IsSecretValue(v)
         local okSecret, isSec = pcall(issecretvalue, v)
         if (not okSecret or isSec == true) then return true end
     end
-    local canaccess = rawget(_G, "canaccessvalue")
+    local canaccess = rawget(_G, "canaccessvalue") --[[@as function?]]
     if (type(canaccess) == "function") then
         local okAccess, canAcc = pcall(canaccess, v)
         if (not okAccess or canAcc == false) then return true end
@@ -95,7 +95,7 @@ end
 ---@param self Frame?
 function Core.SafeBackdropSetupTextureCoordinates(self)
     if (not self) then return end
-    local mixin = rawget(_G, "BackdropTemplateMixin")
+    local mixin = rawget(_G, "BackdropTemplateMixin") --[[@as table?]]
     local impl = type(mixin) == "table" and mixin.SetupTextureCoordinates or nil
     if (type(impl) ~= "function") then return end
     local okW, w = pcall(self.GetWidth, self)
@@ -104,7 +104,7 @@ function Core.SafeBackdropSetupTextureCoordinates(self)
             or Core.IsSecretValue(w) or Core.IsSecretValue(h)) then
         return
     end
-    return impl(self)
+    impl(self)
 end
 
 -- Race -> faction, keyed by the ENGLISH race token from GetPlayerInfoByGUID.
@@ -172,8 +172,9 @@ function Core.ResolveFactionForGUID(guid)
         return memo or nil
     end
     local faction = nil
-    local getByGUID = rawget(_G, "GetPlayerInfoByGUID")
+    local getByGUID = rawget(_G, "GetPlayerInfoByGUID") --[[@as function?]]
     if (type(getByGUID) == "function") then
+        ---@type boolean, any, any, any, string?
         local ok, _, _, _, englishRace = pcall(getByGUID, guid)
         if (ok and not Core.IsSecretValue(englishRace)
                 and type(englishRace) == "string" and englishRace ~= "") then
@@ -288,6 +289,8 @@ local TOOLTIP_FIELD_KEYS = {
 -- handle an empty field set -- was rejected: the render gate draws no rows
 -- for an empty field set, but the add-on would KEEP the player's GearScore,
 -- which is the half of "Disabled" that matters.
+---@param tooltipSettings table?
+---@return string?
 local function applyTooltipFieldModeRule(tooltipSettings)
     if type(tooltipSettings) ~= "table" then
         return nil
@@ -329,6 +332,9 @@ local function applyTooltipFieldModeRule(tooltipSettings)
     return tooltipSettings.mode
 end
 
+---@param target table
+---@param key string
+---@param value boolean
 local function defaultBoolean(target, key, value)
     if type(target[key]) ~= "boolean" then
         target[key] = value
@@ -342,6 +348,9 @@ local function isFiniteNumber(value)
         and value ~= -math.huge
 end
 
+---@param value any
+---@param seen table<table, table>?
+---@return any
 local function copyTable(value, seen)
     if type(value) ~= "table" then
         return value
@@ -358,8 +367,10 @@ local function copyTable(value, seen)
     return result
 end
 
+---@param value table?
+---@return { x: number, y: number }?
 local function normalizeEquipmentPosition(value)
-    if type(value) ~= "table"
+    if not value or type(value) ~= "table"
         or not isFiniteNumber(value.x)
         or not isFiniteNumber(value.y)
         or math.abs(value.x) > MAX_EQUIPMENT_POSITION_OFFSET
@@ -382,6 +393,7 @@ end
 -- different, and it never did. The two CALL SITES are still distinct (a
 -- fresh database and a migrated one take different branches), and both call
 -- this one function.
+---@param runtime table
 local function setEquipmentDisplayDefaults(runtime)
     runtime.equipmentDisplay = {
         mode = "Detailed",
@@ -407,7 +419,7 @@ function Core.GetVersion()
         end
     end
 
-    local getMeta = rawget(_G, "GetAddOnMetadata")
+    local getMeta = rawget(_G, "GetAddOnMetadata") --[[@as function?]]
     if type(getMeta) == "function" then
         local ok, value = pcall(getMeta, addonName, "Version")
         if ok
@@ -469,8 +481,8 @@ function Core.IsClassicEraClient()
     local adapter = namespace.TacoTipAdapter
     if type(adapter) ~= "table"
         or type(adapter.GetInspector) ~= "function" then
-        local wowProject = rawget(_G, "WOW_PROJECT_ID")
-        local wowClassic = rawget(_G, "WOW_PROJECT_CLASSIC")
+        local wowProject = rawget(_G, "WOW_PROJECT_ID") --[[@as integer?]]
+        local wowClassic = rawget(_G, "WOW_PROJECT_CLASSIC") --[[@as integer?]]
         if wowProject and wowClassic and wowProject == wowClassic then
             return true
         end
@@ -484,8 +496,8 @@ function Core.IsClassicEraClient()
         end
         return false
     end
-    local wowProject = rawget(_G, "WOW_PROJECT_ID")
-    local wowClassic = rawget(_G, "WOW_PROJECT_CLASSIC")
+    local wowProject = rawget(_G, "WOW_PROJECT_ID") --[[@as integer?]]
+    local wowClassic = rawget(_G, "WOW_PROJECT_CLASSIC") --[[@as integer?]]
     if wowProject and wowClassic and wowProject == wowClassic then
         return true
     end
@@ -509,7 +521,7 @@ local function queryInspectorFlag(methodName)
             end
         end
     end
-    local libStub = rawget(_G, "LibStub")
+    local libStub = rawget(_G, "LibStub") --[[@as function?]]
     if libStub then
         local okLib, ci = pcall(libStub, "LibForeverInspector", true)
         if okLib and ci and type(ci) == "table" then
@@ -532,8 +544,8 @@ function Core.IsForeverClient()
     if type(delegated) == "boolean" then
         return delegated
     end
-    local wowProject = rawget(_G, "WOW_PROJECT_ID")
-    local wowCamelot = rawget(_G, "WOW_PROJECT_CAMELOT")
+    local wowProject = rawget(_G, "WOW_PROJECT_ID") --[[@as integer?]]
+    local wowCamelot = rawget(_G, "WOW_PROJECT_CAMELOT") --[[@as integer?]]
     if wowProject and wowCamelot and wowProject == wowCamelot then
         return true
     end
@@ -606,13 +618,13 @@ function Core.ClientHasSockets()
             end
         end
     end
-    local wowProject = rawget(_G, "WOW_PROJECT_ID")
-    local wowBC = rawget(_G, "WOW_PROJECT_BURNING_CRUSADE_CLASSIC") or rawget(_G, "WOW_PROJECT_BC_CLASSIC")
-    local wowWrath = rawget(_G, "WOW_PROJECT_WRATH_CLASSIC")
+    local wowProject = rawget(_G, "WOW_PROJECT_ID") --[[@as integer?]]
+    local wowBC = (rawget(_G, "WOW_PROJECT_BURNING_CRUSADE_CLASSIC") or rawget(_G, "WOW_PROJECT_BC_CLASSIC")) --[[@as integer?]]
+    local wowWrath = rawget(_G, "WOW_PROJECT_WRATH_CLASSIC") --[[@as integer?]]
     if (wowProject and wowBC and wowProject == wowBC) or (wowProject and wowWrath and wowProject == wowWrath) then
         return true
     end
-    local wowClassic = rawget(_G, "WOW_PROJECT_CLASSIC")
+    local wowClassic = rawget(_G, "WOW_PROJECT_CLASSIC") --[[@as integer?]]
     if wowProject and wowClassic and wowProject == wowClassic then
         return false
     end
@@ -649,7 +661,7 @@ function Core.UsesModernPvPSurface()
     if classic ~= nil then
         return not classic
     end
-    local paperDoll = rawget(_G, "C_PaperDollInfo")
+    local paperDoll = rawget(_G, "C_PaperDollInfo") --[[@as table?]]
     return type(paperDoll) == "table"
         and type(paperDoll.GetInspectRatedBGData) == "function"
 end
@@ -673,6 +685,9 @@ local function welcomeCompatibilityValid()
     return true
 end
 
+---@param delay number
+---@param callback function
+---@return boolean
 local function scheduleOneShot(delay, callback)
     local timer = _G.C_Timer
     if not isFiniteNumber(delay)
@@ -720,6 +735,8 @@ local REGEN_SEED_COOLDOWN_SECONDS = 15
 local lastRegenSeedAt = 0
 local regenSeedDeferred = false
 
+---@param initialDelay number?
+---@return boolean
 local function scheduleSeedFromInspector(initialDelay)
     local scanner = namespace.Scanner
     if type(scanner) ~= "table"
@@ -748,6 +765,8 @@ local function scheduleSeedFromInspector(initialDelay)
     return scheduleOneShot(initialDelay or 0.25, step)
 end
 
+---@param delay number?
+---@return boolean
 function Core.RequestInspectorSeed(delay)
     local scanner = namespace.Scanner
     if type(scanner) == "table" and type(scanner.InvalidateSeedQueue) == "function" then
@@ -756,9 +775,13 @@ function Core.RequestInspectorSeed(delay)
     return scheduleSeedFromInspector(delay or 0)
 end
 
+---@param runtimeSettings table?
+---@param initializationSucceeded boolean
+---@return boolean
 local function scheduleWelcome(runtimeSettings, initializationSucceeded)
     if welcomeScheduled
         or initializationSucceeded ~= true
+        or not runtimeSettings
         or type(runtimeSettings) ~= "table"
         or runtimeSettings.enabled ~= true then
         return false
@@ -791,6 +814,7 @@ local function scheduleWelcome(runtimeSettings, initializationSucceeded)
     return scheduledOK
 end
 
+---@param runtime table
 local function normalizeSettings(runtime)
     defaultBoolean(runtime, "enabled", true)
     -- The Shaman Blue switch. It lives at the top level of the settings table,
@@ -1012,7 +1036,7 @@ function Core.GetClientFamily()
     elseif Core.IsClassicEraClient() then
         return "classic_era"
     end
-    local getBuild = rawget(_G, "GetBuildInfo")
+    local getBuild = rawget(_G, "GetBuildInfo") --[[@as function?]]
     if type(getBuild) == "function" then
         local ok, _, _, _, iface = pcall(getBuild)
         if ok and not Core.IsSecretValue(iface) and type(iface) == "number" then
@@ -1114,7 +1138,7 @@ function Core.IsShamanBlueEnabled()
     if not own then
         return false
     end
-    local config = rawget(_G, "TacoTipConfig")
+    local config = rawget(_G, "TacoTipConfig") --[[@as TacoTipConfig?]]
     if type(config) == "table" and config.shaman_blue == false then
         return false
     end
@@ -1182,6 +1206,11 @@ end
 -- accidentally tighten it.
 --
 -- Returns r, g, b on success, or nil when the chain found nothing usable.
+---@param accept (fun(r?: number, g?: number, b?: number): boolean)?
+---@param red number?
+---@param green number?
+---@param blue number?
+---@return boolean
 local function isClassColorUsable(accept, red, green, blue)
     if type(accept) == "function" then
         return accept(red, green, blue) == true
@@ -1216,7 +1245,7 @@ function Core.GetClassColor(classToken, options)
     -- 2. CUSTOM_CLASS_COLORS. A community convention, never a Blizzard API,
     --    so it sits behind a type-guard and is never a dependency -- a
     --    non-table value there must never raise.
-    local custom = rawget(_G, "CUSTOM_CLASS_COLORS")
+    local custom = rawget(_G, "CUSTOM_CLASS_COLORS") --[[@as table<string, { r: number, g: number, b: number }>?]]
     if type(custom) == "table" then
         local entry = custom[classToken]
         if type(entry) == "table" then
@@ -1228,7 +1257,7 @@ function Core.GetClassColor(classToken, options)
     end
 
     -- 3. RAID_CLASS_COLORS. The client's own table.
-    local raid = rawget(_G, "RAID_CLASS_COLORS")
+    local raid = rawget(_G, "RAID_CLASS_COLORS") --[[@as table<string, { r: number, g: number, b: number }>?]]
     if type(raid) == "table" then
         local entry = raid[classToken]
         if type(entry) == "table" then
@@ -1348,6 +1377,7 @@ local lastConsumerError = nil
 local announcedConsumerErrors = {}
 local announcedConsumerErrorCount = 0
 
+---@param err any
 local function recordConsumerError(err)
     consumerErrors = consumerErrors + 1
     lastConsumerError = tostring(err)
@@ -1368,6 +1398,11 @@ local function recordConsumerError(err)
     end
 end
 
+---@param event string
+---@param guid string?
+---@param isInspect boolean?
+---@param unit string?
+---@return any
 local function onInventoryReady(event, guid, isInspect, unit)
     if namespace.Scanner
         and type(namespace.Scanner.HandleInventoryReady) == "function" then
@@ -1384,8 +1419,13 @@ local function onInventoryReady(event, guid, isInspect, unit)
         end
         return result
     end
+    return false
 end
 
+---@param event string
+---@param guid string?
+---@param unit string?
+---@return any
 local function onTalentsReady(event, guid, unit)
     if namespace.Scanner
         and type(namespace.Scanner.HandleTalentsReady) == "function" then
@@ -1401,14 +1441,18 @@ local function onTalentsReady(event, guid, unit)
         end
         return result
     end
+    return false
 end
 
+---@param message string
 local function addChatLine(message)
     if DEFAULT_CHAT_FRAME and type(DEFAULT_CHAT_FRAME.AddMessage) == "function" then
         DEFAULT_CHAT_FRAME:AddMessage(DEBUG_PREFIX .. " " .. message)
     end
 end
 
+---@param cell table?
+---@return any, boolean
 local function cellValue(cell)
     if type(cell) == "table" and cell.status == "complete" then
         return cell.value, true
@@ -1416,6 +1460,8 @@ local function cellValue(cell)
     return nil, false
 end
 
+---@param value any
+---@return string
 local function formatNumber(value)
     if type(value) ~= "number" then
         return "unknown"
@@ -1426,14 +1472,20 @@ local function formatNumber(value)
     return string.format("%.2f", value)
 end
 
+---@param label string
+---@param metric table?
+---@return string
 local function metricText(label, metric)
     local status = type(metric) == "table" and metric.status or "unknown"
-    if status == "complete" and type(metric.value) == "number" then
+    if metric and status == "complete" and type(metric.value) == "number" then
         return label .. "=complete:" .. formatNumber(metric.value)
     end
     return label .. "=" .. tostring(status)
 end
 
+---@param revision table?
+---@param slotID integer
+---@return table?
 local function rawSlot(revision, slotID)
     if type(revision) == "table" and type(revision.slots) == "table" then
         return revision.slots[slotID]
@@ -1441,6 +1493,8 @@ local function rawSlot(revision, slotID)
     return nil
 end
 
+---@param slot table?
+---@return string
 local function rawState(slot)
     if type(slot) == "table" and slot.state == "occupied" then
         return "occupied"
@@ -1451,6 +1505,8 @@ local function rawState(slot)
     return "unknown/pending"
 end
 
+---@param revision table?
+---@return integer, integer, integer
 local function countRawStates(revision)
     local occupied = 0
     local empty = 0
@@ -1468,6 +1524,8 @@ local function countRawStates(revision)
     return occupied, empty, unknown
 end
 
+---@param slot table?
+---@return string
 local function permanentState(slot)
     local enchantID, known = cellValue(slot and slot.permanentEnchantID)
     if not known or type(enchantID) ~= "number" then
@@ -1476,6 +1534,8 @@ local function permanentState(slot)
     return enchantID > 0 and "present" or "absent"
 end
 
+---@param slot table?
+---@return string
 local function installedGemCount(slot)
     local gemIDs, known = cellValue(slot and slot.scoreGemIDs)
     if not known or type(gemIDs) ~= "table" then
@@ -1491,6 +1551,8 @@ local function installedGemCount(slot)
     return tostring(count)
 end
 
+---@param slot table?
+---@return string
 local function socketCapacity(slot)
     local sockets, known = cellValue(slot and slot.sockets)
     if known and type(sockets) == "table" and type(sockets.capacity) == "number" then
@@ -1499,6 +1561,8 @@ local function socketCapacity(slot)
     return "unknown"
 end
 
+---@param slot table?
+---@return string
 local function temporaryState(slot)
     local active, known = cellValue(slot and slot.temporaryWeaponEffect)
     if known and type(active) == "boolean" then
@@ -1507,6 +1571,9 @@ local function temporaryState(slot)
     return "unknown"
 end
 
+---@param label string
+---@param slot table?
+---@return string
 local function weaponText(label, slot)
     local state = rawState(slot)
     if state == "confirmed-empty" then
@@ -1525,6 +1592,9 @@ local function weaponText(label, slot)
         .. " temporary=" .. temporaryState(slot)
 end
 
+---@param slotID integer
+---@param slot table?
+---@return string
 local function slotText(slotID, slot)
     local state = rawState(slot)
     local line = "slot=" .. slotID .. " state=" .. state
@@ -1579,6 +1649,7 @@ local function averageText(metric)
         .. " display=" .. formatNumber(value.display)
 end
 
+---@param emit fun(line: string)
 local function collectDebugSnapshotLines(emit)
     local scanner = namespace.Scanner
     local state = scanner and scanner.GetCurrent and scanner.GetCurrent() or nil
@@ -1625,6 +1696,9 @@ local function collectDebugSnapshotLines(emit)
         .. averageText(metrics.averageItemLevel))
     emit(weaponText("main-hand", rawSlot(revision, 16)))
     emit(weaponText("off-hand", rawSlot(revision, 17)))
+    ---@param counts table<string, any>?
+    ---@param name string
+    ---@return number|string
     local function outcomeCount(counts, name)
         return tostring((counts and counts[name]) or 0)
     end
@@ -1729,8 +1803,8 @@ local function collectDebugSnapshotLines(emit)
     local rankMem = (rankDB and type(rankDB.GetMemoryStats) == "function")
         and rankDB.GetMemoryStats() or nil
     local addonMemStr = "n/a"
-    local updateMem = rawget(_G, "UpdateAddOnMemoryUsage")
-    local getMem = rawget(_G, "GetAddOnMemoryUsage")
+    local updateMem = rawget(_G, "UpdateAddOnMemoryUsage") --[[@as function?]]
+    local getMem = rawget(_G, "GetAddOnMemoryUsage") --[[@as function?]]
     if type(getMem) == "function" then
         if type(updateMem) == "function" then
             pcall(updateMem)
@@ -1816,13 +1890,14 @@ end
 
 local function buildExtrasDiagnosticsReport()
     local lines = {}
+    ---@param line string
     local function push(line)
         lines[#lines + 1] = tostring(line or "")
     end
 
     local addOnVersion = nil
-    local cAddOns = rawget(_G, "C_AddOns")
-    local legacyGetMeta = rawget(_G, "GetAddOnMetadata")
+    local cAddOns = rawget(_G, "C_AddOns") --[[@as table?]]
+    local legacyGetMeta = rawget(_G, "GetAddOnMetadata") --[[@as function?]]
     if type(cAddOns) == "table" and type(cAddOns.GetAddOnMetadata) == "function" then
         local okV, v = pcall(cAddOns.GetAddOnMetadata, addonName, "Version")
         if okV and type(v) == "string" and v ~= "" then
@@ -1835,7 +1910,7 @@ local function buildExtrasDiagnosticsReport()
         end
     end
 
-    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.5.4") .. ") ===")
+    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.5.5") .. ") ===")
 
     local adapter = namespace.TacoTipAdapter
     if type(adapter) == "table" and type(adapter.GetCapabilityReport) == "function" then
@@ -1943,6 +2018,7 @@ local function publishDebugSnapshot()
     end
 end
 
+---@param self Frame
 local function runScheduledScan(self)
     self:SetScript("OnUpdate", nil)
 
@@ -1953,6 +2029,8 @@ local function runScheduledScan(self)
     end
 end
 
+---@param reason string?
+---@return boolean
 local function scheduleLocalScan(reason)
     local scanner = namespace.Scanner
     if scheduledGeneration
@@ -1970,6 +2048,8 @@ local function scheduleLocalScan(reason)
     return true
 end
 
+---@param reason string?
+---@return boolean
 function Core.RequestLocalScan(reason)
     if type(reason) ~= "string" or reason == "" then
         reason = "equipment-window"
@@ -1977,6 +2057,9 @@ function Core.RequestLocalScan(reason)
     return scheduleLocalScan(reason)
 end
 
+---@param delay number
+---@param callback fun()
+---@return boolean
 function Core.ScheduleEquipmentExpiry(delay, callback)
     return scheduleOneShot(delay, callback)
 end
@@ -2040,11 +2123,13 @@ local function guarded(label, fn, ...)
     return false, true
 end
 
+---@return string[]
 function Core.GetInitializeFailures()
     return initializeFailures
 end
 
 -- The same list with the reason attached, for /ex debug.
+---@return string[]
 function Core.GetInitializeFailureDetails()
     return initializeFailureDetails
 end
@@ -2053,16 +2138,20 @@ end
 --
 -- Read by /ex debug. The count is the only trace of a raise that was
 -- PREVENTED rather than fixed, so it has to exist and it has to be printed.
+---@return integer
 function Core.GetConsumerErrors()
     return consumerErrors
 end
 
+---@return string?
 function Core.GetLastConsumerError()
     return lastConsumerError
 end
 
 -- The adapter's own reason for refusing the surface. Named in the chat line
 -- so an incompatible TacoTip produces OUTPUT (M-7) instead of silence.
+---@param adapter table?
+---@return string?
 local function adapterInternalReason(adapter)
     if not adapter or type(adapter.GetInternalReason) ~= "function" then
         return "incompatible TacoTip"
@@ -2074,6 +2163,7 @@ local function adapterInternalReason(adapter)
     return "incompatible TacoTip"
 end
 
+---@param self Frame
 local function initialize(self)
     if initialized or not namespace.Scanner then
         return
@@ -2185,6 +2275,8 @@ local function initialize(self)
     )
 end
 
+---@param self Frame
+---@param event string
 local function onEvent(self, event, ...)
     if event == "ADDON_LOADED" then
         local loadedAddon = ...

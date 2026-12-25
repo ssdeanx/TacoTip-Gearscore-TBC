@@ -17,7 +17,7 @@ if (type(TT) ~= "table") then
     return
 end
 
-local CI = LibStub and LibStub("LibForeverInspector", true) or nil
+local CI = LibStub and LibStub("LibForeverInspector", true) or nil ---@type LibForeverInspector?
 
 -- Local annotated wrapper so wowlua_ls narrows secret values at call sites.
 ---@secret-guard v is-secret
@@ -25,6 +25,9 @@ local function isSecretValue(v)
     return TT.isSecretValue and TT.isSecretValue(v) or false
 end
 
+---@param a any
+---@param b any
+---@return boolean
 local function safeEquals(a, b)
     if (TT.safeEquals) then
         return TT.safeEquals(a, b)
@@ -71,19 +74,22 @@ local TROPHY_DEFINITIONS = {
     { id = "century_club",   name = "Century Club",       desc = "Record 100 equipment upgrades in your chronicle", icon = 133582 },
 }
 
+---@param val any
+---@return boolean
 local function isUsableIdentityPart(val)
     if (type(val) ~= "string" or isSecretValue(val) or val == "" or val == "Unknown") then
         return false
     end
-    local unk = rawget(_G, "UNKNOWNOBJECT")
+    local unk = rawget(_G, "UNKNOWNOBJECT") --[[@as string?]]
     if (type(unk) == "string" and not isSecretValue(unk) and val == unk) then
         return false
     end
     return true
 end
 
+---@return boolean
 local function isRegionalUniqueNames()
-    local regFn = rawget(_G, "RegionalUniqueNamesEnabled")
+    local regFn = rawget(_G, "RegionalUniqueNamesEnabled") --[[@as function?]]
     if (type(regFn) == "function") then
         local ok, res = pcall(regFn)
         if (ok and not isSecretValue(res) and res == true) then
@@ -93,8 +99,9 @@ local function isRegionalUniqueNames()
     return false
 end
 
+---@return string
 local function getSurnameSeparator()
-    local consts = rawget(_G, "Constants")
+    local consts = rawget(_G, "Constants") --[[@as table?]]
     local sepTbl = type(consts) == "table" and consts.CharacterNameSeparatorConsts or nil
     local sep = type(sepTbl) == "table" and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR or nil
     if (type(sep) == "string" and sep ~= "") then
@@ -103,6 +110,7 @@ local function getSurnameSeparator()
     return " "
 end
 
+---@return string?, string?, string?, string?, string?
 local function getProgressionCharKey()
     ---@type string?
     local name = nil
@@ -113,7 +121,7 @@ local function getProgressionCharKey()
     ---@type string?
     local playerGUID = nil
     local regionalNames = isRegionalUniqueNames()
-    local uName = rawget(_G, "UnitName")
+    local uName = rawget(_G, "UnitName") --[[@as function?]]
     if (type(uName) == "function") then
         local ok, n, second = pcall(uName, "player")
         if (ok and isUsableIdentityPart(n)) then
@@ -121,7 +129,7 @@ local function getProgressionCharKey()
             if (regionalNames) then
                 -- WoW Forever (Camelot): UnitName("player") returns (firstName, surname).
                 local sep = getSurnameSeparator()
-                if (isUsableIdentityPart(second)
+                if (type(second) == "string" and isUsableIdentityPart(second)
                         and not n:find(sep, 1, true)
                         and not n:find("-", 1, true)) then
                     name = n .. sep .. second
@@ -133,7 +141,7 @@ local function getProgressionCharKey()
             end
         end
     end
-    local getRealm = rawget(_G, "GetRealmName")
+    local getRealm = rawget(_G, "GetRealmName") --[[@as function?]]
     if (type(getRealm) == "function") then
         local ok, r = pcall(getRealm)
         if (ok and isUsableIdentityPart(r)) then
@@ -141,7 +149,7 @@ local function getProgressionCharKey()
         end
     end
     if (not realm) then
-        local getNormRealm = rawget(_G, "GetNormalizedRealmName")
+        local getNormRealm = rawget(_G, "GetNormalizedRealmName") --[[@as function?]]
         if (type(getNormRealm) == "function") then
             local ok, nr = pcall(getNormRealm)
             if (ok and isUsableIdentityPart(nr)) then
@@ -149,7 +157,7 @@ local function getProgressionCharKey()
             end
         end
     end
-    local uGUID = rawget(_G, "UnitGUID")
+    local uGUID = rawget(_G, "UnitGUID") --[[@as function?]]
     if (type(uGUID) == "function") then
         local ok, g = pcall(uGUID, "player")
         if (ok and isUsableIdentityPart(g)) then
@@ -158,7 +166,7 @@ local function getProgressionCharKey()
     end
 
     if (not realm) then
-        local getRealmID = rawget(_G, "GetRealmID")
+        local getRealmID = rawget(_G, "GetRealmID") --[[@as function?]]
         if (type(getRealmID) == "function") then
             local okID, rid = pcall(getRealmID)
             if (okID and not isSecretValue(rid) and type(rid) == "number" and rid > 0) then
@@ -196,6 +204,8 @@ end
 ---@field icon (number|string)?
 
 ---@class TacoTipProgressionRecord
+---@field charKey string?
+---@field charGUID string?
 ---@field currentScore number
 ---@field peakScore number
 ---@field peakDate number
@@ -289,6 +299,8 @@ function TT:GetTrophyDefinitions()
     return TROPHY_DEFINITIONS
 end
 
+---@param link string?
+---@return string?
 local function extractItemSignatureFromLink(link)
     if (type(link) ~= "string" or isSecretValue(link) or link == "") then
         return nil
@@ -296,11 +308,13 @@ local function extractItemSignatureFromLink(link)
     return link:match("item:(%d+:%d*:%d*:%d*:%d*:%d*:%-?%d*)") or link:match("item:(%d+)")
 end
 
+---@param rec table?
+---@return boolean
 local function matchesPlayerEquippedSnapshot(rec)
-    if (type(rec) ~= "table" or type(rec.snapshots) ~= "table") then
+    if (not rec or type(rec) ~= "table" or type(rec.snapshots) ~= "table") then
         return false
     end
-    local getLink = rawget(_G, "GetInventoryItemLink")
+    local getLink = rawget(_G, "GetInventoryItemLink") --[[@as function?]]
     if (type(getLink) ~= "function") then
         return false
     end
@@ -330,6 +344,8 @@ local function matchesPlayerEquippedSnapshot(rec)
     return totalSnapSlots >= 2 and matchedSlots >= 2 and distinctMatched >= 2 and (matchedSlots * 2) >= totalSnapSlots
 end
 
+---@param t table?
+---@return boolean
 local function tableHasAnyEntry(t)
     if (type(t) ~= "table") then
         return false
@@ -340,6 +356,8 @@ local function tableHasAnyEntry(t)
     return false
 end
 
+---@param rec table?
+---@return boolean
 local function isEmptyPlaceholderProgression(rec)
     if (type(rec) ~= "table") then
         return false
@@ -380,6 +398,7 @@ function TT:GetPlayerProgression()
             trophies = {},
         }, nil
     end
+    ---@type table<string, any>
     local prog = TacoTipConfig.progression
     local rec = prog[key]
     local canMigrate = (type(rec) ~= "table")
@@ -577,6 +596,9 @@ function TT:GetProgressionBarSnapshots(maxPins)
         filtered = thinned
     end
 
+    ---@param a table
+    ---@param b table
+    ---@return boolean
     table.sort(filtered, function(a, b)
         local ga, gb = tonumber(a.totalGS) or 0, tonumber(b.totalGS) or 0
         if (ga ~= gb) then return ga < gb end
@@ -685,8 +707,8 @@ function TT:EvaluatePlayerEquipment(isSilent, forceBaseline)
     -- Resolve C_Item.GetItemInfo first: bare _G.GetItemInfo is only installed
     -- by Blizzard_DeprecatedItemScript (absent on Forever and Retail), which
     -- previously left itemRarity = 1 and blocked the Purple Reign trophy there.
-    local cItem = rawget(_G, "C_Item")
-    local rawGetItemInfo = rawget(_G, "GetItemInfo")
+    local cItem = rawget(_G, "C_Item") --[[@as table?]]
+    local rawGetItemInfo = rawget(_G, "GetItemInfo") --[[@as function?]]
     local getItemInfoFn = (type(cItem) == "table" and type(cItem.GetItemInfo) == "function" and cItem.GetItemInfo)
         or (type(rawGetItemInfo) == "function" and rawGetItemInfo) or nil
     local getItemInstantFn = (type(cItem) == "table" and type(cItem.GetItemInfoInstant) == "function" and cItem.GetItemInfoInstant)
@@ -912,14 +934,14 @@ do
     local PROG_RETRY_DELAYS = { 0.5, 1.0, 2.0 }
 
     local function warmPlayerEquippedItems()
-        local getLink = rawget(_G, "GetInventoryItemLink")
+        local getLink = rawget(_G, "GetInventoryItemLink") --[[@as function?]]
         if (type(getLink) ~= "function") then return end
-        local cItem = rawget(_G, "C_Item")
+        local cItem = rawget(_G, "C_Item") --[[@as table?]]
         local getInst = (type(cItem) == "table" and type(cItem.GetItemInfoInstant) == "function" and cItem.GetItemInfoInstant)
             or (type(rawget(_G, "GetItemInfoInstant")) == "function" and rawget(_G, "GetItemInfoInstant")) or nil
         local isCached = (type(cItem) == "table" and type(cItem.IsItemDataCachedByID) == "function" and cItem.IsItemDataCachedByID)
             or nil
-        local reqItem = rawget(_G, "TacoTip_RequestItemDataThrottled")
+        local reqItem = rawget(_G, "TacoTip_RequestItemDataThrottled") --[[@as function?]]
             or (type(cItem) == "table" and type(cItem.RequestLoadItemDataByID) == "function" and cItem.RequestLoadItemDataByID)
             or nil
         if (type(getInst) ~= "function" or type(reqItem) ~= "function") then return end
@@ -944,6 +966,9 @@ do
         end
     end
 
+    ---@param expectedSeq integer
+    ---@param retryIndex integer
+    ---@param effectiveSilent boolean
     local function runScheduledEvaluation(expectedSeq, retryIndex, effectiveSilent)
         if (expectedSeq ~= evalSeq) then
             return
@@ -955,7 +980,7 @@ do
         end
         local nextIdx = retryIndex + 1
         local delay = PROG_RETRY_DELAYS[nextIdx]
-        local cTimer = rawget(_G, "C_Timer")
+        local cTimer = rawget(_G, "C_Timer") --[[@as table?]]
         if (delay and type(cTimer) == "table" and type(cTimer.After) == "function") then
             warmPlayerEquippedItems()
             pcall(cTimer.After, delay, function()
@@ -973,7 +998,7 @@ do
         local effectiveSilent = not pendingNonSilent
         evalSeq = evalSeq + 1
         local mySeq = evalSeq
-        local cTimer = rawget(_G, "C_Timer")
+        local cTimer = rawget(_G, "C_Timer") --[[@as table?]]
         if (type(cTimer) == "table" and type(cTimer.After) == "function") then
             local delay = effectiveSilent and 0.15 or 0.35
             pcall(cTimer.After, delay, function()

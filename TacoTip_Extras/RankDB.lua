@@ -89,6 +89,12 @@ local LARGE_REALM_THRESHOLD = 500
 local LAZY_REBUILD_DIRTY_BATCH = 64
 local realmIndexOrder = {}
 
+---@class TacoTipExtrasMinHeap
+---@field ts number[]
+---@field guid string[]
+---@field n integer
+
+---@param realmKey string
 local function removeRealmIndexOrder(realmKey)
     for i = 1, #realmIndexOrder do
         if realmIndexOrder[i] == realmKey then
@@ -98,6 +104,7 @@ local function removeRealmIndexOrder(realmKey)
     end
 end
 
+---@param realmKey string
 local function touchRealmIndexCache(realmKey)
     removeRealmIndexOrder(realmKey)
     realmIndexOrder[#realmIndexOrder + 1] = realmKey
@@ -137,11 +144,13 @@ end
 -- set and never makes a row older, so a heap entry only has to be checked
 -- against the live row when it is popped ("stale entry" handling below).
 local entryCount = {}
+---@type table<string, TacoTipExtrasMinHeap>
 local oldestHeap = {}
 
 -- Drop every trace of one realm's bookkeeping. Called whenever the realm
 -- table is emptied wholesale or the realm key itself is deleted; the next
 -- store into that realm re-seeds a correct count from the table it finds.
+---@param realmKey string
 local function forgetRowBookkeeping(realmKey)
     entryCount[realmKey] = nil
     oldestHeap[realmKey] = nil
@@ -149,6 +158,7 @@ end
 
 -- Delete one realm key AND forget every cache side it ever built. The dirty
 -- flag goes with it: there is nothing left for an index rebuild to see.
+---@param realmKey string
 local function forgetRealm(realmKey)
     dirtyFlags[realmKey] = nil
     dirtyCount[realmKey] = nil
@@ -161,6 +171,10 @@ end
 
 -- Parallel-array binary min-heap ({ ts = {}, guid = {}, n = 0 }) to avoid
 -- allocating up to 22,000 { ts, guid } wrapper tables per realm.
+---@param heap TacoTipExtrasMinHeap
+---@param i integer
+---@param j integer
+---@return boolean
 local function heapLess(heap, i, j)
     local aTs, bTs = heap.ts[i], heap.ts[j]
     if aTs ~= bTs then
@@ -169,11 +183,17 @@ local function heapLess(heap, i, j)
     return heap.guid[i] < heap.guid[j]
 end
 
+---@param heap TacoTipExtrasMinHeap
+---@param i integer
+---@param j integer
 local function heapSwap(heap, i, j)
     heap.ts[i], heap.ts[j] = heap.ts[j], heap.ts[i]
     heap.guid[i], heap.guid[j] = heap.guid[j], heap.guid[i]
 end
 
+---@param heap TacoTipExtrasMinHeap
+---@param ts number
+---@param guid string
 local function heapPush(heap, ts, guid)
     local n = heap.n + 1
     heap.n = n
@@ -191,6 +211,8 @@ local function heapPush(heap, ts, guid)
     end
 end
 
+---@param heap TacoTipExtrasMinHeap
+---@param index integer
 local function heapDown(heap, index)
     local size = heap.n
     while true do
@@ -210,6 +232,8 @@ local function heapDown(heap, index)
     end
 end
 
+---@param heap TacoTipExtrasMinHeap
+---@return number, string
 local function heapPop(heap)
     local last = heap.n
     local oldestTs = heap.ts[1]
@@ -230,6 +254,9 @@ end
 -- Build the heap from the live rows: one pairs() walk, at most once per
 -- session per realm plus once after each wholesale removal. Every key gets
 -- exactly one candidate, so the loop below cannot run away on it.
+---@param realmKey string
+---@param db table<string, any>
+---@return TacoTipExtrasMinHeap
 local function ensureOldestHeap(realmKey, db)
     local heap = oldestHeap[realmKey]
     if heap then
@@ -266,8 +293,10 @@ end
 
 -- Safe unit-GUID boundary helper for this module (mirrors LibForeverInspector.safeUnitGUID
 -- so UnitGUID("player") never leaks a secret token or raises into callers).
+---@param unit string?
+---@return string?
 local function safeUnitGUID(unit)
-    local uGUID = rawget(_G, "UnitGUID")
+    local uGUID = rawget(_G, "UnitGUID") --[[@as function?]]
     if type(uGUID) ~= "function" then
         return nil
     end
@@ -278,6 +307,8 @@ local function safeUnitGUID(unit)
     return nil
 end
 
+---@param needGUID boolean?
+---@return string, string?
 local function getForeverFallbackRealmKey(needGUID)
     if not (type(Core.IsForeverClient) == "function" and Core.IsForeverClient()) then
         return "DefaultRealm", nil
@@ -287,7 +318,7 @@ local function getForeverFallbackRealmKey(needGUID)
     if needGUID ~= false then
         myGUID = safeUnitGUID("player")
     end
-    local getRealmID = rawget(_G, "GetRealmID")
+    local getRealmID = rawget(_G, "GetRealmID") --[[@as function?]]
     if type(getRealmID) == "function" then
         local okID, id = pcall(getRealmID)
         if okID and not Core.IsSecretValue(id) and type(id) == "number" and id > 0 then
@@ -311,6 +342,8 @@ local function getForeverFallbackRealmKey(needGUID)
     return "DefaultRealm", myGUID
 end
 
+---@param customRealm string?
+---@return string
 local function getRealmKey(customRealm)
     if not Core.IsSecretValue(customRealm) and type(customRealm) == "string" and customRealm ~= "" then
         return customRealm
@@ -318,7 +351,7 @@ local function getRealmKey(customRealm)
     if cachedDefaultRealmKey ~= nil then
         return cachedDefaultRealmKey
     end
-    local getNorm = rawget(_G, "GetNormalizedRealmName")
+    local getNorm = rawget(_G, "GetNormalizedRealmName") --[[@as function?]]
     if type(getNorm) == "function" then
         local ok, r = pcall(getNorm)
         if ok and not Core.IsSecretValue(r) and type(r) == "string" and r ~= "" then
@@ -326,7 +359,7 @@ local function getRealmKey(customRealm)
             return r
         end
     end
-    local getRealm = rawget(_G, "GetRealmName")
+    local getRealm = rawget(_G, "GetRealmName") --[[@as function?]]
     if type(getRealm) == "function" then
         local ok, r = pcall(getRealm)
         if ok and not Core.IsSecretValue(r) and type(r) == "string" and r ~= "" then
@@ -345,16 +378,20 @@ local function getRealmKey(customRealm)
 end
 
 local gearEntryCount = {}
+---@type table<string, TacoTipExtrasMinHeap>
 local gearOldestHeap = {}
 
 -- Drop every trace of one realm's gear bookkeeping. Called whenever the gear
 -- table is emptied wholesale or the realm key itself is deleted; the next
 -- store into that realm re-seeds a correct count from the table it finds.
+---@param realmKey string
 local function forgetGearBookkeeping(realmKey)
     gearEntryCount[realmKey] = nil
     gearOldestHeap[realmKey] = nil
 end
 
+---@param v any
+---@return number?
 local function validNonNegativeNumber(v)
     if type(v) == "number" and not Core.IsSecretValue(v) and v == v and v ~= math.huge and v ~= -math.huge and v >= 0 then
         return v
@@ -362,6 +399,9 @@ local function validNonNegativeNumber(v)
     return nil
 end
 
+---@param baseTbl table?
+---@param extraTbl table?
+---@return table?
 local function mergeLegacySubTable(baseTbl, extraTbl)
     if type(extraTbl) ~= "table" then
         return baseTbl
@@ -388,6 +428,8 @@ local RANK_MAX_FIELDS = {
     achievementPoints = true,
 }
 
+---@param run string?
+---@return table<integer, string>
 local function parseGearSlotPairs(run)
     local map = {}
     if type(run) ~= "string" or Core.IsSecretValue(run) or run == "" then
@@ -403,6 +445,8 @@ local function parseGearSlotPairs(run)
     return map
 end
 
+---@param map table<integer, string>
+---@return string?
 local function formatGearSlotPairs(map)
     local ordered = {}
     for _, slot in ipairs(RankDB.GEAR_SLOTS) do
@@ -416,6 +460,10 @@ local function formatGearSlotPairs(map)
     return table.concat(ordered, ",")
 end
 
+---@param primaryRun string?
+---@param secondaryRun string?
+---@param allowSecondarySlot table<integer, boolean>
+---@return string?
 local function mergeGearExtraRun(primaryRun, secondaryRun, allowSecondarySlot)
     local pMap = parseGearSlotPairs(primaryRun)
     local sMap = parseGearSlotPairs(secondaryRun)
@@ -431,6 +479,10 @@ local function mergeGearExtraRun(primaryRun, secondaryRun, allowSecondarySlot)
     return formatGearSlotPairs(merged)
 end
 
+---@param section string
+---@param destRow table?
+---@param legacyRow table?
+---@return table?
 local function mergeLegacyRow(section, destRow, legacyRow)
     if type(destRow) ~= "table" then
         return legacyRow
@@ -516,6 +568,10 @@ local validatedSelfProfileGUIDs = {}
 -- Player-<shardID>-... GUID prefixes (so filtering by GUID serverID would strand
 -- 80-95% of players on the same server). Merging all entries also heals any
 -- SavedVariables previously split between "DefaultRealm" and "Realm-<id>".
+---@param root table
+---@param section string
+---@param realmKey string
+---@return boolean
 local function migrateLegacyRealmSection(root, section, realmKey)
     local bucket = root[section]
     if type(bucket) ~= "table" then
@@ -549,6 +605,8 @@ local function migrateLegacyRealmSection(root, section, realmKey)
     return true
 end
 
+---@param root table?
+---@param realmKey string
 local function migrateLegacyDefaultRealm(root, realmKey)
     if type(root) ~= "table" or not realmKey:match("^Realm%-%d+$") then
         return
@@ -575,6 +633,8 @@ local function migrateLegacyDefaultRealm(root, realmKey)
         migrateLegacyRealmSection(root, "selfProfile", realmKey)
     end
 end
+---@param realm string?
+---@return table<string, TacoTipExtrasRankRecord>, string
 local function getDB(realm)
     local realmKey = getRealmKey(realm)
     local g = _G
@@ -599,21 +659,21 @@ local metaTouchedThisSession = {}
 local function safeClientMetaValues()
     local g = _G
     local region, regionName, iface, clientFamily, addonVersion
-    local getRegion = rawget(g, "GetCurrentRegion")
+    local getRegion = rawget(g, "GetCurrentRegion") --[[@as function?]]
     if type(getRegion) == "function" then
         local ok, r = pcall(getRegion)
         if ok and not Core.IsSecretValue(r) and type(r) == "number" then
             region = math.floor(r)
         end
     end
-    local getRegionName = rawget(g, "GetCurrentRegionName")
+    local getRegionName = rawget(g, "GetCurrentRegionName") --[[@as function?]]
     if type(getRegionName) == "function" then
         local ok, rn = pcall(getRegionName)
         if ok and not Core.IsSecretValue(rn) and type(rn) == "string" and rn ~= "" then
             regionName = rn
         end
     end
-    local getBuild = rawget(g, "GetBuildInfo")
+    local getBuild = rawget(g, "GetBuildInfo") --[[@as function?]]
     if type(getBuild) == "function" then
         local ok, _, _, _, buildIface = pcall(getBuild)
         if ok and not Core.IsSecretValue(buildIface) and type(buildIface) == "number" then
@@ -646,29 +706,53 @@ end
 ---@field level integer?
 ---@field faction string?
 ---@field guild string?
+---@field guildRank string?
+---@field race string?
+---@field sex integer?
 ---@field gs number
+---@field baseGs number?
 ---@field ilvl number
 ---@field peakGs number?
 ---@field peakIlvl number?
 ---@field potentialGs number?
+---@field potGs number?
 ---@field deltaGs number?
 ---@field completion number?
+---@field comp number?
+---@field ench string?
+---@field gems string?
 ---@field timestamp number
+---@field firstSeen number?
 ---@field spec string?
 ---@field specID integer?
+---@field inspSpecID integer?
 ---@field specName string?
+---@field talentPoints integer[]?
+---@field talentPoints2 integer[]?
+---@field activeGroup integer?
+---@field foreverTrees table[]?
 ---@field pvpRank integer?
 ---@field arena integer?
 ---@field arenaRating integer?
+---@field honorLevel integer?
+---@field honorKills integer?
+---@field dishonorableKills integer?
+---@field lastWeekStanding integer?
+---@field pvpFlagged integer?
 ---@field achievements integer?
+---@field source string?
 ---@field [string] any
 
 ---@class TacoTipExtrasGearSnapshot
 ---@field t number
 ---@field ids string
+---@field ench string?
+---@field gems string?
+---@field ils string?
 ---@field extras table?
 
 ---@param realm string?
+---@return table meta
 function RankDB.TouchRealmMeta(realm)
     local realmKey = getRealmKey(realm)
     local g = _G
@@ -680,7 +764,7 @@ function RankDB.TouchRealmMeta(realm)
         root.meta = {}
     end
     local meta = root.meta
-    local nowFn = rawget(g, "GetServerTime")
+    local nowFn = rawget(g, "GetServerTime") --[[@as function?]]
     local now = 0
     if type(nowFn) == "function" then
         local ok, t = pcall(nowFn)
@@ -704,7 +788,7 @@ function RankDB.TouchRealmMeta(realm)
             rMeta = {}
             meta.realms[realmKey] = rMeta
         end
-        local getRealm = rawget(g, "GetRealmName")
+        local getRealm = rawget(g, "GetRealmName") --[[@as function?]]
         if type(getRealm) == "function" and (type(realm) ~= "string" or realm == "") then
             local ok, rn = pcall(getRealm)
             if ok and not Core.IsSecretValue(rn) and type(rn) == "string" and rn ~= "" then
@@ -734,6 +818,9 @@ function RankDB.TouchRealmMeta(realm)
     return meta
 end
 
+---@param val any
+---@param maxLen integer?
+---@return string?
 local function sanitizeString(val, maxLen)
     if type(val) ~= "string" then return nil end
     if Core.IsSecretValue(val) then return nil end
@@ -755,6 +842,10 @@ local function sanitizeString(val, maxLen)
     return s
 end
 
+---@param val any
+---@param minVal number?
+---@param maxVal number?
+---@return number?
 local function sanitizeNumber(val, minVal, maxVal)
     if Core.IsSecretValue(val) then return nil end
     local n = tonumber(val)
@@ -787,6 +878,9 @@ end
 --
 -- The GUID is deliberately NOT sanitised this way: it is a key, it has to
 -- round-trip byte for byte, and it is never rendered.
+---@param val any
+---@param maxLen integer?
+---@return string?
 local function sanitizeDisplayString(val, maxLen)
     local s = sanitizeString(val, maxLen)
     if s == nil then
@@ -811,6 +905,8 @@ local function sanitizeDisplayString(val, maxLen)
     return s
 end
 
+---@param val any
+---@return string?
 local function sanitizeRatioString(val)
     local s = sanitizeString(val, 11)
     if not s then return nil end
@@ -821,6 +917,8 @@ end
 
 -- Validates a strict 3-entry non-negative integer triple, nil otherwise.
 -- Returns a NEW table so callers can't mutate the caller's list.
+---@param rawPoints any
+---@return integer[]?
 local function nonNegativeTriple(rawPoints)
     -- Secrecy tested before ANY index or comparison: a secret table raises
     -- on index, a secret number raises on comparison (same ordering as
@@ -854,6 +952,8 @@ end
 -- entries survive, in incoming (lib) order; an entry with an invalid index or
 -- point cell is dropped, never zero-invented. icon arrives as a numeric
 -- fileID from the inspector lib and is stored as its decimal string.
+---@param rawTrees any
+---@return table?
 local function sanitizeForeverTrees(rawTrees)
     if type(rawTrees) ~= "table" or Core.IsSecretValue(rawTrees) then
         return nil
@@ -869,7 +969,10 @@ local function sanitizeForeverTrees(rawTrees)
         end
         local entry = rawEntries[idx]
         if type(entry) == "table" and not Core.IsSecretValue(entry) then
+            ---@type integer?, integer?, integer?, integer?
             local eIndex, p1, p2, p3 = entry.index, entry.p1, entry.p2, entry.p3
+            ---@param v any
+            ---@return integer?
             local function plainPoints(v)
                 if type(v) ~= "number" or Core.IsSecretValue(v) then
                     return nil
@@ -979,6 +1082,9 @@ function RankDB.ValidateRecord(record)
     -- identity derive from them at render). Stored as floor'd non-negative
     -- numbers, 0 when unknown; legacy rows without them read tolerant and
     -- fall back to the class/specName strings.
+    ---@param value any
+    ---@param maxVal integer?
+    ---@return integer
     local function sanitizeID(value, maxVal)
         if Core.IsSecretValue(value) then
             return 0
@@ -1163,6 +1269,9 @@ function RankDB.ValidateRecord(record)
     }
 end
 
+---@param a TacoTipExtrasRankRecord
+---@param b TacoTipExtrasRankRecord
+---@return boolean
 local function recordsHaveSameRankingState(a, b)
     return a.name == b.name
         and a.faction == b.faction
@@ -1180,6 +1289,8 @@ local function recordsHaveSameRankingState(a, b)
         and a.source == nil
 end
 
+---@param existing TacoTipExtrasRankRecord
+---@param clean TacoTipExtrasRankRecord
 local function mergeEnrichmentOnExisting(existing, clean)
     if existing.race == nil and clean.race ~= nil then existing.race = clean.race end
     if existing.sex == nil and clean.sex ~= nil then existing.sex = clean.sex end
@@ -1509,6 +1620,9 @@ function RankDB.StoreRecord(record, realm)
     return true, "stored"
 end
 
+---@param a TacoTipExtrasRankRecord
+---@param b TacoTipExtrasRankRecord
+---@return boolean
 local function sortComparator(a, b)
     if a.gs ~= b.gs then
         return a.gs > b.gs
@@ -1528,6 +1642,7 @@ local function sortComparator(a, b)
     return aName < bName
 end
 
+---@param t table
 local function wipeList(t)
     local wipeFn = _G.wipe
     if type(wipeFn) == "function" then
@@ -1645,6 +1760,9 @@ function RankDB.BuildSortedIndices(realm)
     return indices, lookups
 end
 
+---@param list TacoTipExtrasRankRecord[]?
+---@param target TacoTipExtrasRankRecord
+---@return integer?
 local function binarySearchRank(list, target)
     if type(list) ~= "table" then
         return nil
@@ -1667,6 +1785,8 @@ local function binarySearchRank(list, target)
     return lo
 end
 
+---@param total integer?
+---@return integer
 local function lazyRebuildThreshold(total)
     local n = tonumber(total) or 0
     if n <= 5000 then
@@ -1677,12 +1797,14 @@ end
 
 local dirtyRebuildToken = {}
 
+---@param realmKey string
+---@param total integer
 local function scheduleIdleRebuild(realmKey, total)
     if dirtyRebuildScheduled[realmKey] then
         return
     end
-    local cTimer = rawget(_G, "C_Timer")
-    if type(cTimer) ~= "table" or type(cTimer.After) ~= "function" then
+    local cTimer = rawget(_G, "C_Timer") --[[@as table?]]
+    if not cTimer or type(cTimer) ~= "table" or type(cTimer.After) ~= "function" then
         return
     end
     local delay = (tonumber(total) or 0) > 10000 and 30.0 or 5.0
@@ -1697,14 +1819,14 @@ local function scheduleIdleRebuild(realmKey, total)
         if not dirtyFlags[realmKey] then
             return
         end
-        local inCombat = rawget(_G, "InCombatLockdown")
+        local inCombat = rawget(_G, "InCombatLockdown") --[[@as function?]]
         if type(inCombat) == "function" then
             local okC, combat = pcall(inCombat)
             if okC and combat == true then
                 return
             end
         end
-        local gt = rawget(_G, "GameTooltip")
+        local gt = rawget(_G, "GameTooltip") --[[@as GameTooltip?]]
         if type(gt) == "table" and type(gt.IsShown) == "function" then
             local okS, shown = pcall(gt.IsShown, gt)
             if okS and shown == true then
@@ -1939,6 +2061,9 @@ function RankDB.PruneStaleRecords(realm, maxAgeDays, maxCapacity)
         for guid in pairs(db) do
             evictGuids[#evictGuids + 1] = guid
         end
+        ---@param a string
+        ---@param b string
+        ---@return boolean
         table.sort(evictGuids, function(a, b)
             local ea, eb = db[a], db[b]
             local ta = (type(ea) == "table" and tonumber(ea.timestamp)) or 0
@@ -1977,6 +2102,8 @@ end
 -- Stage 4: bounded persisted gear
 -- ---------------------------------------------------------------------------
 
+---@param realm string?
+---@return table<string, TacoTipExtrasGearSnapshot>, string
 local function getGearDB(realm)
     local realmKey = getRealmKey(realm)
     local g = _G
@@ -2012,6 +2139,9 @@ end
 -- that never nears the cap never builds it at all.
 -- Build the gear heap from the live rows: one pairs() walk, at most once per
 -- session per realm plus once after each wholesale removal.
+---@param realmKey string
+---@param db table<string, TacoTipExtrasGearSnapshot>
+---@return TacoTipExtrasMinHeap
 local function ensureGearOldestHeap(realmKey, db)
     local heap = gearOldestHeap[realmKey]
     if heap then
@@ -2166,11 +2296,13 @@ local SELF_DERIVED_FIELDS = {
     { name = "armorPen",          kind = "rating" },
 }
 
+---@param t any
+---@return boolean
 local function selfProfileTableReadable(t)
     if type(t) ~= "table" or Core.IsSecretValue(t) then
         return false
     end
-    local canAccessTbl = rawget(_G, "canaccesstable")
+    local canAccessTbl = rawget(_G, "canaccesstable") --[[@as function?]]
     if type(canAccessTbl) == "function" then
         local ok, accessible = pcall(canAccessTbl, t)
         if not ok or accessible == false then
@@ -2184,6 +2316,8 @@ end
 -- reports type "string", and ==/arithmetic on a secret raises). Numeric
 -- strings normalise to their integer id, matching the scanner's
 -- GetStatistic id handling.
+---@param key any
+---@return integer?
 local function sanitizeSelfStatID(key)
     if Core.IsSecretValue(key) then
         return nil
@@ -2201,6 +2335,8 @@ end
 
 -- Rebuild the three self-profile parts scalar-by-scalar. Returns nil
 -- parts when nothing survives, so minimal profiles pay no empty tables.
+---@param profile any
+---@return table?, table?, table?
 local function rebuildSelfProfileFields(profile)
     local cleanStats, cleanNames, cleanDerived
     if type(profile) ~= "table" or not selfProfileTableReadable(profile) then
@@ -2285,6 +2421,8 @@ local function rebuildSelfProfileFields(profile)
     return cleanStats, cleanNames, cleanDerived
 end
 
+---@param realm string?
+---@return table, string
 local function getSelfProfileDB(realm)
     local realmKey = getRealmKey(realm)
     local g = _G
@@ -2339,7 +2477,7 @@ function RankDB.StoreSelfProfile(realmKey, guid, profile)
         return false, "empty"
     end
     local now = 0
-    local getServerTime = rawget(_G, "GetServerTime")
+    local getServerTime = rawget(_G, "GetServerTime") --[[@as function?]]
     if type(getServerTime) == "function" then
         local okNow, tNow = pcall(getServerTime)
         if okNow and not Core.IsSecretValue(tNow) and type(tNow) == "number" then
@@ -2401,6 +2539,8 @@ function RankDB.GetSelfProfile(realmKey, guid)
     return out
 end
 
+---@param slotMap table<integer, integer>
+---@return string
 local function rebuildGearRun(slotMap)
     local ordered = {}
     for _, slot in ipairs(RankDB.GEAR_SLOTS) do
@@ -2411,6 +2551,8 @@ local function rebuildGearRun(slotMap)
     return table.concat(ordered, ",")
 end
 
+---@param ids string
+---@return table<integer, integer>
 local function mapGearRun(ids)
     -- Canonical-run splitter only (stored ids, equal-t ordered lists): no
     -- validation, only splitting. Duplicate slots keep the FIRST, mirroring
@@ -2435,6 +2577,8 @@ end
 -- delivery never loses data; staleness is bounded by the age prune). A
 -- missing t stamps 0, which never overwrites an existing row but still files
 -- when nothing is stored yet.
+---@param raw any
+---@return string?
 local function sanitizeGearEnchants(raw)
     if type(raw) ~= "string" or raw == "" then return nil end
     local allowed = gearSlotAllowed()
@@ -2456,6 +2600,8 @@ local function sanitizeGearEnchants(raw)
     return table.concat(out, ",")
 end
 
+---@param raw any
+---@return string?
 local function sanitizeGearGems(raw)
     if type(raw) ~= "string" or raw == "" then return nil end
     local allowed = gearSlotAllowed()
@@ -2578,6 +2724,9 @@ function RankDB.StoreGear(guid, t, ids, realm, extras)
             return true, "filled"
         end
     end
+    ---@param extraStr string?
+    ---@param changedSlots table<integer, boolean>
+    ---@return string?
     local function stripChangedExtraSlots(extraStr, changedSlots)
         if type(extraStr) ~= "string" or extraStr == "" or next(changedSlots) == nil then
             return extraStr
@@ -2739,6 +2888,11 @@ end
 -- eviction down to the cap. The owner's own guid is exempt from COUNT
 -- eviction (it is re-persisted on every own scan) but never from the age
 -- prune -- a 60-day-absent local row is correctly dead. Returns removals.
+---@param realmKey string
+---@param gearRoot table
+---@param maxAgeDays number
+---@param cap integer
+---@return integer
 local function pruneGearRealm(realmKey, gearRoot, maxAgeDays, cap)
     local db = gearRoot[realmKey]
     if type(db) ~= "table" then
@@ -2766,6 +2920,9 @@ local function pruneGearRealm(realmKey, gearRoot, maxAgeDays, cap)
         for guid in pairs(db) do
             evictGuids[#evictGuids + 1] = guid
         end
+        ---@param a string
+        ---@param b string
+        ---@return boolean
         table.sort(evictGuids, function(a, b)
             local ra, rb = db[a], db[b]
             local ta = (type(ra) == "table" and tonumber(ra.t)) or 0
@@ -2796,6 +2953,10 @@ end
 -- arrives with MAX_CAPACITY / 2, halving gear to 7,500). Emptied realm keys
 -- are deleted, never orphaned. Returns total gear removals; the caller folds
 -- realm deletions into its own counter.
+---@param gearRoot table
+---@param maxAgeDays number?
+---@param maxCapacity integer?
+---@return integer
 local function pruneAllGear(gearRoot, maxAgeDays, maxCapacity)
     local ageDays = maxAgeDays or 60
     local gearCap = RankDB.GEAR_MAX_ENTRIES or 15000
@@ -2929,7 +3090,7 @@ function RankDB.PurgeDatabase(realm)
         db[k] = nil
         count = count + 1
     end
-    local root = rawget(_G, "TacoTipExtrasDB")
+    local root = rawget(_G, "TacoTipExtrasDB") --[[@as table?]]
     if type(root) == "table" and type(root.gear) == "table" and type(root.gear[realmKey]) == "table" then
         for k in pairs(root.gear[realmKey]) do
             root.gear[realmKey][k] = nil
@@ -2982,7 +3143,7 @@ end
 function RankDB.GetMemoryStats()
     local trackedRealms = 0
     local totalRows = 0
-    local root = rawget(_G, "TacoTipExtrasDB")
+    local root = rawget(_G, "TacoTipExtrasDB") --[[@as table?]]
     if type(root) == "table" and type(root.ranks) == "table" then
         for _, db in pairs(root.ranks) do
             if type(db) == "table" then

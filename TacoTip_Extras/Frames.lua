@@ -114,8 +114,13 @@ local lastHookFailure = nil
 ---
 --- Every skip and every failure is counted, so /ex debug can say what was
 --- not hooked instead of leaving it silent.
+---@param frame Frame?
+---@param scriptName string
+---@param handler function
+---@param label string?
+---@return boolean
 local function hookIfDeclared(frame, scriptName, handler, label)
-    if (type(frame) ~= "table" or type(frame.HasScript) ~= "function"
+    if (not frame or type(frame) ~= "table" or type(frame.HasScript) ~= "function"
         or type(frame.HookScript) ~= "function") then
         hookSkipped = hookSkipped + 1
         lastHookFailure = tostring(label or scriptName) .. ": frame cannot be hooked"
@@ -135,6 +140,9 @@ local function hookIfDeclared(frame, scriptName, handler, label)
     return true
 end
 
+---@param label string
+---@param fn function
+---@return function
 local function boundedCallback(label, fn)
     -- The bounded body is a vararg function on purpose: it forwards the
     -- callback's arguments to `fn` unchanged.
@@ -222,6 +230,8 @@ local CONTEXTS = {
     },
 }
 
+---@param value any
+---@return boolean
 local function isFiniteNumber(value)
     if Core and type(Core.IsSecretValue) == "function" and Core.IsSecretValue(value) then
         return false
@@ -232,10 +242,13 @@ local function isFiniteNumber(value)
         and value ~= -math.huge
 end
 
+---@param value any
+---@return boolean
 local function validOffset(value)
     return isFiniteNumber(value) and math.abs(value) <= POSITION_LIMIT
 end
 
+---@return table?
 local function equipmentSettings()
     local value = type(settings) == "table" and settings.equipmentDisplay or nil
     if type(value) == "table" then
@@ -244,6 +257,7 @@ local function equipmentSettings()
     return nil
 end
 
+---@return string
 local function currentMode()
     local equipment = equipmentSettings()
     local mode = equipment and equipment.mode
@@ -253,12 +267,15 @@ local function currentMode()
     return "Disabled"
 end
 
+---@return boolean
 local function featureRequested()
     return type(settings) == "table"
         and settings.enabled == true
         and currentMode() ~= "Disabled"
 end
 
+---@param frame table?
+---@return boolean
 local function frameVisible(frame)
     if type(frame) ~= "table" then
         return false
@@ -276,6 +293,7 @@ local function frameVisible(frame)
     return false
 end
 
+---@param context table
 local function cancelDrag(context)
     context.drag = nil
     if context.handle and type(context.handle.SetScript) == "function" then
@@ -283,6 +301,7 @@ local function cancelDrag(context)
     end
 end
 
+---@param context table
 local function cancelInspectExpiry(context)
     if context.key == "inspect" then
         context.expiryToken = nil
@@ -291,6 +310,8 @@ end
 
 local scheduleInspectExpiry
 
+---@param guid any
+---@return boolean
 local function validPlayerGUID(guid)
     -- Secret test first: `== ""` is a comparison on a secret string (raises), and
     -- the string.match fallback below would run a pattern match over a secret
@@ -312,6 +333,7 @@ local function validPlayerGUID(guid)
     return true
 end
 
+---@param unit string?
 ---@return string?
 local function validateUnit(unit)
     if type(unit) ~= "string"
@@ -337,6 +359,8 @@ local function validateUnit(unit)
     return guid
 end
 
+---@param context table
+---@return table?, table?, string?
 local function validHostIdentity(context)
     local host = _G[context.hostName]
     local model = _G[context.modelName]
@@ -357,6 +381,8 @@ local function validHostIdentity(context)
     return host, model, nil
 end
 
+---@param context table
+---@return boolean, string?
 local function boundContextIdentityValid(context)
     local host, model, reason = validHostIdentity(context)
     if not host or host ~= context.host or model ~= context.model then
@@ -371,8 +397,18 @@ local function boundContextIdentityValid(context)
     return true, nil
 end
 
+---@param text string
+---@param red number?
+---@param green number?
+---@param blue number?
+---@return string
 local function colorText(text, red, green, blue)
-    if type(text) ~= "string"
+    if type(text) ~= "string" then
+        return ""
+    end
+    if type(red) ~= "number"
+        or type(green) ~= "number"
+        or type(blue) ~= "number"
         or not isFiniteNumber(red)
         or not isFiniteNumber(green)
         or not isFiniteNumber(blue) then
@@ -381,13 +417,17 @@ local function colorText(text, red, green, blue)
     local r = math.floor(math.max(0, math.min(1, red)) * 255 + 0.5)
     local g = math.floor(math.max(0, math.min(1, green)) * 255 + 0.5)
     local b = math.floor(math.max(0, math.min(1, blue)) * 255 + 0.5)
-    return string.format("|cff%02x%02x%02x%s|r", r, g, b, text)
+    return string.format("|cff%02x%02x%02x%s|r", r, g, b, tostring(text))
 end
 
+---@param text string
+---@return string
 local function labelText(text)
     return colorText(text, BRAND_RED, BRAND_GREEN, BRAND_BLUE)
 end
 
+---@param value any
+---@return string?
 local function displayNumber(value)
     if not isFiniteNumber(value) then
         return nil
@@ -398,6 +438,8 @@ local function displayNumber(value)
     return string.format("%.2f", value)
 end
 
+---@param value any
+---@return string?
 local function signedNumber(value)
     local displayed = displayNumber(value)
     if not displayed then
@@ -409,14 +451,20 @@ local function signedNumber(value)
     return displayed
 end
 
+---@param red any
+---@param green any
+---@param blue any
+---@return boolean
 local function validColor(red, green, blue)
     return isFiniteNumber(red) and red >= 0 and red <= 1
         and isFiniteNumber(green) and green >= 0 and green <= 1
         and isFiniteNumber(blue) and blue >= 0 and blue <= 1
 end
 
+---@param unit string?
+---@return number, number, number
 local function classColor(unit)
-    if type(_G.UnitClass) == "function" and not Core.IsSecretValue(unit) then
+    if type(unit) == "string" and not Core.IsSecretValue(unit) and type(_G.UnitClass) == "function" then
         local ok, _, classToken = pcall(_G.UnitClass, unit)
         if ok and type(classToken) == "string" and not Core.IsSecretValue(classToken) then
             -- The CHAIN lives in Core (Core.GetClassColor), so this frame, the
@@ -433,7 +481,8 @@ local function classColor(unit)
                 local red, green, blue = core.GetClassColor(classToken, {
                     accept = validColor,
                 })
-                if validColor(red, green, blue) then
+                if type(red) == "number" and type(green) == "number" and type(blue) == "number"
+                    and validColor(red, green, blue) then
                     return red, green, blue
                 end
             end
@@ -442,6 +491,8 @@ local function classColor(unit)
     return NEUTRAL_RED, NEUTRAL_GREEN, NEUTRAL_BLUE
 end
 
+---@param value any
+---@return number, number, number
 local function currentScoreColor(value)
     local reader = Adapter.GetEquipmentScoreColor
     if type(reader) ~= "function" then
@@ -449,13 +500,17 @@ local function currentScoreColor(value)
     end
     if type(reader) == "function" then
         local ok, red, green, blue = pcall(reader, value)
-        if ok and validColor(red, green, blue) then
+        if ok and type(red) == "number" and type(green) == "number" and type(blue) == "number"
+            and validColor(red, green, blue) then
             return red, green, blue
         end
     end
     return NEUTRAL_RED, NEUTRAL_GREEN, NEUTRAL_BLUE
 end
 
+---@param metrics table?
+---@param name string
+---@return any, table?
 local function completeMetric(metrics, name)
     local metric = type(metrics) == "table" and metrics[name] or nil
     if type(metric) == "table" and metric.status == "complete" then
@@ -464,6 +519,13 @@ local function completeMetric(metrics, name)
     return nil, metric
 end
 
+---@param label string
+---@param value any
+---@param formatter (fun(v: any): string?)?
+---@param red number?
+---@param green number?
+---@param blue number?
+---@return string?
 local function metricRow(label, value, formatter, red, green, blue)
     local text = formatter and formatter(value) or displayNumber(value)
     if not text then
@@ -472,6 +534,8 @@ local function metricRow(label, value, formatter, red, green, blue)
     return labelText(label .. ":") .. " " .. colorText(text, red, green, blue)
 end
 
+---@param value table?
+---@return string?
 local function completionRow(value)
     if type(value) ~= "table" then
         return nil
@@ -516,6 +580,8 @@ local function completionRow(value)
     return labelText(L["COMPLETION"] .. ":") .. " " .. colorText(text, red, green, blue)
 end
 
+---@param metrics table?
+---@return boolean
 local function enhancementSuppressed(metrics)
     for _, name in ipairs({ "potentialGS", "delta", "completion" }) do
         local metric = type(metrics) == "table" and metrics[name] or nil
@@ -526,6 +592,10 @@ local function enhancementSuppressed(metrics)
     return true
 end
 
+---@param mode string
+---@param result table?
+---@param unit string?
+---@return string[]
 local function makeRows(mode, result, unit)
     local rows = {}
     local metrics = type(result) == "table" and result.metrics or nil
@@ -638,6 +708,7 @@ local function makeRows(mode, result, unit)
     return rows
 end
 
+---@param region Region?
 local function hideRegion(region)
     if type(region) == "table" and type(region.Hide) == "function" then
         pcall(region.Hide, region)
@@ -651,6 +722,7 @@ local function showRegion(region)
 
 end
 
+---@param context table
 local function hideRows(context)
     for _, row in ipairs(context.rows or {}) do
         if type(row.SetText) == "function" then
@@ -661,6 +733,8 @@ local function hideRows(context)
     context.rowCount = 0
 end
 
+---@param context table
+---@param visible boolean?
 local function setOutlineVisible(context, visible)
     for _, texture in ipairs(context.outline or {}) do
         if visible then
@@ -671,6 +745,8 @@ local function setOutlineVisible(context, visible)
     end
 end
 
+---@param context table
+---@return number, number
 local function positionValue(context)
     local equipment = equipmentSettings()
     local saved = equipment and equipment[context.positionKey]
@@ -680,19 +756,25 @@ local function positionValue(context)
     return context.defaultX, context.defaultY
 end
 
+---@param frame Region?
+---@return number?, number?, number?, number?
 local function readRect(frame)
-    if type(frame) ~= "table" or type(frame.GetRect) ~= "function" then
+    if not frame or type(frame) ~= "table" or type(frame.GetRect) ~= "function" then
         return nil
     end
     local ok, left, bottom, width, height = pcall(frame.GetRect, frame)
-    if not ok or not isFiniteNumber(left) or not isFiniteNumber(bottom)
-        or not isFiniteNumber(width) or (width or 0) <= 0
-        or not isFiniteNumber(height) or (height or 0) <= 0 then
+    if not ok or type(left) ~= "number" or not isFiniteNumber(left)
+        or type(bottom) ~= "number" or not isFiniteNumber(bottom)
+        or type(width) ~= "number" or not width or not isFiniteNumber(width) or width <= 0
+        or type(height) ~= "number" or not height or not isFiniteNumber(height) or height <= 0 then
         return nil
     end
     return left, bottom, width, height
 end
 
+---@param frame Region?
+---@param method string
+---@return number?
 local function frameEdge(frame, method)
     local reader = type(frame) == "table" and frame[method] or nil
     if type(reader) ~= "function" then
@@ -705,6 +787,8 @@ local function frameEdge(frame, method)
     return nil
 end
 
+---@param context table
+---@return { left: number, right: number, bottom: number, top: number }
 local function safeBounds(context)
     local fallback = context.fallbackBounds
     local bounds = {
@@ -714,7 +798,7 @@ local function safeBounds(context)
         top = fallback.top,
     }
     local hostLeft, hostBottom = readRect(context.host)
-    if not hostLeft then
+    if not hostLeft or not hostBottom then
         return bounds
     end
 
@@ -758,6 +842,10 @@ local function safeBounds(context)
     return bounds
 end
 
+---@param context table
+---@param x number
+---@param y number
+---@return number, number
 local function clampPosition(context, x, y)
     local bounds = safeBounds(context)
     local width = context.width or MINIMUM_WIDTH
@@ -780,6 +868,10 @@ local function clampPosition(context, x, y)
     return x, y
 end
 
+---@param context table
+---@param x number
+---@param y number
+---@return boolean
 local function applyPosition(context, x, y)
     if not context.block then
         return false
@@ -792,6 +884,9 @@ local function applyPosition(context, x, y)
     return true
 end
 
+---@param context table
+---@param rows string[]
+---@return number, number
 local function measureRows(context, rows)
     local width = MINIMUM_WIDTH
     for index, text in ipairs(rows) do
@@ -816,6 +911,9 @@ local function measureRows(context, rows)
     return width, math.max(ROW_SPACING, #rows * ROW_SPACING)
 end
 
+---@param context table
+---@param rows string[]
+---@return boolean
 local function setRows(context, rows)
     hideRows(context)
     if #rows == 0 then
@@ -836,12 +934,16 @@ local function setRows(context, rows)
     return true
 end
 
+---@param context table
+---@param text string
+---@return boolean
 local function setStateRow(context, text)
     return setRows(context, {
         colorText(text, MUTED_RED, MUTED_GREEN, MUTED_BLUE),
     })
 end
 
+---@param context table
 local function setInteractiveState(context)
     local equipment = equipmentSettings()
     local unlocked = equipment and equipment.locked == false
@@ -860,6 +962,8 @@ local function setInteractiveState(context)
     setOutlineVisible(context, active)
 end
 
+---@param context table
+---@return boolean
 local function equipmentContextActive(context)
     if type(Adapter.IsEquipmentContextActive) == "function" then
         local ok, active = pcall(Adapter.IsEquipmentContextActive, context.key)
@@ -872,6 +976,8 @@ local function equipmentContextActive(context)
     return false
 end
 
+---@param context table
+---@return boolean
 local function acquireEquipmentContext(context)
     -- The Forever character window belongs to TacoTip (see the helper above).
     -- Refuse the lease even if a caller reaches this function a different way;
@@ -892,6 +998,8 @@ local function acquireEquipmentContext(context)
     return equipmentContextActive(context)
 end
 
+---@param context table
+---@param reason string?
 local function releaseEquipmentContext(context, reason)
     if type(Adapter.ReleaseEquipmentContext) == "function" then
         pcall(Adapter.ReleaseEquipmentContext, context.key, reason)
@@ -902,6 +1010,10 @@ local function releaseEquipmentContext(context, reason)
     end
 end
 
+---@param context table
+---@param reason string?
+---@param preserveIdentity boolean?
+---@param retainLeaseRequest boolean?
 local function hideContext(context, reason, preserveIdentity, retainLeaseRequest)
     cancelDrag(context)
     cancelInspectExpiry(context)
@@ -929,6 +1041,9 @@ local function hideContext(context, reason, preserveIdentity, retainLeaseRequest
     end
 end
 
+---@param context table
+---@param fallback string?
+---@return string
 local function equipmentFailureReason(context, fallback)
     local reader = Adapter.GetEquipmentSurfaceReason
     if type(reader) == "function" then
@@ -940,6 +1055,9 @@ local function equipmentFailureReason(context, fallback)
     return fallback or "equipment-compatibility-unsupported"
 end
 
+---@param context table
+---@param fallback string?
+---@return boolean
 local function hideForEquipmentFailure(context, fallback)
     local reason = equipmentFailureReason(context, fallback)
     local deferred = reason == context.key .. "-combat-deferred"
@@ -958,6 +1076,9 @@ local function showContextBlock(context)
     setInteractiveState(context)
 end
 
+---@param context table
+---@param result table?
+---@param unit string?
 local function renderComplete(context, result, unit)
     local rows = makeRows(currentMode(), result, unit)
     if #rows == 0 then
@@ -970,6 +1091,8 @@ local function renderComplete(context, result, unit)
     showContextBlock(context)
 end
 
+---@param context table
+---@param state string?
 local function renderState(context, state)
     cancelInspectExpiry(context)
     if state == "pending" or state == "idle" then
@@ -985,6 +1108,8 @@ local function renderState(context, state)
     end
 end
 
+---@param state table?
+---@return boolean
 local function renderLocal(state)
     local context = CONTEXTS.character
     if characterUsesTacoTipForeverDisplay() then
@@ -1039,6 +1164,8 @@ local function inspectUnit()
     return unit, validateUnit(unit)
 end
 
+---@param context table
+---@return boolean
 local function inspectPaperDollActive(context)
     if not frameVisible(context.host) then
         return false
@@ -1054,6 +1181,9 @@ local function inspectPaperDollActive(context)
     return selected == nil or selected == 1
 end
 
+---@param context table
+---@param snapshot table?
+---@return boolean
 local function remoteSnapshotAllowed(context, snapshot)
     if type(snapshot) ~= "table" then
         return false
@@ -1078,6 +1208,9 @@ end
 
 local renderRemote
 
+---@param context table
+---@param snapshot table?
+---@return boolean
 local function keepVisibleCompletedSnapshot(context, snapshot)
     return context.state == "complete"
         and type(snapshot) == "table"
@@ -1087,6 +1220,8 @@ local function keepVisibleCompletedSnapshot(context, snapshot)
         and snapshot.revisionID == context.revisionID
 end
 
+---@param snapshot table?
+---@return boolean
 renderRemote = function(snapshot)
     local context = CONTEXTS.inspect
     if not context then
@@ -1232,6 +1367,9 @@ local function onCharacterShow()
     end
 end
 
+---@param expectNewGeneration boolean?
+---@param acceptedSnapshot table?
+---@return boolean
 local function bindInspectUnit(expectNewGeneration, acceptedSnapshot)
     local context = CONTEXTS.inspect
     local identityValid, identityReason = boundContextIdentityValid(context)
@@ -1339,6 +1477,7 @@ local function onInspectShow()
     end
 end
 
+---@param context table
 local function createOutline(context)
     if type(context.block.CreateTexture) ~= "function" then
         return
@@ -1370,6 +1509,8 @@ local function createOutline(context)
     end
 end
 
+---@param context table
+---@return number?, number?
 local function cursorInParentUnits(context)
     if type(_G.GetCursorPosition) ~= "function" then
         return nil, nil
@@ -1566,18 +1707,25 @@ local function bindCharacter()
     return true
 end
 
+---@param target table?
+---@param method string
+---@param callback function
+---@param key string?
+---@return boolean
 local function safeSecureHook(target, method, callback, key)
-    if secureHooks[key] or type(_G.hooksecurefunc) ~= "function" then
-        return secureHooks[key] == true
+    local hookKey = key or method
+    local hookFn = _G.hooksecurefunc --[[@as function?]]
+    if secureHooks[hookKey] or type(hookFn) ~= "function" then
+        return secureHooks[hookKey] == true
     end
     local ok
     if type(target) == "table" then
-        ok = pcall(_G.hooksecurefunc, target, method, callback)
+        ok = pcall(hookFn, target, method, callback)
     else
-        ok = pcall(_G.hooksecurefunc, method, callback)
+        ok = pcall(hookFn, method, callback)
     end
     if ok then
-        secureHooks[key] = true
+        secureHooks[hookKey] = true
     end
     return ok
 end
@@ -1646,7 +1794,7 @@ local function bindInspect()
     safeSecureHook(nil, "InspectFrame_UnitChanged", boundedCallback("InspectFrame_UnitChanged", function()
         bindInspectUnit(true)
     end), "InspectFrame_UnitChanged")
-    local unitChangedFn = rawget(context.inspectFrame, "UnitChanged")
+    local unitChangedFn = rawget(context.inspectFrame, "UnitChanged") --[[@as function?]]
     if type(unitChangedFn) == "function" then
         safeSecureHook(context.inspectFrame, "UnitChanged", boundedCallback("InspectFrame.UnitChanged", function()
             bindInspectUnit(true)
@@ -1667,10 +1815,13 @@ local function bindInspect()
     return true
 end
 
+---@param state table?
 local function localPublished(state)
     renderLocal(state)
 end
 
+---@param guid string
+---@param snapshot table?
 local function remotePublished(guid, snapshot)
     local context = CONTEXTS.inspect
     if not context.bound then
@@ -1708,6 +1859,8 @@ local function reapplyPositions()
     end
 end
 
+---@param _ Frame
+---@param event string
 local function onEvent(_, event, ...)
     if event == "ADDON_LOADED" then
         local loaded = ...
@@ -1729,6 +1882,7 @@ local function onEvent(_, event, ...)
 end
 
 ---@param runtimeSettings table?
+---@return boolean
 function Frames.Initialize(runtimeSettings)
     if type(runtimeSettings) ~= "table" then
         return false
@@ -1774,6 +1928,7 @@ function Frames.Initialize(runtimeSettings)
     return true
 end
 
+---@return boolean
 function Frames.ApplySettings()
     if not initialized then
         return false
@@ -1814,6 +1969,7 @@ function Frames.ApplySettings()
     return true
 end
 
+---@return boolean
 function Frames.ResetPositions()
     local equipment = equipmentSettings()
     if not equipment then
@@ -1833,6 +1989,7 @@ function Frames.ResetPositions()
 end
 
 ---@param contextKey string?
+---@return boolean
 function Frames.HandleCompatibilityChanged(contextKey)
     local context = contextKey and CONTEXTS[contextKey] or nil
     if not context then

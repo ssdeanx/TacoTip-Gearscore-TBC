@@ -539,12 +539,14 @@ local SCRIPT_FONTS = {
     },
 }
 
+---@param list table[]
+---@param displayLocale string?
+---@return table[]
 local function ttFilterFontList(list, displayLocale)
     if (type(list) ~= "table") then return list end
-    local locale = displayLocale
-    if (type(locale) ~= "string") then
-        locale = (type(GetLocale) == "function") and GetLocale() or "enUS"
-    end
+    ---@type string
+    local locale = (type(displayLocale) == "string" and displayLocale)
+        or ((type(GetLocale) == "function") and GetLocale() or "enUS")
     local isCJK = (locale == "zhCN" or locale == "zhTW")
     local scriptFonts = SCRIPT_FONTS[locale]
     local out = {}
@@ -633,6 +635,9 @@ local FACE_SCRIPT_COVERAGE = {
 
 -- Masks are 1/2/4, so a bit test is one division. No bit library: the classic
 -- clients this ships to have no `bit` namespace.
+---@param mask integer
+---@param flag integer
+---@return boolean
 local function hasScript(mask, flag)
     return (mask % (flag * 2)) >= flag
 end
@@ -661,6 +666,8 @@ end
 
 local normalizedFacePaths = {}
 
+---@param text any
+---@return integer
 local function detectScripts(text)
     if (isSecretValue(text) or type(text) ~= "string" or text == "") then return 0 end
     if (not string.find(text, "[\128-\255]")) then return 0 end
