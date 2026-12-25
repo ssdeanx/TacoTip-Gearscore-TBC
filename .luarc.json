@@ -225,7 +225,9 @@
         "midX",
         "Core",
         "rankDB",
-        "isSecretValue"
+        "isSecretValue",
+        "gemIDs",
+        "permanentEnchantID"
     ],
     "Lua.runtime.builtin": {
         "basic": "disable",

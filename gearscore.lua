@@ -13,7 +13,7 @@ assert(LibStub, "TacoTip requires LibStub")
 assert(LibStub:GetLibrary("LibForeverInspector", true), "TacoTip requires LibForeverInspector")
 assert(LibStub:GetLibrary("LibDetours-1.0", true), "TacoTip requires LibDetours-1.0")
 
-local CI = LibStub("LibForeverInspector")
+local CI = LibStub("LibForeverInspector") ---@type LibForeverInspector
 local TT = _G[addOnName]
 local L = _G.TACOTIP_LOCALE
 
@@ -103,6 +103,8 @@ do
     end
 end
 
+---@param guid any
+---@return boolean
 local function fallbackGUIDIsPlayer(guid)
     return type(guid) == "string" and string.find(guid, "Player-", 1, true) == 1
 end
@@ -126,6 +128,7 @@ local GUIDIsPlayer = (_G.C_PlayerInfo and _G.C_PlayerInfo.GUIDIsPlayer) or fallb
 local rawRequestLoadItemDataByID = _G.C_Item and _G.C_Item.RequestLoadItemDataByID
 local ITEM_REQUEST_COOLDOWN = 2.0
 local ITEM_REQUEST_MAX_CACHE = 256
+---@param itemID integer?
 local function RequestLoadItemDataByID(itemID)
     if (type(itemID) ~= "number" or isSecretValue(itemID)) then
         return
@@ -160,8 +163,17 @@ local function RequestLoadItemDataByID(itemID)
 end
 local floor = math.floor
 
+---@class TacoTipGearScore
+---@field _itemRequestTime table<number, number>
+---@field BRACKET_SIZE number
+---@field MAX_SCORE number
+---@field GetQuality fun(self: TacoTipGearScore, ItemScore: number?): number, number, number, string?
+---@field GetScore fun(self: TacoTipGearScore, Name: string?, Unit?: string|boolean): number, number, number?, boolean?, number?, number?
+---@field GetItemScoreFromInfo fun(self: TacoTipGearScore, info: table?): number, number, number, number, number, (string|number)?
+---@field GetItemScore fun(self: TacoTipGearScore, ItemLink: string?): number, number, number, number, number, (string|number)?
+---@field GetItemHunterScore fun(self: TacoTipGearScore, ItemLink: string?, info?: table): number, number, number, number, number, (string|number)?
 _G.TT_GS = {}
-local TT_GS = _G.TT_GS
+local TT_GS = _G.TT_GS ---@type TacoTipGearScore
 TT_GS._itemRequestTime = TT_GS._itemRequestTime or {}
 
 -- Quality bracket per client family.
@@ -262,6 +274,7 @@ local function GetItemInfo(itemLink)
     if (type(itemLink) == "nil" or isSecretValue(itemLink) or not itemLink) then return nil end
     local fn = (_G.C_Item and _G.C_Item.GetItemInfo) or _G.GetItemInfo
     if (type(fn) ~= "function") then return nil end
+    ---@type boolean, string?, string?, integer?, integer?, integer?, (string|integer)?, (string|integer)?, integer?, string?, (integer|string)?, integer?, integer?, integer?, integer?, integer?, integer?, boolean?, string?
     local ok, r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15, r16, r17, r18 =
         pcall(fn, itemLink)
     if (not ok) then return nil end
@@ -365,6 +378,12 @@ local ITEM_BAND_SCALE = 11.25
 -- prefer TT_GS:GetItemScoreFromInfo so one hover performs exactly one
 -- GetItemInfo call instead of one per scoring consumer.
 -- @param info result of GetItemInfo(itemLink) (may be nil while uncached)
+---@param itemLinkOut string?
+---@param ItemRarity integer?
+---@param ItemLevel number?
+---@param ItemEquipLoc string?
+---@param itemLinkFallback string?
+---@return number, number, number, number, number, (string|number)
 local function scoreFromItemValues(itemLinkOut, ItemRarity, ItemLevel, ItemEquipLoc, itemLinkFallback)
     if (isSecretValue(itemLinkOut) or isSecretValue(itemLinkFallback) or isSecretValue(ItemRarity) or isSecretValue(ItemLevel) or isSecretValue(ItemEquipLoc)) then
         return 0, 0, 0.1, 0.1, 0.1, 0
@@ -432,6 +451,9 @@ end
 -- GetItemInfo call instead of one per scoring consumer.
 -- @param info result of GetItemInfo(itemLink) (may be nil while uncached)
 -- @return number gearScore, number itemLevel, number r, number g, number b, string|nil equipLoc
+---@param info table?
+---@param itemLinkFallback string?
+---@return number, number, number, number, number, (string|number)
 local function scoreFromItemInfo(info, itemLinkFallback)
     if (not info or type(info) ~= "table") then
         if (itemLinkFallback and not isSecretValue(itemLinkFallback) and RequestLoadItemDataByID) then
@@ -493,6 +515,8 @@ function TT_GS:GetItemHunterScore(ItemLink, info)
     return GearScore, ItemLevel, Red, Green, Blue, ItemEquipLoc
 end
 
+---@param tbl table?
+---@param id integer?
 local function itemcacheCB(tbl, id)
     if (not tbl or not tbl.items or tbl.completed) then
         return
@@ -516,12 +540,16 @@ local function itemcacheCB(tbl, id)
 end
 
 
+---@param cb_table table
+---@param item table?
+---@param itemID integer?
+---@param useCallback boolean?
 local function queueItemLoad(cb_table, item, itemID, useCallback)
     if (type(itemID) == "nil" or isSecretValue(itemID) or not itemID) then
         return
     end
     if (useCallback) then
-        if (type(item) ~= "table" or type(item.ContinueOnItemLoad) ~= "function") then
+        if (not item or type(item) ~= "table" or type(item.ContinueOnItemLoad) ~= "function") then
             return
         end
         -- Dedupe on insert: identical item ids (e.g. two identical rings or main/off-hand

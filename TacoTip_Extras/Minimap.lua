@@ -142,7 +142,9 @@ local function onDragStop(self)
     self:SetScript("OnUpdate", nil)
 end
 
-local function onClick(_, mouseButton)
+---@return boolean?
+local function onClick(...)
+    local mouseButton = select(2, ...)
     -- Left opens the leaderboard, right opens settings. Both are guarded: either
     -- module can be absent if its file failed to load, and a click must never
     -- raise just because the other half of the addon is missing.
@@ -254,6 +256,8 @@ local function createButton()
     return button
 end
 
+---@param runtimeSettings table?
+---@return boolean
 function MinimapButton.Initialize(runtimeSettings)
     if type(runtimeSettings) ~= "table" then
         return false
@@ -271,6 +275,7 @@ function MinimapButton.Initialize(runtimeSettings)
     return true
 end
 
+---@return boolean
 function MinimapButton.ApplySettings()
     if not initialized or not button then
         return false
@@ -289,6 +294,7 @@ function MinimapButton.ApplySettings()
     return shown
 end
 
+---@return boolean
 function MinimapButton.RefreshPosition()
     local config = minimapSettings()
     if not button or not config or type(_G.Minimap) ~= "table" then

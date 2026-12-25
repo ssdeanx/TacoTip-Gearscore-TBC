@@ -23,7 +23,7 @@ end
 
 -- Re-derived rather than handed over: these are stable client globals or a
 -- library lookup that is already loaded by the time this file runs.
-local CI = LibStub and LibStub("LibForeverInspector", true) or nil
+local CI = LibStub and LibStub("LibForeverInspector", true) or nil ---@type LibForeverInspector?
 local isForever = (CI and CI.IsForever and CI:IsForever()) and true or false
 local addOnVersion = TT.addOnVersion
 local UnitClass = _G.UnitClass
@@ -79,18 +79,27 @@ local DIAG_ZERO_RENDER_WARN_SECONDS = 120
 -- is never parsed with this build's assumptions.
 local DIAG_FORMAT_VERSION = 4
 
+---@param value any
+---@return string
 local function diagValue(value)
     if (value == nil) then return "unknown" end
     return tostring(value)
 end
 
+---@param id string
+---@param title string
+---@return TacoTipDiagSection
 local function diagSection(id, title)
     return { id = tostring(id), title = tostring(title), rows = {}, notes = {} }
 end
 
+---@param section TacoTipDiagSection?
+---@param label string
+---@param value any
+---@param status string?
 local function diagRow(section, label, value, status)
     if (not section or type(section.rows) ~= "table") then return end
-    if (not DIAG_STATUS[status]) then status = "info" end
+    if (not status or not DIAG_STATUS[status]) then status = "info" end
     section.rows[#section.rows + 1] = {
         label = tostring(label),
         value = diagValue(value),
@@ -98,6 +107,7 @@ local function diagRow(section, label, value, status)
     }
 end
 
+---@return number, string
 local function diagUptime()
     local now = (type(GetTime) == "function") and GetTime() or 0
     local started = tonumber(rawget(TT, "loadTime")) or 0
@@ -112,6 +122,9 @@ local function diagUptime()
     return elapsed, string.format("%ds", seconds)
 end
 
+---@param count number?
+---@param total number?
+---@return string?
 local function diagRate(count, total)
     count = tonumber(count) or 0
     total = tonumber(total) or 0
@@ -121,6 +134,8 @@ end
 
 -- The only map-derived list in the report. Never render from pairs(): sort by
 -- count descending, then key ascending, so two reports of the same state match.
+---@param teardownBy table<string, number>?
+---@return { reason: string, count: number }[]
 local function diagSortTeardowns(teardownBy)
     local list = {}
     if (type(teardownBy) ~= "table") then return list end
@@ -134,6 +149,8 @@ local function diagSortTeardowns(teardownBy)
     return list
 end
 
+---@param teardownBy table<string, number>?
+---@return string
 local function diagTeardownText(teardownBy)
     local list = diagSortTeardowns(teardownBy)
     if (#list == 0) then return "none" end
@@ -144,6 +161,7 @@ local function diagTeardownText(teardownBy)
     return table.concat(parts, ", ")
 end
 
+---@return TacoTipDiagSection
 local function collectEnvironmentSection()
     local s = diagSection("environment", "environment")
     local elapsed, uptimeText = diagUptime()
@@ -172,8 +190,11 @@ local function collectEnvironmentSection()
     return s
 end
 
+---@return { severity: string, text: string }[]
 local function collectProblems()
     local problems = {}
+    ---@param severity string
+    ---@param text any
     local function add(severity, text)
         problems[#problems + 1] = { severity = severity, text = tostring(text) }
     end
@@ -185,7 +206,7 @@ local function collectProblems()
     if (not CI) then
         add("error", "LibForeverInspector is not available")
     else
-        local projectId = rawget(_G, "WOW_PROJECT_ID")
+        local projectId = rawget(_G, "WOW_PROJECT_ID") --[[@as integer?]]
         local iv = CI.interfaceVersion or 0
         if (CI.IsRetail and CI:IsRetail() and CI.IsForever and CI:IsForever()) then
             add("error", "client detected as BOTH Retail and WoW Forever (interface "
@@ -315,9 +336,9 @@ local function collectProblems()
     if (type(GameTooltip) == "table") then
         local okShow, ttShown = pcall(function() return GameTooltip.IsShown and GameTooltip:IsShown() == true end)
         ttShown = okShow and ttShown or false
-        local p3 = rawget(GameTooltip, "TacoTipPortrait3D")
+        local p3 = rawget(GameTooltip, "TacoTipPortrait3D") --[[@as table?]]
         if (type(p3) ~= "table") then p3 = nil end
-        local p2 = rawget(GameTooltip, "TacoTipPortrait")
+        local p2 = rawget(GameTooltip, "TacoTipPortrait") --[[@as Texture?]]
         if (type(p2) ~= "table") then p2 = nil end
         local p3Shown = (p3 and p3.IsShown and pcall(p3.IsShown, p3) and p3:IsShown() == true) or false
         local p2Shown = (p2 and p2.IsShown and pcall(p2.IsShown, p2) and p2:IsShown() == true) or false
@@ -443,7 +464,7 @@ local function collectActiveUnitSection()
         local cleanN = (type(rawN) == "string" and not isSecretValue(rawN)) and rawN or nil
         if (cleanN and cleanN ~= "") then
             name = cleanN
-            local regFn = rawget(_G, "RegionalUniqueNamesEnabled")
+            local regFn = rawget(_G, "RegionalUniqueNamesEnabled") --[[@as function?]]
             if (type(regFn) == "function") then
                 local okReg, regEnabled = pcall(regFn)
                 local cleanSurname = (type(rawSurname) == "string" and not isSecretValue(rawSurname)) and rawSurname or nil
@@ -829,9 +850,9 @@ local function collectTooltipSection()
     if (type(GameTooltip) == "table") then
         local okShown, ttShown = pcall(function() return GameTooltip.IsShown and GameTooltip:IsShown() == true end)
         ttShown = okShown and ttShown or false
-        local p3 = rawget(GameTooltip, "TacoTipPortrait3D")
+        local p3 = rawget(GameTooltip, "TacoTipPortrait3D") --[[@as table?]]
         if (type(p3) ~= "table") then p3 = nil end
-        local p2 = rawget(GameTooltip, "TacoTipPortrait")
+        local p2 = rawget(GameTooltip, "TacoTipPortrait") --[[@as Texture?]]
         if (type(p2) ~= "table") then p2 = nil end
         local p3Shown = (p3 and p3.IsShown and pcall(p3.IsShown, p3) and p3:IsShown() == true) or false
         local p2Shown = (p2 and p2.IsShown and pcall(p2.IsShown, p2) and p2:IsShown() == true) or false
@@ -845,7 +866,7 @@ local function collectTooltipSection()
                 p3Alpha = "<secret>"
             end
         end
-        local gState = rawget(GameTooltip, "_tacoTipState")
+        local gState = rawget(GameTooltip, "_tacoTipState") --[[@as tacoTipTooltipState?]]
         local desync = ((p3Shown or p2Shown) and not ttShown) or (p3Shown and p2Shown)
         diagRow(s, "portrait live state", string.format(
                 "ttShown=%s | 3d=%s(shown=%s, alpha=%s, key=%s, retries=%s, side=%s, pts=%s) | 2d=%s(shown=%s) | state(cur=%s, owner=%s, anchored=%s)",
@@ -1136,6 +1157,7 @@ end
 -- persisted: writing a counter into TacoTipConfig would change a shipped
 -- saved-variable shape for a cosmetic field.
 local diagSessionId = nil
+---@return string
 local function diagEnsureSessionId()
     if (diagSessionId) then return diagSessionId end
     local now = (type(GetServerTime) == "function") and GetServerTime() or 0
@@ -1146,6 +1168,8 @@ local function diagEnsureSessionId()
     return diagSessionId
 end
 
+---@param value any
+---@return string?
 local function diagPlainString(value)
     if (isSecretValue(value) or type(value) ~= "string" or value == "") then
         return nil
@@ -1153,6 +1177,7 @@ local function diagPlainString(value)
     return value
 end
 
+---@return TacoTipDiagSection
 local function collectSessionSection()
     local s = diagSection("session", "session & identity")
     diagRow(s, "session id", diagEnsureSessionId(), "info")
@@ -1165,7 +1190,7 @@ local function collectSessionSection()
         name = diagPlainString(TT.GetFullUnitName("player"))
     end
     local isRegional = false
-    local regFn = rawget(_G, "RegionalUniqueNamesEnabled")
+    local regFn = rawget(_G, "RegionalUniqueNamesEnabled") --[[@as function?]]
     if (type(regFn) == "function") then
         local okReg, regVal = pcall(regFn)
         isRegional = okReg and regVal == true
@@ -1238,6 +1263,8 @@ local DIAG_CAPABILITIES = {
     "debugprofilestop",
 }
 
+---@param path string
+---@return any
 local function diagResolvePath(path)
     local node = _G
     for part in string.gmatch(path, "[^%.]+") do
@@ -1258,6 +1285,7 @@ local DIAG_CAPABILITY_ALTERNATIVES = {
     { "C_Item.GetItemStats", "GetItemStats" },
 }
 
+---@return TacoTipDiagSection
 local function collectCapabilitySection()
     local s = diagSection("capabilities", "client capabilities")
     local folded = {}
@@ -1300,6 +1328,8 @@ local function collectCapabilitySection()
     return s
 end
 
+---@param addon string
+---@return string
 local function diagAddonVersion(addon)
     local fn = (_G.C_AddOns and type(_G.C_AddOns.GetAddOnMetadata) == "function")
         and _G.C_AddOns.GetAddOnMetadata or _G.GetAddOnMetadata
@@ -1308,6 +1338,8 @@ local function diagAddonVersion(addon)
     return (ok and diagPlainString(v)) or "?"
 end
 
+---@param addon string
+---@return boolean?
 local function diagAddonLoaded(addon)
     local fn = (_G.C_AddOns and type(_G.C_AddOns.IsAddOnLoaded) == "function")
         and _G.C_AddOns.IsAddOnLoaded or _G.IsAddOnLoaded
@@ -1317,6 +1349,7 @@ local function diagAddonLoaded(addon)
     return loaded == true
 end
 
+---@return TacoTipDiagSection
 local function collectIntegrationSection()
     local s = diagSection("integrations", "integrations & libraries")
     local role = "absent"
@@ -1345,6 +1378,7 @@ local function collectIntegrationSection()
     diagRow(s, "BBF suppression", tostring((TT.ev or {}).bbfTooltipsSuppressed or "not triggered"), "info")
 
     local libs = {}
+    ---@param name string
     local function addLib(name)
         local present = false
         if (type(LibStub) == "table" and type(LibStub.GetLibrary) == "function") then
@@ -1397,6 +1431,8 @@ local CONFIG_BEHAVIOR_KEYS = {
     "show_class_icon", "show_item_level", "color_class", "minimap",
 }
 
+---@param key string
+---@return string?
 local function diagConfigPart(key)
     local cfg = _G.TacoTipConfig
     if (type(cfg) ~= "table") then return nil end
@@ -1418,6 +1454,8 @@ local function diagConfigPart(key)
     return key .. "=<" .. kind .. ">"
 end
 
+---@param keys string[]
+---@return string
 local function diagConfigLine(keys)
     local parts = {}
     for i = 1, #keys do
@@ -1428,6 +1466,7 @@ local function diagConfigLine(keys)
     return table.concat(parts, " ")
 end
 
+---@return TacoTipDiagSection
 local function collectConfigurationSection()
     local s = diagSection("configuration", "effective configuration")
     local cfg = _G.TacoTipConfig
@@ -1449,6 +1488,8 @@ local function collectConfigurationSection()
     return s
 end
 
+---@param tbl table?
+---@return integer|string
 local function diagCountKeys(tbl)
     if (type(tbl) ~= "table") then return "absent" end
     local n = 0
@@ -1543,9 +1584,14 @@ end
 
 -- Self-checks: invariants the addon relies on, evaluated at report time. A
 -- failure is a real finding, so each one also lands in `problems`.
+---@param problems table[]
+---@return TacoTipDiagSection
 local function collectSelfCheckSection(problems)
     local s = diagSection("self-checks", "self-checks")
     local failures = 0
+    ---@param name string
+    ---@param ok boolean
+    ---@param detail string?
     local function check(name, ok, detail)
         diagRow(s, name, ok and "pass" or ("FAIL: " .. tostring(detail)), ok and "ok" or "error")
         if (not ok) then
@@ -1600,6 +1646,8 @@ local DIAG_SECTION_BUILDERS = {
     { "self-checks", collectSelfCheckSection },
 }
 
+---@param problems table[]
+---@return TacoTipDiagSection[]
 local function collectDiagnosticSections(problems)
     local sections = {}
     for i = 1, #DIAG_SECTION_BUILDERS do
@@ -1655,8 +1703,8 @@ end
 ---@class TacoTipDiagSection
 ---@field id string?
 ---@field title string?
----@field rows TacoTipDiagRow[]?
----@field notes string[]?
+---@field rows TacoTipDiagRow[]
+---@field notes string[]
 
 ---@class TacoTipDiagVerdict
 ---@field healthy boolean?
@@ -1699,6 +1747,7 @@ function TT:CollectDiagnostics()
     }
 end
 
+---@param row TacoTipDiagRow
 local function diagRenderRow(row)
     local label = tostring(row.label or "?")
     local value = tostring(row.value)
@@ -1711,6 +1760,7 @@ local function diagRenderRow(row)
     print(string.format("|cff59f0dcTacoTip:|r %s: %s%s", label, value, suffix))
 end
 
+---@param section TacoTipDiagSection?
 local function diagRenderSection(section)
     if (type(section) ~= "table") then return end
     print("|cff59f0dc-- " .. tostring(section.title or section.id or "section") .. " --|r")
@@ -1984,6 +2034,7 @@ diagRedact = function(text)
     if (type(text) ~= "string") then return text end
     local identity = TT.diagIdentity or {}
     local out = text
+    ---@param value any
     local function scrub(value)
         if (type(value) ~= "string" or value == "" or #value < 2) then return end
         local plain = string.gsub(value, "(%W)", "%%%1")
@@ -2007,6 +2058,8 @@ local JSON_ESCAPE_TABLE = {
     ['\t'] = '\\t',
     ['/'] = '/',
 }
+---@param value any
+---@return string
 local function diagJsonEscape(value)
     local text = tostring(value == nil and "" or value)
     return (string.gsub(text, '[%z\1-\31\\"]', function(ch)

@@ -148,8 +148,8 @@ if (not lib) then return end
 -- Publishing when the name is free -- or already points at this library, which
 -- is what a same-major version bump leaves behind -- keeps the convenience.
 if (type(LibStub) == "table") then
-    local stubLibs = rawget(LibStub, "libs")
-    local stubMinors = rawget(LibStub, "minors")
+    local stubLibs = rawget(LibStub, "libs") --[[@as table?]]
+    local stubMinors = rawget(LibStub, "minors") --[[@as table?]]
     if (type(stubLibs) == "table") then
         local alias = stubLibs["LibClassicInspector"]
         if (alias == nil or alias == lib) then
@@ -211,7 +211,7 @@ local function isSecretValue(v)
         local okSecret, isSec = pcall(issecretvalue, v)
         if (not okSecret or isSec == true) then return true end
     end
-    local canaccess = rawget(_G, "canaccessvalue")
+    local canaccess = rawget(_G, "canaccessvalue") --[[@as function?]]
     if (type(canaccess) == "function") then
         local okAccess, canAcc = pcall(canaccess, v)
         if (not okAccess or canAcc == false) then return true end
@@ -268,7 +268,7 @@ local function safeUnitIsUnit(unit1, unit2)
     if (isSecretValue(unit1) or isSecretValue(unit2)) then
         return false
     end
-    local secretsApi = rawget(_G, "C_Secrets")
+    local secretsApi = rawget(_G, "C_Secrets") --[[@as table?]]
     local canCompareUnitTokens = type(secretsApi) == "table" and secretsApi.CanCompareUnitTokens
     if (type(canCompareUnitTokens) == "function") then
         local compareOk, permitted = pcall(canCompareUnitTokens, unit1, unit2)
@@ -410,12 +410,12 @@ local clientBuildMajor = math.floor(interfaceVersion / 10000)
 
 local isMainline, isCamelot, isForever, isRetail, isClassic, isTBC, isWotlk
 do
-    local WOW_PROJECT_ID = rawget(_G, "WOW_PROJECT_ID")
-    local WOW_PROJECT_MAINLINE = rawget(_G, "WOW_PROJECT_MAINLINE") or 1
-    local WOW_PROJECT_CLASSIC = rawget(_G, "WOW_PROJECT_CLASSIC")
-    local WOW_PROJECT_BC_CLASSIC = rawget(_G, "WOW_PROJECT_BURNING_CRUSADE_CLASSIC")
-    local WOW_PROJECT_WRATH_CLASSIC = rawget(_G, "WOW_PROJECT_WRATH_CLASSIC")
-    local WOW_PROJECT_CAMELOT = rawget(_G, "WOW_PROJECT_CAMELOT")
+    local WOW_PROJECT_ID = rawget(_G, "WOW_PROJECT_ID") --[[@as integer?]]
+    local WOW_PROJECT_MAINLINE = (rawget(_G, "WOW_PROJECT_MAINLINE") or 1) --[[@as integer]]
+    local WOW_PROJECT_CLASSIC = rawget(_G, "WOW_PROJECT_CLASSIC") --[[@as integer?]]
+    local WOW_PROJECT_BC_CLASSIC = rawget(_G, "WOW_PROJECT_BURNING_CRUSADE_CLASSIC") --[[@as integer?]]
+    local WOW_PROJECT_WRATH_CLASSIC = rawget(_G, "WOW_PROJECT_WRATH_CLASSIC") --[[@as integer?]]
+    local WOW_PROJECT_CAMELOT = rawget(_G, "WOW_PROJECT_CAMELOT") --[[@as integer?]]
 
     isMainline = (WOW_PROJECT_ID == WOW_PROJECT_MAINLINE)
     isCamelot = (WOW_PROJECT_CAMELOT ~= nil and WOW_PROJECT_ID == WOW_PROJECT_CAMELOT)
@@ -3432,6 +3432,7 @@ local rawGetTalentInfo = _G.GetTalentInfo
 ---@return unknown, unknown, unknown, unknown, integer?, integer?, unknown, unknown, integer?
 local function GetTalentInfo(tabIndex, talentIndex, isInspect, isPet, groupIndex)
     if (rawGetTalentInfo) then
+        ---@type boolean, any, any, any, any, integer?, integer?, any, any, integer?
         local ok, a, b, c, d, e, f, g, h, i = pcall(rawGetTalentInfo --[[@as function]], tabIndex, talentIndex,
             isInspect, isPet, groupIndex)
         if (ok) then
@@ -4204,6 +4205,7 @@ local function queryTalentIcon(specIndex, groupIndex, isInspect, target)
     local budget = MAX_ICON_QUERIES
     local bestIcon, bestTier = nil, -1
 
+    ---@param info table?
     local function consider(info)
         if (not info or type(info) ~= "table" or isSecretValue(info)
                 or type(info.icon) == "nil" or isSecretValue(info.icon)) then
@@ -4223,6 +4225,7 @@ local function queryTalentIcon(specIndex, groupIndex, isInspect, target)
         end
     end
 
+    ---@param query table
     local function run(query)
         if (budget <= 0) then return end
         budget = budget - 1
@@ -4438,6 +4441,8 @@ local function createItemWrapper(link)
         GetItemID = function()
             return itemID
         end,
+        ---@param self table
+        ---@param cb function
         ContinueOnItemLoad = function(self, cb)
             if (self:IsItemDataCached()) then
                 cb()
@@ -4450,6 +4455,9 @@ local function createItemWrapper(link)
         -- through this, so without it the repaint is never registered at all on
         -- the fallback path -- pcall(item.ContinueWithCancelOnItemLoad, ...) sees
         -- a nil callee and silently declines.
+        ---@param self table
+        ---@param cb function
+        ---@return function?
         ContinueWithCancelOnItemLoad = function(self, cb)
             if (self:IsItemDataCached()) then
                 cb()
@@ -4613,7 +4621,7 @@ local function buildLiveGUIDSet(currentGuid)
     if (g) then live[g] = true end
     g = safeUnitGUID("mouseover")
     if (g) then live[g] = true end
-    local insFrame = rawget(_G, "InspectFrame")
+    local insFrame = rawget(_G, "InspectFrame") --[[@as table?]]
     if (insFrame and safeUnitExists(insFrame.unit)) then
         g = safeUnitGUID(insFrame.unit)
         if (g) then live[g] = true end
@@ -4784,7 +4792,7 @@ local function cacheUnitData(unit, guid, isRetry)
             local okName, uName, uSecond = pcall(apiUnitName, unit)
             local unk = _G.UNKNOWNOBJECT or "Unknown"
             local useRegionalNames = false
-            local regFn = rawget(_G, "RegionalUniqueNamesEnabled")
+            local regFn = rawget(_G, "RegionalUniqueNamesEnabled") --[[@as function?]]
             if (type(regFn) == "function") then
                 local okReg, isReg = pcall(regFn)
                 if (okReg and not isSecretValue(isReg) and isReg == true) then
@@ -4795,7 +4803,7 @@ local function cacheUnitData(unit, guid, isRetry)
                 -- WoW Forever (Camelot): UnitName returns (firstName, surname), NOT (name, realm).
                 if (okName and not isSecretValue(uName)) then
                     if (type(uName) == "string" and uName ~= "" and uName ~= unk and uName ~= "Unknown") then
-                        local consts = rawget(_G, "Constants")
+                        local consts = rawget(_G, "Constants") --[[@as table?]]
                         local sepTbl = type(consts) == "table" and consts.CharacterNameSeparatorConsts or nil
                         local sep = (type(sepTbl) == "table" and type(sepTbl.CHARACTERNAME_SURNAME_SEPARATOR) == "string"
                                 and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR ~= "") and
@@ -4966,9 +4974,9 @@ local function cacheUnitData(unit, guid, isRetry)
         data.retryPending = true
         -- Overlap client item-data warming for already-resolved slots with the
         -- short inspect retry timer via the shared 2.0s per-item throttle.
-        local reqItem = rawget(_G, "TacoTip_RequestItemDataThrottled")
+        local reqItem = rawget(_G, "TacoTip_RequestItemDataThrottled") --[[@as function?]]
         if (type(reqItem) == "function") then
-            local cItem = rawget(_G, "C_Item")
+            local cItem = rawget(_G, "C_Item") --[[@as table?]]
             local isCachedByID = type(cItem) == "table" and type(cItem.IsItemDataCachedByID) == "function"
                 and cItem.IsItemDataCachedByID or nil
             for slot = 1, 18 do
@@ -5141,6 +5149,10 @@ end
 -- Every cacheUnitData call site goes through here: a raise in the cache
 -- step must never strand the pending slot or escape into a frame handler
 -- or Blizzard hook. The failure is counted and its message kept.
+---@param unit string?
+---@param guid string?
+---@param isRetry boolean?
+---@return boolean
 safeCacheUnitData = function(unit, guid, isRetry)
     local ok, err = pcall(cacheUnitData, unit, guid, isRetry)
     if (not ok) then
@@ -5209,8 +5221,8 @@ frame:SetScript("OnEvent", function(_, event, ...)
         -- rather than raising.
         if (isSecretValue(unit)) then unit = nil end
         if (not safeUnitExists(unit) or not safeEquals(safeUnitGUID(unit), guid)) then
-            local insFrame = rawget(_G, "InspectFrame")
-            if (safeUnitExists(insFrame and insFrame.unit) and safeEquals(safeUnitGUID(insFrame.unit), guid)) then
+            local insFrame = rawget(_G, "InspectFrame") --[[@as table?]]
+            if (insFrame and safeUnitExists(insFrame.unit) and safeEquals(safeUnitGUID(insFrame.unit), guid)) then
                 unit = insFrame.unit
             elseif (safeUnitExists("mouseover") and safeEquals(safeUnitGUID("mouseover"), guid)) then
                 unit = "mouseover"
@@ -5395,7 +5407,7 @@ local lastBlizzInspectTriggerAt = 0
 
 ---@param unit string?
 local function onBlizzardInspectTrigger(unit)
-    local insFrame = rawget(_G, "InspectFrame")
+    local insFrame = rawget(_G, "InspectFrame") --[[@as table?]]
     local targetUnit = unit
     if (not targetUnit and type(insFrame) == "table") then
         targetUnit = insFrame.unit
@@ -5573,7 +5585,7 @@ function lib:CanInspect(unit)
     if (safeUnitIsDeadOrGhost(unit)) then return false end
     if (not safeUnitIsPlayer(unit)) then return false end
     if (safeUnitIsUnit(unit, "player")) then return false end
-    local insFrame = rawget(_G, "InspectFrame")
+    local insFrame = rawget(_G, "InspectFrame") --[[@as table?]]
     if (insFrame and insFrame.IsShown and insFrame:IsShown()) then return false end
     -- ORDER MATTERS HERE, and it is the whole reason this branch was rewritten.
     --
@@ -5707,7 +5719,7 @@ function lib:PlayerGUIDToUnitToken(guid)
         if (safeEquals(safeUnitGUID("mouseover"), guid)) then return "mouseover" end
         if (safeEquals(safeUnitGUID("target"), guid)) then return "target" end
         if (safeEquals(safeUnitGUID("focus"), guid)) then return "focus" end
-        local insFrame = rawget(_G, "InspectFrame")
+        local insFrame = rawget(_G, "InspectFrame") --[[@as table?]]
         -- InspectFrame.unit is Blizzard's own token and can be secret in an
         -- encounter (it is the token InspectFrame_Show was handed). UnitExists
         -- declares SecretArguments = "AllowedWhenUntainted", so the token is
@@ -6266,7 +6278,7 @@ requestInspect = requestInspectImpl
 
 local Detours
 do
-    local stub = rawget(_G, "LibStub")
+    local stub = rawget(_G, "LibStub") --[[@as function?]]
     if (type(stub) == "table" and type(stub.GetLibrary) == "function") then
         Detours = stub:GetLibrary("LibDetours-1.0", true)
     end
@@ -6362,7 +6374,7 @@ end
 
 ---@return boolean
 local function playerIsInspecting()
-    local insFrame = rawget(_G, "InspectFrame")
+    local insFrame = rawget(_G, "InspectFrame") --[[@as table?]]
     return (insFrame and type(insFrame.IsShown) == "function" and insFrame:IsShown()) and true or false
 end
 
@@ -6486,6 +6498,7 @@ end
 ---@param messageType integer?
 ---@param ... unknown
 local function inspectGameMessageInfoSink(messageType, ...)
+    ---@type string?, integer?, integer?
     local errorName, soundKitID, voiceID = inspectGameMessageInfo(messageType, ...)
     if (errGuard.swallowedSoundKitID == nil or soundKitID == nil
             or soundKitID ~= errGuard.swallowedSoundKitID) then
@@ -6518,11 +6531,11 @@ local function installInspectErrorSuppressor()
         return false
     end
     if (type(Detours) ~= "table" or type(Detours.DetourHook) ~= "function") then return false end
-    local errors = rawget(_G, "UIErrorsFrame")
-    if (type(errors) ~= "table" or type(errors.AddMessage) ~= "function") then return false end
+    local errors = rawget(_G, "UIErrorsFrame") --[[@as table?]]
+    if (not errors or type(errors) ~= "table" or type(errors.AddMessage) ~= "function") then return false end
     local installedOk = pcall(function()
         inspectErrorAddMessage = Detours:DetourHook(lib, errors, "AddMessage", inspectErrorSink)
-        local sound = rawget(_G, "C_Sound")
+        local sound = rawget(_G, "C_Sound") --[[@as table?]]
         if (type(sound) == "table" and type(sound.PlayVocalErrorSound) == "function") then
             inspectPlayVocal = Detours:DetourHook(lib, sound, "PlayVocalErrorSound", inspectVoiceSink)
         end
@@ -6560,6 +6573,8 @@ pcall(installInspectErrorSuppressor)
 -- that created it later would otherwise leave the guard off for the session
 -- with nothing to say so; transient install failures therefore stay retryable,
 -- while a family-gate refusal is latched one-way (see above).
+---@param unit string?
+---@return boolean?, boolean?
 probeCanInspect = function(unit)
     if (not unit or isSecretValue(unit)) then return false, false end
     if (not lib.inspectSuppressorInstalled and not errGuard.familyUnsupported) then
@@ -6580,6 +6595,8 @@ probeCanInspect = function(unit)
     return ok, allowed
 end
 
+---@param unit string?
+---@return boolean?
 probeInteractDistance = function(unit)
     if (not unit or isSecretValue(unit)) then return nil end
     if (not lib.inspectSuppressorInstalled and not errGuard.familyUnsupported) then
@@ -6600,6 +6617,8 @@ probeInteractDistance = function(unit)
     return allowed
 end
 
+---@param unit string?
+---@return boolean, any
 requestNotifyInspect = function(unit)
     if (not unit or isSecretValue(unit)) then return false, nil end
     if (not lib.inspectSuppressorInstalled and not errGuard.familyUnsupported) then
@@ -6634,12 +6653,16 @@ end
 -- An unmeasurable unit returns TRUE, i.e. "near", so the candidate falls through
 -- to lib:CanInspect and the real decision. This can only remove work -- it can
 -- never approve a request that lib:CanInspect would have refused.
+---@param unit string?
+---@return boolean
 isCloseEnoughToAsk = function(unit)
     local distSq = tickedDistanceSquared(unit)
     if (not distSq) then return true end
     return distSq <= (NEARBY_ASK_YARDS * NEARBY_ASK_YARDS)
 end
 
+---@param guid string
+---@param unit string?
 enqueueInspectUnit = function(guid, unit)
     for i = 1, #queue do
         local item = queue[i]
@@ -6854,7 +6877,7 @@ local function inspectQueueTickImpl()
     if (type(UnitExists) == "function" and (not UnitExists("player") or not UnitIsConnected("player") or UnitIsDeadOrGhost("player"))) then
         return
     end
-    local insFrame = rawget(_G, "InspectFrame")
+    local insFrame = rawget(_G, "InspectFrame") --[[@as table?]]
     if (insFrame and insFrame.IsShown and insFrame:IsShown()) then
         return
     end
@@ -7245,7 +7268,7 @@ local function scanNearbySlice(remaining)
     scanNearbyContinuePending = false
     if (not lib.scanEnabled) then return end
     if (type(InCombatLockdown) == "function" and InCombatLockdown()) then return end
-    local insFrame = rawget(_G, "InspectFrame")
+    local insFrame = rawget(_G, "InspectFrame") --[[@as table?]]
     if (type(insFrame) == "table" and type(insFrame.IsShown) == "function" and insFrame:IsShown()) then return end
     if (isHoldingRetryBuffer(uptimeSeconds())) then return end
     local nowSlice = uptimeSeconds()
@@ -7284,7 +7307,7 @@ local function scanNearby()
         lib.inspectStats.scanTicks = (lib.inspectStats.scanTicks or 0) + 1
     end
     if (type(InCombatLockdown) == "function" and InCombatLockdown()) then return end
-    local insFrame = rawget(_G, "InspectFrame")
+    local insFrame = rawget(_G, "InspectFrame") --[[@as table?]]
     if (type(insFrame) == "table" and type(insFrame.IsShown) == "function" and insFrame:IsShown()) then
         if (lib.inspectStats) then
             lib.inspectStats.scanGuarded = (lib.inspectStats.scanGuarded or 0) + 1

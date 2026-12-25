@@ -134,6 +134,7 @@ local CLASS_IDS = {
 }
 local generation = 0
 local initialized = false
+---@type table<integer, integer>
 local pendingItems = {}
 local localFallbackActive = false
 local localFallbackAttempt = 0
@@ -142,6 +143,7 @@ local listeners = {}
 local currentState = { status = "idle", generation = 0 }
 local inspector
 local remoteGeneration = 0
+---@type table<string, table>
 local remoteContexts = {}
 local remoteItemRevs = {}
 local remoteCacheSkips = 0
@@ -180,6 +182,7 @@ local retryCooldownAt = {}
 local RETRY_UNAVAILABLE_COOLDOWN = 4.0
 local RETRY_COOLDOWN_CAP = 128
 
+---@param guid string?
 local function markSeededGUID(guid)
     if type(guid) ~= "string" or guid == "" then
         return
@@ -209,6 +212,7 @@ local function markSeededGUID(guid)
     end
 end
 
+---@param guid string?
 local function clearSeededGUID(guid)
     if guid and seededRecordGUIDs[guid] then
         seededRecordGUIDs[guid] = nil
@@ -216,6 +220,7 @@ local function clearSeededGUID(guid)
     end
 end
 
+---@return number
 local function getRemoteContextTTL()
     local core = namespace.Core
     if type(core) == "table" then
@@ -227,19 +232,22 @@ local function getRemoteContextTTL()
     return REMOTE_CONTEXT_TTL_CLASSIC
 end
 
+---@param guid string?
 local function clearQueuedAsync(guid)
     if guid then
         asyncCaptureQueued[guid] = nil
     end
 end
 
+---@return boolean
 local function canScheduleAsyncTimer()
-    local timer = rawget(_G, "C_Timer")
+    local timer = rawget(_G, "C_Timer") --[[@as table?]]
     return type(timer) == "table" and type(timer.After) == "function"
 end
 
+---@return number
 local function getScannerClock()
-    local getTime = rawget(_G, "GetTime")
+    local getTime = rawget(_G, "GetTime") --[[@as function?]]
     if type(getTime) == "function" then
         local ok, value = pcall(getTime)
         if ok and type(value) == "number" and value > 0 then
@@ -249,6 +257,8 @@ local function getScannerClock()
     return 0
 end
 
+---@param now number?
+---@return integer
 local function pruneStaleRemoteContexts(now)
     if next(remoteContexts) == nil then
         return 0
@@ -299,6 +309,7 @@ end
 -- (HandleInventoryReady, SeedFromInspectorCache) call pruneStaleRemoteContexts
 -- directly: they are event-driven, not periodic, and the OPT-4 characterization
 -- pins drive the prune through HandleInventoryReady at a stepped clock.
+---@return integer
 local function maybePruneStaleRemoteContexts()
     local now = getScannerClock()
     if now <= 0 or (now - lastRemotePruneAt) < REMOTE_PRUNE_INTERVAL then
@@ -308,14 +319,21 @@ local function maybePruneStaleRemoteContexts()
     return pruneStaleRemoteContexts(now)
 end
 
+---@param value any
+---@return table
 local function complete(value)
     return { status = "complete", value = value }
 end
 
+---@param status string
+---@param reason string?
+---@return table
 local function blocked(status, reason)
     return { status = status, reason = reason }
 end
 
+---@param value any
+---@return boolean
 local function isFiniteNumber(value)
     return type(value) == "number"
         and value == value
@@ -323,10 +341,14 @@ local function isFiniteNumber(value)
         and value ~= -math.huge
 end
 
+---@param value any
+---@return boolean
 local function isNonnegativeInteger(value)
     return isFiniteNumber(value) and value >= 0 and value % 1 == 0
 end
 
+---@param value any
+---@return boolean
 local function isPositiveInteger(value)
     return isNonnegativeInteger(value) and value > 0
 end
@@ -358,11 +380,13 @@ local lastListenerError = nil
 local captureErrors = 0
 local lastCaptureError = nil
 
+---@param err any
 local function recordCaptureError(err)
     captureErrors = captureErrors + 1
     lastCaptureError = tostring(err)
 end
 
+---@param nextState table
 local function transition(nextState)
     local pendingItemCount = 0
     for _ in pairs(pendingItems) do
@@ -383,18 +407,20 @@ local EXTRAS_ITEM_WARM_COOLDOWN = 2.0
 local extrasItemWarmAt = {}
 local extrasItemWarmCount = 0
 
+---@param itemID integer?
+---@return boolean
 local function requestLoadItemDataThrottled(itemID)
-    if type(itemID) ~= "number" or itemID <= 0 then
+    if not itemID or type(itemID) ~= "number" or itemID <= 0 then
         return false
     end
-    local sharedThrottle = rawget(_G, "TacoTip_RequestItemDataThrottled")
+    local sharedThrottle = rawget(_G, "TacoTip_RequestItemDataThrottled") --[[@as function?]]
     if type(sharedThrottle) == "function" then
         local okShared, sentShared = pcall(sharedThrottle, itemID)
         if okShared then
             return sentShared == true
         end
     end
-    local rootTT = rawget(_G, "TacoTip")
+    local rootTT = rawget(_G, "TacoTip") --[[@as table?]]
     if type(rootTT) == "table" and type(rootTT.RequestItemDataThrottled) == "function" then
         local okTT, sentTT = pcall(rootTT.RequestItemDataThrottled, itemID)
         if okTT then
@@ -405,7 +431,7 @@ local function requestLoadItemDataThrottled(itemID)
         return false
     end
     local now = 0
-    local getTime = rawget(_G, "GetTime")
+    local getTime = rawget(_G, "GetTime") --[[@as function?]]
     if type(getTime) == "function" then
         local okT, t = pcall(getTime)
         if okT and type(t) == "number" and not Core.IsSecretValue(t) then
@@ -432,6 +458,10 @@ local function requestLoadItemDataThrottled(itemID)
     return false
 end
 
+---@param itemID integer
+---@param targetGeneration integer
+---@param priorPending table<integer, integer>
+---@param nextPending table<integer, integer>
 local function requestItemData(
     itemID,
     targetGeneration,
@@ -530,25 +560,30 @@ local RACE_FACTION_MAP = {
     Vulpera = "Horde",
 }
 
+---@param val any
+---@return boolean
 local function isUsablePlayerName(val)
     if isSecretValue(val) or type(val) ~= "string" then
         return false
     end
-    local unk = rawget(_G, "UNKNOWNOBJECT")
+    local unk = rawget(_G, "UNKNOWNOBJECT") --[[@as string?]]
     if val == "" or val == "Unknown" or (type(unk) == "string" and val == unk) then
         return false
     end
     return true
 end
 
+---@param guid string?
+---@return string?, string?, string?, string?
 local function resolvePlayerInfoByGUID(guid)
     if isSecretValue(guid) or type(guid) ~= "string" or guid == "" then
         return nil, nil, nil, nil
     end
-    local getByGUID = rawget(_G, "GetPlayerInfoByGUID")
+    local getByGUID = rawget(_G, "GetPlayerInfoByGUID") --[[@as function?]]
     if type(getByGUID) ~= "function" then
         return nil, nil, nil, nil
     end
+    ---@type boolean, string?, string?, string?, string?, string?, string?
     local ok, _, englishClass, _, englishRace, _, pName, pRealm = pcall(getByGUID, guid)
     if not ok then
         return nil, nil, nil, nil
@@ -575,8 +610,10 @@ end
 -- ASSUMED (no Blizzard call site passes a non-player unit) -- accept only a
 -- non-empty string first return, else "". No roster lookup, no new event:
 -- blank-until-next-scan is the specified degradation.
+---@param unit string?
+---@return string
 local function captureGuildName(unit)
-    local getGuild = rawget(_G, "GetGuildInfo")
+    local getGuild = rawget(_G, "GetGuildInfo") --[[@as function?]]
     if type(getGuild) ~= "function" or isSecretValue(unit) or type(unit) ~= "string" or unit == "" then
         return ""
     end
@@ -597,9 +634,13 @@ end
 
 -- Level from the already-read player cell. The -1 un-inspectable-unit case is
 -- absorbed by the >= 1 test without branching on its meaning.
+---@param levelCell table?
+---@return integer
 local function captureLevelNumber(levelCell)
-    if type(levelCell) == "table" and levelCell.status == "complete"
-        and type(levelCell.value) == "number" and levelCell.value >= 1 then
+    if not levelCell or type(levelCell) ~= "table" or levelCell.status ~= "complete" then
+        return 0
+    end
+    if type(levelCell.value) == "number" and levelCell.value >= 1 then
         return math.floor(levelCell.value)
     end
     return 0
@@ -607,8 +648,10 @@ end
 
 local isRetailClient
 
+---@param revision table?
+---@return number
 local function computeFallbackAverageItemLevel(revision)
-    if type(revision) ~= "table" or type(revision.slots) ~= "table" then
+    if not revision or type(revision) ~= "table" or type(revision.slots) ~= "table" then
         return 0
     end
     local total = 0
@@ -663,7 +706,7 @@ local function modernRatedSurfacePresent()
     end
     -- Unreachable in a normal load (Core precedes Scanner); keeps this file
     -- usable in isolation.
-    local paperDoll = rawget(_G, "C_PaperDollInfo")
+    local paperDoll = rawget(_G, "C_PaperDollInfo") --[[@as table?]]
     return type(paperDoll) == "table"
         and type(paperDoll.GetInspectRatedBGData) == "function"
 end
@@ -677,6 +720,8 @@ end
 -- A plain, non-secret, non-negative count or nil. type() is safe to call on
 -- a secret and reports its real type, so the secrecy test must run before
 -- any comparison or arithmetic touches the value.
+---@param value any
+---@return integer?
 local function plainCountNumber(value)
     if type(value) ~= "number" or isSecretValue(value) then
         return nil
@@ -687,6 +732,8 @@ local function plainCountNumber(value)
     return math.floor(value)
 end
 
+---@param unit string?
+---@return integer, integer, table?
 local function capturePvPFields(unit)
     if modernRatedSurfacePresent() then
         return 0, 0, nil
@@ -697,7 +744,7 @@ local function capturePvPFields(unit)
         return 0, 0, nil
     end
     local g = _G
-    local hasHonor = rawget(g, "HasInspectHonorData")
+    local hasHonor = rawget(g, "HasInspectHonorData") --[[@as function?]]
     if type(hasHonor) ~= "function" then
         return 0, 0
     end
@@ -708,7 +755,7 @@ local function capturePvPFields(unit)
     end
     local pvpRank, arena = 0, 0
     local stats = nil
-    local getHonor = rawget(g, "GetInspectHonorData")
+    local getHonor = rawget(g, "GetInspectHonorData") --[[@as function?]]
     if type(getHonor) == "function" then
         local honorResults = { pcall(getHonor) }
         local lifetimeRank = plainCountNumber(honorResults[13])
@@ -732,9 +779,9 @@ local function capturePvPFields(unit)
             end
         end
     end
-    local getSeason = rawget(g, "GetCurrentArenaSeasonUsesTeams")
-    local getTeam = rawget(g, "GetInspectArenaTeamData")
-    local getSolo = rawget(g, "GetInspectArenaData")
+    local getSeason = rawget(g, "GetCurrentArenaSeasonUsesTeams") --[[@as function?]]
+    local getTeam = rawget(g, "GetInspectArenaTeamData") --[[@as function?]]
+    local getSolo = rawget(g, "GetInspectArenaData") --[[@as function?]]
     local useTeams = false
     if type(getTeam) == "function" then
         if type(getSeason) ~= "function" then
@@ -746,7 +793,7 @@ local function capturePvPFields(unit)
         end
     end
     local best = 0
-    if useTeams then
+    if useTeams and type(getTeam) == "function" then
         for i = 1, 3 do
             local teamResults = { pcall(getTeam, i) }
             local playerRating = plainCountNumber(teamResults[8])
@@ -776,11 +823,13 @@ end
 -- value is used; a secret answer reads as "unknown" and captures nothing.
 -- The API does not exist on the Classic family, where GetInspectHonorData
 -- above supplies the honor dataset instead.
+---@param unit string?
+---@return integer?
 local function captureHonorLevel(unit)
     if type(unit) ~= "string" or isSecretValue(unit) or unit == "" then
         return nil
     end
-    local fn = rawget(_G, "UnitHonorLevel")
+    local fn = rawget(_G, "UnitHonorLevel") --[[@as function?]]
     if type(fn) ~= "function" then
         return nil
     end
@@ -798,11 +847,13 @@ end
 -- The PvP-flag snapshot (UnitIsPVP) as 1/0, or nil when the client cannot
 -- answer plainly. Same secrecy shape as UnitHonorLevel: secret argument
 -- refused, secret boolean return rejected by the test before any use.
+---@param unit string?
+---@return integer?
 local function capturePvPFlagged(unit)
     if type(unit) ~= "string" or isSecretValue(unit) or unit == "" then
         return nil
     end
-    local fn = rawget(_G, "UnitIsPVP")
+    local fn = rawget(_G, "UnitIsPVP") --[[@as function?]]
     if type(fn) ~= "function" then
         return nil
     end
@@ -813,22 +864,25 @@ local function capturePvPFlagged(unit)
     return value and 1 or 0
 end
 
+---@param uNameFn (fun(unit: string): string?, string?)?
+---@param unit string?
+---@return string?
 local function readFormattedUnitName(uNameFn, unit)
     if type(uNameFn) ~= "function" or not unit then
         return nil
     end
     local ok, n, second = pcall(uNameFn, unit)
-    if not ok or not isUsablePlayerName(n) then
+    if not ok or type(n) ~= "string" or not isUsablePlayerName(n) then
         return nil
     end
     local regionalNames = false
-    local regFn = rawget(_G, "RegionalUniqueNamesEnabled")
+    local regFn = rawget(_G, "RegionalUniqueNamesEnabled") --[[@as function?]]
     if type(regFn) == "function" then
         local okReg, isReg = pcall(regFn)
         regionalNames = (okReg and not isSecretValue(isReg) and isReg == true)
     end
     if regionalNames and not isSecretValue(second) and type(second) == "string" and second ~= "" then
-        local consts = rawget(_G, "Constants")
+        local consts = rawget(_G, "Constants") --[[@as table?]]
         local sepTbl = type(consts) == "table" and consts.CharacterNameSeparatorConsts or nil
         local sep = (type(sepTbl) == "table" and type(sepTbl.CHARACTERNAME_SURNAME_SEPARATOR) == "string"
             and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR ~= "") and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR or " "
@@ -839,6 +893,9 @@ local function readFormattedUnitName(uNameFn, unit)
     return n
 end
 
+---@param meta table?
+---@param unit string?
+---@param guid string?
 local function snapshotRemoteMeta(meta, unit, guid)
     if type(meta) ~= "table" then
         return
@@ -846,26 +903,26 @@ local function snapshotRemoteMeta(meta, unit, guid)
     local liveUnit = (type(unit) == "string" and not isSecretValue(unit) and unit ~= "" and unit ~= guid) and unit or nil
     local g = _G
     if liveUnit then
-        local uNameFn = rawget(g, "UnitName")
+        local uNameFn = rawget(g, "UnitName") --[[@as function?]]
         local formatted = readFormattedUnitName(uNameFn, liveUnit)
         if formatted then
             meta.name = formatted
         end
-        local uFacFn = rawget(g, "UnitFactionGroup")
+        local uFacFn = rawget(g, "UnitFactionGroup") --[[@as function?]]
         if type(uFacFn) == "function" then
             local ok, f = pcall(uFacFn, liveUnit)
             if ok and not isSecretValue(f) and (f == "Alliance" or f == "Horde") then
                 meta.faction = f
             end
         end
-        local uClassFn = rawget(g, "UnitClass")
+        local uClassFn = rawget(g, "UnitClass") --[[@as function?]]
         if type(uClassFn) == "function" then
             local ok, _, token = pcall(uClassFn, liveUnit)
             if ok and not isSecretValue(token) and type(token) == "string" and token ~= "" then
                 meta.classToken = token
             end
         end
-        local uLevelFn = rawget(g, "UnitLevel")
+        local uLevelFn = rawget(g, "UnitLevel") --[[@as function?]]
         if type(uLevelFn) == "function" then
             local ok, lvl = pcall(uLevelFn, liveUnit)
             if ok and not isSecretValue(lvl) and isNonnegativeInteger(lvl) and lvl > 0 then
@@ -939,6 +996,14 @@ local function snapshotRemoteMeta(meta, unit, guid)
     end
 end
 
+---@param guid string?
+---@param unit string?
+---@param classToken (string|table)?
+---@param result table?
+---@param sourceTag string?
+---@param levelCell table?
+---@param meta table?
+---@param revision table?
 local function queueRankSync(guid, unit, classToken, result, sourceTag, levelCell, meta, revision)
     local rankSync = namespace.RankSync
     if type(rankSync) ~= "table" or type(rankSync.QueueInspectRecord) ~= "function" then
@@ -985,10 +1050,11 @@ local function queueRankSync(guid, unit, classToken, result, sourceTag, levelCel
     -- fallback, and fall back to rounded iLvl when GS status is complete so new
     -- players are still recorded cleanly on the leaderboard.
     if gsComplete and ((type(gs) ~= "number" or gs <= 0) or (type(ilvl) ~= "number" or ilvl <= 0)) then
-        local ttGSMod = rawget(_G, "TT_GS")
+        local ttGSMod = rawget(_G, "TT_GS") --[[@as TacoTipGearScore?]]
         if type(ttGSMod) == "table" and type(ttGSMod.GetScore) == "function" then
             local targetArg = (type(unit) == "string" and not isSecretValue(unit) and unit ~= "" and unit ~= guid) and unit or guid
-            local okGS, fallbackGS, fallbackILvl = pcall(ttGSMod.GetScore, ttGSMod, targetArg, false)
+            local getScoreFn = ttGSMod.GetScore --[[@as function]]
+            local okGS, fallbackGS, fallbackILvl = pcall(getScoreFn, ttGSMod, targetArg, false)
             if okGS then
                 if (type(gs) ~= "number" or gs <= 0)
                         and not isSecretValue(fallbackGS) and type(fallbackGS) == "number" and fallbackGS > 0 then
@@ -1449,6 +1515,10 @@ end
 -- A raising read degrades to the blocked cell the function already builds
 -- for an unreadable value, so the scan still publishes a result -- with the
 -- class or the level marked unavailable -- instead of dying.
+---@param unit string
+---@param guid string?
+---@param meta table?
+---@return table, table
 local function capturePlayerCells(unit, guid, meta)
     local classToken
     if type(UnitClass) == "function" and not isSecretValue(unit) and type(unit) == "string" and unit ~= "" then
@@ -1563,6 +1633,8 @@ local SELF_STATS_INTERVAL_SECONDS = 180
 ---@type table<number, string>
 local cachedSelfStatNames = {}
 
+---@param v any
+---@return boolean
 local function selfPlainFiniteNumber(v)
     if type(v) ~= "number" or isSecretValue(v) then
         return false
@@ -1574,11 +1646,13 @@ end
 -- Tooltips.tooltipDataReadable (canaccesstable when present):
 -- indexing a secret-flagged table raises before any test on the
 -- result could run.
+---@param t any
+---@return boolean
 local function selfTableReadable(t)
     if type(t) ~= "table" or isSecretValue(t) then
         return false
     end
-    local canAccessTbl = rawget(_G, "canaccesstable")
+    local canAccessTbl = rawget(_G, "canaccesstable") --[[@as function?]]
     if type(canAccessTbl) == "function" then
         local ok, accessible = pcall(canAccessTbl, t)
         if not ok or accessible == false then
@@ -1591,6 +1665,8 @@ end
 -- Scanner-side name clean (controls/semicolon/markup stripped, trimmed,
 -- 64-char cap with a UTF-8 tail repair); RankDB's display sanitizer
 -- re-checks every name again at the store door.
+---@param val any
+---@return string?
 local function cleanSelfStatName(val)
     if isSecretValue(val) or type(val) ~= "string" then
         return nil
@@ -1619,10 +1695,10 @@ end
 
 local function captureSelfStatistics()
     local g = _G
-    local getCategoryList = rawget(g, "GetStatisticsCategoryList")
-    local getCategoryNum = rawget(g, "GetCategoryNumAchievements")
-    local getStatistic = rawget(g, "GetStatistic")
-    local getAchievementInfo = rawget(g, "GetAchievementInfo")
+    local getCategoryList = rawget(g, "GetStatisticsCategoryList") --[[@as function?]]
+    local getCategoryNum = rawget(g, "GetCategoryNumAchievements") --[[@as function?]]
+    local getStatistic = rawget(g, "GetStatistic") --[[@as function?]]
+    local getAchievementInfo = rawget(g, "GetAchievementInfo") --[[@as function?]]
     if type(getCategoryList) ~= "function"
         or type(getCategoryNum) ~= "function"
         or type(getStatistic) ~= "function"
@@ -1745,7 +1821,7 @@ local function captureSelfDerived()
     -- (statistics capture above is unaffected -- its applicability to
     -- the legacy GetStatistic globals is unknown, hence belt and
     -- braces there). Every return below is still secret-tested.
-    local secrets = rawget(g, "C_Secrets")
+    local secrets = rawget(g, "C_Secrets") --[[@as table?]]
     if type(secrets) == "table"
         and type(secrets.ShouldUnitStatsBeSecret) == "function" then
         local okSecret, statsSecret = pcall(secrets.ShouldUnitStatsBeSecret)
@@ -1759,7 +1835,7 @@ local function captureSelfDerived()
 
     -- Attributes: UnitStat("player", 1..5), effective = 2nd return
     -- (strength, agility, stamina, intellect, spirit).
-    local unitStat = rawget(g, "UnitStat")
+    local unitStat = rawget(g, "UnitStat") --[[@as function?]]
     if type(unitStat) == "function" then
         local attrFields = { "str", "agi", "sta", "int", "spi" }
         for i = 1, 5 do
@@ -1773,8 +1849,10 @@ local function captureSelfDerived()
     -- Attack power: UnitAttackPower/UnitRangedAttackPower return
     -- (base, posBuff, negBuff); the stored snapshot is base + posBuff,
     -- both plain-tested before the addition.
+    ---@param field string
+    ---@param fnName string
     local function captureAttackPower(field, fnName)
-        local fn = rawget(g, fnName)
+        local fn = rawget(g, fnName) --[[@as function?]]
         if type(fn) ~= "function" then
             return
         end
@@ -1789,7 +1867,7 @@ local function captureSelfDerived()
 
     -- Armor: UnitArmor("player") 2nd return is the effective armor
     -- (PaperDollFrameStats.lua:487 baseline, effective, armor, bonus).
-    local unitArmor = rawget(g, "UnitArmor")
+    local unitArmor = rawget(g, "UnitArmor") --[[@as function?]]
     if type(unitArmor) == "function" then
         local ok, _, effectiveArmor = pcall(unitArmor, "player")
         if ok and selfPlainFiniteNumber(effectiveArmor) then
@@ -1799,7 +1877,7 @@ local function captureSelfDerived()
 
     -- Defense: UnitDefenseSkill("player") returns (base, modifier);
     -- stored as base + modifier (PaperDollFrameStats.lua:53).
-    local unitDefenseSkill = rawget(g, "UnitDefenseSkill")
+    local unitDefenseSkill = rawget(g, "UnitDefenseSkill") --[[@as function?]]
     if type(unitDefenseSkill) == "function" then
         local ok, baseSkill, modifier = pcall(unitDefenseSkill, "player")
         if ok and selfPlainFiniteNumber(baseSkill)
@@ -1809,7 +1887,7 @@ local function captureSelfDerived()
     end
 
     -- Spell damage/healing/penetration.
-    local getSpellBonusDamage = rawget(g, "GetSpellBonusDamage")
+    local getSpellBonusDamage = rawget(g, "GetSpellBonusDamage") --[[@as function?]]
     if type(getSpellBonusDamage) == "function" then
         local minSP, maxSP
         for school = 2, 7 do
@@ -1832,14 +1910,14 @@ local function captureSelfDerived()
             derived.spellPowerMax = maxSP
         end
     end
-    local getSpellBonusHealing = rawget(g, "GetSpellBonusHealing")
+    local getSpellBonusHealing = rawget(g, "GetSpellBonusHealing") --[[@as function?]]
     if type(getSpellBonusHealing) == "function" then
         local ok, healing = pcall(getSpellBonusHealing)
         if ok and selfPlainFiniteNumber(healing) then
             derived.spellHealing = healing
         end
     end
-    local getSpellPenetration = rawget(g, "GetSpellPenetration")
+    local getSpellPenetration = rawget(g, "GetSpellPenetration") --[[@as function?]]
     if type(getSpellPenetration) == "function" then
         local ok, pen = pcall(getSpellPenetration)
         if ok and selfPlainFiniteNumber(pen) then
@@ -1854,9 +1932,9 @@ local function captureSelfDerived()
     -- (DamageConstantsDocumentation.lua:47-53: Fire 2, Nature 3,
     -- Frost 4, Shadow 5, Arcane 6), resolved from _G.Enum at call
     -- time with those literals as the fallback.
-    local unitResistance = rawget(g, "UnitResistance")
+    local unitResistance = rawget(g, "UnitResistance") --[[@as function?]]
     if type(unitResistance) == "function" then
-        local enumDamageclass = rawget(g, "Enum")
+        local enumDamageclass = rawget(g, "Enum") --[[@as table?]]
         if type(enumDamageclass) == "table" then
             enumDamageclass = enumDamageclass.Damageclass
         end
@@ -1889,7 +1967,7 @@ local function captureSelfDerived()
         end
     end
 
-    local getUnitSpeed = rawget(g, "GetUnitSpeed")
+    local getUnitSpeed = rawget(g, "GetUnitSpeed") --[[@as function?]]
     if type(getUnitSpeed) == "function" then
         -- Documented returns (UnitDocumentation.lua): currentSpeed, runSpeed,
         -- flightSpeed, swimSpeed -- none nilable. moveSpeed has always meant
@@ -1906,7 +1984,7 @@ local function captureSelfDerived()
     -- constant), constants read at call time; a missing constant or
     -- API skips only that rating. Stored rounded to 2dp (RankDB
     -- re-rounds and bounds at the store door).
-    local getCombatRatingBonus = rawget(g, "GetCombatRatingBonus")
+    local getCombatRatingBonus = rawget(g, "GetCombatRatingBonus") --[[@as function?]]
     if type(getCombatRatingBonus) == "function" then
         local ratingFields = {
             { field = "hitMelee", constant = "CR_HIT_MELEE" },
@@ -1921,7 +1999,7 @@ local function captureSelfDerived()
             { field = "armorPen", constant = "CR_ARMOR_PENETRATION" },
         }
         for _, rating in ipairs(ratingFields) do
-            local ratingConstant = rawget(g, rating.constant)
+            local ratingConstant = rawget(g, rating.constant) --[[@as number?]]
             if type(ratingConstant) == "number"
                     and not isSecretValue(ratingConstant) then
                 local ok, bonus = pcall(getCombatRatingBonus, ratingConstant)
@@ -1939,7 +2017,7 @@ local function captureSelfDerived()
 end
 
 local function selfServerTime()
-    local getServerTime = rawget(_G, "GetServerTime")
+    local getServerTime = rawget(_G, "GetServerTime") --[[@as function?]]
     if type(getServerTime) == "function" then
         local ok, t = pcall(getServerTime)
         if ok and selfPlainFiniteNumber(t) and t > 0 then
@@ -1957,7 +2035,7 @@ local selfCapturePending = false
 local selfCaptureGeneration = 0
 
 local function selfProfileClock()
-    local getTime = rawget(_G, "GetTime")
+    local getTime = rawget(_G, "GetTime") --[[@as function?]]
     if type(getTime) ~= "function" then
         return nil
     end
@@ -1968,6 +2046,8 @@ local function selfProfileClock()
     return t
 end
 
+---@param mode ("derived"|"stats"|"full")?
+---@return boolean
 local function captureSelfProfile(mode)
     if not Core.IsForeverClient() then
         return false
@@ -2039,6 +2119,8 @@ end
 -- binding-refresh debounce: capture immediately once the window has passed,
 -- otherwise mark dirty and schedule ONE C_Timer.After for the remaining
 -- window, generation-token invalidated so a stale fire can never capture twice.
+---@param mode ("derived"|"stats"|"full")?
+---@return boolean
 local function flushSelfCapture(mode)
     selfCapturePending = false
     selfCaptureDirty = false
@@ -2089,8 +2171,8 @@ function Scanner.RequestSelfProfileCapture(mode)
     if selfCapturePending then
         return true
     end
-    local timers = rawget(_G, "C_Timer")
-    if type(timers) ~= "table" or type(timers.After) ~= "function" then
+    local timers = rawget(_G, "C_Timer") --[[@as table?]]
+    if not timers or type(timers) ~= "table" or type(timers.After) ~= "function" then
         return flushSelfCapture(selfCaptureDirtyMode)
     end
     local remaining = SELF_CAPTURE_INTERVAL_SECONDS - (now - lastSelfCaptureAt)
@@ -2124,9 +2206,9 @@ end
 
 local function captureTemporaryEffects()
     local unavailable = blocked("unavailable", "temporary-weapon-state-unavailable")
-    local getWeaponEnchantInfo = rawget(_G, "GetWeaponEnchantInfo")
+    local getWeaponEnchantInfo = rawget(_G, "GetWeaponEnchantInfo") --[[@as function?]]
     if type(getWeaponEnchantInfo) ~= "function" then
-        local cItem = rawget(_G, "C_Item")
+        local cItem = rawget(_G, "C_Item") --[[@as table?]]
         if type(cItem) == "table" and type(cItem.GetWeaponEnchantInfo) == "function" then
             getWeaponEnchantInfo = cItem.GetWeaponEnchantInfo
         end
@@ -2160,7 +2242,7 @@ local function clientHasSockets()
             return val
         end
     end
-    local libStub = rawget(_G, "LibStub")
+    local libStub = rawget(_G, "LibStub") --[[@as function?]]
     if libStub then
         local okLib, ci = pcall(libStub, "LibForeverInspector", true)
         if okLib and type(ci) == "table" then
@@ -2219,12 +2301,13 @@ isRetailClient = function()
     return false
 end
 
+---@return boolean
 local function isSocketCapabilityAvailable()
     if not clientHasSockets() then
         return true
     end
     local cItem = _G.C_Item
-    local getItemStats = rawget(_G, "GetItemStats")
+    local getItemStats = rawget(_G, "GetItemStats") --[[@as function?]]
     if isRetailClient() and type(getItemStats) ~= "function" then
         return false
     end
@@ -2237,6 +2320,8 @@ local function isSocketCapabilityAvailable()
     return false
 end
 
+---@param nativeLink string
+---@return integer?, string?
 local function readSocketCapacity(nativeLink)
     -- Sockets only exist in TBC (Classic Anniversary), WotLK (Titanforge), and Retail.
     -- WoW Forever and Classic Era have NO sockets in the game world. On those clients,
@@ -2246,7 +2331,7 @@ local function readSocketCapacity(nativeLink)
     end
 
     local cItem = _G.C_Item
-    local getItemStats = rawget(_G, "GetItemStats")
+    local getItemStats = rawget(_G, "GetItemStats") --[[@as function?]]
     if isRetailClient() and type(getItemStats) ~= "function" then
         return nil, "socket-capability-unavailable"
     end
@@ -2280,6 +2365,9 @@ local function readSocketCapacity(nativeLink)
     return nil, "socket-capacity-unavailable"
 end
 
+---@param nativeLink string
+---@param parsed TacoTipExtrasParsedItem
+---@return table
 local function buildSocketCell(nativeLink, parsed)
     local capacity, reason = readSocketCapacity(nativeLink)
     if capacity == nil then
@@ -2301,12 +2389,20 @@ local function buildSocketCell(nativeLink, parsed)
     return complete({ capacity = capacity, gemIDs = gemIDs })
 end
 
+---@param reason string?
+---@return table, table, table, table, table, table
 local function unavailableMetadata(reason)
     local status = "unavailable"
     return blocked(status, reason), blocked(status, reason), blocked(status, reason),
         blocked(status, reason), blocked(status, reason), blocked(status, reason)
 end
 
+---@param itemID integer
+---@param nativeLink string
+---@param targetGeneration integer
+---@param priorPending table
+---@param nextPending table
+---@return table?, table?, table?, table?, table?, table?, boolean?, table?
 local function readMetadata(
     itemID,
     nativeLink,
@@ -2417,18 +2513,22 @@ local function readMetadata(
         false, rawInfo
 end
 
+---@param equipLoc table?
+---@param itemClassID table?
+---@param itemSubclassID table?
+---@return table
 local function scopeCapabilityCell(equipLoc, itemClassID, itemSubclassID)
-    if type(equipLoc) ~= "table" or equipLoc.status ~= "complete" then
+    if not equipLoc or type(equipLoc) ~= "table" or equipLoc.status ~= "complete" then
         return blocked("unavailable", "ranged-subtype-unverified")
     end
     if equipLoc.value ~= "INVTYPE_RANGED"
         and equipLoc.value ~= "INVTYPE_RANGEDRIGHT" then
         return complete(false)
     end
-    if type(itemClassID) ~= "table"
+    if not itemClassID or type(itemClassID) ~= "table"
         or itemClassID.status ~= "complete"
         or itemClassID.value ~= ITEM_CLASS_WEAPON
-        or type(itemSubclassID) ~= "table"
+        or not itemSubclassID or type(itemSubclassID) ~= "table"
         or itemSubclassID.status ~= "complete"
         or not isNonnegativeInteger(itemSubclassID.value)
         or itemSubclassID.value > WEAPON_SUBCLASS_MAX then
@@ -2443,6 +2543,10 @@ local function scopeCapabilityCell(equipLoc, itemClassID, itemSubclassID)
     return blocked("unavailable", "ranged-subtype-unverified")
 end
 
+---@param slotID integer
+---@param mainTemporary table
+---@param offTemporary table
+---@return table
 local function temporaryCellForSlot(slotID, mainTemporary, offTemporary)
     if slotID == 16 then
         return mainTemporary
@@ -2453,6 +2557,15 @@ local function temporaryCellForSlot(slotID, mainTemporary, offTemporary)
     return blocked("unavailable", "temporary-weapon-slot-not-applicable")
 end
 
+---@param slotID integer
+---@param itemID integer
+---@param nativeLink string
+---@param parsed TacoTipExtrasParsedItem
+---@param temporaryWeaponEffect table
+---@param targetGeneration integer
+---@param priorPending table
+---@param nextPending table
+---@return table?, boolean, string?
 local function buildOccupiedSlot(
     slotID,
     itemID,
@@ -2511,6 +2624,15 @@ local function buildOccupiedSlot(
     }, false
 end
 
+---@param unit string?
+---@param slotID integer
+---@param temporaryWeaponEffect table
+---@param targetGeneration integer
+---@param priorPending table
+---@param nextPending table
+---@param slotCache table?
+---@param targetGUID string?
+---@return table?, boolean, string?
 local function captureSlot(
     unit,
     slotID,
@@ -2549,7 +2671,7 @@ local function captureSlot(
 
     local rawItemID
     local nativeLink
-    if allowLiveRead then
+    if allowLiveRead and type(unit) == "string" then
         if type(GetInventoryItemID) == "function" then
             local ok, value = pcall(GetInventoryItemID, unit, slotID)
             if ok and not isSecretValue(value) then
@@ -2644,7 +2766,7 @@ local function captureSlot(
             return nil, true
         end
     end
-    if not isPositiveInteger(effectiveItemID) or type(nativeLink) ~= "string" then
+    if type(effectiveItemID) ~= "number" or not isPositiveInteger(effectiveItemID) or type(nativeLink) ~= "string" then
         return nil, false, "inventory-id-link-contradiction"
     end
 
@@ -2669,6 +2791,8 @@ end
 -- Enchant/gem extras for a persisted gear row, in the sanitized string shape
 -- RankDB.StoreGear accepts. Shared by the self-scan persist block below and
 -- the remote capture persist (v1.4.3) so both paths encode slots identically.
+---@param revision table?
+---@return { ench: string?, gems: string?, ils: string? }?
 local function buildGearExtras(revision)
     local enchPairs, gemPairs, ilsPairs = {}, {}, {}
     if type(revision) == "table" and type(revision.slots) == "table" then
@@ -2716,6 +2840,7 @@ local function buildGearExtras(revision)
     }
 end
 
+---@param targetGeneration integer
 local function capture(targetGeneration)
     if targetGeneration ~= generation then
         return
@@ -2872,7 +2997,7 @@ local function capture(targetGeneration)
             and type(namespace.RankDB.StoreGear) == "function" then
             local okBlob, blob = pcall(namespace.RankSync.BuildGearBlob, revision.slots)
             if okBlob and type(blob) == "string" then
-                local serverClock = rawget(_G, "GetServerTime")
+                local serverClock = rawget(_G, "GetServerTime") --[[@as function?]]
                 local gearT = 0
                 if type(serverClock) == "function" then
                     local okClock, nowValue = pcall(serverClock)
@@ -2905,7 +3030,7 @@ local function isRemotePlayerGUID(guid)
         return false
     end
 
-    local guidIsPlayer = rawget(_G, "GUIDIsPlayer")
+    local guidIsPlayer = rawget(_G, "GUIDIsPlayer") --[[@as function?]]
     if type(guidIsPlayer) == "function" then
         local ok, isPlayer = pcall(guidIsPlayer, guid)
         if not ok or not isPlayer then
@@ -2915,6 +3040,9 @@ local function isRemotePlayerGUID(guid)
     return true
 end
 
+---@param unit string?
+---@param guid string?
+---@return boolean
 local function unitMatchesRemoteGUID(unit, guid)
     if type(unit) ~= "string"
         or isSecretValue(unit)
@@ -2948,6 +3076,8 @@ local function unitMatchesRemoteGUID(unit, guid)
     return not localOK or not Core.SafeEquals(localGUID, guid)
 end
 
+---@param cached table?
+---@return boolean
 local function hasCompleteInspectorSnapshot(cached)
     return type(cached) == "table"
         and not cached.incomplete
@@ -2955,6 +3085,9 @@ local function hasCompleteInspectorSnapshot(cached)
         and next(cached.items) ~= nil
 end
 
+---@param guid string?
+---@param callbackUnit string?
+---@return string?
 local function resolveRemoteUnit(guid, callbackUnit)
     if unitMatchesRemoteGUID(callbackUnit, guid) then
         return callbackUnit
@@ -2988,11 +3121,16 @@ local function resolveRemoteUnit(guid, callbackUnit)
     return nil
 end
 
+---@param context table
+---@return boolean
 local function remoteContextIsCurrent(context)
     return remoteContexts[context.guid] == context
         and Cache.IsCurrentGeneration(context.guid, context.generation)
 end
 
+---@param context table
+---@param reason string?
+---@return boolean
 local function failRemote(context, reason)
     if not remoteContextIsCurrent(context) then
         return false
@@ -3010,11 +3148,15 @@ end
 -- t=0 row is refused as stale against any stamped row and pruned as aged),
 -- every client call is pcall-swallowed, and StoreGear itself enforces the
 -- per-realm cap, the stale-stamp refusal, and the future-t clamp.
+---@param guid string
+---@param revision table
+---@param stamp number
+---@return boolean
 local function persistRemoteGear(guid, revision, stamp)
     if type(stamp) ~= "number" or isSecretValue(stamp) or stamp <= 0 then
         return false
     end
-    if type(revision) ~= "table" or type(revision.slots) ~= "table" then
+    if not revision or type(revision) ~= "table" or type(revision.slots) ~= "table" then
         return false
     end
     if not (namespace.RankSync
@@ -3043,7 +3185,7 @@ local function remoteGearStamp(context)
             and type(context.meta.savedAt) == "number" then
         return context.meta.savedAt
     end
-    local serverClock = rawget(_G, "GetServerTime")
+    local serverClock = rawget(_G, "GetServerTime") --[[@as function?]]
     if type(serverClock) == "function" then
         local okClock, nowValue = pcall(serverClock)
         if okClock and type(nowValue) == "number" then
@@ -3062,6 +3204,7 @@ end
 -- does not sit "pending" for the rest of the session.
 local captureRemoteBody
 
+---@param context table
 local function captureRemote(context)
     local ok, published = pcall(captureRemoteBody, context)
     if not ok then
@@ -3265,6 +3408,8 @@ captureRemoteBody = function(context)
     return published
 end
 
+---@param itemID integer
+---@param succeeded boolean
 local function handleRemoteItemDataLoad(itemID, succeeded)
     if next(remoteContexts) == nil then
         return false
@@ -3343,6 +3488,8 @@ end
 
 local INTERACTIVE_UNITS = { "target", "mouseover", "focus" }
 
+---@param guid string
+---@return boolean
 local function isInteractiveGUID(guid)
     if type(UnitGUID) ~= "function" then
         return false
@@ -3353,7 +3500,7 @@ local function isInteractiveGUID(guid)
             return true
         end
     end
-    local inspectFrame = rawget(_G, "InspectFrame")
+    local inspectFrame = rawget(_G, "InspectFrame") --[[@as Frame?]]
     local inspectUnitToken = type(inspectFrame) == "table" and inspectFrame.unit or nil
     if type(inspectUnitToken) == "string"
         and not isSecretValue(inspectUnitToken)
@@ -3366,6 +3513,9 @@ local function isInteractiveGUID(guid)
     return false
 end
 
+---@param resolved string?
+---@param guid string
+---@return boolean
 local function isForeverBackgroundUnit(resolved, guid)
     if not (type(Core.IsForeverClient) == "function" and Core.IsForeverClient()) then
         return false
@@ -3433,6 +3583,8 @@ scheduleAsyncCaptureDrain = function()
     return true
 end
 
+---@param guid string
+---@return boolean
 local function enqueueAsyncCapture(guid)
     if not canScheduleAsyncTimer() then
         return false
@@ -3609,11 +3761,10 @@ end
 -- Automatically enriches a player's leaderboard row if talent/spec data
 -- settles right after INVENTORY_READY (or on a live target respec) without
 -- re-scanning all 17 equipped item slots.
----@param _ any
----@param guid string?
----@param unit string?
+---@param ... any
 ---@return boolean
-function Scanner.HandleTalentsReady(_, guid, unit)
+function Scanner.HandleTalentsReady(...)
+    local guid, unit = select(2, ...)
     if not initialized or not guid or not isRemotePlayerGUID(guid) then
         return false
     end
@@ -3776,6 +3927,8 @@ local lastReevaluateError = nil
 -- ONE line per re-evaluation, not one per entry: a scorer that raises raises
 -- the same way for every cached entry, so a line per entry would be the same
 -- message repeated N times. The counter still counts every one of them.
+---@param err any
+---@param announce boolean?
 local function recordReevaluateError(err, announce)
     reevaluateErrors = reevaluateErrors + 1
     lastReevaluateError = tostring(err)
@@ -3817,6 +3970,8 @@ function Scanner.Reevaluate()
     -- The one place the scorer is called. A raise is captured, counted and
     -- reported here, and the entry is LEFT ALONE rather than replaced with
     -- something that is not a result.
+    ---@param revision table
+    ---@return table?
     local function evaluate(revision)
         local ok, result = pcall(Scoring.Evaluate, revision, policy)
         if not ok then
@@ -4075,7 +4230,7 @@ function Scanner.SeedFromInspectorCache(maxSlice)
                 and type(namespace.RankBrowser.UpdateUI) == "function" then
                 pcall(namespace.RankBrowser.UpdateUI)
             end
-            local dashRefresh = rawget(_G, "TacoTip_RefreshExtrasLeaderboardUI")
+            local dashRefresh = rawget(_G, "TacoTip_RefreshExtrasLeaderboardUI") --[[@as function?]]
             if type(dashRefresh) == "function" then
                 pcall(dashRefresh)
             end
@@ -4217,7 +4372,7 @@ function Scanner.SeedFromInspectorCache(maxSlice)
             and type(namespace.RankBrowser.UpdateUI) == "function" then
             pcall(namespace.RankBrowser.UpdateUI)
         end
-        local dashRefresh = rawget(_G, "TacoTip_RefreshExtrasLeaderboardUI")
+        local dashRefresh = rawget(_G, "TacoTip_RefreshExtrasLeaderboardUI") --[[@as function?]]
         if type(dashRefresh) == "function" then
             pcall(dashRefresh)
         end

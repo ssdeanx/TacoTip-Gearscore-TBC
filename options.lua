@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.3.4"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.3.5"
 local addOnTitle = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Title")) or
     (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Title")) or addOnName
 local LoadAddOn = _G.LoadAddOn
@@ -24,7 +24,7 @@ local isPawnLoaded = (pawnClassicVer and pawnClassicVer >= 2.0538) or (pawnRetai
     pawnApiPresent
 
 local Detours = LibStub("LibDetours-1.0")
-local CI = LibStub("LibForeverInspector")
+local CI = LibStub("LibForeverInspector") ---@type LibForeverInspector
 
 local L = _G.TACOTIP_LOCALE
 local TT = _G[addOnName]
@@ -51,6 +51,8 @@ end
 -- Clamp a frame level to the documented WoW range [0, 100]. 0 is the
 -- lowest visible level within a strata, 100 is comfortably above the
 -- deepest Blizzard panel we ever sit under.
+---@param level number?
+---@return integer
 local function clampFrameLevel(level)
     level = tonumber(level) or 0
     if (level < 0) then
@@ -67,6 +69,13 @@ end
 -- shallow COPY: resetCfg assigns its result straight to TacoTipConfig and then
 -- writes conf_version into it, so a shared table would let a reset mutate the
 -- defaults themselves.
+---@class TacoTipConfig
+---@field custom_pos (number|string)[]?
+---@field conf_version string?
+---@field recentCache table<string, any>?
+---@field progression table<string, any>?
+---@field minimap table<string, any>?
+---@field [string] any
 local DEFAULTS = {
     color_class = true,
     show_titles = true,
@@ -146,7 +155,7 @@ local DEFAULTS = {
     show_whats_new = true,
 }
 
----@return table<string, any>
+---@return TacoTipConfig
 function TT:GetDefaults()
     local copy = {}
     for k, v in pairs(DEFAULTS) do
@@ -219,6 +228,10 @@ function TT:SafeSanitizeConfig(config)
 
     -- Sanitise numeric slider/range keys so out-of-bounds or NaN values from
     -- corruption or old versions do not cause layout or logic issues.
+    ---@param v any
+    ---@param lo number
+    ---@param hi number
+    ---@return boolean
     local function badNum(v, lo, hi)
         return type(v) ~= "number" or v ~= v or v == math.huge or v == -math.huge or v < lo or v > hi
     end
@@ -275,7 +288,9 @@ function TT:SafeSanitizeConfig(config)
         -- mover; a type check alone lets a corrupted or imported string like
         -- "X" through to SetPoint, which raises on an unknown anchor. Apply
         -- the same whitelist custom_anchor gets above.
-        local validAnchor = function(v)
+        ---@param v any
+        ---@return boolean
+        local function validAnchor(v)
             return v == "TOPLEFT" or v == "TOPRIGHT" or v == "BOTTOMLEFT"
                 or v == "BOTTOMRIGHT" or v == "CENTER"
         end
@@ -323,6 +338,7 @@ function TT:SafeSanitizeConfig(config)
     end
 end
 
+---@param enabled boolean?
 local function updateInstantFadeState(enabled)
     if (TT.frame) then
         if (enabled) then
@@ -346,6 +362,8 @@ end
 
 TT.UpdateInstantFadeState = updateInstantFadeState
 
+---@param button Button?
+---@param enabled boolean?
 local function setButtonEnabled(button, enabled)
     if (not button) then
         return
@@ -487,7 +505,8 @@ local function registerSlashCommands()
 
     -- The options module owns the final slash handler and intentionally
     -- replaces the early bootstrap command registered by GearScore.
-    rawset(slashCmdList, "TACOTIP", function(msg)
+    rawset(slashCmdList, "TACOTIP", ---@param msg string?
+        function(msg)
         local cmd = strlower((msg or "")):gsub("^%s+", ""):gsub("%s+$", "")
 
         if (cmd == "custom" or cmd == "unlock" or cmd == "move" or cmd == "mover") then
@@ -724,6 +743,7 @@ local function registerSettingsSubcategories()
     return settingsSubcategoriesRegistered
 end
 
+---@return boolean
 local function registerLegacyChildCategories()
     if (legacyChildCategoriesRegistered or not InterfaceOptions_AddCategory) then
         return legacyChildCategoriesRegistered
@@ -781,6 +801,8 @@ end
 local optionsBootstrapFrame = CreateFrame("Frame")
 optionsBootstrapFrame:RegisterEvent("PLAYER_LOGIN")
 optionsBootstrapFrame:RegisterEvent("ADDON_LOADED")
+---@param self Frame
+---@param event string
 local function onOptionsBootstrap(self, event)
     registerOptionsCategory()
 
@@ -794,7 +816,7 @@ local function onOptionsBootstrap(self, event)
     end
 end
 optionsBootstrapFrame:SetScript("OnEvent", function(self, event, ...)
-    return safeCall(onOptionsBootstrap, self, event, ...)
+    safeCall(onOptionsBootstrap, self, event, ...)
 end)
 
 registerOptionsCategory()
@@ -858,11 +880,14 @@ local supportedLocaleEntries = {
     { code = "zhTW", text = "繁體中文" }
 }
 
+---@param prefix string
+---@return string
 local function nextModernWidgetName(prefix)
     modernWidgetId = modernWidgetId + 1
     return string.format("TacoTipModern%s%d", prefix, modernWidgetId)
 end
 
+---@return string?
 local function getSavedLocaleOverride()
     if (TacoTipConfig and TacoTipConfig.locale_override and TacoTipConfig.locale_override ~= "") then
         return TacoTipConfig.locale_override
@@ -870,6 +895,8 @@ local function getSavedLocaleOverride()
     return nil
 end
 
+---@param localeCode string?
+---@return string
 local function getLocaleDisplayName(localeCode)
     for _, entry in ipairs(supportedLocaleEntries) do
         if (entry.code == localeCode) then
@@ -882,6 +909,7 @@ local function getLocaleDisplayName(localeCode)
     return localeCode or "English"
 end
 
+---@return table[]
 local function buildLocaleDropdownChoices()
     local clientLocaleName = getLocaleDisplayName(GetLocale() or "enUS")
     local choices = {
@@ -903,6 +931,7 @@ local function buildLocaleDropdownChoices()
     return choices
 end
 
+---@return table?
 local function getSharedMediaLibrary()
     if (LibStub) then
         return LibStub("LibSharedMedia-3.0", true)
@@ -910,13 +939,21 @@ local function getSharedMediaLibrary()
     return nil
 end
 
+---@param choices table[]
+---@return table[]
 local function sortMediaChoices(choices)
+    ---@param a table
+    ---@param b table
+    ---@return boolean
     table.sort(choices, function(a, b)
         return tostring(a.text) < tostring(b.text)
     end)
     return choices
 end
 
+---@param texturePath string?
+---@param label string
+---@return string
 local function buildTexturePreviewText(texturePath, label)
     if (not texturePath or texturePath == "") then
         return label
@@ -959,6 +996,7 @@ function TT:GetTooltipFontChoices()
     end
 
     if (media and media.HashTable) then
+        ---@type table<string, string>
         local fontTable = media:HashTable("font") or {}
         for name, path in pairs(fontTable) do
             if (path and not seen[path]) then
@@ -967,6 +1005,7 @@ function TT:GetTooltipFontChoices()
             end
         end
     elseif (media and media.List and media.Fetch) then
+        ---@type string[]
         local fontList = media:List("font") or {}
         for _, handle in ipairs(fontList) do
             local path = media:Fetch("font", handle, true)
@@ -1079,6 +1118,10 @@ function TT:GetTooltipBorderChoices()
     return cachedBorderChoices
 end
 
+---@param choices table[]
+---@param configuredValue string?
+---@param fallbackValue string?
+---@return string?
 local function resolveConfiguredMediaValue(choices, configuredValue, fallbackValue)
     if (configuredValue ~= nil) then
         for _, entry in ipairs(choices) do
@@ -1237,6 +1280,7 @@ end
 -- tooltip borders are 256x32 and need 32); otherwise the player's own setting is
 -- used. Resolution lives here rather than at the draw site so the backdrop code
 -- never has to know that a border can carry its own geometry.
+---@return integer
 function TT:GetResolvedTooltipBorderEdgeSize()
     local borderTexture = TT.GetResolvedTooltipBorder and TT:GetResolvedTooltipBorder()
     if (borderTexture) then
@@ -1276,6 +1320,7 @@ end
 -- the player's setting. The options UI asks this so the thickness slider can
 -- disable itself for the themed 256x32 borders, which slice at 32 and ignore it
 -- entirely -- otherwise the control advertises authority it does not have.
+---@return integer?
 function TT:GetDeclaredTooltipBorderEdgeSize()
     -- Prime the cache rather than duplicating the lookup: this is called from the
     -- options Refresh, which the resolver result is what we actually want to
@@ -1284,6 +1329,9 @@ function TT:GetDeclaredTooltipBorderEdgeSize()
     return cachedDeclaredEdgeSize
 end
 
+---@param fontString FontString?
+---@param enabled boolean?
+---@param enabledFont string?
 local function setFontState(fontString, enabled, enabledFont)
     if (not fontString) then
         return
@@ -1291,6 +1339,8 @@ local function setFontState(fontString, enabled, enabledFont)
     fontString:SetFontObject(enabled and (enabledFont or "GameFontHighlight") or "GameFontDisable")
 end
 
+---@param dropDown table?
+---@param enabled boolean?
 local function setDropDownEnabled(dropDown, enabled)
     if (not dropDown) then
         return
@@ -1305,11 +1355,14 @@ local function setDropDownEnabled(dropDown, enabled)
     setFontState(dropDown.description, enabled, "GameFontHighlightSmall")
 end
 
+---@param frame Region?
+---@param title string?
+---@param text string?
 local function showHoverTooltip(frame, title, text)
     if (not frame or not text or text == "") then
         return
     end
-    GameTooltip:SetOwner(frame, "ANCHOR_RIGHT")
+    GameTooltip:SetOwner(frame --[[@as Frame]], "ANCHOR_RIGHT")
     GameTooltip:ClearLines()
     if (title and title ~= "") then
         GameTooltip:SetText(title, 1, 0.82, 0)
@@ -1320,6 +1373,9 @@ local function showHoverTooltip(frame, title, text)
     GameTooltip:Show()
 end
 
+---@param frame Region?
+---@param title string?
+---@param text string?
 local function attachHoverTooltip(frame, title, text)
     if (not frame or not text or text == "") then
         return
@@ -1337,6 +1393,11 @@ local function attachHoverTooltip(frame, title, text)
     end
 end
 
+---@param parent Frame
+---@param fontObject string
+---@param width number
+---@param text string
+---@return FontString
 local function createWrappedText(parent, fontObject, width, text)
     local label = parent:CreateFontString(nil, "ARTWORK", fontObject)
     label:SetJustifyH("LEFT")
@@ -1346,6 +1407,11 @@ local function createWrappedText(parent, fontObject, width, text)
     return label
 end
 
+---@param parent Frame
+---@param text string
+---@param description string?
+---@param width number
+---@return FontString, FontString?
 local function createSectionHeader(parent, text, description, width)
     local header = parent:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     header:SetJustifyH("LEFT")
@@ -1359,6 +1425,12 @@ local function createSectionHeader(parent, text, description, width)
     return header, desc
 end
 
+---@param parent Frame
+---@param globalName string?
+---@param label string
+---@param tooltipDescription string?
+---@param onClick fun(self: CheckButton, checked: boolean)
+---@return CheckButton
 local function createOptionsCheckbox(parent, globalName, label, tooltipDescription, onClick)
     globalName = globalName or nextModernWidgetName("Check")
     local check = CreateFrame("CheckButton", globalName, parent, "InterfaceOptionsCheckButtonTemplate")
@@ -1370,9 +1442,12 @@ local function createOptionsCheckbox(parent, globalName, label, tooltipDescripti
         check.tooltipText = label
         check.tooltipRequirement = tooltipDescription
     end
-    check:SetScript("OnClick", function(self)
+    check:SetScript("OnClick", ---@param self CheckButton
+        function(self)
         onClick(self, self:GetChecked() and true or false)
     end)
+    ---@param self CheckButton
+    ---@param disabled boolean
     check.SetDisabled = function(self, disabled)
         if (disabled) then
             self:Disable()
@@ -1384,6 +1459,14 @@ local function createOptionsCheckbox(parent, globalName, label, tooltipDescripti
     return check
 end
 
+---@param parent Frame
+---@param globalName string?
+---@param text string
+---@param width number
+---@param height number
+---@param onClick fun(self: Button, button: string, down: boolean)
+---@param tooltipDescription string?
+---@return Button
 local function createOptionsButton(parent, globalName, text, width, height, onClick, tooltipDescription)
     local button = CreateFrame("Button", globalName, parent, "UIPanelButtonTemplate")
     button:SetSize(width, height)
@@ -1393,15 +1476,30 @@ local function createOptionsButton(parent, globalName, text, width, height, onCl
     return button
 end
 
+---@class TacoTipMediaPickerButton : Button, BackdropTemplate
+---@field bg Texture
+---@field txt FontString
+---@field check Texture
+---@field option? table
+
+---@class TacoTipMediaPickerFrame : Frame, BackdropTemplate
+---@field title FontString
+---@field scrollFrame ScrollFrame
+---@field content Frame
+---@field buttons TacoTipMediaPickerButton[]
+---@field activeDropDown? TacoTipOptionsDropdown
+
+---@type TacoTipMediaPickerFrame?
 local pickerFrame
 
+---@return TacoTipMediaPickerFrame
 local function getOrCreateMediaPickerFrame()
     if (pickerFrame) then
         return pickerFrame
     end
 
     local backdropTemplate = _G.BackdropTemplateMixin and "BackdropTemplate" or nil
-    local frame = CreateFrame("Frame", "TacoTipMediaPickerFrame", UIParent, backdropTemplate)
+    local frame = CreateFrame("Frame", "TacoTipMediaPickerFrame", UIParent, backdropTemplate) --[[@as TacoTipMediaPickerFrame]]
     frame:SetFrameStrata("FULLSCREEN_DIALOG")
     frame:SetFrameLevel(100)
     frame:SetSize(310, 300)
@@ -1444,7 +1542,9 @@ local function getOrCreateMediaPickerFrame()
 
     frame.buttons = {}
 
-    local function onMouseWheel(_, delta)
+    local function onMouseWheel(...)
+        ---@type number
+local delta = select(2, ...)
         local current = scrollFrame:GetVerticalScroll()
         local maxScroll = scrollFrame:GetVerticalScrollRange()
         local step = 44
@@ -1470,7 +1570,8 @@ local function getOrCreateMediaPickerFrame()
             self:Hide()
         end
     end)
-    frame:SetScript("OnHide", function(self)
+    frame:SetScript("OnHide", ---@param self Frame
+        function(self)
         self.activeDropDown = nil
     end)
 
@@ -1478,6 +1579,7 @@ local function getOrCreateMediaPickerFrame()
     return pickerFrame
 end
 
+---@param dropDown TacoTipOptionsDropdown?
 local function toggleMediaPicker(dropDown)
     if (not dropDown or dropDown.isDisabled or (dropDown.IsEnabled and not dropDown:IsEnabled())) then
         return
@@ -1518,7 +1620,7 @@ local function toggleMediaPicker(dropDown)
     for i, option in ipairs(values) do
         local btn = frame.buttons[i]
         if (not btn) then
-            btn = CreateFrame("Button", nil, frame.content, backdropTemplate)
+            btn = CreateFrame("Button", nil, frame.content, backdropTemplate) --[[@as TacoTipMediaPickerButton]]
             btn:SetHeight(rowHeight)
             btn:SetPoint("LEFT", frame.content, "LEFT", 0, 0)
             btn:SetPoint("RIGHT", frame.content, "RIGHT", 0, 0)
@@ -1544,7 +1646,9 @@ local function toggleMediaPicker(dropDown)
             btn:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2", "ADD")
 
             btn:EnableMouseWheel(true)
-            btn:SetScript("OnMouseWheel", function(_, delta)
+            btn:SetScript("OnMouseWheel", function(...)
+                ---@type number
+local delta = select(2, ...)
                 local current = frame.scrollFrame:GetVerticalScroll()
                 local maxScroll = frame.scrollFrame:GetVerticalScrollRange()
                 local step = 44
@@ -1642,9 +1746,29 @@ local function toggleMediaPicker(dropDown)
     frame:Show()
 end
 
+---@class TacoTipOptionsDropdown : Frame
+---@field values? table[]
+---@field selectedValue? string|number|boolean
+---@field onValueChanged? fun(value: any)
+---@field label FontString
+---@field description? FontString
+---@field isDisabled? boolean
+---@field isFontPicker? boolean
+---@field isTexturePicker? boolean
+---@field SetValues? fun(self: TacoTipOptionsDropdown, newValues?: table[])
+---@field SetValue? fun(self: TacoTipOptionsDropdown, value: string|number|boolean|nil)
+---@field SetDisabled? fun(self: TacoTipOptionsDropdown, disabled: boolean)
+
+---@param parent Frame?
+---@param globalName string?
+---@param label string?
+---@param description string?
+---@param values table[]?
+---@param onValueChanged fun(value: any)?
+---@return TacoTipOptionsDropdown
 local function createOptionsDropdown(parent, globalName, label, description, values, onValueChanged)
     globalName = globalName or nextModernWidgetName("Dropdown")
-    local dropDown = CreateFrame("Frame", globalName, parent, "UIDropDownMenuTemplate")
+    local dropDown = CreateFrame("Frame", globalName, parent, "UIDropDownMenuTemplate") --[[@as TacoTipOptionsDropdown]]
     local parentStrata = (parent and parent.GetFrameStrata and parent:GetFrameStrata()) or "MEDIUM"
     dropDown:SetFrameStrata(parentStrata)
     dropDown:SetFrameLevel(clampFrameLevel((parent and parent.GetFrameLevel and parent:GetFrameLevel() or 0) + 8))
@@ -1661,14 +1785,16 @@ local function createOptionsDropdown(parent, globalName, label, description, val
         nil
 
     _G.UIDropDownMenu_SetWidth(dropDown, 240)
-    _G.UIDropDownMenu_Initialize(dropDown, function(frame, _, _)
+    _G.UIDropDownMenu_Initialize(dropDown, ---@param frame Frame
+        function(frame)
         local function buildItems()
             for _, option in ipairs(frame.values or values or {}) do
                 local info = _G.UIDropDownMenu_CreateInfo()
                 info.text = option.menuText or option.text or ""
                 info.value = option.value
                 info.checked = (frame.selectedValue == option.value)
-                info.func = function(button)
+                info.func = ---@param button table
+                    function(button)
                     local function applyChoice()
                         frame:SetValue(button.value)
                         if (onValueChanged) then
@@ -1711,10 +1837,14 @@ local function createOptionsDropdown(parent, globalName, label, description, val
         toggleMediaPicker(dropDown)
     end)
 
+    ---@param self TacoTipOptionsDropdown
+    ---@param newValues table[]?
     dropDown.SetValues = function(self, newValues)
         self.values = newValues or {}
     end
 
+    ---@param self TacoTipOptionsDropdown
+    ---@param value string|number|boolean|nil
     dropDown.SetValue = function(self, value)
         self.selectedValue = value
         _G.UIDropDownMenu_SetSelectedValue(self, value)
@@ -1729,6 +1859,8 @@ local function createOptionsDropdown(parent, globalName, label, description, val
             firstValue and (firstValue.selectedText or firstValue.text or firstValue.menuText) or "")
     end
 
+    ---@param self TacoTipOptionsDropdown
+    ---@param disabled boolean
     dropDown.SetDisabled = function(self, disabled)
         setDropDownEnabled(self, not disabled)
     end
@@ -1740,18 +1872,27 @@ local function createOptionsDropdown(parent, globalName, label, description, val
     return dropDown
 end
 
+---@param parent Frame
+---@param globalName string?
+---@param width number
+---@param onCommit fun(value: number)
+---@param tooltipTitle string?
+---@param tooltipDescription string?
+---@return EditBox
 local function createOptionsEditBox(parent, globalName, width, onCommit, tooltipTitle, tooltipDescription)
     local editBox = CreateFrame("EditBox", globalName, parent, "InputBoxTemplate")
     editBox:SetAutoFocus(false)
     editBox:SetSize(width, 24)
     editBox:SetMaxLetters(8)
-    editBox:SetScript("OnEscapePressed", function(self)
+    editBox:SetScript("OnEscapePressed", ---@param self EditBox
+        function(self)
         self:ClearFocus()
         if (self.lastValue ~= nil) then
             self:SetText(tostring(self.lastValue))
         end
     end)
-    editBox:SetScript("OnEnterPressed", function(self)
+    editBox:SetScript("OnEnterPressed", ---@param self EditBox
+        function(self)
         local value = tonumber(self:GetText())
         if (value ~= nil) then
             value = math.floor(value + (value < 0 and -0.5 or 0.5))
@@ -1762,7 +1903,8 @@ local function createOptionsEditBox(parent, globalName, width, onCommit, tooltip
         end
         self:ClearFocus()
     end)
-    editBox:SetScript("OnEditFocusLost", function(self)
+    editBox:SetScript("OnEditFocusLost", ---@param self EditBox
+        function(self)
         local value = tonumber(self:GetText())
         if (value ~= nil) then
             value = math.floor(value + (value < 0 and -0.5 or 0.5))
@@ -1772,6 +1914,8 @@ local function createOptionsEditBox(parent, globalName, width, onCommit, tooltip
             self:SetText(tostring(self.lastValue or 0))
         end
     end)
+    ---@param self EditBox
+    ---@param disabled boolean
     editBox.SetDisabled = function(self, disabled)
         if (disabled) then
             self:Disable()
@@ -1783,10 +1927,30 @@ local function createOptionsEditBox(parent, globalName, width, onCommit, tooltip
     return editBox
 end
 
+---@class TacoTipOptionsSlider : Slider
+---@field _refreshing? boolean
+---@field label FontString
+---@field description? FontString
+---@field valueText FontString
+---@field low? FontString
+---@field high? FontString
+---@field SetDisabled? fun(self: TacoTipOptionsSlider, disabled: boolean)
+---@field SetValueSilently? fun(self: TacoTipOptionsSlider, value: number)
+
+---@param parent Frame
+---@param globalName string?
+---@param label string
+---@param tooltipDescription string?
+---@param onValueChanged fun(value: number)
+---@param minValue number?
+---@param maxValue number?
+---@param step number?
+---@return TacoTipOptionsSlider
 local function createOptionsSlider(parent, globalName, label, tooltipDescription, onValueChanged, minValue, maxValue,
                                    step)
     globalName = globalName or nextModernWidgetName("Slider")
-    local slider = CreateFrame("Slider", globalName, parent, "OptionsSliderTemplate")
+
+    local slider = CreateFrame("Slider", globalName, parent, "OptionsSliderTemplate") --[[@as TacoTipOptionsSlider]]
     minValue = minValue or MODERN_OPTION_SLIDER_MIN
     maxValue = maxValue or MODERN_OPTION_SLIDER_MAX
     step = step or MODERN_OPTION_SLIDER_STEP
@@ -1813,14 +1977,18 @@ local function createOptionsSlider(parent, globalName, label, tooltipDescription
     slider.low:SetText(tostring(minValue))
     slider.high:SetText(tostring(maxValue))
     slider.valueText = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    slider:SetScript("OnValueChanged", function(self, value)
+    slider:SetScript("OnValueChanged", ---@param self Slider
+        ---@param value number
+        function(self, value)
         value = math.floor(value + (value < 0 and -0.5 or 0.5))
         self.valueText:SetText(tostring(value))
         if (not self._refreshing) then
             onValueChanged(value)
         end
     end)
-    slider:SetScript("OnMouseWheel", function(self, delta)
+    slider:SetScript("OnMouseWheel", ---@param self Slider
+        ---@param delta number
+        function(self, delta)
         if (not self:IsEnabled()) then
             return
         end
@@ -1835,6 +2003,8 @@ local function createOptionsSlider(parent, globalName, label, tooltipDescription
         end
         self:SetValue(nextValue)
     end)
+    ---@param self TacoTipOptionsSlider
+    ---@param disabled boolean
     slider.SetDisabled = function(self, disabled)
         if (disabled) then
             self:Disable()
@@ -1844,6 +2014,8 @@ local function createOptionsSlider(parent, globalName, label, tooltipDescription
         setFontState(self.label, not disabled, "GameFontNormal")
         setFontState(self.valueText, not disabled, "GameFontHighlightSmall")
     end
+    ---@param self TacoTipOptionsSlider
+    ---@param value number
     slider.SetValueSilently = function(self, value)
         self._refreshing = true
         self:SetValue(value)
@@ -1856,6 +2028,10 @@ local function createOptionsSlider(parent, globalName, label, tooltipDescription
     return slider
 end
 
+---@param initialR number?
+---@param initialG number?
+---@param initialB number?
+---@param onChanged fun(r: number, g: number, b: number)
 local function openColorPicker(initialR, initialG, initialB, onChanged)
     local colorPickerFrame = _G.ColorPickerFrame
     if (not colorPickerFrame) then
@@ -1912,6 +2088,12 @@ end
 ---@field SetColor? fun(self: TacoTipColorSwatchFrame, r?: number, g?: number, b?: number)
 ---@field SetDisabled? fun(self: TacoTipColorSwatchFrame, disabled: boolean)
 
+---@param parent Frame
+---@param globalName string?
+---@param label string
+---@param description string?
+---@param onColorChanged fun(r: number, g: number, b: number)?
+---@return TacoTipColorSwatchFrame
 local function createColorSwatchControl(parent, globalName, label, description, onColorChanged)
     globalName = globalName or nextModernWidgetName("Color")
 
@@ -1942,6 +2124,10 @@ local function createColorSwatchControl(parent, globalName, label, description, 
     control.description = createWrappedText(control, "GameFontHighlightSmall", 196, description or "")
     control.description:SetPoint("TOPLEFT", control.button, "BOTTOMLEFT", 0, -4)
 
+    ---@param self TacoTipColorSwatchFrame
+    ---@param r number?
+    ---@param g number?
+    ---@param b number?
     control.SetColor = function(self, r, g, b)
         self.r, self.g, self.b = r or 1, g or 1, b or 1
         if (self.swatch.SetColorTexture) then
@@ -1951,6 +2137,8 @@ local function createColorSwatchControl(parent, globalName, label, description, 
         end
     end
 
+    ---@param self TacoTipColorSwatchFrame
+    ---@param disabled boolean
     control.SetDisabled = function(self, disabled)
         if (disabled) then
             self.button:Disable()
@@ -1964,7 +2152,9 @@ local function createColorSwatchControl(parent, globalName, label, description, 
     control.button:SetScript("OnClick", function()
         openColorPicker(control.r, control.g, control.b, function(r, g, b)
             control:SetColor(r, g, b)
-            onColorChanged(r, g, b)
+            if (onColorChanged) then
+                onColorChanged(r, g, b)
+            end
         end)
     end)
 
@@ -1975,6 +2165,8 @@ local function createColorSwatchControl(parent, globalName, label, description, 
     return control
 end
 
+---@param frame Frame
+---@return ScrollFrame, Frame
 local function createScrollPage(frame)
     local scrollFrame = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
     scrollFrame:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -12)
@@ -2000,7 +2192,9 @@ local function createScrollPage(frame)
         self:SetVerticalScroll(nextOffset)
     end)
 
-    local function proxyWheel(_, delta)
+    local function proxyWheel(...)
+        ---@type number
+local delta = select(2, ...)
         scrollFrame:GetScript("OnMouseWheel")(scrollFrame, delta)
     end
 
@@ -2012,6 +2206,10 @@ local function createScrollPage(frame)
     return scrollFrame, content
 end
 
+---@param parent Frame
+---@param startX number?
+---@param startY number?
+---@return table
 local function createPageBuilder(parent, startX, startY)
     local builder = {
         parent = parent,
@@ -2024,6 +2222,9 @@ local function createPageBuilder(parent, startX, startY)
         self.y = self.y - amount
     end
 
+    ---@param frame Region
+    ---@param height number
+    ---@param offsetX number?
     function builder:AddAnchor(frame, height, offsetX)
         frame:SetPoint("TOPLEFT", self.parent, "TOPLEFT", self.x + (offsetX or 0), self.y)
         self.y = self.y - height
@@ -2032,6 +2233,7 @@ local function createPageBuilder(parent, startX, startY)
         end
     end
 
+    ---@param padding number?
     function builder:Finalize(padding)
         local usedBottom = math.max(self.maxBottom, -self.y)
         self.parent:SetHeight(usedBottom + (padding or 48))
@@ -2040,6 +2242,11 @@ local function createPageBuilder(parent, startX, startY)
     return builder
 end
 
+---@param parent Frame
+---@param control table
+---@param topY number
+---@param widthPadding number?
+---@return number
 local function layoutDropdownControl(parent, control, topY, widthPadding)
     control.label:SetPoint("TOPLEFT", parent, "TOPLEFT", 16, topY)
     control:SetPoint("TOPLEFT", control.label, "BOTTOMLEFT", -16, -2)
@@ -2122,6 +2329,9 @@ local DASH_THEME = {
 }
 
 ---@class TacoTipFlatFrame : Frame
+---@field _accentBar? Texture
+---@field _flatBg? Texture
+---@field _flatBorders? Texture[]
 ---@field status FontString
 ---@field def table?
 ---@field icon Texture
@@ -2132,6 +2342,8 @@ local DASH_THEME = {
 ---@field SetChecked? fun(self: TacoTipFlatFrame, checked: boolean)
 ---@field GetChecked? fun(self: TacoTipFlatFrame): boolean
 ---@field SetDisabled? fun(self: TacoTipFlatFrame, disabled: boolean, reason?: string)
+---@field SetStatusBadge? fun(self: TacoTipFlatFrame, badgeText?: string, descOverride?: string, tooltipOverride?: string)
+---@field GetValue? fun(self: TacoTipFlatFrame): any
 ---@field SetValueSilently? fun(self: TacoTipFlatFrame, val: any)
 ---@field SetValue? fun(self: TacoTipFlatFrame, val: any)
 ---@field _grid? boolean
@@ -2149,6 +2361,12 @@ local DASH_THEME = {
 ---@field _verBtns? TacoTipFlatFrame[]
 ---@field _relIdx? integer
 ---@field _selectedVerIdx? fun(): integer
+---@field tabId? string
+---@field defaultY? number
+---@field _layoutHeight? number
+---@field _layoutGap? number
+---@field _scrollChild? Frame
+---@field _sectionHeader? Frame
 
 ---@class TacoTipFlatButton : Button
 ---@field SetFlatColors fun(self: TacoTipFlatButton, nextBg?: table, nextBorder?: table)
@@ -2162,6 +2380,7 @@ local function paintFlatBox(frame, bg, border)
     if (not frame) then
         return
     end
+    ---@cast frame TacoTipFlatFrame
     local px = (TT and TT.GetPixelSize) and TT:GetPixelSize(frame) or 1
     if (not frame._flatBg) then
         local tex = frame:CreateTexture(nil, "BACKGROUND")
@@ -2215,6 +2434,9 @@ local function paintFlatBox(frame, bg, border)
             bTex:SetVertexColor(br, bgC, bb, ba)
         end
     end
+    ---@param self TacoTipFlatFrame
+    ---@param nextBg number[]?
+    ---@param nextBorder number[]?
     frame.SetFlatColors = function(self, nextBg, nextBorder)
         if (nextBg and self._flatBg) then
             self._flatBg:SetVertexColor(nextBg[1] or 0, nextBg[2] or 0, nextBg[3] or 0, nextBg[4] or 1)
@@ -2231,6 +2453,7 @@ end
 -- Interactive Frame-based flat button. Using a Frame with OnMouseDown rather
 -- than a Button on the Blizzard root canvas keeps the harness button-probe
 -- walk untouched while providing crisp modern hover/click states in-game.
+---@param styleValue integer?
 local function syncExtrasTooltipStyle(styleValue)
     local syncFn = rawget(_G, "TacoTipExtrasSyncTooltipStyle")
     if (type(syncFn) == "function") then
@@ -2691,7 +2914,9 @@ local function buildTooltipsPage()
         content:SetWidth((width or self:GetWidth()) - 24)
     end)
 
-    local function proxyTooltipsWheel(_, delta)
+    local function proxyTooltipsWheel(...)
+        ---@type number
+local delta = select(2, ...)
         scrollFrame:GetScript("OnMouseWheel")(scrollFrame, delta)
     end
 
@@ -3347,6 +3572,9 @@ local function buildTooltipsPage()
     modernOptionsState.pages.tooltipsBuilt = true
 end
 
+---@param key string
+---@param value number
+---@param silent boolean?
 local function setOffsetValue(key, value, silent)
     -- Clamp keyboard-entered offsets so a typo cannot push an overlay
     -- permanently offscreen (sliders are bounded by their range; these
@@ -3385,6 +3613,8 @@ local function setOffsetValue(key, value, silent)
     end
 end
 
+---@param key string
+---@param enabled boolean
 local function setOffsetControlEnabled(key, enabled)
     local editBox = modernOptionsState.offsetEditors[key]
     local slider = modernOptionsState.offsetSliders[key]
@@ -3538,6 +3768,12 @@ local function buildPositioningPage()
     modernOptionsState.pages.positioningBuilt = true
 end
 
+---@param parent Frame
+---@param builder table
+---@param titleText string
+---@param keyX string
+---@param keyY string
+---@return table
 local function createOffsetControlRow(parent, builder, titleText, keyX, keyY)
     local label = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     label:SetPoint("TOPLEFT", parent, "TOPLEFT", 16, builder.y)
@@ -3548,7 +3784,7 @@ local function createOffsetControlRow(parent, builder, titleText, keyX, keyY)
     xLabel:SetText("X")
 
     local xEdit = createOptionsEditBox(parent, nil, 52, function(value) setOffsetValue(keyX, value) end,
-        titleText .. " X", L["OPTIONS_OFFSET_EDIT_DESC"] or "Type a precise pixel offset and press Enter to apply it.")
+        tostring(titleText) .. " X", L["OPTIONS_OFFSET_EDIT_DESC"] or "Type a precise pixel offset and press Enter to apply it.")
     xEdit:SetPoint("LEFT", xLabel, "RIGHT", 10, 0)
     modernOptionsState.offsetEditors[keyX] = xEdit
 
@@ -3737,6 +3973,36 @@ modernGetConfig = function()
 end
 
 -- ============================================================================
+---@class TacoTipDashUI
+---@field DASH_THEME table<string, number[]>
+---@field WHITE8X8 string
+---@field LOGO_TEXTURE_PATH string
+---@field DISCORD_INVITE_URL string
+---@field CURSEFORGE_URL string
+---@field EXTRAS_URL string
+---@field addOnVersion string
+---@field DEFAULTS TacoTipConfig
+---@field isPawnLoaded boolean
+---@field paintFlatBox fun(frame: Frame?, bg?: number[], border?: number[])
+---@field createFlatActionCard fun(parent: Frame, width: number, height: number, labelText: string, variant?: string, onClick?: fun(self: TacoTipFlatFrame, button?: string), tooltipTitle?: string, tooltipDesc?: string): TacoTipFlatFrame
+---@field createWrappedText fun(parent: Frame, fontObject: string, width: number, text: string): FontString
+---@field createScrollPage fun(frame: Frame): ScrollFrame, Frame
+---@field openColorPicker fun(initialR?: number, initialG?: number, initialB?: number, onChanged: fun(r: number, g: number, b: number))
+---@field showHoverTooltip fun(frame: Region?, title?: string, text?: string)
+---@field showTooltipMover fun()
+---@field syncExtrasTooltipStyle fun(styleValue?: integer)
+---@field getClientFamilyDisplayLabel fun(): string
+---@field resetCfg fun()
+---@field refreshOverlayPositions fun()
+---@field modernGetConfig fun(key?: string): any
+---@field updateInstantFadeState fun(enabled?: boolean)
+---@field clampFrameLevel fun(level: number): number
+---@field safeCall fun(fn: function, ...: any): boolean, ...any
+---@field getSavedLocaleOverride fun(): string?
+---@field setOffsetValue fun(key: string, value: number, silent?: boolean)
+---@field CLIENT_DEFAULT_LOCALE_VALUE string
+---@field buildLocaleDropdownChoices fun(): table[]
+---@field openOptionsPanel fun()
 TT._ui = {
     DASH_THEME = DASH_THEME,
     WHITE8X8 = WHITE8X8,
@@ -3786,7 +4052,7 @@ local function ensureModernOptionsBuilt()
     modernOptionsState.built = true
 end
 
-TT.RefreshOptionsUI = function(_)
+TT.RefreshOptionsUI = function()
     ensureModernOptionsBuilt()
     modernGetConfig()
     local dash = TT and TT.GetDashboardFrame and TT:GetDashboardFrame() or nil
@@ -3795,10 +4061,12 @@ TT.RefreshOptionsUI = function(_)
     end
 end
 
+---@param panel Frame?
 local function onPageShow(panel)
     ensureModernOptionsBuilt()
     if (panel and panel.Refresh) then panel:Refresh() end
 end
+---@param _ Frame?
 local function onOptionsFrameShow(_)
     ensureModernOptionsBuilt()
     modernGetConfig()
@@ -3823,6 +4091,8 @@ end
 -- by the C API with "bad argument #2 to 'SetScript'" -- these three names are
 -- reserved canvas handlers, not script slots. OnShow is kept because the classic
 -- InterfaceOptions_AddCategory path has no such handlers and relies on it.
+---@param panel Frame?
+---@return any
 local function onPanelDefault(panel)
     resetCfg()
     if (TT.RefreshOptionsUI) then
@@ -3833,7 +4103,8 @@ end
 
 local PAGES_WITH_REFRESH = { optionsPages.tooltips, optionsPages.positioning, optionsPages.characterInspect }
 for _, page in ipairs(PAGES_WITH_REFRESH) do
-    page:SetScript("OnShow", function(panel, ...)
+    page:SetScript("OnShow", ---@param panel Frame
+        function(panel, ...)
         return safeCall(onPageShow, panel, ...)
     end)
     rawset(page, "OnRefresh", onPageShow)
@@ -3841,11 +4112,13 @@ for _, page in ipairs(PAGES_WITH_REFRESH) do
     rawset(page, "OnCommit", onPageShow)
 end
 
-optionsFrame:SetScript("OnShow", function(panel, ...)
+optionsFrame:SetScript("OnShow", ---@param panel Frame
+    function(panel, ...)
     return safeCall(onOptionsFrameShow, panel, ...)
 end)
 rawset(optionsFrame, "OnRefresh", onOptionsFrameShow)
-rawset(optionsFrame, "OnDefault", function(panel)
+rawset(optionsFrame, "OnDefault", ---@param panel Frame?
+    function(panel)
     resetCfg()
     if (TT.RefreshOptionsUI) then
         pcall(TT.RefreshOptionsUI, TT)

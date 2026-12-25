@@ -16,7 +16,7 @@ if (type(TT) ~= "table") then
     return
 end
 
-local CI = LibStub and LibStub("LibForeverInspector", true) or nil
+local CI = LibStub and LibStub("LibForeverInspector", true) or nil ---@type LibForeverInspector?
 
 -- Local annotated wrapper so wowlua_ls narrows secret values at call sites.
 ---@secret-guard v is-secret
@@ -47,18 +47,24 @@ local VALID_ANCHORS = {
     CENTER = true,
 }
 
+---@param n any
+---@return boolean
 local function isFiniteNumber(n)
     return type(n) == "number" and not isSecretValue(n) and n == n and n ~= math.huge and n ~= -math.huge
 end
 
+---@return boolean
 local function isClassicEraClient()
     return (CI and CI.IsClassic and CI:IsClassic()) and true or false
 end
 
+---@return boolean
 local function isRetailClient()
     return (CI and CI.IsRetail and CI:IsRetail()) and true or false
 end
 
+---@param str string
+---@return string
 local function adler32Hex(str)
     local MOD = 65521
     local a = 1
@@ -70,6 +76,8 @@ local function adler32Hex(str)
     return string.format("%04x%04x", b, a)
 end
 
+---@param data string
+---@return string
 local function base64Encode(data)
     local out = {}
     local len = #data
@@ -94,6 +102,8 @@ local function base64Encode(data)
     return table.concat(out)
 end
 
+---@param b64 string?
+---@return string?, string?
 local function base64Decode(b64)
     if (type(b64) ~= "string" or b64 == "") then
         return nil, "Empty payload."
@@ -143,6 +153,8 @@ local function base64Decode(b64)
     return table.concat(out)
 end
 
+---@param s string
+---@return string
 local function escapeStringValue(s)
     local out = string.gsub(s, "\\", "\\\\")
     out = string.gsub(out, "\r", "\\r")
@@ -158,6 +170,8 @@ local UNESCAPE_MAP = {
     ["="] = "=",
 }
 
+---@param s string
+---@return string?
 local function unescapeStringValue(s)
     local ok = true
     local out = string.gsub(s, "\\(.)", function(ch)
@@ -186,6 +200,8 @@ local function unescapeStringValue(s)
     return out
 end
 
+---@param pos any
+---@return boolean
 local function isValidCustomPos(pos)
     if (type(pos) ~= "table" or #pos ~= 4) then
         return false
@@ -195,6 +211,8 @@ local function isValidCustomPos(pos)
         and isFiniteNumber(pos[3]) and isFiniteNumber(pos[4])
 end
 
+---@param pos (number|string)[]?
+---@return (number|string)[]?
 local function copyCustomPos(pos)
     if (type(pos) ~= "table" or not isValidCustomPos(pos)) then
         return nil
@@ -202,6 +220,9 @@ local function copyCustomPos(pos)
     return { pos[1], pos[2], pos[3], pos[4] }
 end
 
+---@param a (number|string)[]?
+---@param b (number|string)[]?
+---@return boolean
 local function customPosEquals(a, b)
     if (a == nil and b == nil) then
         return true
@@ -212,6 +233,7 @@ local function customPosEquals(a, b)
     return a[1] == b[1] and a[2] == b[2] and a[3] == b[3] and a[4] == b[4]
 end
 
+---@param prevCustomPos (number|string)[]?
 local function refreshAfterProfileChange(prevCustomPos)
     if (TacoTipDragButton) then
         if (TacoTipConfig.custom_pos == nil and prevCustomPos ~= nil and TacoTipDragButton._Disable) then

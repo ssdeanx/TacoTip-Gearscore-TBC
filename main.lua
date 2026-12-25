@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.3.4"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.3.5"
 
 
 
@@ -16,7 +16,7 @@ assert(LibStub, "TacoTip requires LibStub")
 assert(LibStub:GetLibrary("LibForeverInspector", true), "TacoTip requires LibForeverInspector")
 assert(LibStub:GetLibrary("LibDetours-1.0", true), "TacoTip requires LibDetours-1.0")
 
-local CI = LibStub("LibForeverInspector")
+local CI = LibStub("LibForeverInspector") ---@type LibForeverInspector
 -- Resolved once: every Forever-only branch below reads this, so a client
 -- family can never be re-derived inside the render.
 local isForever = (CI and CI.IsForever and CI:IsForever()) and true or false
@@ -52,7 +52,7 @@ if (isForever) then
 end
 
 local Detours = LibStub("LibDetours-1.0")
-local GearScore = _G.TT_GS
+local GearScore = _G.TT_GS ---@type TacoTipGearScore
 local L = _G.TACOTIP_LOCALE
 
 local TT = _G[addOnName]
@@ -74,10 +74,10 @@ local function disableBBFColorTooltipsActive()
     if (TT._suppressingBBFTooltips) then
         return
     end
-    local bbf = rawget(_G, "BBF")
-    local db = rawget(_G, "BetterBlizzFramesDB")
-    if (type(bbf) ~= "table" or type(bbf.ColorTooltips) ~= "function"
-            or type(db) ~= "table" or not db.colorTooltips) then
+    local bbf = rawget(_G, "BBF") --[[@as table?]]
+    local db = rawget(_G, "BetterBlizzFramesDB") --[[@as table?]]
+    if (not bbf or type(bbf) ~= "table" or type(bbf.ColorTooltips) ~= "function"
+            or not db or type(db) ~= "table" or not db.colorTooltips) then
         return
     end
     local saved = db.colorTooltips
@@ -92,8 +92,8 @@ local function disableBBFColorTooltipsActive()
 end
 
 local function suppressBBFColorTooltips()
-    local bbf = rawget(_G, "BBF")
-    if (type(bbf) ~= "table" or type(bbf.ColorTooltips) ~= "function") then
+    local bbf = rawget(_G, "BBF") --[[@as table?]]
+    if (not bbf or type(bbf) ~= "table" or type(bbf.ColorTooltips) ~= "function") then
         return
     end
     if (TT._bbfHookedTable ~= bbf and type(hooksecurefunc) == "function") then
@@ -143,6 +143,11 @@ local tooltipRightLineCache = setmetatable({}, { __mode = "k" })
 ---@class TacoTipLineFontString : FontString
 ---@field _tacoTipMaxWidth? number
 ---@field _tacoTipWideAnchor? boolean
+---@field _tacoTipFont? string
+---@field _tacoTipFontSize? number
+---@field _tacoTipOrigFont? string
+---@field _tacoTipOrigSize? number
+---@field _tacoTipOrigFlags? string
 
 ---@param tooltip GameTooltip?
 ---@param index integer?
@@ -274,8 +279,8 @@ local function applyTooltipMaxWidth(tooltip)
 end
 
 -- Pawn detection: check PawnClassicLastUpdatedVersion, PawnLastUpdatedVersion, or public API functions.
-local pawnClassicVer = rawget(_G, "PawnClassicLastUpdatedVersion")
-local pawnRetailVer = rawget(_G, "PawnLastUpdatedVersion")
+local pawnClassicVer = rawget(_G, "PawnClassicLastUpdatedVersion") --[[@as any]]
+local pawnRetailVer = rawget(_G, "PawnLastUpdatedVersion") --[[@as any]]
 local pawnApiPresent = type(_G.PawnGetItemData) == "function" and type(_G.PawnGetSingleValueFromItem) == "function" and
     type(_G.PawnGetScaleColor) == "function"
 local isPawnLoaded = (pawnClassicVer and pawnClassicVer >= 2.0538) or (pawnRetailVer and pawnRetailVer >= 2.0) or
@@ -329,7 +334,7 @@ function TT.isSecretValue(v)
         local okSecret, isSec = pcall(issecretvalue, v)
         if (not okSecret or isSec == true) then return true end
     end
-    local canaccess = rawget(_G, "canaccessvalue")
+    local canaccess = rawget(_G, "canaccessvalue") --[[@as function?]]
     if (type(canaccess) == "function") then
         local okAccess, canAcc = pcall(canaccess, v)
         if (not okAccess or canAcc == false) then return true end
@@ -372,7 +377,7 @@ function TT.GetFullUnitName(unit)
     if (type(firstName) ~= "string" or firstName == "") then
         return nil
     end
-    local regFn = rawget(_G, "RegionalUniqueNamesEnabled")
+    local regFn = rawget(_G, "RegionalUniqueNamesEnabled") --[[@as function?]]
     if (type(regFn) == "function") then
         local okReg, regEnabled = pcall(regFn)
         if (okReg and regEnabled == true and type(surname) == "string"
@@ -415,7 +420,7 @@ local safeEquals = TT.safeEquals
 function TT.tooltipDataReadable(data)
     if (type(data) ~= "table") then return false end
     if (isSecretValue(data)) then return false end
-    local canAccess = rawget(_G, "canaccesstable")
+    local canAccess = rawget(_G, "canaccesstable") --[[@as function?]]
     if (type(canAccess) == "function") then
         local ok, can = pcall(canAccess, data)
         if (not ok or can ~= true) then return false end
@@ -601,6 +606,8 @@ end
 
 -- Resolve the owner frame's unit token across player, target, pet, party,
 -- and raid frames (handling direct .unit, .displayedUnit, or secure attributes).
+---@param tooltip table?
+---@return string?
 local function getTooltipOwnerUnit(tooltip)
     local owner = tooltip and tooltip.GetOwner and tooltip:GetOwner()
     if (not owner) then
@@ -636,6 +643,8 @@ end
 -- "unknown" (false), which skips the instant-fade shortcut and leaves the
 -- tooltip to Blizzard's own fade. The token itself is never coerced, compared,
 -- cached or stored.
+---@param tooltip table?
+---@return boolean
 function TT.tooltipIsMouseoverUnit(tooltip)
     if (not tooltip) then
         return false
@@ -666,6 +675,7 @@ end
 -- unit render so the clear hooks can prove "same unit frame, same unit" without
 -- depending on currentUnitGUID, which is only written after a successful
 -- resolve.
+---@param tooltip table?
 local function noteOwnerUnitGUID(tooltip)
     local state = getTooltipState(tooltip)
     if (not state) then
@@ -681,6 +691,8 @@ local function noteOwnerUnitGUID(tooltip)
     end
 end
 
+---@param tooltip table?
+---@return boolean
 local function isUnitFramePeriodicUpdate(tooltip)
     if (not tooltip) then
         return false
@@ -744,6 +756,7 @@ local function cancelTooltipTimer(tooltip, field)
     end
 end
 
+---@param tooltip GameTooltip?
 local function cancelItemLoadRefresh(tooltip)
     local state = getTooltipState(tooltip)
     local cancel = state and state.itemLoadCancel
@@ -789,6 +802,10 @@ TT.warningLog = TT.warningLog or {}
 ---@class TacoTipTooltipFrame : GameTooltip
 ---@field TacoTipBackdropFrame? Frame & BackdropTemplate
 ---@field TacoTipSpecIcon? Texture
+---@field TacoTipPortrait? Texture
+---@field TacoTipPortrait3D? PlayerModel
+---@field TacoTipPlayerClassColor? table
+---@field _tacoTipClampBottom? number
 ---@field _tacoTipState? tacoTipTooltipState
 
 ---@param subsystem string?
@@ -802,7 +819,7 @@ function TT:RecordError(subsystem, message, context)
     TT.lastTooltipError = text
     TT.totalErrorsCaught = (TT.totalErrorsCaught or 0) + 1
     local now = (type(GetTime) == "function") and GetTime() or 0
-    local fnDebugStack = rawget(_G, "debugstack")
+    local fnDebugStack = rawget(_G, "debugstack") --[[@as function?]]
     local stack = (type(fnDebugStack) == "function") and fnDebugStack(2, 8, 8) or nil
     local log = TT.errorLog
     if (type(log) == "table") then
@@ -832,7 +849,7 @@ function TT:RecordWarning(subsystem, message, context)
     -- #warningLog alone would UNDERSTATE the warnings a session actually hit --
     -- exactly the "the report hid a warning" failure this counter prevents.
     TT.totalWarnings = (TT.totalWarnings or 0) + 1
-    local fnDebugStack = rawget(_G, "debugstack")
+    local fnDebugStack = rawget(_G, "debugstack") --[[@as function?]]
     local stack = (type(fnDebugStack) == "function") and fnDebugStack(2, 6, 6) or nil
     local log = TT.warningLog
     if (type(log) == "table") then
@@ -854,6 +871,7 @@ end
 -- read the throw as "secret". Counting it here answers the question the error
 -- text cannot: WHICH gate fired, and how often. Keys are literal names, never a
 -- value, so the tally itself cannot touch a secret.
+---@param api string?
 function TT:NoteSecretRefusal(api)
     if (type(api) ~= "string") then return end
     local ev = TT.ev
@@ -932,6 +950,8 @@ end
 local PORTRAIT_TRACE_MAX = 32
 TT.portraitTrace = TT.portraitTrace or {}
 
+---@param val any
+---@return string
 local function safeDiagValue(val)
     if (type(val) == "nil") then
         return "nil"
@@ -942,6 +962,11 @@ local function safeDiagValue(val)
     return tostring(val)
 end
 
+---@param op string?
+---@param reason string?
+---@param tooltip table?
+---@param portrait (PlayerModel|Texture)?
+---@param extra table?
 local function recordPortraitTrace(op, reason, tooltip, portrait, extra)
     if (not tooltip or (tooltip ~= GameTooltip and not tooltip.TacoTipPortrait3D and not tooltip.TacoTipPortrait)) then
         return
@@ -962,14 +987,14 @@ local function recordPortraitTrace(op, reason, tooltip, portrait, extra)
         ring[head] = entry
     end
     local ttShown = (tooltip.IsShown and pcall(tooltip.IsShown, tooltip)) and (tooltip:IsShown() == true) or false
-    local p3 = rawget(tooltip, "TacoTipPortrait3D")
+    local p3 = rawget(tooltip, "TacoTipPortrait3D") --[[@as PlayerModel?]]
     if (type(p3) ~= "table") then p3 = nil end
-    local p2 = rawget(tooltip, "TacoTipPortrait")
+    local p2 = rawget(tooltip, "TacoTipPortrait") --[[@as Texture?]]
     if (type(p2) ~= "table") then p2 = nil end
     local p3Shown = (p3 and p3.IsShown and p3:IsShown() == true) or false
     local p3Vis = (p3 and p3.IsVisible and pcall(p3.IsVisible, p3) and p3:IsVisible() == true) or false
     local p2Shown = (p2 and p2.IsShown and p2:IsShown() == true) or false
-    local state = rawget(tooltip, "_tacoTipState")
+    local state = rawget(tooltip, "_tacoTipState") --[[@as tacoTipTooltipState?]]
 
     entry.seq = ring._seq
     entry.time = (type(GetTime) == "function") and GetTime() or 0
@@ -990,6 +1015,7 @@ local function recordPortraitTrace(op, reason, tooltip, portrait, extra)
     entry.outcome = extra and extra.outcome and tostring(extra.outcome) or nil
 end
 
+---@return table[]
 local function getPortraitTraceEntries()
     local ring = TT.portraitTrace
     local out = {}
@@ -1046,6 +1072,7 @@ function TT:ClearDiagnosticLogs()
     end
 end
 
+---@param message any
 local function handlePipelineError(message)
     if (message == nil) then
         return
@@ -1062,6 +1089,9 @@ local function handlePipelineError(message)
     end
 end
 
+---@param fn function
+---@param ... any
+---@return boolean, ...any
 local function safeCall(fn, ...)
     return xpcall(fn, handlePipelineError, ...)
 end
@@ -1073,6 +1103,11 @@ end
 -- call produced it. Every string-taking call in the tooltip render path goes
 -- through here, so one reported message names the exact call and argument class
 -- instead of forcing a bisect through the whole pipeline.
+---@param label string
+---@param obj table?
+---@param method string
+---@param ... any
+---@return any
 local function callLabeled(label, obj, method, ...)
     local fn = obj and obj[method]
     if (type(fn) ~= "function") then
@@ -1129,6 +1164,14 @@ local function isOtherPlayersPet(unit)
     return isPet == true
 end
 
+---@class TacoTipPowerBar : StatusBar
+---@field updateTicker table?
+---@field _tacoTipUnit string?
+---@field Update (fun(self: TacoTipPowerBar, unit?: string))?
+---@field bg Texture?
+---@field _tacoTipLastShown number?
+---@field _tacoTipAnchorY number?
+
 local function stopPowerBarTicker()
     if (TacoTipPowerBar) then
         if (TacoTipPowerBar.updateTicker) then
@@ -1144,6 +1187,8 @@ local function stopPowerBarTicker()
     end
 end
 
+---@param button Button?
+---@param enabled boolean?
 local function setButtonEnabled(button, enabled)
     if (not button) then
         return
@@ -1165,7 +1210,8 @@ local function registerSharedMediaCallbacks()
     if (TT and not TT._sharedMediaCallbacksRegistered and LibStub) then
         local media = LibStub("LibSharedMedia-3.0", true)
         if (media and media.RegisterCallback) then
-            media.RegisterCallback(TT, "LibSharedMedia_Registered", function(_, mediatype)
+            media.RegisterCallback(TT, "LibSharedMedia_Registered", function(...)
+                local mediatype = select(2, ...)
                 if (mediatype == "font" or mediatype == "statusbar" or mediatype == "background" or mediatype == "border") then
                     if (TT.InvalidateResolvedMediaCache) then
                         TT:InvalidateResolvedMediaCache()
@@ -1181,6 +1227,10 @@ end
 local specializationIconCache = {}
 
 local colorCodeCache = {}
+---@param r number?
+---@param g number?
+---@param b number?
+---@return string
 local function makeColorCode(r, g, b)
     local floor = math.floor
     local ir = floor((r or 1) * 255)
@@ -1198,6 +1248,11 @@ local function makeColorCode(r, g, b)
     return cached
 end
 
+---@param text string?
+---@param r number?
+---@param g number?
+---@param b number?
+---@return string
 local function colorizeText(text, r, g, b)
     if (not text or text == "") then
         return text or ""
@@ -1206,6 +1261,8 @@ local function colorizeText(text, r, g, b)
 end
 
 local classIconMarkupCache = {}
+---@param class string?
+---@return string
 local function getClassIconMarkup(class)
     if (not class or not GetClassAtlas) then
         return ""
@@ -1235,6 +1292,9 @@ local function getClassIconMarkup(class)
     return ""
 end
 
+---@param self any
+---@param class string?
+---@return string
 TT.GetClassIconMarkup = function(self, class)
     if (class == nil and type(self) == "string") then
         class = self
@@ -1244,6 +1304,9 @@ end
 
 local SHAMAN_BLUE_COLOR = { r = 0.0, g = 0.44, b = 0.87, colorStr = "ff0070de" }
 
+---@param class (string|table)?
+---@param optClass string?
+---@return table?
 local function getClassColor(class, optClass)
     if (type(class) == "table" and optClass) then
         class = optClass
@@ -1263,12 +1326,14 @@ end
 
 TT.GetClassColor = getClassColor
 
+---@param tooltip table?
 local function clearTooltipPlayerClassColor(tooltip)
     if (tooltip) then
         tooltip.TacoTipPlayerClassColor = nil
     end
 end
 
+---@param tooltip table?
 local function clearTooltipGuildLine(tooltip)
     if (tooltip and tooltip.TacoTipGuildLineIndex) then
         local left = getTooltipLeftLine(tooltip, tooltip.TacoTipGuildLineIndex)
@@ -1288,6 +1353,7 @@ local function clearTooltipGuildLine(tooltip)
     end
 end
 
+---@param tooltip table?
 local function clearTooltipLevelColorLine(tooltip)
     if (tooltip and tooltip.TacoTipLevelColorLineIndex) then
         local left = getTooltipLeftLine(tooltip, tooltip.TacoTipLevelColorLineIndex)
@@ -1300,6 +1366,9 @@ local function clearTooltipLevelColorLine(tooltip)
     end
 end
 
+---@param tooltip table?
+---@param unit string?
+---@return table?
 local function storeTooltipPlayerClassColor(tooltip, unit)
     if (not tooltip) then
         return nil
@@ -1307,7 +1376,7 @@ local function storeTooltipPlayerClassColor(tooltip, unit)
     -- Any unit we cannot resolve to a real player must invalidate the cached
     -- class color.  Returning the stale cache here is what let a previous
     -- player's class color bleed onto an enemy tooltip during frame recycle.
-    if (not safeUnitExists(unit) or not safeUnitIsPlayer(unit)) then
+    if (not unit or not safeUnitExists(unit) or not safeUnitIsPlayer(unit)) then
         clearTooltipPlayerClassColor(tooltip)
         return nil
     end
@@ -1333,6 +1402,9 @@ local function storeTooltipPlayerClassColor(tooltip, unit)
     return cachedColor
 end
 
+---@param tooltip table?
+---@param unit string?
+---@return number, number, number, boolean
 local function getTooltipPlayerClassColor(tooltip, unit)
     local cachedColor = storeTooltipPlayerClassColor(tooltip, unit)
     if (cachedColor) then
@@ -1351,6 +1423,8 @@ local hostileColorRenderSeq = 0
 local hostileColorMemoSeq = nil
 local hostileColorMemoUnit = nil
 local hostileColorMemoColor = nil
+---@param unit string?
+---@return table?
 local function getHostileDifficultyColor(unit)
     local GetQuestDifficultyColor = _G.GetQuestDifficultyColor
     -- UnitCanAttack / UnitIsPlayer / UnitLevel below all declare
@@ -1406,6 +1480,11 @@ local function getHostileDifficultyColor(unit)
     return result
 end
 
+---@param tooltip table?
+---@param unit string?
+---@param textLine string?
+---@param lineIndex integer?
+---@return string?
 local function colorizeUnitLevelLine(tooltip, unit, textLine, lineIndex)
     -- The token guard is local as well as in getHostileDifficultyColor: both
     -- UnitLevel calls on this unit below declare
@@ -1430,10 +1509,10 @@ local function colorizeUnitLevelLine(tooltip, unit, textLine, lineIndex)
     end
 
     if (level and level > 0) then
-        return string.gsub(textLine, levelToken, coloredLevel, 1)
+        return (string.gsub(textLine, levelToken, coloredLevel, 1))
     end
 
-    return string.gsub(textLine, "%?%?", coloredLevel, 1)
+    return (string.gsub(textLine, "%?%?", coloredLevel, 1))
 end
 
 -- Specialization icon texture overlay. MODERN CLIENTS ONLY.
@@ -1445,6 +1524,8 @@ end
 --
 -- The Classic path is untouched: formatSpecializationText still resolves the
 -- icon with the original lookup below and inlines it as a |T escape.
+---@param tooltip table?
+---@return Texture?
 local function getOrCreateSpecIconFrame(tooltip)
     if (not tooltip) then
         return nil
@@ -1484,6 +1565,8 @@ local function getOrCreateSpecIconFrame(tooltip)
     return tex
 end
 
+---@param tooltip table?
+---@param icon (number|string)?
 local function applySpecializationIcon(tooltip, icon)
     if (not icon or isSecretValue(icon)) then
         -- Do not create the frame just to hide it: the Classic family never uses
@@ -1511,6 +1594,11 @@ end
 -- Returns the raw icon value (a texture path or a fileID) for a specialization
 -- index, or nil. Delegates to the library, which owns the per-client query
 -- form and the cache. MODERN CLIENTS ONLY -- the library hard-gates on family.
+---@param specIndex integer?
+---@param groupIndex integer?
+---@param isInspect boolean?
+---@param target string?
+---@return (number|string)?
 local function getModernSpecializationIcon(specIndex, groupIndex, isInspect, target)
     if (not specIndex or not CI or not CI.GetModernSpecializationIcon) then
         return nil
@@ -1565,6 +1653,16 @@ end
 -- unit's active specialization. On Retail and WoW Forever they are already
 -- localized, so they take priority over the library's built-in English
 -- spec_table; on the Classic family they are nil and the table is used.
+---@param class string?
+---@param specIndex integer?
+---@param p1 number?
+---@param p2 number?
+---@param p3 number?
+---@param dim boolean?
+---@param engineName string?
+---@param engineIcon (number|string)?
+---@param forcePoints boolean?
+---@return string?
 local function formatSpecializationText(class, specIndex, p1, p2, p3, dim, engineName, engineIcon, forcePoints)
     local specName
     if (engineName and not isSecretValue(engineName)) then
@@ -1614,11 +1712,24 @@ local function formatSpecializationText(class, specIndex, p1, p2, p3, dim, engin
     end
 end
 
+---@param self any
+---@param class string?
+---@param specIndex integer?
+---@param p1 number?
+---@param p2 number?
+---@param p3 number?
+---@param dim boolean?
+---@param engineName string?
+---@param engineIcon (number|string)?
+---@param forcePoints boolean?
+---@return string?
 TT.GetFormattedSpecializationText = function(self, class, specIndex, p1, p2, p3, dim, engineName, engineIcon,
                                              forcePoints)
     return formatSpecializationText(class, specIndex, p1, p2, p3, dim, engineName, engineIcon, forcePoints)
 end
 
+---@param tooltip table?
+---@return (PlayerModel|Texture)?
 local function ensureTooltipPortrait(tooltip)
     if (not tooltip) then
         return nil
@@ -1707,6 +1818,9 @@ TT._unitLineScript = TT._unitLineScript or {}
 TT._unitLineScriptCount = TT._unitLineScriptCount or 0
 local UNIT_LINE_SCRIPT_CAP = 256
 
+---@param guid string?
+---@param index integer
+---@param mask integer
 local function rememberUnitLineScript(guid, index, mask)
     if (type(guid) ~= "string" or type(index) ~= "number" or type(mask) ~= "number") then
         return
@@ -1726,6 +1840,8 @@ local function rememberUnitLineScript(guid, index, mask)
     lines[index] = mask
 end
 
+---@param guid string?
+---@return table<integer, integer>?
 local function unitLineScriptMasks(guid)
     if (type(guid) ~= "string") then return nil end
     local store = TT._unitLineScript
@@ -1741,6 +1857,11 @@ end
 -- never reads or scans the same text a second time. It stays nil on the secret
 -- and no-text paths, which therefore keep their existing bundled-locale
 -- fallback behaviour (no mask was measured from text we could not read).
+---@param basePath string
+---@param line (FontString|Region)?
+---@param index integer
+---@param tooltip table?
+---@return string, integer?
 local function lineTooltipFont(basePath, line, index, tooltip)
     if (type(basePath) ~= "string" or basePath == "" or not line
             or type(line.GetText) ~= "function" or not TT.GetScriptFontPath) then
@@ -1769,6 +1890,8 @@ end
 
 local applyTooltipFonts
 do
+    ---@param path string?
+    ---@return string
     local function normalizeFontPath(path)
         if (type(path) ~= "string") then
             return ""
@@ -1782,6 +1905,13 @@ do
     --    stale memo skipping SetFont.
     -- 2) If SetFont returns false (e.g. a Blizzard locale face absent on this
     --    client), retries with the bundled script fallback before caching.
+    ---@param line (FontString|Region)?
+    ---@param wantFont string?
+    ---@param lineSize number
+    ---@param wantFlags string?
+    ---@param label string
+    ---@param fallbackFont (string|fun(): string?)?
+    ---@return boolean
     local function applyFontIfNeeded(line, wantFont, lineSize, wantFlags, label, fallbackFont)
         if (not line or type(wantFont) ~= "string" or wantFont == "") then
             return false
@@ -1832,6 +1962,7 @@ do
             end
         end
         if (okFont ~= false) then
+            ---@cast line TacoTipLineFontString
             line._tacoTipFont, line._tacoTipFontSize = appliedFont, lineSize
             return true
         end
@@ -1839,6 +1970,9 @@ do
     end
     TT.ApplyFontIfNeeded = applyFontIfNeeded
 
+    ---@param line (FontString|Region)?
+    ---@param explicitMask integer?
+    ---@return string?
     local function bundledFallbackForLine(line, explicitMask)
         local mask = explicitMask
         if (type(mask) ~= "number" and line and type(line.GetText) == "function" and TT.DetectScripts) then
@@ -1857,6 +1991,11 @@ do
         return nil
     end
 
+    ---@param line (FontString|Region)?
+    ---@param wantFont string?
+    ---@param lineSize number
+    ---@param explicitMask integer?
+    ---@return boolean
     local function applyLineFont(line, wantFont, lineSize, explicitMask)
         if (not line or type(wantFont) ~= "string" or wantFont == "") then
             return false
@@ -1869,6 +2008,8 @@ do
     -- rememberedMasks: optional { [lineIndex] = scriptMask } for a tooltip whose
     -- lines may not be read. In that mode no text is read at all -- the face comes
     -- from the cached mask, so nothing restricted is touched.
+    ---@param tooltip GameTooltip
+    ---@param rememberedMasks table<integer, integer>?
     applyTooltipFonts = function(tooltip, rememberedMasks)
         if (not tooltip) then
             return false
@@ -1926,6 +2067,8 @@ end
 -- The caller is the unreadable-header path of onTooltipSetUnit, which otherwise
 -- leaves the client's own text in whatever face the pooled FontStrings happen
 -- to carry.
+---@param tooltip GameTooltip
+---@param guid string?
 local function applyRememberedLineFonts(tooltip, guid)
     if (not tooltip or type(guid) ~= "string" or not TT.PickScriptFont) then
         return false
@@ -1954,9 +2097,10 @@ TT.ApplyRememberedLineFonts = applyRememberedLineFonts
 -- inside OnBackdropSizeChanged / ApplyBackdrop. Skip re-tiling while either
 -- dimension is secret; the last tex coords stay intact until the next readable
 -- OnSizeChanged.
+---@param self Frame
 function TT.SafeBackdropSetupTextureCoordinates(self)
     if (not self) then return end
-    local mixin = rawget(_G, "BackdropTemplateMixin")
+    local mixin = rawget(_G, "BackdropTemplateMixin") --[[@as table?]]
     local impl = type(mixin) == "table" and mixin.SetupTextureCoordinates or nil
     if (type(impl) ~= "function") then return end
     local okW, w = pcall(self.GetWidth, self)
@@ -1968,6 +2112,8 @@ function TT.SafeBackdropSetupTextureCoordinates(self)
     return impl(self)
 end
 
+---@param tooltip table?
+---@return table?, boolean
 local function getOrCreateBackdropFrame(tooltip)
     if (not tooltip) then
         return nil, false
@@ -2037,6 +2183,8 @@ local FALLBACK_POWER_COLOR = { r = 0, g = 0, b = 1 }
 -- one Blizzard guards with securecallfunction.
 -- Group loot roll items (GroupLootFrame1..4) similarly use SetLootRollItem
 -- with rollID on the frame or its parent and must also stay 100% native.
+---@param tooltip table?
+---@return boolean
 local function isForeverLootTooltip(tooltip)
     if (not isForever or not tooltip) then
         return false
@@ -2141,7 +2289,7 @@ end
 ---@param frame Frame?
 ---@return number
 function TT:GetPixelSize(frame)
-    local getPhys = rawget(_G, "GetPhysicalScreenSize")
+    local getPhys = rawget(_G, "GetPhysicalScreenSize") --[[@as function?]]
     if (type(getPhys) ~= "function") then
         return 1
     end
@@ -2183,6 +2331,7 @@ function TT:SnapToPixel(value, frame)
     return math.floor(value / px + 0.5) * px
 end
 
+---@param tex Texture?
 function TT:SnapTextureToPixelGrid(tex)
     if (not tex) then
         return
@@ -2200,6 +2349,7 @@ local BACKDROP_REGIONS = {
     "TopEdge", "BottomEdge", "LeftEdge", "RightEdge", "Center",
 }
 
+---@param backdrop table?
 function TT:SnapBackdropToPixelGrid(backdrop)
     if (type(backdrop) ~= "table") then
         return
@@ -2212,6 +2362,8 @@ function TT:SnapBackdropToPixelGrid(backdrop)
     end
 end
 
+---@param tooltip table?
+---@return boolean
 local function applyTooltipBackdrop(tooltip)
     if (isForeverLootTooltip(tooltip)) then
         TT.RestoreNativeNineSlice(tooltip)
@@ -2347,6 +2499,11 @@ local function applyTooltipBackdrop(tooltip)
     return true
 end
 
+---@param tooltip table?
+---@param unit string?
+---@param borderR number
+---@param borderG number
+---@param borderB number
 local function applyTooltipBorderOverlay(tooltip, unit, borderR, borderG, borderB)
     local alpha = TacoTipConfig.tooltip_border_alpha or 0.85
     if (tooltip and tooltip.NineSlice and type(tooltip.NineSlice.SetBorderColor) == "function") then
@@ -2381,6 +2538,7 @@ end
 -- leaving the stale class-colored border in place. The direct frame write
 -- below is not subject to the texture guard so it always resets the colour,
 -- regardless of the configured border texture.
+---@param tooltip table?
 local function resetTooltipBorderToDefault(tooltip)
     if (not tooltip) then
         return
@@ -2413,6 +2571,9 @@ local function resetTooltipBorderToDefault(tooltip)
     )
 end
 
+---@param guid string?
+---@param tooltip table?
+---@return string?
 local function resolveUnitTokenFromGUID(guid, tooltip)
     if (not guid or isSecretValue(guid)) then return nil end
     local ownerUnit = getTooltipOwnerUnit(tooltip)
@@ -2456,6 +2617,9 @@ local function resolveUnitTokenFromGUID(guid, tooltip)
     return nil
 end
 
+---@param tooltip table?
+---@param unit string?
+---@return string?
 local function resolveTooltipUnit(tooltip, unit)
     if (unit and safeUnitExists(unit)) then
         if (tooltip and tooltip.IsUnit) then
@@ -2548,11 +2712,14 @@ end
 -- to PLAYERS on purpose: an enemy pet or NPC also has a secret identity there,
 -- but no report asks to re-attribute those, and a wrong guess is worse than a
 -- plain tooltip.
+---@param tooltip table?
+---@param data table?
+---@return string?
 function TT.resolveRestrictedWorldUnit(tooltip, data)
     if (not tooltip) then
         return nil
     end
-    if (not TT.tooltipDataReadable(data)) then
+    if (not data or not TT.tooltipDataReadable(data)) then
         return nil
     end
     -- The client withheld this tooltip's GUID, so the identity restriction is
@@ -2595,6 +2762,8 @@ function TT.resolveRestrictedWorldUnit(tooltip, data)
     return "mouseover"
 end
 
+---@param frame table?
+---@param scale number?
 local function applyFrameScale(frame, scale)
     if (frame and type(frame) == "table" and frame.SetScale and frame.GetScale) then
         scale = scale or 1
@@ -2616,6 +2785,9 @@ end
 --
 -- fromShow = true forces the recompute once per show; otherwise the side is
 -- cached and only a scale/invert change or an unanchored shown frame forces it.
+---@param tooltip table?
+---@param portrait (PlayerModel|Texture)?
+---@param fromShow boolean?
 local function anchorTooltipPortrait(tooltip, portrait, fromShow)
     if (not tooltip or not portrait) then
         return
@@ -2699,6 +2871,7 @@ local function anchorTooltipPortrait(tooltip, portrait, fromShow)
     -- For custom positions, the frame anchor does not depend on measuring the right screen edge.
     -- For unconfigured default, wait until the frame is laid out (tooltipRight > 0).
     state.portraitAnchored = shown and ((TacoTipConfig and TacoTipConfig.custom_pos ~= nil) or tooltipRight > 0)
+    ---@cast portrait TacoTipPortraitModel|TacoTipPortraitTexture
     portrait._tacoTipScale = portraitScale
     portrait._tacoTipInvert = invertSide
     portrait._tacoTipAnchorSide = cachedSide
@@ -2742,6 +2915,8 @@ function TT:ApplyTooltipScale()
     end
 end
 
+---@param unit string?
+---@return boolean?
 local function safePortraitUnitVisible(unit)
     if (type(unit) == "nil" or isSecretValue(unit) or type(_G.UnitIsVisible) ~= "function") then
         return nil
@@ -2773,6 +2948,7 @@ end
 -- that might be secret -- UnitExists/UnitGUID("mouseover") use a literal token.
 local UNRESOLVED_SAMPLE_CAP = 4
 
+---@param cause any
 function TT:SampleUnresolvedUnit(cause)
     local samples = TT.unresolvedSamples
     if (type(samples) ~= "table") then
@@ -2799,6 +2975,8 @@ function TT:SampleUnresolvedUnit(cause)
     local okUnit, _, unit = pcall(function() return tooltip:GetUnit() end)
     entry.getUnit = okUnit and (type(unit) ~= "nil") or false
     entry.getUnitType = okUnit and type(unit) or "error"
+    ---@param frame any
+    ---@return string
     local function describeFrame(frame)
         if (frame == nil) then return "nil" end
         if (type(frame) ~= "table") then return type(frame) end
@@ -2824,6 +3002,8 @@ function TT:SampleUnresolvedUnit(cause)
     samples[idx] = entry
 end
 
+---@param unit string
+---@return string?
 function TT.restrictedUnitNameKey(unit)
     local fullName = TT.GetFullUnitName(unit)
     if (type(fullName) ~= "string" or isSecretValue(fullName) or fullName == "") then
@@ -2832,6 +3012,32 @@ function TT.restrictedUnitNameKey(unit)
     return "name:" .. fullName
 end
 
+---@class TacoTipPortraitModel : PlayerModel
+---@field _tacoTipScale? number
+---@field _tacoTipInvert? boolean
+---@field _tacoTipAnchorSide? string
+---@field _tacoTipPendingSetUnit? boolean
+---@field _tacoTipFailedKey? string
+---@field tacoTipSetRetries? integer
+---@field tacoTipModelKey? string
+---@field _tacoTipZoom? number
+
+---@class TacoTipPortraitTexture : Texture
+---@field _tacoTipScale? number
+---@field _tacoTipInvert? boolean
+---@field _tacoTipAnchorSide? string
+---@field _tacoTipPendingSetUnit? boolean
+---@field _tacoTipFailedKey? string
+---@field tacoTipSetRetries? integer
+---@field tacoTipModelKey? string
+---@field _tacoTipZoom? number
+
+---@param tooltip GameTooltip?
+---@param portrait TacoTipPortraitModel?
+---@param unit string
+---@param source string?
+---@param identity string?
+---@return boolean
 local function applyPortrait3DUnit(tooltip, portrait, unit, source, identity)
     if (type(portrait) ~= "table") then
         -- No model frame on this client/tooltip: nothing to apply.
@@ -2933,7 +3139,7 @@ local function applyPortrait3DUnit(tooltip, portrait, unit, source, identity)
     end
 
     local uVis = safePortraitUnitVisible(unit)
-    local ttNotShown = (tooltip.IsShown and not tooltip:IsShown()) and true or false
+    local ttNotShown = (tooltip and tooltip.IsShown and not tooltip:IsShown()) and true or false
     if (okCall and setResult == false and (isForever or isRetail) and ttNotShown) then
         -- TooltipDataProcessor post-call runs before GameTooltip:Show(), so
         -- the model frame is not yet visible in the hierarchy; complete
@@ -2977,7 +3183,10 @@ local function applyPortrait3DUnit(tooltip, portrait, unit, source, identity)
     return true
 end
 
+---@param tooltip GameTooltip
+---@param unit string?
 function TT:ApplyTooltipAppearance(tooltip, unit)
+    ---@cast tooltip TacoTipTooltipFrame
     if (not tooltip) then
         return
     end
@@ -2993,8 +3202,11 @@ function TT:ApplyTooltipAppearance(tooltip, unit)
     local bgR = TacoTipConfig.tooltip_background_color_r or 0
     local bgG = TacoTipConfig.tooltip_background_color_g or 0
     local bgB = TacoTipConfig.tooltip_background_color_b or 0
+    ---@type number?
     local borderR = TacoTipConfig.tooltip_border_color_r or 1
+    ---@type number?
     local borderG = TacoTipConfig.tooltip_border_color_g or 1
+    ---@type number?
     local borderB = TacoTipConfig.tooltip_border_color_b or 1
 
     if (TacoTipConfig.tooltip_background_use_class and isPlayerTooltip) then
@@ -3006,7 +3218,7 @@ function TT:ApplyTooltipAppearance(tooltip, unit)
 
     local bgAlpha = TacoTipConfig.tooltip_background_alpha or 0.85
     TT.ApplyTooltipBackgroundColor(tooltip, bgR, bgG, bgB, bgAlpha)
-    applyTooltipBorderOverlay(tooltip, unit, borderR, borderG, borderB)
+    applyTooltipBorderOverlay(tooltip, unit, borderR or 1, borderG or 1, borderB or 1)
 
     -- Defensive follow-up: re-apply the class-tinted border a short tick
     -- later in case the tooltip frame backdrop is refreshed after tooltip set.
@@ -3101,6 +3313,7 @@ function TT:ApplyTooltipAppearance(tooltip, unit)
                 modelIdentity = safeUnitGUID(unit) or TT.restrictedUnitNameKey(unit)
             end
             if (restricted and not modelIdentity) then
+                ---@cast portrait TacoTipPortraitModel|TacoTipPortraitTexture
                 hidePortrait = true
                 if (type(portrait.ClearModel) == "function") then
                     pcall(portrait.ClearModel, portrait)
@@ -3110,7 +3323,8 @@ function TT:ApplyTooltipAppearance(tooltip, unit)
                 portrait._tacoTipFailedKey = nil
                 TT.ev.portraitNoIdentity = (TT.ev.portraitNoIdentity or 0) + 1
             elseif (is3D and portrait.SetUnit) then
-                hidePortrait = applyPortrait3DUnit(tooltip, portrait, unit, "appearance", modelIdentity)
+                ---@cast portrait TacoTipPortraitModel
+                hidePortrait = applyPortrait3DUnit(tooltip, portrait --[[@as TacoTipPortraitModel]], unit, "appearance", modelIdentity)
                 if (not hidePortrait) then
                     local zoom = TacoTipConfig.tooltip_portrait_zoom or 0.7
                     if (portrait._tacoTipZoom ~= zoom) then
@@ -3125,7 +3339,7 @@ function TT:ApplyTooltipAppearance(tooltip, unit)
                 -- SecretArguments = "AllowedWhenUntainted", so the token is tested
                 -- at the call as well.
                 if (type(unit) ~= "nil" and not isSecretValue(unit)) then
-                    pcall(_G.SetPortraitTexture, portrait, unit)
+                    pcall(_G.SetPortraitTexture, portrait --[[@as Texture]], unit)
                     TT.ev.portrait2DSets = (TT.ev.portrait2DSets or 0) + 1
                     recordPortraitTrace("set-2d", "appearance", tooltip, portrait, {
                         unit = unit, outcome = "2d",
@@ -3181,7 +3395,7 @@ end
 local function startPowerBarTicker()
     if (TacoTipPowerBar and not TacoTipPowerBar.updateTicker and type(NewTicker) == "function") then
         TacoTipPowerBar.updateTicker = NewTicker(POWERBAR_UPDATE_RATE, function()
-            if (TacoTipPowerBar and TacoTipPowerBar:IsShown()) then
+            if (TacoTipPowerBar and TacoTipPowerBar:IsShown() and TacoTipPowerBar.Update) then
                 TacoTipPowerBar:Update()
             end
         end)
@@ -3196,6 +3410,8 @@ end
 -- SetValue accept secret bar values (SecretArguments = "AllowedWhenTainted"
 -- with SecretAspect.BarValue), so the bar must be shown and the values passed
 -- through untouched. Non-secret clients keep the original "max > 0" gate.
+---@param unit string?
+---@return boolean
 local function tooltipUnitHasVisiblePower(unit)
     -- UnitPowerMax declares SecretArguments = "AllowedWhenUntainted": a secret
     -- token is refused at the call itself, so it is tested here first. An
@@ -3229,6 +3445,10 @@ do
     local GS_RETRY_MAX = 1
     local GS_RETRY_CAP = 512
 
+    ---@param retries table<string, table>
+    ---@param count integer?
+    ---@param now number
+    ---@return integer
     local function pruneRetryLedger(retries, count, now)
         local remaining = count or 0
         if (remaining < GS_RETRY_CAP) then
@@ -3256,6 +3476,9 @@ do
         return remaining
     end
 
+    ---@param tableKey string
+    ---@param countKey string
+    ---@param guid string?
     local function clearRetryLedger(tableKey, countKey, guid)
         if (not guid or TT.isSecretValue(guid)) then return end
         local retries = TT[tableKey]
@@ -3265,8 +3488,12 @@ do
         end
     end
 
+    ---@param tableKey string
+    ---@param guid string?
+    ---@param now number?
+    ---@return boolean
     local function retryLedgerDue(tableKey, guid, now)
-        if (not guid or TT.isSecretValue(guid) or type(now) ~= "number" or now <= 0) then
+        if (not guid or TT.isSecretValue(guid) or not now or type(now) ~= "number" or now <= 0) then
             return true
         end
         local retries = TT[tableKey]
@@ -3274,8 +3501,12 @@ do
         return (not entry) or now >= entry.at
     end
 
+    ---@param tableKey string
+    ---@param countKey string
+    ---@param guid string?
+    ---@param now number?
     local function noteRetryLedger(tableKey, countKey, guid, now)
-        if (not guid or TT.isSecretValue(guid) or type(now) ~= "number" or now <= 0) then
+        if (not guid or TT.isSecretValue(guid) or not now or type(now) ~= "number" or now <= 0) then
             return
         end
         local retries = TT[tableKey]
@@ -3297,26 +3528,38 @@ do
         entry.delay = math.min(entry.delay * 2, GS_RETRY_MAX)
     end
 
+    ---@param guid string?
     function TT.clearGearScoreRetry(guid)
         clearRetryLedger("_gsRetry", "_gsRetryCount", guid)
     end
 
+    ---@param guid string?
+    ---@param now number?
+    ---@return boolean
     function TT.gearScoreRetryDue(guid, now)
         return retryLedgerDue("_gsRetry", guid, now)
     end
 
+    ---@param guid string?
+    ---@param now number?
     function TT.noteGearScoreRetry(guid, now)
         noteRetryLedger("_gsRetry", "_gsRetryCount", guid, now)
     end
 
+    ---@param guid string?
     function TT.clearPawnRetry(guid)
         clearRetryLedger("_pawnRetry", "_pawnRetryCount", guid)
     end
 
+    ---@param guid string?
+    ---@param now number?
+    ---@return boolean
     function TT.pawnRetryDue(guid, now)
         return retryLedgerDue("_pawnRetry", guid, now)
     end
 
+    ---@param guid string?
+    ---@param now number?
     function TT.notePawnRetry(guid, now)
         noteRetryLedger("_pawnRetry", "_pawnRetryCount", guid, now)
     end
@@ -3335,14 +3578,15 @@ local GS_SCORE_MEMO_CAP = 512
 do
     local memoSeq = 0
 
+    ---@return integer
     local function nextMemoSeq()
         memoSeq = memoSeq + 1
         return memoSeq
     end
 
-    ---@param memo table
-    ---@param count any
-    ---@return any
+    ---@param memo table<string, table>
+    ---@param count integer?
+    ---@return integer
     local function evictScoreMemoHalf(memo, count)
         local remaining = count or 0
         if (remaining < GS_SCORE_MEMO_CAP) then
@@ -3362,6 +3606,9 @@ do
         return remaining
     end
 
+    ---@param guid string?
+    ---@param items table?
+    ---@return number?, number?
     function TT.getGearScoreMemo(guid, items)
         if (not guid or TT.isSecretValue(guid)) then
             return nil
@@ -3395,8 +3642,12 @@ do
         return nil
     end
 
+    ---@param guid string?
+    ---@param items table?
+    ---@param score number?
+    ---@param ilvl number?
     function TT.setGearScoreMemo(guid, items, score, ilvl)
-        if (not guid or TT.isSecretValue(guid) or type(score) ~= "number"
+        if (not guid or TT.isSecretValue(guid) or not score or type(score) ~= "number"
                 or TT.isSecretValue(score) or score <= 0
                 or (ilvl ~= nil and TT.isSecretValue(ilvl))) then
             return
@@ -3436,6 +3687,10 @@ do
         entry._seq = nextMemoSeq()
     end
 
+    ---@param guid string?
+    ---@param items table?
+    ---@param activeGroup integer?
+    ---@return number?, string?, string?
     function TT.getPawnScoreMemo(guid, items, activeGroup)
         if (not guid or TT.isSecretValue(guid)) then
             return nil
@@ -3476,8 +3731,14 @@ do
         return nil
     end
 
+    ---@param guid string?
+    ---@param items table?
+    ---@param activeGroup integer?
+    ---@param pawnScore number?
+    ---@param specName string?
+    ---@param specColor string?
     function TT.setPawnScoreMemo(guid, items, activeGroup, pawnScore, specName, specColor)
-        if (not guid or TT.isSecretValue(guid) or type(pawnScore) ~= "number"
+        if (not guid or TT.isSecretValue(guid) or not pawnScore or type(pawnScore) ~= "number"
                 or TT.isSecretValue(pawnScore) or pawnScore < 0) then
             return
         end
@@ -3534,6 +3795,7 @@ do
     end
 end
 
+---@param guid string?
 function TT.clearGearScoreMemo(guid)
     local memo = TT._gsMemo
     if (memo and guid and memo[guid]) then
@@ -3542,6 +3804,8 @@ function TT.clearGearScoreMemo(guid)
     end
 end
 
+---@param tooltip table?
+---@return boolean
 function TT.IsTooltipActiveForRefresh(tooltip)
     if (not tooltip) then
         return false
@@ -3563,8 +3827,10 @@ end
 -- Blizzard_UnitFrame/Mainline/UnitFrame.lua:392-395) so an asynchronous
 -- inspect or item-load completion does not make the tooltip jump by two lines
 -- until the next 0.2s GameTooltip_OnUpdate tick.
+---@param ttUnit string?
+---@param useTooltipUpdater boolean?
 local function refreshUnitTooltip(ttUnit, useTooltipUpdater)
-    if (not TT.IsTooltipActiveForRefresh(GameTooltip)) then
+    if (not ttUnit or not TT.IsTooltipActiveForRefresh(GameTooltip)) then
         return
     end
     local owner = (GameTooltip and type(GameTooltip.GetOwner) == "function") and GameTooltip:GetOwner() or nil
@@ -3580,9 +3846,9 @@ local function refreshUnitTooltip(ttUnit, useTooltipUpdater)
     -- fadeOut flag so mousing off a 3D world player still dismisses the tip).
     -- Calling GameTooltip:SetUnit() here would overwrite getterName="GetWorldCursor"
     -- with getterName="GetUnit", breaking SetWorldCursor's mouse-off FadeOut/Hide.
-    local refreshDataFn = rawget(GameTooltip, "RefreshData") or GameTooltip["RefreshData"]
+    local refreshDataFn = (rawget(GameTooltip, "RefreshData") or GameTooltip["RefreshData"]) --[[@as function?]]
     if (type(refreshDataFn) == "function") then
-        local getPrimaryInfoFn = rawget(GameTooltip, "GetPrimaryTooltipInfo") or GameTooltip["GetPrimaryTooltipInfo"]
+        local getPrimaryInfoFn = (rawget(GameTooltip, "GetPrimaryTooltipInfo") or GameTooltip["GetPrimaryTooltipInfo"]) --[[@as function?]]
         if (type(getPrimaryInfoFn) == "function") then
             local okInfo, primaryInfo = pcall(getPrimaryInfoFn, GameTooltip)
             if (okInfo and type(primaryInfo) == "table") then
@@ -3613,6 +3879,7 @@ end
 do
     local REFRESH_WINDOW = 0.25
 
+    ---@param expectedTimer table?
     local function firePendingRefresh(expectedTimer)
         local state = getTooltipState(GameTooltip)
         if (expectedTimer ~= nil and state.lateRefreshTimer ~= expectedTimer) then
@@ -3644,6 +3911,10 @@ do
         end
     end
 
+    ---@param ttUnit string?
+    ---@param guid string?
+    ---@param useUpdater boolean?
+    ---@param forceImmediate boolean?
     function TT.schedulePendingUnitRefresh(ttUnit, guid, useUpdater, forceImmediate)
         -- useUpdater preserves each caller's original refresh path: the
         -- GearScore callback re-drives UpdateTooltip, the inspect event goes
@@ -3688,6 +3959,7 @@ do
         end
     end
 
+    ---@param clearStamp boolean?
     function TT.cancelPendingUnitRefresh(clearStamp)
         local state = getTooltipState(GameTooltip)
         cancelTooltipTimer(GameTooltip, "lateRefreshTimer")
@@ -3730,6 +4002,8 @@ do
     -- Silently computes and caches a positive GearScore when an asynchronous
     -- item load completes after the cursor has already left that unit, so the
     -- next hover gets an immediate memo hit instead of re-scoring from scratch.
+    ---@param guid string?
+    ---@param allowCallback boolean?
     local function warmGearScoreMemoForGUID(guid, allowCallback)
         if (not guid or TT.isSecretValue(guid) or safeEquals(guid, safeUnitGUID("player"))) then return end
         if (not (CI and type(CI.GetUnitData) == "function")) then return end
@@ -3754,6 +4028,8 @@ do
         end
     end
 
+    ---@param guid string?
+    ---@param allowCallback boolean?
     local function warmPawnScoreMemoForGUID(guid, allowCallback)
         if (not guid or TT.isSecretValue(guid) or safeEquals(guid, safeUnitGUID("player"))) then return end
         if (not (isPawnLoaded and TT_PAWN and type(TT_PAWN.GetScore) == "function")) then return end
@@ -3775,6 +4051,8 @@ do
         end
     end
 
+    ---@param guid string?
+    ---@param allowCallback boolean?
     function TT.warmBackgroundScoresForGUID(guid, allowCallback)
         local wantGS = TacoTipConfig and TacoTipConfig.show_gs_player
         if (wantGS) then
@@ -3783,6 +4061,7 @@ do
         warmPawnScoreMemoForGUID(guid, (allowCallback == true) and (not wantGS))
     end
 
+    ---@param guid string
     local function enqueuePendingGSCallback(guid)
         for i = 1, #gsCallbackQueue do
             if (safeEquals(gsCallbackQueue[i], guid)) then
@@ -3810,6 +4089,7 @@ do
         end
     end
 
+    ---@param guid string?
     local function scheduleOffHoverWarm(guid)
         if (not guid or TT.isSecretValue(guid)) then return end
         local now = (type(GetTime) == "function") and GetTime() or 0
@@ -3840,6 +4120,7 @@ do
         end
     end
 
+    ---@param guid string
     local function runGSCallback(guid)
         if (not TT.IsTooltipActiveForRefresh(GameTooltip)) then
             TT.ev.gsCallbackNoUnit = (TT.ev.gsCallbackNoUnit or 0) + 1
@@ -3959,6 +4240,7 @@ function TT.RefreshShownTooltipAppearance()
     return true
 end
 
+---@param tooltip table?
 local function cancelDelayedTooltip(tooltip)
     cancelTooltipTimer(tooltip, "delayedTooltipTimer")
 end
@@ -3971,11 +4253,13 @@ end
 -- tooltip timer, so these must also be cancelled explicitly on every
 -- clear/show so a stale follow-up can never fire on a later non-unit tooltip.
 -- (borderDeferTimer / classBorderDeferTimer are per-tooltip state fields.)
+---@param tooltip table?
 local function cancelDeferredAppearance(tooltip)
     cancelTooltipTimer(tooltip, "borderDeferTimer")
     cancelTooltipTimer(tooltip, "classBorderDeferTimer")
 end
 
+---@param tooltip table?
 local function cancelFadeTimer(tooltip)
     cancelTooltipTimer(tooltip, "fadeTimer")
 end
@@ -4001,6 +4285,7 @@ end
 -- every real teardown and whenever the bar is hidden -- and the memo is reset
 -- with it, or the power-bar block's `_tacoTipPadding ~= 10` guard would skip
 -- the re-apply forever (the 0.8.8 lifecycle bug).
+---@param tooltip table?
 local function clearPowerBarPadding(tooltip)
     if (not tooltip or not tooltip._tacoTipPaddingSet) then
         return
@@ -4069,6 +4354,7 @@ do
         end
         local alreadyAnchored = (nextLeft._tacoTipWideAnchor == anchorLine)
         if (alreadyAnchored and type(nextLeft.GetPoint) == "function") then
+            ---@type boolean, string?, Region?, string?, number?, number?
             local okPt, pt, relTo, relPt, offX, offY = pcall(nextLeft.GetPoint, nextLeft, 1)
             if (not okPt or isSecretValue(pt) or isSecretValue(relTo) or isSecretValue(relPt)
                     or isSecretValue(offX) or isSecretValue(offY)) then
@@ -4094,6 +4380,11 @@ do
     end
 end
 
+---@param tooltip table?
+---@param preservePendingItem boolean?
+---@param keepModel boolean?
+---@param reason string?
+---@param retainModel boolean?
 local function clearTooltipVisuals(tooltip, preservePendingItem, keepModel, reason, retainModel)
     if (not tooltip) then
         return
@@ -4287,6 +4578,14 @@ local pooledLinesToAdd = {}
 local pooledLineRecords = {}
 local linesToAddCount = 0
 
+---@param left string?
+---@param right string?
+---@param lr number?
+---@param lg number?
+---@param lb number?
+---@param rr number?
+---@param rg number?
+---@param rb number?
 local function addLineDouble(left, right, lr, lg, lb, rr, rg, rb)
     linesToAddCount = linesToAddCount + 1
     local rec = pooledLineRecords[linesToAddCount]
@@ -4306,6 +4605,10 @@ local function addLineDouble(left, right, lr, lg, lb, rr, rg, rb)
     pooledLinesToAdd[linesToAddCount] = rec
 end
 
+---@param txt string?
+---@param r number?
+---@param g number?
+---@param b number?
 local function addLineSingle(txt, r, g, b)
     linesToAddCount = linesToAddCount + 1
     local rec = pooledLineRecords[linesToAddCount]
@@ -4340,8 +4643,10 @@ local GEAR_WARM_COOLDOWN = 2.0
 local GEAR_WARM_ENTRY_CAP = 512
 
 do
+    ---@param now number
+    ---@return table<integer, number>
     local function ensureWarmTable(now)
-        local warmAt = TT._gearWarmAt
+        local warmAt = TT._gearWarmAt --[[@as table<integer, number>?]]
         if (type(warmAt) ~= "table") then
             warmAt = {}
             TT._gearWarmAt = warmAt
@@ -4415,6 +4720,8 @@ do
 
     rawset(_G, "TacoTip_RequestItemDataThrottled", TT.RequestItemDataThrottled)
 
+    ---@param guid string?
+    ---@return boolean, integer
     function TT.AreGearItemsCached(guid)
         if (not guid or isSecretValue(guid)) then return true, 0 end
         if (not CI or type(CI.GetUnitData) ~= "function") then return true, 0 end
@@ -4444,6 +4751,8 @@ do
         return missing == 0, missing
     end
 
+    ---@param guid string?
+    ---@return boolean, integer
     function TT:WarmGearItemDataPaced(guid)
         local allCached = TT.AreGearItemsCached(guid)
         if (allCached) then
@@ -4452,6 +4761,8 @@ do
         return TT:WarmGearItemData(guid)
     end
 
+    ---@param guid string?
+    ---@return boolean, integer
     function TT:WarmGearItemData(guid)
         if (not guid or isSecretValue(guid)) then return false, 0 end
         if (safeEquals(guid, safeUnitGUID("player"))) then return false, 0 end
@@ -4503,8 +4814,10 @@ end
 
 -- Persist up to 128 recently inspected player snapshots inside TacoTipConfig.recentCache
 -- across /reload and relog (bounded + 30-minute TTL managed by LibForeverInspector).
+---@param guid string?
+---@return boolean
 function TT:SaveRecentInspectEntry(guid)
-    if (type(TacoTipConfig) ~= "table" or not CI or type(CI.ExportRecentEntry) ~= "function") then
+    if (type(guid) ~= "string" or guid == "" or type(TacoTipConfig) ~= "table" or not CI or type(CI.ExportRecentEntry) ~= "function") then
         return false
     end
     local exported = CI:ExportRecentEntry(guid)
@@ -4514,23 +4827,26 @@ function TT:SaveRecentInspectEntry(guid)
     if (type(TacoTipConfig.recentCache) ~= "table") then
         TacoTipConfig.recentCache = {}
         TT._recentCacheCount = 0
-    elseif (TT._recentCacheCount == nil) then
+    end
+    ---@type table<string, any>
+    local recentCache = TacoTipConfig.recentCache
+    if (TT._recentCacheCount == nil) then
         local c = 0
-        for _ in pairs(TacoTipConfig.recentCache) do
+        for _ in pairs(recentCache) do
             c = c + 1
         end
         TT._recentCacheCount = c
     end
-    local wasMissing = (TacoTipConfig.recentCache[guid] == nil)
-    TacoTipConfig.recentCache[guid] = exported
+    local wasMissing = (recentCache[guid] == nil)
+    recentCache[guid] = exported
     if (wasMissing) then
         TT._recentCacheCount = (TT._recentCacheCount or 0) + 1
     end
     if (type(CI.PruneAndTrimRecentTable) == "function") then
         if ((TT._recentCacheCount or 0) > (CI.RECENT_CACHE_MAX_ENTRIES or 128)) then
-            CI:PruneAndTrimRecentTable(TacoTipConfig.recentCache)
+            CI:PruneAndTrimRecentTable(recentCache)
             local c = 0
-            for _ in pairs(TacoTipConfig.recentCache) do
+            for _ in pairs(recentCache) do
                 c = c + 1
             end
             TT._recentCacheCount = c
@@ -4539,6 +4855,7 @@ function TT:SaveRecentInspectEntry(guid)
     return true
 end
 
+---@return integer
 function TT:SaveRecentInspectCache()
     if (type(TacoTipConfig) ~= "table" or not CI or type(CI.cache) ~= "table" or type(CI.ExportRecentEntry) ~= "function") then
         return 0
@@ -4546,6 +4863,7 @@ function TT:SaveRecentInspectCache()
     if (type(TacoTipConfig.recentCache) ~= "table") then
         TacoTipConfig.recentCache = {}
     end
+    ---@type table<string, any>
     local store = TacoTipConfig.recentCache
     for guid in pairs(CI.cache) do
         local exported = CI:ExportRecentEntry(guid)
@@ -4562,6 +4880,7 @@ function TT:SaveRecentInspectCache()
     return 0
 end
 
+---@return integer
 function TT:RestoreRecentInspectCache()
     if (type(TacoTipConfig) ~= "table" or type(TacoTipConfig.recentCache) ~= "table") then
         return 0
@@ -4595,6 +4914,8 @@ end
 -- frames store it at PartyMemberFrame.lua:148 and CompactUnitFrame.lua:243),
 -- so nameplates, pets and target-of-target hovers are excluded even when their
 -- unit is a player.
+---@param unit string?
+---@return boolean
 local function isZoneRowEligibleUnit(unit)
     if (type(unit) ~= "string") then
         return false
@@ -4610,6 +4931,8 @@ end
 -- the target is a group member, translate it to its own party/raid token so
 -- the documented query can answer. A target that is not in the group has no
 -- group token, and the client cannot place a non-group player anyway.
+---@param unit string?
+---@return string?
 local function resolveGroupTokenFor(unit)
     if (not unit or isSecretValue(unit)) then
         return nil
@@ -4651,6 +4974,7 @@ local mapZoneCache = {}
 -- as "not restricted" so a client that cannot answer keeps the old behaviour;
 -- the classic family has no C_RestrictedActions at all and falls back to
 -- InCombatLockdown. Read-only: the add-on never defines or replaces either.
+---@return boolean
 local function isUnitZoneRowRestricted()
     local restrictionTypes = Enum and Enum.AddOnRestrictionType
     if (C_RestrictedActions and C_RestrictedActions.IsAddOnRestrictionActive and restrictionTypes) then
@@ -4669,6 +4993,8 @@ local function isUnitZoneRowRestricted()
     return (InCombatLockdown and InCombatLockdown()) and true or false
 end
 
+---@param unit string?
+---@return string?
 local function getUnitZoneName(unit)
     if (not unit or isSecretValue(unit) or not GetBestMapForUnit or not GetMapInfo) then
         return nil
@@ -4709,6 +5035,7 @@ function TT:IsCombatModifierDown()
     return false
 end
 
+---@return boolean
 function TT:ShouldHideInCombat()
     if (not (TacoTipConfig and TacoTipConfig.hide_in_combat)) then
         return false
@@ -4719,12 +5046,20 @@ function TT:ShouldHideInCombat()
     return not self:IsCombatModifierDown()
 end
 
+---@return boolean
 function TT:IsShiftWideSuppressed()
     return (TacoTipConfig and TacoTipConfig.hide_in_combat == true
         and TacoTipConfig.combat_modifier == "SHIFT") and true or false
 end
 
 do
+    ---@param tooltip table?
+    ---@param tooltipUnit string
+    ---@param name string?
+    ---@param text table<integer, string>
+    ---@param numLines integer
+    ---@param wide_style boolean
+    ---@return table<integer, string>, string?
     function TT._formatPlayerIdentityAndIcons(tooltip, tooltipUnit, name, text, numLines, wide_style)
         local okC, rawLocClass, rawClass = pcall(UnitClass, tooltipUnit)
         local okR, rawLocRace = pcall(UnitRace, tooltipUnit)
@@ -4874,9 +5209,10 @@ do
             nameLineIcons = nameLineIcons .. PVP_FLAG_ICON_SPACED
             local pvpToken = (type(_G.PVP) == "string" and not isSecretValue(_G.PVP)) and _G.PVP or "PvP"
             for i = 2, numLines do
-                if (text[i] and not isSecretValue(text[i])
+                local lineTxt = text[i]
+                if (lineTxt and not isSecretValue(lineTxt)
                         and (not tooltip or i ~= tooltip.TacoTipGuildLineIndex)
-                        and (text[i] == pvpToken or text[i] == "PvP")) then
+                        and (lineTxt == pvpToken or lineTxt == "PvP")) then
                     text[i] = ""
                 end
             end
@@ -4920,6 +5256,11 @@ do
         return text, class
     end
 
+    ---@param tooltip table?
+    ---@param tooltipUnit string
+    ---@param guid string?
+    ---@param class string?
+    ---@param wide_style boolean
     function TT._appendUnitTalentLines(tooltip, tooltipUnit, guid, class, wide_style)
         if (TacoTipConfig.show_talents and not isForever) then
             applySpecializationIcon(tooltip, nil)
@@ -5021,6 +5362,9 @@ do
         end
     end
 
+    ---@param tooltip GameTooltip?
+    ---@param tooltipUnit string?
+    ---@param wide_style boolean?
     function TT._appendUnitZoneRow(tooltip, tooltipUnit, wide_style)
         if (isUnitZoneRowRestricted()) then
             return
@@ -5051,10 +5395,13 @@ do
         end
     end
 
+    ---@param tooltip GameTooltip?
+    ---@param tooltipUnit string?
+    ---@param wide_style boolean?
     function TT._renderTooltipPowerBar(tooltip, tooltipUnit, wide_style)
         if (TacoTipConfig.show_power_bar) then
             if (not TacoTipPowerBar) then
-                TacoTipPowerBar = CreateFrame("StatusBar", "TacoTipPowerBar", GameTooltip)
+                TacoTipPowerBar = CreateFrame("StatusBar", "TacoTipPowerBar", GameTooltip) --[[@as TacoTipPowerBar]]
                 TacoTipPowerBar:SetSize(0, 8)
                 TacoTipPowerBar:SetPoint("TOPLEFT", GameTooltip, "BOTTOMLEFT", 2, -9)
                 TacoTipPowerBar:SetPoint("TOPRIGHT", GameTooltip, "BOTTOMRIGHT", -2, -9)
@@ -5094,12 +5441,13 @@ do
                     end
                 end)
 
-                TacoTipPowerBar:SetScript("OnEvent", function(self, _, unit)
+                TacoTipPowerBar:SetScript("OnEvent", function(self, ...)
+                    local unit = select(2, ...)
                     if (not self:IsShown()) then
                         return
                     end
                     local ttUnit = resolveTooltipUnit(GameTooltip)
-                    if (unit and ttUnit and safeUnitIsUnit(unit, ttUnit)) then
+                    if (unit and ttUnit and safeUnitIsUnit(unit, ttUnit) and self.Update) then
                         self:Update(unit)
                     end
                 end)
@@ -5155,6 +5503,8 @@ do
     end
 end
 
+---@param tooltip TacoTipTooltipFrame
+---@param data table?
 local function onTooltipSetUnit(tooltip, data)
     if (not tooltip) then
         return
@@ -5191,7 +5541,7 @@ local function onTooltipSetUnit(tooltip, data)
         end
     end
     tooltipUnit = resolveTooltipUnit(tooltip, tooltipUnit)
-    if (not tooltipUnit and TT.tooltipDataReadable(data) and data.guid) then
+    if (not tooltipUnit and data and TT.tooltipDataReadable(data) and data.guid) then
         tooltipUnit = resolveUnitTokenFromGUID(data.guid, tooltip)
     end
     if (not tooltipUnit) then
@@ -5221,18 +5571,18 @@ local function onTooltipSetUnit(tooltip, data)
         -- Counted as unresolved, whatever the cause: the rate must not read a
         -- callback that resolved nothing as resolved.
         TT.ev.unitUnresolved = (TT.ev.unitUnresolved or 0) + 1
-        local dataReadable = TT.tooltipDataReadable(data)
+        local dataReadable = data and TT.tooltipDataReadable(data)
         -- A secret guid is the client saying "this is a unit and I am hiding its
         -- identity" (SecretWhenUnitIdentityRestricted). Note the guid still
         -- READS -- it is a secret value, not an inaccessible table -- so this
         -- test comes after the readability gate, never instead of it.
-        local identityWithheld = dataReadable and isSecretValue(data.guid)
+        local identityWithheld = data and dataReadable and isSecretValue(data.guid)
         local cause = "unresolved-unit"
         if (not tooltip) then
             cause = "no-tooltip"
         elseif (identityWithheld) then
             cause = "restricted-unit"
-        elseif (dataReadable and data.guid) then
+        elseif (data and dataReadable and data.guid) then
             cause = "unresolved-guid"
         elseif (not name) then
             cause = "no-unit-source"
@@ -5303,7 +5653,7 @@ local function onTooltipSetUnit(tooltip, data)
         -- an unproven change is a complete no-op, and a proven change tears the
         -- mesh down and leaves it down.
         local unresolvedState = getTooltipState(tooltip)
-        local incomingGUID = (TT.tooltipDataReadable(data) and data.guid
+        local incomingGUID = (data and TT.tooltipDataReadable(data) and data.guid
             and not TT.isSecretValue(data.guid)) and data.guid or nil
         local changeUnproven = (incomingGUID == nil)
             or TT.safeEquals(incomingGUID, unresolvedState.currentUnitGUID)
@@ -5330,7 +5680,7 @@ local function onTooltipSetUnit(tooltip, data)
     -- One UnitIsPlayer read per render, reused by every later branch below
     -- (the same unit cannot change within this synchronous render).
     local isPlayerUnit = safeUnitIsPlayer(tooltipUnit)
-    local rawGuid = (TT.tooltipDataReadable(data) and data.guid) or safeUnitGUID(tooltipUnit)
+    local rawGuid = (data and TT.tooltipDataReadable(data) and data.guid) or safeUnitGUID(tooltipUnit)
     local guid = (rawGuid and not isSecretValue(rawGuid)) and rawGuid or nil
     -- Self has no inspect-cache record: CI:GetUnitData("player") is nil, so the
     -- score memo can never supply a value. The first render registers the
@@ -5651,7 +6001,7 @@ local function onTooltipSetUnit(tooltip, data)
                         end
                     end
                     if (gearscore == 0 and not isSelf and guid) then
-                        local rankDB = rawget(_G, "TacoTipExtrasRankDB")
+                        local rankDB = rawget(_G, "TacoTipExtrasRankDB") --[[@as table?]]
                         if (type(rankDB) == "table" and type(rankDB.GetRecord) == "function") then
                             local okRec, dbRec = pcall(rankDB.GetRecord, guid)
                             local dbTbl = (okRec and type(dbRec) == "table") and dbRec --[[@as table?]] or nil
@@ -6042,14 +6392,18 @@ end
 -- :418 IsTooltipType) is the only presence test that actually discriminates.
 stage("unit-hook")
 
+---@param tooltip table?
+---@return boolean
 local function dataPipelineActive(tooltip)
     return (tooltip
         and type(tooltip.IsTooltipType) == "function"
         and type(tooltip.GetPrimaryTooltipData) == "function"
         and TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall
-        and Enum and Enum.TooltipDataType)
+        and Enum and Enum.TooltipDataType) and true or false
 end
 
+---@param tooltip table?
+---@param data table?
 local function handleTooltipSetUnit(tooltip, data)
     cancelDelayedTooltip(tooltip)
     TT.cancelPendingUnitRefresh()
@@ -6118,6 +6472,10 @@ end
 -- OnTooltipSetItem -- ShoppingTooltip1, ShoppingTooltip2 and ItemRefTooltip
 -- were silently never hooked. That is a regression on the three clients that
 -- previously worked, traded for a fix on the two that did not.
+---@param scriptName string
+---@param handler function
+---@param frames table[]
+---@return string?
 local function hookTooltipScripts(scriptName, handler, frames)
     local hooked = {}
     for i = 1, #frames do
@@ -6146,6 +6504,11 @@ TT.HookedTooltipScripts.Unit = TT.HookedTooltipScripts.Unit
         end,
         { { GameTooltip, "GameTooltip" } })
 
+---@param tooltip table?
+---@param data table?
+---@param payloadOnly boolean?
+---@param droppedLink table?
+---@return string?
 local function resolveTooltipItem(tooltip, data, payloadOnly, droppedLink)
     if (type(droppedLink) == "table") then
         droppedLink.secret = false
@@ -6167,7 +6530,7 @@ local function resolveTooltipItem(tooltip, data, payloadOnly, droppedLink)
         local ok, _, dispLink = pcall(TooltipUtil.GetDisplayedItem, tooltip)
         if (ok and dispLink and not isSecretValue(dispLink)) then return dispLink end
     end
-    if (TT.tooltipDataReadable(data)) then
+    if (data and TT.tooltipDataReadable(data)) then
         -- `hyperlink` is what the post-call actually supplies for an item, so
         -- this is the branch that fires in practice on Retail / WoW Forever.
         if (data.hyperlink and not isSecretValue(data.hyperlink)) then return data.hyperlink end
@@ -6237,6 +6600,8 @@ function TT:GetItemQualityBorderColor(quality)
     return nil
 end
 
+---@param self TacoTipTooltipFrame
+---@param data table?
 local function itemToolTipHook(self, data)
     -- Forever / Camelot: the loot-window tooltip is secret tooltip data that
     -- the client rebuilds every frame (see isForeverLootTooltip). Any addon
@@ -6338,6 +6703,7 @@ local function itemToolTipHook(self, data)
             for k = 1, 14 do itemInfo[k] = nil end
         end
         if (type(getItemInfoFn) == "function") then
+            ---@type boolean, string?, string?, integer?, integer?, integer?, (string|integer)?, (string|integer)?, integer?, string?, (integer|string)?, integer?, integer?, integer?, integer?
             local okInfo, i1, i2, i3, i4, i5, i6, i7, i8, i9, i10, i11, i12, i13, i14 = pcall(getItemInfoFn, itemLink)
             if (okInfo and not isSecretValue(i1)) then
                 itemInfo[1], itemInfo[2], itemInfo[3], itemInfo[4], itemInfo[5], itemInfo[6], itemInfo[7],
@@ -6388,7 +6754,7 @@ local function itemToolTipHook(self, data)
 
     if (TacoTipConfig.tooltip_border_item_quality ~= false and type(itemQuality) ~= "number") then
         local qualityLookupKey = (type(itemLink) ~= "nil" and not isSecretValue(itemLink)) and itemLink or nil
-        if (not qualityLookupKey and payloadReadable and type(data.id) == "number" and not isSecretValue(data.id)) then
+        if (not qualityLookupKey and data and payloadReadable and type(data.id) == "number" and not isSecretValue(data.id)) then
             qualityLookupKey = data.id
         end
         if (qualityLookupKey ~= nil) then
@@ -6465,8 +6831,11 @@ local function itemToolTipHook(self, data)
         TacoTipConfig.tooltip_background_color_b or 0,
         TacoTipConfig.tooltip_background_alpha or 0.85
     )
+    ---@type number?
     local borderR = TacoTipConfig.tooltip_border_color_r or 1
+    ---@type number?
     local borderG = TacoTipConfig.tooltip_border_color_g or 1
+    ---@type number?
     local borderB = TacoTipConfig.tooltip_border_color_b or 1
     if (TacoTipConfig.tooltip_border_item_quality ~= false and itemQuality ~= nil) then
         local qr, qg, qb = TT:GetItemQualityBorderColor(itemQuality)
@@ -6485,16 +6854,19 @@ local function itemToolTipHook(self, data)
     else
         state.itemBorderColor = nil
     end
-    applyTooltipBorderOverlay(self, nil, borderR, borderG, borderB)
+    applyTooltipBorderOverlay(self, nil, borderR or 1, borderG or 1, borderB or 1)
     if (isForever) then
         state.itemStyledForShow = true
     end
 end
 
+---@param self GameTooltip
 local function safeItemToolTipHook(self, ...)
     return safeCall(itemToolTipHook, self, ...)
 end
 
+---@param tooltip GameTooltip?
+---@param itemLink string?
 scheduleItemTooltipRefresh = function(tooltip, itemLink)
     if (not tooltip or not itemLink or isSecretValue(itemLink) or not Item or not Item.CreateFromItemLink) then
         return
@@ -6661,7 +7033,9 @@ local function blankUnitFrameInstruction(tooltip)
     end
 end
 
+---@param tooltip GameTooltip
 local function onTooltipShow(tooltip)
+    ---@cast tooltip TacoTipTooltipFrame
     local scale = (TacoTipConfig and TacoTipConfig.tooltip_scale) or 1
     applyFrameScale(tooltip, scale)
 
@@ -6839,7 +7213,7 @@ local function onTooltipShow(tooltip)
                     portrait._tacoTipPendingSetUnit = nil
                     TT.ev.portraitNoIdentity = (TT.ev.portraitNoIdentity or 0) + 1
                 else
-                    hidePortrait = applyPortrait3DUnit(tooltip, portrait, unit, "onshow", modelIdentity)
+                    hidePortrait = applyPortrait3DUnit(tooltip, portrait --[[@as TacoTipPortraitModel]], unit, "onshow", modelIdentity)
                 end
                 if (hidePortrait) then
                     if (portrait.Hide) then
@@ -6924,6 +7298,7 @@ if ((isForever or isRetail) and type(_G.UnitFrame_UpdateTooltip) == "function"
     end)
 end
 
+---@param tooltipFrame GameTooltip
 local function registerTooltipVisualClearing(tooltipFrame)
     if (not tooltipFrame or type(tooltipFrame) ~= "table" or not tooltipFrame.HasScript) then
         return
@@ -7047,10 +7422,14 @@ do
         "FriendsTooltipGameAccount5Info",
     }
 
+    ---@param line (FontString|Region)?
+    ---@param explicitText string?
+    ---@return boolean
     local function applyFriendsTooltipLineFont(line, explicitText)
-        if (type(line) ~= "table" or type(line.SetFont) ~= "function") then
+        if (not line or type(line) ~= "table" or type(line.SetFont) ~= "function") then
             return false
         end
+        ---@cast line TacoTipLineFontString
         if (not line._tacoTipOrigFont and type(line.GetFont) == "function") then
             local okOrig, origFont, origSize, origFlags = pcall(line.GetFont, line)
             if (okOrig and type(origFont) == "string" and not isSecretValue(origFont) and origFont ~= "") then
@@ -7077,10 +7456,12 @@ do
             fallback)
     end
 
+    ---@param tooltip Frame?
+    ---@return boolean
     local function applyFriendsTooltipFonts(tooltip)
         local changed = false
         for _, name in ipairs(FRIENDS_TOOLTIP_LINE_NAMES) do
-            local region = rawget(_G, name)
+            local region = rawget(_G, name) --[[@as Region?]]
             if (region and applyFriendsTooltipLineFont(region)) then
                 changed = true
             end
@@ -7104,7 +7485,7 @@ do
     local friendsTooltipHooked = false
     local friendsSetLineHooked = false
     local function initFriendsTooltipHooks()
-        local friendsTT = rawget(_G, "FriendsTooltip")
+        local friendsTT = rawget(_G, "FriendsTooltip") --[[@as GameTooltip?]]
         if (not friendsTooltipHooked and type(friendsTT) == "table"
                 and type(friendsTT.HasScript) == "function" and friendsTT:HasScript("OnShow")
                 and type(friendsTT.HookScript) == "function") then
@@ -7115,7 +7496,8 @@ do
         end
         if (not friendsSetLineHooked and type(rawget(_G, "FriendsFrameTooltip_SetLine")) == "function"
                 and type(hooksecurefunc) == "function") then
-            hooksecurefunc("FriendsFrameTooltip_SetLine", function(line, _, text)
+            hooksecurefunc("FriendsFrameTooltip_SetLine", function(...)
+                local line, text = select(1, ...), select(3, ...)
                 return safeCall(applyFriendsTooltipLineFont, line, text)
             end)
             friendsSetLineHooked = true
@@ -7129,6 +7511,8 @@ do
 end
 
 do
+    ---@param tooltip table?
+    ---@return boolean
     local function isWorldMapPinTooltip(tooltip)
         if (not tooltip or type(tooltip.GetOwner) ~= "function") then
             return false
@@ -7141,7 +7525,7 @@ do
                 or type(owner.UpdateUnitTooltips) == "function") then
             return true
         end
-        local worldMap = rawget(_G, "WorldMapFrame")
+        local worldMap = rawget(_G, "WorldMapFrame") --[[@as Frame?]]
         if (worldMap and owner == worldMap) then
             return true
         end
@@ -7163,25 +7547,26 @@ do
     -- encounters, or instances (NameUtil formats secret unit names there).
     local WORLDMAP_RESTRICTION_KEYS = { "Combat", "Encounter", "ChallengeMode", "PvPMatch", "Map" }
 
+    ---@return boolean
     local function canStyleWorldMapTooltip()
         if (type(InCombatLockdown) == "function" and InCombatLockdown()) then
             return false
         end
-        local isInInstFn = rawget(_G, "IsInInstance")
+        local isInInstFn = rawget(_G, "IsInInstance") --[[@as function?]]
         if (type(isInInstFn) == "function") then
             local okInst, inInst = pcall(isInInstFn)
             if (okInst and inInst) then
                 return false
             end
         end
-        local ci = rawget(_G, "C_InstanceEncounter")
+        local ci = rawget(_G, "C_InstanceEncounter") --[[@as table?]]
         if (type(ci) == "table" and type(ci.IsEncounterInProgress) == "function") then
             local okEnc, inEnc = pcall(ci.IsEncounterInProgress)
             if (okEnc and inEnc) then
                 return false
             end
         end
-        local ra = rawget(_G, "C_RestrictedActions")
+        local ra = rawget(_G, "C_RestrictedActions") --[[@as table?]]
         local rEnum = rawget(_G, "Enum") and rawget(_G, "Enum").AddOnRestrictionType
         if (type(ra) == "table" and type(ra.IsAddOnRestrictionActive) == "function"
                 and type(rEnum) == "table") then
@@ -7200,11 +7585,12 @@ do
 
     local worldMapPinHooked = false
     local function initWorldMapTooltipHooks()
-        local mixin = rawget(_G, "UnitPositionFrameMixin")
+        local mixin = rawget(_G, "UnitPositionFrameMixin") --[[@as table?]]
         if (not worldMapPinHooked and type(mixin) == "table"
                 and type(mixin.UpdateUnitTooltips) == "function"
                 and type(hooksecurefunc) == "function") then
-            hooksecurefunc(mixin, "UpdateUnitTooltips", function(_, tooltipFrame)
+            hooksecurefunc(mixin, "UpdateUnitTooltips", function(...)
+                local tooltipFrame = select(2, ...)
                 if (not tooltipFrame or not canStyleWorldMapTooltip()) then
                     return
                 end
@@ -7301,6 +7687,8 @@ end
 
 stage("anchor-hook")
 
+---@param f any
+---@return boolean
 local function isFrameForbidden(f)
     if (type(f) ~= "table") then return false end
     if (type(f.IsForbidden) == "function") then
@@ -7475,8 +7863,10 @@ local function getDefaultTooltipMoverPosition()
     return { "BOTTOMRIGHT", "BOTTOMRIGHT", 0, 0 }
 end
 
+---@param showExample boolean?
+---@param moverFrame TacoTipDragButtonFrame?
 local function syncTooltipMoverPosition(showExample, moverFrame)
-    local btn = moverFrame or TacoTipDragButton
+    local btn = (moverFrame or TacoTipDragButton) --[[@as TacoTipDragButtonFrame?]]
     if (not btn) then
         return
     end
@@ -7494,6 +7884,8 @@ local function syncTooltipMoverPosition(showExample, moverFrame)
     end
 end
 
+---@param self any
+---@param showExample boolean?
 TT.SyncTooltipMover = function(self, showExample)
     syncTooltipMoverPosition(showExample)
 end
@@ -7517,6 +7909,11 @@ end
 ---@field ShowExample fun(self: TacoTipDragButtonFrame)
 ---@field ticker FunctionContainer?
 
+---@param parent Frame
+---@param topkek Region
+---@param bottomright Region
+---@param callbackFunc fun(ofx: number, ofy: number)
+---@return Frame
 local function CreateMover(parent, topkek, bottomright, callbackFunc)
     local mover = CreateFrame("Button", nil, parent)
     mover:SetFrameStrata("TOOLTIP")
@@ -7588,6 +7985,13 @@ do
         return count
     end
 
+    ---@param anchorFrame Frame
+    ---@param mode string
+    ---@param gs number?
+    ---@param ilvl number?
+    ---@param qr number?
+    ---@param qg number?
+    ---@param qb number?
     local function showCharacterStatTooltip(anchorFrame, mode, gs, ilvl, qr, qg, qb)
         local tooltip = _G.GameTooltip
         if (not anchorFrame or not tooltip or type(tooltip.SetOwner) ~= "function") then
@@ -7700,6 +8104,7 @@ do
         end
     end
 
+    ---@param anchorFrame Frame
     local function hideCharacterStatTooltip(anchorFrame)
         local tooltip = _G.GameTooltip
         if (tooltip and (type(tooltip.GetOwner) ~= "function" or tooltip:GetOwner() == anchorFrame)
@@ -7708,6 +8113,13 @@ do
         end
     end
 
+    ---@class TacoTipStatHoverFrame : Frame
+    ---@field _tacoTipStatOwner? table
+
+    ---@param parent Frame?
+    ---@param mode string
+    ---@param passClicks boolean?
+    ---@return TacoTipStatHoverFrame?
     local function attachStatHoverFrame(parent, mode, passClicks)
         if (not parent or type(_G.CreateFrame) ~= "function") then
             return nil
@@ -7735,7 +8147,7 @@ do
                 hideCharacterStatTooltip(self)
             end)
         end
-        return hit
+        return hit --[[@as TacoTipStatHoverFrame]]
     end
 
     TT.ShowCharacterStatTooltip = showCharacterStatTooltip
@@ -7743,6 +8155,11 @@ do
     TT.AttachStatHoverFrame = attachStatHoverFrame
 end
 
+---@param myGearScore number?
+---@param myAverageScore number?
+---@param r number?
+---@param g number?
+---@param b number?
 function TT:RefreshForeverCharacterStatsFooter(myGearScore, myAverageScore, r, g, b)
     if (not isForever) then
         return
@@ -7757,7 +8174,7 @@ function TT:RefreshForeverCharacterStatsFooter(myGearScore, myAverageScore, r, g
         if (TT.foreverStatsFooter and TT.foreverStatsFooter.Hide) then
             TT.foreverStatsFooter:Hide()
         end
-        local sb = rawget(statsBox, "ScrollBox")
+        local sb = rawget(statsBox, "ScrollBox") --[[@as Frame?]]
         if (sb and sb.ClearAllPoints and sb.SetPoint) then
             sb:ClearAllPoints()
             sb:SetPoint("TOPLEFT", statsBox, "TOPLEFT", 10, -8)
@@ -7828,7 +8245,7 @@ function TT:RefreshForeverCharacterStatsFooter(myGearScore, myAverageScore, r, g
     if (header.SetHeight) then
         header:SetHeight(headerHeight)
     end
-    local sb = rawget(statsBox, "ScrollBox")
+    local sb = rawget(statsBox, "ScrollBox") --[[@as Frame?]]
     if (sb and sb.ClearAllPoints and sb.SetPoint) then
         sb:ClearAllPoints()
         sb:SetPoint("TOPLEFT", statsBox, "TOPLEFT", 10, -(headerHeight + 10))
@@ -8062,7 +8479,7 @@ function TT:RefreshCharacterFrame()
         PersonalGearScore:SetTextColor(r, g, b, 1)
         PersonalGearScore:Show()
         PersonalGearScoreText:Show()
-        local gsHit = rawget(PersonalGearScore, "hoverHit")
+        local gsHit = rawget(PersonalGearScore, "hoverHit") --[[@as Frame?]]
         if (gsHit) then
             if (TacoTipConfig.unlock_info_position) then
                 if (gsHit.Hide) then gsHit:Hide() end
@@ -8087,7 +8504,7 @@ function TT:RefreshCharacterFrame()
     else
         PersonalGearScore:Hide()
         PersonalGearScoreText:Hide()
-        local gsHit = rawget(PersonalGearScore, "hoverHit")
+        local gsHit = rawget(PersonalGearScore, "hoverHit") --[[@as Frame?]]
         if (gsHit and gsHit.Hide) then gsHit:Hide() end
         if (PersonalGearScoreText.mover) then
             PersonalGearScoreText.mover:Hide()
@@ -8098,7 +8515,7 @@ function TT:RefreshCharacterFrame()
         PersonalAvgItemLvl:SetTextColor(r, g, b, 1)
         PersonalAvgItemLvl:Show()
         PersonalAvgItemLvlText:Show()
-        local ilvlHit = rawget(PersonalAvgItemLvl, "hoverHit")
+        local ilvlHit = rawget(PersonalAvgItemLvl, "hoverHit") --[[@as Frame?]]
         if (ilvlHit) then
             if (TacoTipConfig.unlock_info_position) then
                 if (ilvlHit.Hide) then ilvlHit:Hide() end
@@ -8123,7 +8540,7 @@ function TT:RefreshCharacterFrame()
     else
         PersonalAvgItemLvl:Hide()
         PersonalAvgItemLvlText:Hide()
-        local ilvlHit = rawget(PersonalAvgItemLvl, "hoverHit")
+        local ilvlHit = rawget(PersonalAvgItemLvl, "hoverHit") --[[@as Frame?]]
         if (ilvlHit and ilvlHit.Hide) then ilvlHit:Hide() end
         if (PersonalAvgItemLvlText.mover) then
             PersonalAvgItemLvlText.mover:Hide()
@@ -8149,7 +8566,7 @@ end
 -- frame through the Cata branch, whose Update guards every value it formats,
 -- so there is nothing to fix there and nothing here should pretend otherwise.
 local function guardBlizzardInspectGuildFrame()
-    local update = rawget(_G, "InspectGuildFrame_Update")
+    local update = rawget(_G, "InspectGuildFrame_Update") --[[@as function?]]
     if (type(update) ~= "function") then return false end
     if (rawget(_G, "_tacoTipInspectGuildGuarded")) then return true end
     rawset(_G, "_tacoTipInspectGuildGuarded", true)
@@ -8349,6 +8766,8 @@ TT.getPortraitTraceEntries = getPortraitTraceEntries
 -- Keeps main.lua cleanly under Lua 5.1's 200-local chunk ceiling.
 -- ============================================================================
 
+---@param self Frame
+---@param event string
 local function onEvent(self, event, ...)
     if (event == "PLAYER_EQUIPMENT_CHANGED") then
         -- Self Pawn and GearScore are cached live (no inspect record); a gear
@@ -8386,7 +8805,7 @@ local function onEvent(self, event, ...)
         if (matchesCombatMod and TacoTipConfig and TacoTipConfig.hide_in_combat and InCombatLockdown()) then
             if (TT:IsCombatModifierDown()) then
                 if (GameTooltip and safeUnitExists("mouseover")) then
-                    local setWorldCursorFn = rawget(GameTooltip, "SetWorldCursor") or GameTooltip["SetWorldCursor"]
+                    local setWorldCursorFn = (rawget(GameTooltip, "SetWorldCursor") or GameTooltip["SetWorldCursor"]) --[[@as function?]]
                     local worldCursorAnchor = _G.Enum and _G.Enum.WorldCursorAnchorType
                         and _G.Enum.WorldCursorAnchorType.Default
                     if (TT:GetMouseFocus() == WorldFrame and type(setWorldCursorFn) == "function"
@@ -8759,7 +9178,8 @@ do
                 type = "launcher",
                 text = "TacoTip",
                 icon = LDB_ICON_PATH,
-                OnClick = function(_, button)
+                OnClick = function(...)
+                    local button = select(2, ...)
                     if (button == "RightButton") then
                         if (TT.ShowStandaloneDashboard) then
                             pcall(TT.ShowStandaloneDashboard, TT, "diagnostics")
@@ -8780,7 +9200,7 @@ do
                     end
                     local clientTag = (CI and CI.GetClientLabel and CI:GetClientLabel()) or "WoW"
                     tooltip:AddLine(string.format("|cff59f0dcTacoTip|r |cffffb81cv%s|r",
-                        tostring(addOnVersion or "1.3.4")))
+                        tostring(addOnVersion or "1.3.5")))
                     tooltip:AddLine("|cff9ca3af" .. tostring(clientTag) .. "|r", 0.7, 0.72, 0.75)
                     if (TT.GetPlayerProgression) then
                         local okProg, rec = pcall(TT.GetPlayerProgression, TT)

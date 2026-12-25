@@ -111,6 +111,7 @@ local tooltipSessionStart = 0
 -- GetDebugState below; no display change.
 local rankRecordErrors = 0
 local lastRankRecordError = nil
+---@param err any
 local function noteRankRecordError(err)
     rankRecordErrors = rankRecordErrors + 1
     lastRankRecordError = tostring(err)
@@ -149,6 +150,8 @@ local renderErrorRing = {}
 local RENDER_ERROR_RING_MAX = 5
 local RENDER_ERROR_DISTINCT_MAX = 50
 
+---@param message any
+---@return string
 local function noteRenderError(message)
     renderErrors = renderErrors + 1
     local text = tostring(message)
@@ -192,6 +195,7 @@ local lastEnhancementStatus = {
     scope = nil,
 }
 
+---@param nextStatus table
 local function setEnhancementStatus(nextStatus)
     lastEnhancementStatus = nextStatus
     local options = namespace.Options
@@ -223,6 +227,8 @@ local POSITIVE_RED, POSITIVE_GREEN, POSITIVE_BLUE = 0.35, 0.82, 0.48
 local NEUTRAL_RED, NEUTRAL_GREEN, NEUTRAL_BLUE = 0.82, 0.82, 0.82
 local COMPACT_DELTA_LABEL = "\206\148"
 
+---@param guid string?
+---@return boolean
 local function validPlayerGUID(guid)
     if type(guid) ~= "string" then
         return false
@@ -242,6 +248,7 @@ local function validPlayerGUID(guid)
     return true
 end
 
+---@return string
 local function currentMode()
     local mode = settings and settings.tooltip and settings.tooltip.mode
     if MODES[mode] then
@@ -250,6 +257,7 @@ local function currentMode()
     return "Disabled"
 end
 
+---@return boolean
 local function shiftIsDown()
     if type(_G.IsShiftKeyDown) ~= "function" then
         return false
@@ -258,25 +266,29 @@ local function shiftIsDown()
     return ok and down == true
 end
 
+---@return boolean
 local function isShiftDetailedSuppressed()
-    local cfg = rawget(_G, "TacoTipConfig")
+    local cfg = rawget(_G, "TacoTipConfig") --[[@as TacoTipConfig?]]
     return type(cfg) == "table"
         and cfg.hide_in_combat == true
         and (cfg.combat_modifier or "NONE") == "SHIFT"
 end
 
+---@return boolean
 local function shiftExpandActive()
     return shiftIsDown() and not isShiftDetailedSuppressed()
 end
 
+---@return integer?
 local function mainTipStyle()
-    local cfg = rawget(_G, "TacoTipConfig")
+    local cfg = rawget(_G, "TacoTipConfig") --[[@as TacoTipConfig?]]
     if type(cfg) == "table" and type(cfg.tip_style) == "number" then
         return cfg.tip_style
     end
     return nil
 end
 
+---@return boolean
 local function isMainWideStyle()
     local style = mainTipStyle()
     if style == 1 then
@@ -288,6 +300,7 @@ local function isMainWideStyle()
     return false
 end
 
+---@return string
 local function effectiveMode()
     local mode = currentMode()
     local tooltipSettings = settings and settings.tooltip
@@ -300,6 +313,8 @@ local function effectiveMode()
     return mode
 end
 
+---@param name string
+---@return boolean
 local function fieldEnabled(name)
     local fields = settings
         and settings.tooltip
@@ -333,11 +348,13 @@ local function clearBinding()
     resetEnhancementStatus()
 end
 
+---@param data table?
+---@return boolean
 local function tooltipDataReadable(data)
     if type(data) ~= "table" or Core.IsSecretValue(data) then
         return false
     end
-    local canAccessTbl = rawget(_G, "canaccesstable")
+    local canAccessTbl = rawget(_G, "canaccesstable") --[[@as function?]]
     if type(canAccessTbl) == "function" then
         local ok, accessible = pcall(canAccessTbl, data)
         if not ok or accessible == false then
@@ -349,6 +366,8 @@ end
 
 local RESOLVE_PRIORITY_UNITS = { "mouseover", "target", "player", "focus" }
 
+---@param guid string?
+---@return string?
 local function resolveUnitFromGUID(guid)
     if type(guid) ~= "string" or Core.IsSecretValue(guid) or guid == "" then
         return nil
@@ -361,7 +380,7 @@ local function resolveUnitFromGUID(guid)
             end
         end
     end
-    local unitTokenFromGUID = rawget(_G, "UnitTokenFromGUID")
+    local unitTokenFromGUID = rawget(_G, "UnitTokenFromGUID") --[[@as function?]]
     if type(unitTokenFromGUID) == "function" and type(_G.UnitExists) == "function" then
         local okTok, tok = pcall(unitTokenFromGUID, guid)
         if okTok and not Core.IsSecretValue(tok) and type(tok) == "string" and tok ~= "" then
@@ -372,8 +391,8 @@ local function resolveUnitFromGUID(guid)
         end
     end
     if type(_G.UnitGUID) == "function" and type(_G.UnitExists) == "function" then
-        local isInRaid = rawget(_G, "IsInRaid")
-        local isInGroup = rawget(_G, "IsInGroup")
+        local isInRaid = rawget(_G, "IsInRaid") --[[@as function?]]
+        local isInGroup = rawget(_G, "IsInGroup") --[[@as function?]]
         local inRaid = false
         if type(isInRaid) == "function" then
             local okR, rVal = pcall(isInRaid)
@@ -401,12 +420,15 @@ local function resolveUnitFromGUID(guid)
     return nil
 end
 
+---@param target GameTooltip?
+---@param data table?
+---@return string?
 local function tooltipUnit(target, data)
     if type(target) ~= "table" then
         return nil
     end
 
-    if tooltipDataReadable(data) then
+    if tooltipDataReadable(data) and data then
         local dataGUID = data.guid
         if type(dataGUID) == "string" and not Core.IsSecretValue(dataGUID) and dataGUID ~= "" then
             local resolvedFromData = resolveUnitFromGUID(dataGUID)
@@ -418,6 +440,7 @@ local function tooltipUnit(target, data)
 
     local tooltipUtil = _G.TooltipUtil
     if type(tooltipUtil) == "table" and type(tooltipUtil.GetDisplayedUnit) == "function" then
+        ---@type boolean, any, string?, string?
         local ok, _, dispUnit, dispGUID = pcall(tooltipUtil.GetDisplayedUnit, target)
         if ok then
             if type(dispUnit) == "string" and not Core.IsSecretValue(dispUnit) and dispUnit ~= "" and type(_G.UnitExists) == "function" then
@@ -433,8 +456,9 @@ local function tooltipUnit(target, data)
         end
     end
 
-    if type(target.GetUnit) == "function" then
-        local ok, name, unit, guid = pcall(target.GetUnit, target)
+    local getUnit = target.GetUnit --[[@as function?]]
+    if type(getUnit) == "function" then
+        local ok, name, unit, guid = pcall(getUnit, target)
         if ok then
             -- In WoW API, GetUnit() returns (name, unit) on Classic and (name, unit, guid) on modern.
             -- When called via pcall(target.GetUnit, target), the return values are: ok, name, unit, guid.
@@ -506,6 +530,9 @@ local function tooltipUnit(target, data)
     return nil
 end
 
+---@param target GameTooltip?
+---@param data table?
+---@return string?, string?
 local function validatePlayerUnit(target, data)
     local unit = tooltipUnit(target, data)
     if not unit
@@ -532,6 +559,8 @@ local function validatePlayerUnit(target, data)
     return unit, guid
 end
 
+---@param guid string?
+---@return boolean
 local function isLocalGUID(guid)
     if type(_G.UnitGUID) ~= "function" or Core.IsSecretValue(guid) then
         return false
@@ -560,6 +589,9 @@ local sourceState = {
     result = nil,
 }
 
+---@param guid string?
+---@param unit string?
+---@return table
 local function readSourceMeta(guid, unit)
     if isLocalGUID(guid) then
         local entry = Scanner.GetCurrent()
@@ -629,6 +661,9 @@ local function readSourceMeta(guid, unit)
     return sourceState
 end
 
+---@param guid string?
+---@param unit string?
+---@return table
 local function readSource(guid, unit)
     local meta = readSourceMeta(guid, unit)
     if meta.source == "remote" and meta.state == "complete" and meta.revision == nil then
@@ -651,6 +686,9 @@ local function readSource(guid, unit)
     return meta
 end
 
+---@param metrics table?
+---@param name string
+---@return any, table?
 local function completeMetric(metrics, name)
     local metric = type(metrics) == "table" and metrics[name] or nil
     if type(metric) == "table" and metric.status == "complete" then
@@ -659,6 +697,8 @@ local function completeMetric(metrics, name)
     return nil, metric
 end
 
+---@param value any
+---@return string?
 local function displayNumber(value)
     if type(value) ~= "number" then
         return nil
@@ -669,6 +709,8 @@ local function displayNumber(value)
     return string.format("%.2f", value)
 end
 
+---@param value any
+---@return string?
 local function signedNumber(value)
     local displayed = displayNumber(value)
     if not displayed then
@@ -680,7 +722,15 @@ local function signedNumber(value)
     return displayed
 end
 
+---@param text string?
+---@param red number?
+---@param green number?
+---@param blue number?
+---@return string
 local function colorText(text, red, green, blue)
+    if type(text) ~= "string" then
+        return ""
+    end
     if type(red) ~= "number"
         or type(green) ~= "number"
         or type(blue) ~= "number" then
@@ -689,13 +739,19 @@ local function colorText(text, red, green, blue)
     local r = math.floor(math.max(0, math.min(1, red)) * 255 + 0.5)
     local g = math.floor(math.max(0, math.min(1, green)) * 255 + 0.5)
     local b = math.floor(math.max(0, math.min(1, blue)) * 255 + 0.5)
-    return string.format("|cff%02x%02x%02x%s|r", r, g, b, text)
+    return string.format("|cff%02x%02x%02x%s|r", r, g, b, tostring(text))
 end
 
+---@param text string
+---@return string
 local function labelText(text)
     return colorText(text, BRAND_RED, BRAND_GREEN, BRAND_BLUE)
 end
 
+---@param red any
+---@param green any
+---@param blue any
+---@return boolean
 local function validColor(red, green, blue)
     return type(red) == "number"
         and type(green) == "number"
@@ -708,8 +764,10 @@ end
 
 local CLASS_COLOR_OPTIONS = { accept = validColor }
 
+---@param unit string?
+---@return number, number, number, string
 local function playerClassColor(unit)
-    if type(_G.UnitClass) == "function" then
+    if type(unit) == "string" and not Core.IsSecretValue(unit) and type(_G.UnitClass) == "function" then
         local ok, _, classToken = pcall(_G.UnitClass, unit)
         if ok and type(classToken) == "string" and not Core.IsSecretValue(classToken) then
             -- The CHAIN lives in Core (Core.GetClassColor), so the tooltip,
@@ -735,6 +793,9 @@ local function playerClassColor(unit)
     return NEUTRAL_RED, NEUTRAL_GREEN, NEUTRAL_BLUE, "unknown"
 end
 
+---@param value any
+---@param label string?
+---@return string?
 local function currentText(value, label)
     local displayed = displayNumber(value)
     if not displayed then
@@ -754,6 +815,8 @@ local function currentText(value, label)
     return labelText(label or "Current GS") .. " " .. valueText
 end
 
+---@param revision table?
+---@return number?
 local function readLevel(revision)
     local cell = type(revision) == "table" and revision.level or nil
     if type(cell) == "table"
@@ -764,6 +827,7 @@ local function readLevel(revision)
     return nil
 end
 
+---@return boolean
 local function isForeverClient()
     local core = namespace.Core
     if type(core) == "table" and type(core.IsForeverClient) == "function" then
@@ -772,7 +836,7 @@ local function isForeverClient()
             return val
         end
     end
-    local libStub = rawget(_G, "LibStub")
+    local libStub = rawget(_G, "LibStub") --[[@as function?]]
     if libStub then
         local okLib, ci = pcall(libStub, "LibForeverInspector", true)
         if okLib and type(ci) == "table" and type(ci.IsForever) == "function" then
@@ -797,6 +861,7 @@ end
 -- disagree -- the scorer restricted the metrics to level 70 while the render
 -- gate believed the user had switched the restriction off, and the three
 -- metrics then read "Unavailable" instead of showing a value.
+---@return boolean
 local function level70RestrictionEnabled()
     local core = namespace.Core
     if type(core) == "table" and type(core.GetEnhancementPolicy) == "function" then
@@ -811,6 +876,8 @@ local function level70RestrictionEnabled()
         and settings.tooltip.restrictEnhancementMetricsToLevel70 == true
 end
 
+---@param revision table?
+---@return boolean
 local function enhancementMetricsSuppressed(revision)
     if not level70RestrictionEnabled() then
         return false
@@ -825,6 +892,8 @@ local function enhancementMetricsSuppressed(revision)
     return lvl ~= 70
 end
 
+---@param metrics table?
+---@return { detailedText: string, compactText: string, ratio: number }?, table?
 local function completionParts(metrics)
     local value, metric = completeMetric(metrics, "completion")
     if type(value) ~= "table" then
@@ -848,6 +917,8 @@ local function completionParts(metrics)
     }, metric
 end
 
+---@param ratio number
+---@return number, number, number
 local function completionColor(ratio)
     if not (settings
         and settings.tooltip
@@ -866,8 +937,10 @@ local function completionColor(ratio)
     return 1, 0.2, 0.2
 end
 
+---@param metric table?
+---@return string?
 local function metricReason(metric)
-    if type(metric) ~= "table" or metric.status == "complete" then
+    if not metric or type(metric) ~= "table" or metric.status == "complete" then
         return nil
     end
     if type(metric.reason) == "string"
@@ -877,6 +950,9 @@ local function metricReason(metric)
     return "unavailable"
 end
 
+---@param revision table?
+---@param slotID integer
+---@return integer?
 local function completeItemID(revision, slotID)
     local slot = type(revision) == "table"
         and type(revision.slots) == "table"
@@ -890,6 +966,11 @@ local function completeItemID(revision, slotID)
     return nil
 end
 
+---@param cell table?
+---@param label string
+---@param status string
+---@param reason string?
+---@return boolean
 local function cellMatchesBlocker(cell, label, status, reason)
     if type(cell) ~= "table" then
         return status == "unknown" and reason == label .. "-missing"
@@ -900,6 +981,10 @@ local function cellMatchesBlocker(cell, label, status, reason)
     return cell.status == status and (cell.reason or label) == reason
 end
 
+---@param revision table?
+---@param status string
+---@param reason string?
+---@return boolean
 local function revisionWideBlocker(revision, status, reason)
     if type(revision) ~= "table" then
         return true
@@ -922,6 +1007,11 @@ local function revisionWideBlocker(revision, status, reason)
         and reason == "socket-capability"
 end
 
+---@param revision table?
+---@param result table?
+---@param status string
+---@param reason string?
+---@return integer?, integer?
 local function findItemBlocker(revision, result, status, reason)
     if revisionWideBlocker(revision, status, reason) then
         return nil, nil
@@ -946,6 +1036,10 @@ local function findItemBlocker(revision, result, status, reason)
     return nil, nil
 end
 
+---@param scope string
+---@param revision table?
+---@param result table?
+---@param suppressed boolean?
 local function updateEnhancementStatus(scope, revision, result, suppressed)
     local metrics = type(result) == "table" and result.metrics or nil
     if suppressed then
@@ -986,6 +1080,12 @@ local function updateEnhancementStatus(scope, revision, result, suppressed)
     })
 end
 
+---@param label string
+---@param value string?
+---@param red number?
+---@param green number?
+---@param blue number?
+---@return string
 local function inlineMetric(label, value, red, green, blue)
     return labelText(label) .. " " .. colorText(value, red, green, blue)
 end
@@ -998,13 +1098,18 @@ local function serverRankEnabled()
         end
     end
     local g = _G
-    local legacyCfg = rawget(g, "TacoTipExtrasConfig")
+    local legacyCfg = rawget(g, "TacoTipExtrasConfig") --[[@as table?]]
     if type(legacyCfg) == "table" and legacyCfg.show_server_rank == false then
         return false
     end
     return true
 end
 
+---@param guid string?
+---@param unit string?
+---@param mode string?
+---@param wide boolean?
+---@return table?
 local function getRankRow(guid, unit, mode, wide)
     if not serverRankEnabled() then
         return nil
@@ -1016,7 +1121,7 @@ local function getRankRow(guid, unit, mode, wide)
     local targetGUID = guid
     if not targetGUID and unit then
         local g = _G
-        local uGUID = rawget(g, "UnitGUID")
+        local uGUID = rawget(g, "UnitGUID") --[[@as function?]]
         if type(uGUID) == "function" then
             local ok, id = pcall(uGUID, unit)
             if ok and type(id) == "string" and not Core.IsSecretValue(id) then
@@ -1036,7 +1141,7 @@ local function getRankRow(guid, unit, mode, wide)
     local className
     local classFile
     local g = _G
-    local uClass = rawget(g, "UnitClass")
+    local uClass = rawget(g, "UnitClass") --[[@as function?]]
     if type(uClass) == "function" and unit then
         local ok, locClass, token = pcall(uClass, unit)
         if ok then
@@ -1059,8 +1164,8 @@ local function getRankRow(guid, unit, mode, wide)
             end
             if (not className or className == "") and classFile and classFile ~= "" and classFile ~= "UNKNOWN" then
                 local clsLocal = L["CLASS_" .. classFile]
-                local male = rawget(g, "LOCALIZED_CLASS_NAMES_MALE")
-                local female = rawget(g, "LOCALIZED_CLASS_NAMES_FEMALE")
+                local male = rawget(g, "LOCALIZED_CLASS_NAMES_MALE") --[[@as table?]]
+                local female = rawget(g, "LOCALIZED_CLASS_NAMES_FEMALE") --[[@as table?]]
                 if type(clsLocal) == "string" and clsLocal ~= "" then
                     className = clsLocal
                 elseif type(male) == "table" and type(male[classFile]) == "string" and male[classFile] ~= "" then
@@ -1080,6 +1185,9 @@ local function getRankRow(guid, unit, mode, wide)
     -- bands directly made the best possible rank render purple, because purple is
     -- the top of the QUALITY scale, not the top of a standing.
     local scoring = namespace.Scoring
+    ---@param rank integer
+    ---@param total integer
+    ---@return number, number, number
     local function rankColor(rank, total)
         if scoring and type(scoring.RankColor) == "function" then
             local r, gg, b = scoring.RankColor(rank, total)
@@ -1117,7 +1225,7 @@ local function getRankRow(guid, unit, mode, wide)
         local classDisplay = className
         local classColored = true
         if mode == "Compact" then
-            local getAtlas = rawget(g, "GetClassAtlas")
+            local getAtlas = rawget(g, "GetClassAtlas") --[[@as function?]]
             if type(getAtlas) == "function"
                 and type(classFile) == "string"
                 and not Core.IsSecretValue(classFile)
@@ -1161,8 +1269,9 @@ end
 -- The input feeds through captureRenderInputs, so the change gate covers
 -- it: a line whose input didn't change never repaints.
 
+---@return number
 local function tooltipNow()
-    local clock = rawget(_G, "GetServerTime")
+    local clock = rawget(_G, "GetServerTime") --[[@as function?]]
     if type(clock) == "function" then
         local okClock, nowClock = pcall(clock)
         if okClock and type(nowClock) == "number" then
@@ -1172,6 +1281,9 @@ local function tooltipNow()
     return 0
 end
 
+---@param timestamp number?
+---@param now number
+---@return string
 local function formatRankAge(timestamp, now)
     if not timestamp or timestamp <= 0 then return L["TIME_UNKNOWN"] or "Unknown" end
     local diff = now - timestamp
@@ -1187,6 +1299,8 @@ local function formatRankAge(timestamp, now)
     return string.format(L["TIME_DAY_AGO"] or "%d d ago", days)
 end
 
+---@param guid string?
+---@return boolean, number, number
 local function rankRenderState(guid)
     if type(guid) ~= "string" or guid == "" then
         return false, 0, 0
@@ -1262,6 +1376,14 @@ function Tooltips.GetRankExtraLines(guid)
     return lines
 end
 
+---@param mode string
+---@param revision table
+---@param result table
+---@param unit string
+---@param scope string
+---@param guid string?
+---@param wide boolean?
+---@return table[]
 local function makeRows(mode, revision, result, unit, scope, guid, wide)
     local rows = {}
     local metrics = result.metrics
@@ -1400,6 +1522,8 @@ local function makeRows(mode, revision, result, unit, scope, guid, wide)
 
     local detailedByKey = {}
     local detailedOrder = {}
+    ---@param key string
+    ---@param text string?
     local function addDetailedCell(key, text)
         if type(text) ~= "string" or text == "" then
             return
@@ -1410,6 +1534,14 @@ local function makeRows(mode, revision, result, unit, scope, guid, wide)
         detailedByKey[key] = text
     end
 
+    ---@param label string
+    ---@param field string
+    ---@param value number?
+    ---@param metric table?
+    ---@param formatter (fun(v: number): string)?
+    ---@param red number?
+    ---@param green number?
+    ---@param blue number?
     local function addMetric(label, field, value, metric, formatter, red, green, blue)
         if not fieldEnabled(field) then
             return
@@ -1648,6 +1780,9 @@ local function makeRows(mode, revision, result, unit, scope, guid, wide)
     return rows
 end
 
+---@param target GameTooltip
+---@param lineIndex integer
+---@return string?
 local function getTooltipLeftLineText(target, lineIndex)
     if type(target) ~= "table" or type(lineIndex) ~= "number" or lineIndex < 1 then
         return nil
@@ -1659,8 +1794,8 @@ local function getTooltipLeftLineText(target, lineIndex)
     if not okName or Core.IsSecretValue(tipName) or type(tipName) ~= "string" or tipName == "" then
         return nil
     end
-    local lineFrame = rawget(_G, tipName .. "TextLeft" .. tostring(lineIndex))
-    if type(lineFrame) ~= "table" or type(lineFrame.GetText) ~= "function" then
+    local lineFrame = rawget(_G, tipName .. "TextLeft" .. tostring(lineIndex)) --[[@as FontString?]]
+    if not lineFrame or type(lineFrame) ~= "table" or type(lineFrame.GetText) ~= "function" then
         return nil
     end
     local okText, text = pcall(lineFrame.GetText, lineFrame)
@@ -1670,6 +1805,8 @@ local function getTooltipLeftLineText(target, lineIndex)
     return text
 end
 
+---@param target GameTooltip
+---@return integer?
 local function numberOfLines(target)
     if type(target.NumLines) ~= "function" then
         return nil
@@ -1681,6 +1818,9 @@ local function numberOfLines(target)
     return nil
 end
 
+---@param target GameTooltip
+---@param rows table[]
+---@return boolean
 local function addRows(target, rows)
     if type(target.AddLine) ~= "function" then
         return false
@@ -1731,6 +1871,11 @@ end
 -- zero-allocation tooltip pipeline. Comparing stored scalars answers the same
 -- question, and answers it with no allocation and no early return that has to
 -- be reconstructed after the fact.
+---@param into table
+---@param guid string?
+---@param source table
+---@param mode string
+---@param unit string
 local function captureRenderInputs(into, guid, source, mode, unit)
     local classRed, classGreen, classBlue, classToken = playerClassColor(unit)
     into.guid = guid
@@ -1761,6 +1906,13 @@ local function captureRenderInputs(into, guid, source, mode, unit)
     into.hasRankRecord, into.rankGS, into.rankTimestamp = rankRenderState(guid)
 end
 
+---@param current table
+---@param target GameTooltip
+---@param guid string?
+---@param source table
+---@param mode string
+---@param unit string?
+---@return boolean
 local function renderInputsUnchanged(current, target, guid, source, mode, unit)
     if current.tooltip ~= target
         or not Core.SafeEquals(current.unit, unit)
@@ -1797,7 +1949,14 @@ end
 
 -- The render BODY. It owns no latch: the wrapper below owns that, so the
 -- latch cannot be stranded by a raise anywhere in here.
+---@param target GameTooltip?
+---@param data table?
+---@param fromPostCall boolean?
+---@return boolean
 local function renderPlayerTooltipBody(target, data, fromPostCall)
+    if not target then
+        return false
+    end
     local unit, guid = validatePlayerUnit(target, data)
     if not unit or not Adapter.IsTooltipSurfaceActive() then
         clearBinding()
@@ -1944,14 +2103,22 @@ end
 -- would stay blank for a DIFFERENT reason. The poll is deliberately NOT
 -- disarmed -- the tooltip is still on screen, and the point of the boundary
 -- is that the surface can render again on the very next tick.
+---@type GameTooltip?
 local activeRenderTarget
+---@type table?
 local activeRenderData
+---@type boolean?
 local activeRenderFromPostCall
 
+---@return boolean
 local function invokeRenderPlayerTooltipBody()
     return renderPlayerTooltipBody(activeRenderTarget, activeRenderData, activeRenderFromPostCall)
 end
 
+---@param target GameTooltip?
+---@param data table?
+---@param fromPostCall boolean?
+---@return boolean
 local function renderPlayerTooltip(target, data, fromPostCall)
     if not initialized or rendering then
         return false
@@ -2024,8 +2191,8 @@ local function refreshBinding()
     refreshing = true
     local okCall, okRefresh = pcall(function()
         local owner = type(tooltip.GetOwner) == "function" and tooltip:GetOwner() or nil
-        local ownerUnit = owner and rawget(owner, "unit") or nil
-        local unitUpdater = rawget(_G, "UnitFrame_UpdateTooltip")
+        local ownerUnit = owner and (rawget(owner, "unit") --[[@as string?]]) or nil
+        local unitUpdater = rawget(_G, "UnitFrame_UpdateTooltip") --[[@as function?]]
         if owner and Core.SafeEquals(ownerUnit, current.unit)
             and type(unitUpdater) == "function" and owner.UpdateTooltip == unitUpdater then
             return pcall(unitUpdater, owner)
@@ -2056,7 +2223,7 @@ end
 -- anything else (absent, raising, NaN) reads as "no clock" and the
 -- scheduler falls back to refreshing immediately.
 local function bindingRefreshClock()
-    local clock = rawget(_G, "GetTime")
+    local clock = rawget(_G, "GetTime") --[[@as function?]]
     if type(clock) ~= "function" then
         return nil
     end
@@ -2069,6 +2236,7 @@ end
 
 local lastBindingRefreshGUID = nil
 
+---@param guid string?
 local function stampBindingRefresh(guid)
     local now = bindingRefreshClock()
     if now ~= nil then
@@ -2115,8 +2283,8 @@ local function scheduleBindingRefresh()
     if refreshTimerPending then
         return true
     end
-    local timers = rawget(_G, "C_Timer")
-    if type(timers) ~= "table" or type(timers.After) ~= "function" then
+    local timers = rawget(_G, "C_Timer") --[[@as table?]]
+    if not timers or type(timers) ~= "table" or type(timers.After) ~= "function" then
         stampBindingRefresh(targetGUID)
         return refreshBinding()
     end
@@ -2149,6 +2317,7 @@ local function scheduleBindingRefresh()
     return true
 end
 
+---@param state table?
 local function localPublished(state)
     if not binding or binding.source ~= "local" or type(state) ~= "table" then
         return
@@ -2166,6 +2335,8 @@ local function localPublished(state)
     scheduleBindingRefresh()
 end
 
+---@param guid string
+---@param state table?
 local function remotePublished(guid, state)
     if not binding
         or binding.source ~= "remote"
@@ -2191,6 +2362,7 @@ local function remotePublished(guid, state)
     scheduleBindingRefresh()
 end
 
+---@param target GameTooltip
 local function onTooltipSetUnit(target)
     isFadingOut = false
     renderPlayerTooltip(target)
@@ -2236,6 +2408,8 @@ end
 --   4. IT MUST BE IDEMPOTENT. renderPlayerTooltip's change gate compares
 --      stored scalars, so a tick where nothing happened returns without
 --      touching the tooltip.
+---@param target GameTooltip
+---@param elapsed number?
 local function onTooltipUpdatePoll(target, elapsed)
     pollTicks = pollTicks + 1
     if not initialized or target ~= tooltip or not pollArmed then

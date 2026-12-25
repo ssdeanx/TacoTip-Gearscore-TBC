@@ -2,7 +2,7 @@
 
 <p style="text-align:center;">![TacoTip Extras](https://media.forgecdn.net/attachments/2065/485/2-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-30,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Version](https://img.shields.io/badge/Release-v1.5.4-d4a84b?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Dependency](https://img.shields.io/badge/Requires-TacoTip-2ecc71?style=for-the-badge&logo=curseforge&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-30,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Version](https://img.shields.io/badge/Release-v1.5.5-d4a84b?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Dependency](https://img.shields.io/badge/Requires-TacoTip-2ecc71?style=for-the-badge&logo=curseforge&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
 <p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01 | 16.0.02-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![Harness 14/14 Lua 5.1](<https://img.shields.io/badge/Verification-14/14 Lua-5.1 Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
@@ -62,6 +62,23 @@
 
 ---
 
+## 🆕 <span style="color:#d4a84b">What's New in v1.5.5</span>
+
+_Current build status: offline verification gates passed (Lua 5.1 harness 14/14, `wowlua_ls` 0 errors / 90.1% workspace type coverage); in-game verification pending on WoW Forever 1.60.2 PTR._
+
+⚡ **<span style="color:#b4e634">90.1% Static Type Coverage — What It Means for Players &amp; What Changed:</span>**
+
+* **Why 90.1% Type Coverage Matters for You:** Static type checking verifies how TacoTip Extras reads character caches, calculates enhancement scores, syncs leaderboard data, and renders equipment panels across all supported WoW clients _before_ release—catching missing-data (`nil`) crashes and UI frame mismatches before they can cause Lua error popups in-game.
+* **Equipment Windows, Tooltips &amp; Options Fixes:**
+  * Hardened unit class lookups and inline metric/color text formatting when inspecting players with incomplete or restricted data.
+  * Fixed gear-panel frame/backdrop setup, summary outline visibility updates, and option help tooltip owner checks so hovering or toggling overlays stays error-free.
+* **Leaderboard &amp; P2P Sync (`ttgssync`) Fixes:**
+  * Guarded class-ID and class-color lookups during `ttgssync` decoding and realm leaderboard rendering so unknown or partial records never break the browser.
+* **Scanning, Caching &amp; Scoring Fixes:**
+  * Fixed cache eviction tracking so evicted player GUIDs are returned and handled accurately.
+  * Tightened character-level capture, fallback average item-level calculation, enhancement score fraction formatting, and inventory/talent scan-ready callbacks so partial scans degrade cleanly.
+* **100% Compatible with TacoTip v1.3.5:** Ships alongside **TacoTip v1.3.5** with zero changes to GearScore scoring, `R;2` sync wire format, or `TacoTipExtrasDB` SavedVariables layout.
+
 ## 🆕 <span style="color:#d4a84b">What's New in v1.5.4</span>
 
 _Current build status: offline verification gates passed (Lua 5.1 harness 14/14, `wowlua_ls` 0 errors); in-game verification pending on WoW Forever 1.60.2 PTR._
@@ -80,182 +97,6 @@ _Current build status: offline verification gates passed (Lua 5.1 harness 14/14,
 * **Forever PTR `16002` (`TacoTip_Extras.toc`):** advertises interface `16002` alongside `16001` so Extras loads cleanly on the WoW Forever `1.60.2` PTR.
 * **Faster zone-in warm-up (`Core.lua`):** `SEED_SLICE_SIZE` 2 → 4 (still 0.15s per slice), so restored cache entries warm in about half the time.
 * **Cheaper cache / retry / hints (`RankDB.lua`, `Scanner.lua`, `Cache.lua`, `Tooltips.lua`):** memoized the default realm key (`RankDB.ResetRealmKeyCache()` to clear), checked the 4s `RetryUnavailableRemote` cooldown before inspector reads, called `GetTime` directly in `Cache.clock()` and read it once in `expireIfNeeded`, and throttled the armed `OnUpdate` poll to 0.2s while keeping the first tick immediate. No timing constants, wire format, or SavedVariables shapes changed.
-
-## 🆕 <span style="color:#d4a84b">What's New in v1.5.2</span>
-
-_Current build status: offline verification gates passed (Lua 5.1 harness 14/14, `wowlua_ls` 0 errors); in-game verification pending._
-
-⚡ **<span style="color:#b4e634">WoW Forever 16001 / 1.60.2 PTR Readiness, Lua 5.1 Upvalue Reduction &amp; Sync/Scoring Hardening:</span>**
-
-* **Zero-Spin Seeding &amp; Forever Self-Profile (`Core.lua`, `Scanner.lua`):** Stopped the `6.67 Hz` cache-saturation seed spin in `Core.scheduleSeedFromInspector`, updated Forever `selfProfile` derived-stat reads (`GetSpellBonusDamage` schools `2..7`, `UnitResistance` 3rd return, `UnitAttackPower` `negBuff`, `GetUnitSpeed` 1st return `currentSpeed`, combat dirty flush), and added `C_Item.GetItemStats` / `C_Item.GetWeaponEnchantInfo` fallbacks.
-* **Titan's Grip Scoring &amp; RankDB/RankSync (`Scoring.lua`, `Cache.lua`, `RankDB.lua`, `RankSync.lua`):** Applied Titan's Grip `0.5` scaling across `baseGS`, `gearScore`, and `delta`; invalidated stale per-slot extras in `StoreGear`; restarted cache expiry on re-evaluation; skipped `G;` self-echoes via `1.60.2` 10th-arg `senderGUID`; purged the sync channel from chat-tab channel lists; and handled `Enum.SendAddonMessageResult.AddOnMessageLockdown` (`11`).
-* **RankBrowser Upvalues &amp; 1.60.2 PTR Inspect Hook (`RankBrowser.lua`, `Frames.lua`, `Options.lua`, `Tooltips.lua`, `Minimap.lua`, `TacoTipAdapter.lua`):** Reduced `RankBrowser.CreateUI()` from `60/60` to `41/60` upvalues, fixed the `My Guild` undeclared `Core` crash, hooked `InspectFrame:UnitChanged` (`1.60.2` PTR / Retail) with a harness test that fires the captured hook, fixed `Options` `GuildOnlySync`/`reset` overlap, and added `/ex sync`. Ships alongside **TacoTip v1.3.2**.
-
-## 🆕 <span style="color:#d4a84b">What's New in v1.5.1</span>
-
-_Current build status: offline verification gates passed (Lua 5.1 harness 14/14, `wowlua_ls` 0 errors); in-game verification pending._
-
-⚡ **<span style="color:#b4e634">Gear on Click, Secret-Safe Item Loads &amp; Warm-Seed Capacity (`RankSync.lua`, `RankBrowser.lua`, `Scanner.lua`):</span>**
-
-* **Gear on click (`RankSync.lua`, `RankBrowser.lua`):** the addon already answered inbound `G;` queries with `D;` gear chunks, but nothing ever SENT a `G;` -- so a leaderboard row for a peer showed "not scanned" forever. New `RankSync.RequestGear(guid)` sends `G;<ver>;<id>;<guid>` over the normal broadcast transports (never a whisper), throttled per guid for 20 s and skipped in combat. The throttle is released when a queued copy is dropped, so a failed query never blocks the retry. `RankBrowser.ShowGear` asks when nothing cached or renderable is persisted (never for yourself, secret-safe), and a stored `D;` answer now refreshes the open panel via `RankBrowser.RefreshGearForGUID`.
-* **Secret item-load results (`Scanner.lua`):** `ITEM_DATA_LOAD_RESULT` / `GET_ITEM_INFO_RECEIVED` can deliver `succeeded` as a SECRET boolean. Both handlers compared it raw, which raised inside the boundary pcall and left the item pending for the session. New `classifyLoadOutcome` treats a secret/unknown value as unknown: pending is cleared and the capture re-checks (or the remote retry runs), never a false "unavailable".
-* **Warm-seed capacity (`Scanner.lua`):** `SeedFromInspectorCache` now sizes warm candidates by FREE cache slots and re-checks capacity before each `Cache.Begin`, rewinding the cursor instead of evicting a live cached row (a guid already in the cache still seeds -- it replaces in place). Ships alongside **TacoTip v1.3.1**.
-
-## 🆕 <span style="color:#d4a84b">What's New in v1.5.0</span>
-
-_Current build status: offline verification gates passed (Lua 5.1 harness 14/14, `wowlua_ls` 0 errors); in-game verification pending._
-
-⚡ **<span style="color:#b4e634">Deep-Audit Defect Fixes &amp; Hot-Path Optimization (`Cache.lua`, `RankBrowser.lua`, `Core.lua`, `Scanner.lua`, `Tooltips.lua`, `RankSync.lua`, `Options.lua`):</span>**
-
-* **Cache eviction &amp; saturation guard:** `Cache` eviction now skips active `"pending"` inspections first (the documented never-evict-pending-first rule), and a new `Cache.Count()` over the maintained entry counter makes `Scanner`'s warm-seed saturation guard live instead of checking a function that never existed.
-* **Dead peak-GS fallback repaired:** `RankBrowser.ShowGear` read an undeclared global `rankDB`, so the persisted All-Time Peak GS/iLvl fallback never fired; it now reads `namespace.RankDB` through a pcall.
-* **Secret-comparison guards:** `Core` no longer compares `unit == nil` before a secrecy test or the item-load `succeeded` boolean untested (and `HandleItemDataLoad` runs through the counted consumer-error boundary); `Scanner.capturePvPFields` and `Tooltips.tooltipUnit` test secrecy/type before comparing.
-* **Wire containment &amp; tooltip hot path:** `RankSync`'s `CHAT_MSG_ADDON` dispatch is pcall-contained and counted as `payloadError` (success path unchanged); `Tooltips` skips the per-hover `Options.Refresh()` publish while no settings panel is shown (both panels still refresh on show). Ships alongside **TacoTip v1.3.0**.
-
-### Included from v1.4.9
-
-## 🆕 <span style="color:#d4a84b">What's New in v1.4.9</span>
-
-_Current build status: offline verification gates passed (Lua 5.1 harness 14/14, `wowlua_ls` 0 errors); in-game verification pending._
-
-⚡ **<span style="color:#b4e634">Normal-Gameplay CPU Spike &amp; Open-UI Lag Elimination (`RankBrowser.lua`, `RankDB.lua`, `RankSync.lua`, `Tooltips.lua`, `Scanner.lua`, `Core.lua`):</span>**
-
-* **60-day-eligible counts &amp; O(16) scrolling:** Added `RankDB.GetEligibleRowCount()` (O(1) when `cachedIndices` is clean, O(N) non-sorting 60-day-eligible count otherwise) for `RankBrowser.AnnounceSyncReceived`, `announceScanComplete`, and filtered `/tt` Leaderboard totals while keeping `IsScanAvailable() == false`; `RankBrowser` `OnVerticalScroll` now renders only the 16 visible rows from `lastView` without re-calling `GetLeaderboard`.
-* **Mega-realm pacing &amp; background CPU fixes:** Raised `RankSync` live-refresh coalescing to `8.0s` (`>500` rows) / `20.0s` (`>10,000` rows) with `syncSession.active` callback guarding; `RankDB.GetTopRecords` uses an O(N) top-K pass on cold realms (`30.0s` / `1000` idle rebuild); `Tooltips` disarms `OnUpdate` polling on non-unit tooltips when `AddTooltipPostCall` is hooked; `Scanner` caches `GetAchievementInfo` stat names (`180s` interval); and `Core` throttles `PLAYER_REGEN_ENABLED` `RequestInspectorSeed` to `15s` with trailing coalescing. Ships alongside **TacoTip v1.2.9**.
-
-### Included from v1.4.8
-
-## 🆕 <span style="color:#d4a84b">What's New in v1.4.8</span>
-
-_Current build status: offline verification gates passed (Lua 5.1 harness 14/14, `wowlua_ls` 0 errors); in-game verification pending._
-
-🛡️ **<span style="color:#b4e634">WoW Forever Two-Name &amp; Ruleset Realm Support, Cache/Retry/Sync Hardening &amp; Secret-Safety (`Scanner.lua`, `RankSync.lua`, `Core.lua`, `RankDB.lua`, `TacoTipAdapter.lua`, `Tooltips.lua`, `Frames.lua`):</span>**
-
-* **Forever two-name &amp; multi-ruleset realm support:** When `GetRealmName()` returns `""`, `RankDB` separates PvE/RPPvE/PvP/RPPvP via `Realm-<serverID>` (`GetRealmID()` / `UnitGUID("player")`, cached per session in `lastForeverRealmKey`) with GUID-gated `DefaultRealm` migration; gated on `RegionalUniqueNamesEnabled() == true`, `Scanner` and `RankSync` preserve `"FirstName Surname"` across captures, `isOwnSender`, and `recordIsSameRealm`.
-* **Zero combat-exit cache thrashing &amp; reliable retries:** `SeedFromInspectorCache` tracks `seededItemRevs` for same-second updates, avoids truncating `dbNeedsSeed` rows above 128, and sorts oldest-first when `> 128` so newest rows stay hot in `Cache`; `REMOTE_ITEM_RETRY_DELAYS` (`{ 0.25, 0.75, 2.05 }`) clears the `2.0s` warm cooldown; local `"player"` pending states use a single-chain 3-step fallback timer; `specID == 0` re-queue churn is fixed; and `captureSelfProfile("derived")` preserves existing 600-stat tables via session-validated `preserveExistingStats`.
-* **Sync backoff, deferred combat replies &amp; performance:** `RankSync` tracks probe throttle strikes, retries throttles with exponential backoff (`1.5s–12.0s`, evicting on attempt 6), defers combat `Q`/`G` replies to `PLAYER_REGEN_ENABLED`, memoizes `TacoTipAdapter` capability audits (`1.0s`), reuses static `Core`/`Tooltips` tables, deduplicates same-tick item-load events, and adds `Core.GetClientFamily()`.
-* **Forever secret-value hardening:** Closed comparison-before-guard traps across `Scanner`, `RankSync`, `Frames`, and `Core`. Ships alongside **TacoTip v1.2.7**.
-
-### Included from v1.4.7
-
-## 🆕 <span style="color:#d4a84b">What's New in v1.4.7</span>
-
-_Current build status: offline verification gates passed (Lua 5.1 harness 14/14, `wowlua_ls` 0 errors); in-game verification pending._
-
-⚡ **<span style="color:#b4e634">Per-Transport Non-Blocking Sync, Timer-Driven Backoff &amp; 100k Index Reuse (`RankSync.lua`, `RankDB.lua`, `Core.lua`):</span>**
-
-* **Zero cross-transport HOL blocking:** `RankSync` now schedules sends per transport (`GUILD`/`PARTY`/`RAID`/`INSTANCE_CHAT` vs `CHANNEL`) with independent `retryAfter` deadlines, so a throttled custom channel never stalls guild or group sync traffic.
-* **Timer-driven backoff &amp; exact token bucket:** Replaced the 60 Hz `OnUpdate` busy-wait during send backoff with exact `C_Timer.After` wakeups (`OnUpdate` kept only as a fallback when `C_Timer` is absent) and fixed fractional token-bucket refill drift.
-* **Priority-aware eviction &amp; prefix diagnostics:** Queue-cap eviction now sheds lowest-priority ambient `CHANNEL` / gear detail payloads before dropping probes, `Q` queries, or `GUILD`/`GROUP` traffic, and `RankSync.GetPrefixStatus()` + `/ex debug` report `Enum.RegisterAddonMessagePrefixResult` (`ok`, `duplicate`, `invalid`, `max_prefixes`).
-* **100k-scale `RankDB` array reuse &amp; adaptive rebuilds:** `RankDB.BuildSortedIndices` now reuses per-realm `all`/`alliance`/`horde`/`byClass` tables via `wipeList`, while `scheduleIdleRebuild` scales dirty-batch thresholds up to 250 writes (`12.0s` idle delay >10k rows) and skips rebuilding while `GameTooltip` is shown.
-
-### Included from v1.4.6
-
-## 🆕 <span style="color:#d4a84b">What's New in v1.4.6</span>
-
-_Current build status: offline verification gates passed (Lua 5.1 harness 14/14, `wowlua_ls` 0 errors); in-game verification pending._
-
-📈 **<span style="color:#b4e634">100,000-Player Realm Capacity, 15,000-Gear Storage &amp; Proportional Gear Prune (`RankDB.lua`):</span>**
-
-* **Cap raised to 100,000 players / 15,000 gear rows:** WoW Forever realms reached ~42,000 tracked players against the previous 50,000 ceiling, so `MAX_CAPACITY` is now `100000` (~26.4 MB SavedVariables at full cap) and `GEAR_MAX_ENTRIES` is `15000` (~2.25 MiB).
-* **Proportional gear pruning:** `pruneAllGear` now scales from `RankDB.GEAR_MAX_ENTRIES` instead of `MAX_CAPACITY / 10`, preserving all 15,000 gear rows on normal login prunes while halving cleanly to 7,500 under `SAVED_VARIABLES_TOO_LARGE` (`PruneAggressive`).
-* **0ms Hover Score Fallback, Zero-Alloc 100k Pruning &amp; Debounce (`Tooltips.lua`, `RankDB.lua`, `Scanner.lua`):** Pending hovers render cached `RankDB` GearScore/iLvl on Frame 1 while live inspect completes; `PruneStaleRecords` &amp; `pruneGearRealm` allocate zero wrapper tables on normal prunes; `scheduleBindingRefresh` waits only the remaining `0.25s` window; and `Scanner.isInteractiveGUID` hoists its unit-token array.
-* **Guild-Only Sync, `My Guild` Filter &amp; Peak Badges (`RankSync.lua`, `Options.lua`, `RankBrowser.lua`, `Core.lua`):** Added `Guild-Only Sync` (`sync.guildOnly`) to skip joining the public `ttgssync` channel while keeping `GUILD`/`PARTY`/`RAID` sync active, a **`My Guild`** quick-filter button in `/ex ranks`, and **All-Time Peak** GS/iLvl display in the 17-slot Gear Inspector. Ships alongside TacoTip `v1.2.5`.
-
-### Included from v1.4.5
-
-## 🆕 <span style="color:#d4a84b">What's New in v1.4.5</span>
-
-_Current build status: offline verification gates passed (Lua 5.1 harness 14/14, `wowlua_ls` 0 errors); in-game verification pending._
-
-🚀 **<span style="color:#b4e634">Crowded-City Burst Reduction, Debounce Hardening &amp; Closed-Dashboard Gating (`Scanner.lua`, `Core.lua`, `Tooltips.lua`, `RankSync.lua`, `RankDB.lua`):</span>**
-
-* **Non-blocking hover ranks & paced P2P sync:** `RankDB.GetPlayerRank` and `RankDB.GetTopRecords` resolve via `O(1)`/`O(log N)` binary search on dirty `>500`-player realms (deferring full rebuilds to idle `5.0s` timers), while `RankSync.QueueInspectRecord` paces non-self broadcasts off the hover frame (`2.0s` ring, `300s` dedup, combat skip, `#sendQueue >= 12` cap) and debounces channel cleanup (`1.0s`).
-* **Shared 2s item-load throttle & O(1) idle item-load path:** `Scanner.lua` routes `requestItemData` and `scheduleRemoteItemRetry` through `_G.TacoTip_RequestItemDataThrottled` (with a 2.0s local fallback) and returns immediately on idle `ITEM_DATA_LOAD_RESULT` events.
-* **Paced startup &amp; Forever self-profile capture:** Startup seeding paces at `2` entries every `0.15s`, and Forever self-profile capture skips `InCombatLockdown()` while separating `60s` 600-stat enumeration from `10s` derived refreshes.
-* **Debounce &amp; closed-dashboard fixes:** `scheduleBindingRefresh` reuses pending same-GUID timers, refreshes immediately on GUID switch, and cancels on `FadeOut`; `RankSync` gates live leaderboard timers on `_G.TacoTip_IsExtrasLeaderboardVisible`, caps inspect-broadcast bursts at `#sendQueue >= 12`, guards `CHAT_MSG_ADDON`/channel filters against secret payloads, and `RankDB.BuildSortedIndices` uses `_G.wipe`. Ships alongside TacoTip `v1.2.3`.
-
-### Included from v1.4.4
-
-## 🆕 <span style="color:#d4a84b">What's New in v1.4.4</span>
-
-_Current build status: offline verification gates passed (Lua 5.1 harness 14/14, `wowlua_ls` 0 errors); in-game verification pending._
-
-⏱️ **<span style="color:#b4e634">Tooltip Refresh Debounce (`Tooltips.lua`):</span>**
-
-* **Bursts collapse to one trailing refresh:** Arrival-driven binding refreshes (local/remote publishes, inbound sync records, `RefreshIfBound`/`RefreshVisible`, Shift changes) now funnel through a self-contained 0.25s trailing debounce inside Extras instead of forcing a `RefreshData()` per arrival. An isolated refresh after a quiet window still renders immediately; first-show tooltips are untouched. The trailing fire revalidates through the existing binding checks (shown state, GUID match, fade-out), so a tooltip that hid or changed unit during the window is never refreshed stale.
-* **Richer local dataset (Tier 1):** Each scanned character now also stores lifetime achievement points, the inactive talent group's points with the active group, a Forever tree summary, and per-slot effective item levels locally in `TacoTipExtrasDB` for future features and external tools — never sent over the sync wire, never shown in the leaderboard, and preserved across peer updates.
-* **Forever self profile (Tier 1, local-only):** On WoW Forever, Extras also snapshots your own lifetime statistics (gold earned, enemies killed, raid bosses and dungeons completed, by stat ID with names) and derived character stats (attributes, attack power, resistances, combat ratings) into `TacoTipExtrasDB.selfProfile`, refreshed under a 10-second throttle — never sent over the sync wire and never rendered.
-
-### Included from v1.4.3
-
-## 🆕 <span style="color:#d4a84b">What's New in v1.4.3</span>
-
-_Current build status: offline verification gates passed (Lua 5.1 harness 14/14, `wowlua_ls` 0 errors); in-game verification pending._
-
-🎒 **<span style="color:#b4e634">Inspected Players' Gear Now Persists Locally (`Scanner.lua`, `RankDB.lua`):</span>**
-
-* **Remote gear survives `/reload`:** Background and hovered inspects of other players now write their gear row (item IDs plus enchant/gem extras) into the bounded local gear table — previously only your own character's gear persisted, and inspected players' gear lived only for the session unless a peer broadcast it. Restore-seeded entries are not re-stamped as freshly seen.
-* **Richer local dataset, same wire:** Records now also carry `baseGs` (unenhanced GearScore), the inspected unit's `inspSpecID`, and active-group talent points as local-only SavedVariables fields for external tooling. They are never sent over the `R;2` sync wire, never change ranking, and are preserved across minimal peer updates. The guild-enrichment path in `HandleTalentsReady` now also fires when a record's guild arrives after the initial capture.
-* **Diagnostics:** `/ex debug` now reports async hover promotions (`async-hover-promotions=`), so hover-driven capture contention is visible alongside queue depth.
-
-### Included from v1.4.2
-
-_Current build status: offline verification gates passed (Lua 5.1 harness 14/14, `wowlua_ls` 0 errors); in-game verification pending._
-
-📈 **<span style="color:#b4e634">50,000-Player Realm Capacity (`RankDB.lua`):</span>**
-
-* **Cap raised to 50,000 players / 5,000 gear rows:** Live realms reached ~28,000 tracked players against the old 30,000 ceiling, so `MAX_CAPACITY` is now `50000` and `GEAR_MAX_ENTRIES` is `5000`. The login prune and the `SAVED_VARIABLES_TOO_LARGE` emergency prune scale with the new caps automatically.
-
-⚔️ **<span style="color:#b4e634">Local-Only PvP Dataset Collection (`Scanner.lua`, `RankDB.lua`):</span>**
-
-* **More player stats, collected silently:** When a player is scanned, Extras now also records lifetime honorable/dishonorable kills and last-week honor standing (Classic clients), honor level (WoW Forever/Retail), and the PvP-flag state — stored only in your local `TacoTipExtrasDB`, never sent over the sync wire and never shown on the leaderboard. They exist so the dataset behind the leaderboard keeps getting richer for future features and external tools.
-
-### Included from v1.4.1
-
-_Current build status: offline verification gates passed (Lua 5.1/5.4/LuaJIT harness 42/42, `wowlua_ls` 0 errors); in-game verification pending._
-
-📈 **<span style="color:#b4e634">30,000-Player Capacity &amp; Website-Ready SavedVariables Schema (`RankDB.lua`, `Scanner.lua`):</span>**
-
-* **30,000-Player / 3,000-Gear Cap:** Raised `RankDB.MAX_CAPACITY` from `20,000` to `30,000` (~7.9 MB SavedVariables) and `RankDB.GEAR_MAX_ENTRIES` from `2,000` to `3,000` to accommodate mega-realms without premature eviction.
-* **Website-Ready Realm &amp; Player Enrichment (`TacoTipExtrasDB.meta`, `ranks`, `gear`):** Added `RankDB.TouchRealmMeta()` (`schemaVersion = 2`, `addonVersion`, `clientFamily`, `interfaceVersion`, `region`, `regionName`, `lastUpdated`, and per-realm metadata) plus optional additive player fields (`race`, `sex`, `guildRank`, `potGs`, `comp`, `ench`, `gems`, `firstSeen`, `peakGs`, `peakIlvl`) and per-slot `ench`/`gems` blobs on `TacoTipExtrasDB.gear`. Absent fields are omitted (`nil`) so minimal `R;2` wire packets stay 100% compatible and 0 extra bytes, while existing website enrichment and monotonic peaks are preserved across minimal sync merges.
-
-### Included from v1.4.0
-
-_Current build status: offline verification gates passed (Lua 5.1/5.4/LuaJIT harness 42/42, `wowlua_ls` 0 errors); in-game verification pending._
-
-🚀 **<span style="color:#b4e634">Major Memory &amp; Garbage-Churn Reduction (`RankDB.lua`, `Cache.lua`, `Tooltips.lua`, `Frames.lua`, `Scanner.lua`):</span>**
-
-* **Zero-Sub-Table `RankDB` Index Rebuilds:** Replaced the 20,000 per-entry `{ overallRank, factionRank, classRank }` hash tables allocated on every `BuildSortedIndices` rebuild (~4.5 MB garbage per rebuild) with three reused flat per-realm maps (`overall`, `faction`, `class`), and capped derived index caches to 2 active realms (`MAX_CACHED_INDEX_REALMS = 2`) while preserving all persisted `TacoTipExtrasDB` rows.
-* **Parallel-Array Min-Heaps (`RankDB.lua`):** Converted `oldestHeap` and `gearOldestHeap` from `{ ts, guid }` wrapper tables to parallel arrays (`{ ts = {}, guid = {}, n = 0 }`), eliminating up to 22,000 heap wrapper allocations at capacity.
-* **Zero-Clone `Cache.Peek` &amp; Read-Only Subscribers (`Cache.lua`, `Tooltips.lua`, `Frames.lua`, `Scanner.lua`):** Added `Cache.Peek` / `Cache.PeekFresh` and `Cache.Subscribe(fn, true)` read-only fan-out so internal tooltip, paper-doll/inspect frame, and scanner readers reuse immutable `PublishComplete` snapshots without deep-cloning 17-slot gear/metric trees on every hover or background scan, while `Cache.Get` / `Cache.GetFresh` keep full deep-clone isolation for external callers.
-* **Bounded `seededRecordGUIDs` Ledger (`Scanner.lua`):** Cleared `seededRecordGUIDs` alongside `Cache` evictions and enforced a 256-entry cap.
-* **Compact AddOn Icon &amp; Memory Telemetry (`tt-2.tga`, `Core.lua`, `RankDB.lua`, `Cache.lua`):** Downscaled `TacoTip_Extras/tt-2.tga` from `2048×2048` (`12.58 MB`) to `256×256` (`196 KB`, `-98.4%`) and added live `memory-and-caches` telemetry (`lua-mem`, `cache`, `rankdb-index-realms`, `rankdb-rows`) to `/ex debug`.
-
-### Included from v1.3.9
-
-🛡️ **<span style="color:#b4e634">Synced Secret-Geometry &amp; Backdrop Hardening (`TacoTip v1.1.5`):</span>** Added `Core.SafeBackdropSetupTextureCoordinates` and installed it on `RankBrowser` backdrop frames (`TacoTipRankFrame` and the 17-slot gear inspector) to prevent `BackdropTemplateMixin:SetupTextureCoordinates` arithmetic errors on secret or non-numeric frame dimensions; guarded secret numbers ahead of `NaN` (`value == value`) and numeric comparisons across `Frames.lua`, `Minimap.lua`, and `Options.lua`.
-
-⚡ **<span style="color:#b4e634">Faster Remote Item Retry Alignment (<code>Scanner.lua</code>):</span>** Tightened `REMOTE_ITEM_RETRY_DELAYS` from `{0.25, 0.75, 2.0}` to `{0.15, 0.45, 1.20}` to match TacoTip `v1.1.5`'s snappier city inspect and GearScore retry ladders while preserving the `4.0s` cooldown and `128`-entry cache invariants.
-
----
-
-## 🆕 <span style="color:#d4a84b">What's New in v1.3.8</span>
-
-_Release notes from v1.3.8:_
-
-🏛️ **<span style="color:#b4e634">Class-Only Leaderboard Built for 12,000+ Player Realms (<code>Scanner</code>, <code>RankDB</code>, <code>RankSync</code>, <code>RankBrowser</code>):</span>** As WoW Forever realm databases grew past 12,000 tracked characters, collecting specialization metadata created inconsistent rows and wasted storage across class-level specs and spec swaps. Starting in `v1.3.8`, the leaderboard collects and displays **Class** only (`class` / `classID`, localized class names and class colors across `RankBrowser`, row tooltips, and the `/tt` dashboard). Canonical `class` <-> `classID` normalization keeps synced and local rows uniform while keeping the 13-field `R;2` wire format 100% compatible with existing peers, and fresh scans self-heal legacy polluted spec fields cleanly.
-
-📊 **<span style="color:#b4e634">Guaranteed Average iLvl &amp; New-Player Capture (<code>Scoring</code>, <code>Scanner</code>, <code>RankDB</code>, <code>Tooltips</code>):</span>**
-
-* ⚔️ Fixed **Titan's Grip** (`INVTYPE_2HWEAPON` main-hand + occupied off-hand) blocking `averageItemLevel` to unavailable — both equipped weapons now score cleanly into Average iLvl.
-* 🌱 Lowered `RankDB.ValidateRecord`'s minimum iLvl threshold (`1.0` -> `0.1`), added slot-level `computeFallbackAverageItemLevel`, and added dual `(fallbackGS, fallbackILvl)` recovery from `TT_GS:GetScore` so **brand-new / low-level characters** wearing grey/white starter gear always record both GearScore and Average iLvl on first hover/login.
-* 🔄 `RankDB.StoreRecord` now preserves existing positive `ilvl` / `classID` on partial updates (and backfills missing `ilvl`/`classID` from equal-GS packets even on older-timestamp arrivals).
-* 🛡️ Tooltip **`GS Rank:`** rows (`#14 [#2 Warrior]`) now fall back to `RankDB.GetRecord(guid)` when `UnitClass` is temporarily unreadable, so new or restricted-map players display their class standing reliably.
-
-✨ **<span style="color:#b4e634">Synced Upgraded Dashboard Leaderboard (<code>TacoTip v1.1.4</code>):</span>** Exposed `TacoTipExtrasShowGear` so the redesigned leaderboard inside TacoTip's `/tt` → **Extras** tab (3-card KPI strip, taint-free Class filter picker, sortable `Lvl`/`iLvl`/`GearScore` columns, Class column, podium/self highlights, proportional GS bars, and $O(1)$ scroll updates for 12k+ players) opens any player's 17-slot gear inspector on click.
-
-🎨 **<span style="color:#b4e634">Included from v1.3.7 — Tooltip Preset Layout Sync:</span>** Main TacoTip's `Compact/Wide` (`tip_style = 2`) and `Compact` (`tip_style = 3`) presets sync smoothly to Extras' stacked single-column Detailed layout while `Wide` and Shift-held `Compact/Wide` render 2-column Wide rows; retired `LibClassicInspector` probe fallbacks are removed.
 
 ---
 
@@ -357,7 +198,7 @@ Character and Inspect windows share one summary mode (`Disabled`, `Basic`, `Deta
 
 ## ⚠️ <span style="color:#d4a84b">Known Limitations &amp; Technical Contracts</span>
 
-* **Release Status:** **v1.5.2** is the current repository build (offline verification passed; in-game verification pending).
+* **Release Status:** **v1.5.5** is the current repository build (offline verification passed; in-game verification pending).
 * **Partial English Status Lines:** While all core UI, columns, tooltips, class names, options controls, and 11 locales are translated, the three Options diagnostic status strings (`TacoTip integration: …`, `Remote enhancement analysis: …`, `Remote enhancement blocker: …`), `Reset summary positions`, `How these scores work`, the `Drag` handle label, and gear panel `Last synced …` notes remain English-only.
 * **`GetItemStats` & Socket Contract:** Classic Era, TBC Anniversary, and Titanforge lack `GetItemStats`, so gem bonuses still score from item links while empty sockets / Potential GS / Completion stay omitted rather than guessed. On Retail & WoW Forever, `C_Item.GetItemNumSockets` is cross-checked in both directions against parsed link gems; contradictory items withhold socket-based metrics instead of guessing.
 * **Capability Gating (`TacoTipAdapter`):** Enforces TacoTip `>= 0.8.0` and probes required `LibForeverInspector` capabilities rather than hardcoding inspector versions (`Adapter.GetCapabilityReport()` exposes every probe).
@@ -410,5 +251,5 @@ TacoTip Extras is released under the **MIT License** — see [LICENSE](LICENSE) 
 
 <!--
 release-metadata (verified by Tools/verify_release_extras.sh --worktree)
-version: 1.5.4
+version: 1.5.5
 -->

@@ -188,6 +188,8 @@ local equipmentStates = {
 local resolveTacoTipTable
 local resolveTacoTipAddonName
 
+---@param value any
+---@return boolean
 local function isFiniteUnitNumber(value)
     return type(value) == "number"
         and value == value
@@ -197,12 +199,13 @@ local function isFiniteUnitNumber(value)
         and value ~= -math.huge
 end
 
+---@return string?
 local function getMetadataVersion()
     -- `name` is declared at FUNCTION scope, not inside the first branch. The
     -- two fallbacks below read it again, and a `local` declared inside the
     -- first `if` is out of scope by the time the second branch runs -- which
     -- reads as a nil global at run time, not as a load-time error.
-    local name = resolveTacoTipAddonName()
+    local name = resolveTacoTipAddonName() or PACKAGED_TACOTIP_NAME
     local addOns = _G.C_AddOns
     if type(addOns) == "table"
         and type(addOns.GetAddOnMetadata) == "function" then
@@ -212,7 +215,7 @@ local function getMetadataVersion()
         end
     end
     if type(_G.GetAddOnMetadata) == "function" then
-        local ok, value = pcall(_G.GetAddOnMetadata, name, "Version")
+        local ok, value = pcall(_G.GetAddOnMetadata, name --[[@as any]], "Version")
         if ok then
             return value
         end
@@ -220,9 +223,10 @@ local function getMetadataVersion()
     return nil
 end
 
+---@return boolean
 local function isTacoTipLoaded()
     local addOns = _G.C_AddOns
-    local name = resolveTacoTipAddonName()
+    local name = resolveTacoTipAddonName() or PACKAGED_TACOTIP_NAME
     if type(addOns) == "table" and type(addOns.IsAddOnLoaded) == "function" then
         local ok, first, second = pcall(addOns.IsAddOnLoaded, name)
         if ok then
@@ -246,6 +250,7 @@ local function isTacoTipLoaded()
     return false
 end
 
+---@return table?
 local function findInspector()
     local libStub = _G.LibStub
     if type(libStub) ~= "table" or type(libStub.GetLibrary) ~= "function" then
@@ -280,6 +285,8 @@ local OWN_ADDON_NAME = addonName
 
 -- Two or more markers means "this is TacoTip's private table". One hit could be
 -- any add-on that copied a single function name; zero means it is not TacoTip.
+---@param candidate any
+---@return boolean
 local function looksLikeTacoTipTable(candidate)
     if type(candidate) ~= "table" then
         return false
@@ -301,6 +308,7 @@ end
 -- below still runs. No next() anywhere: it is not guaranteed to exist in every
 -- environment this file runs in, and a diagnostic path must never be the thing
 -- that raises.
+---@return string[]
 local function loadedAddonNames()
     local names = {}
     local addOns = _G.C_AddOns
@@ -336,6 +344,7 @@ end
 --
 -- More than one match is reported, never guessed at: this add-on must not touch
 -- the wrong TacoTip.
+---@return table?, string?, string?
 local function scanForTacoTipTable()
     local forever = _G["TacoTip_Forever"]
     if looksLikeTacoTipTable(forever) then
@@ -421,6 +430,8 @@ end
 
 -- "0.8.0" -> { 0, 8, 0 }. Anything else (nil, a non-string, a non-numeric
 -- component) is nil, which every caller treats as NOT satisfying a minimum.
+---@param value any
+---@return integer[]?
 local function parseVersionString(value)
     if type(value) ~= "string" then
         return nil
@@ -455,6 +466,9 @@ end
 -- Numeric component-wise comparison; a shorter version is 0-padded, so "0.8"
 -- equals "0.8.0". No upper bound on purpose: a NEWER TacoTip is not a reason to
 -- refuse to work -- that is exactly what the capability probe is for.
+---@param value any
+---@param minimum integer[]
+---@return boolean
 local function versionAtLeast(value, minimum)
     local parsed = parseVersionString(value)
     if not parsed then
@@ -471,6 +485,9 @@ end
 
 -- Probes a named list of members. Returns ok, missing, present.
 -- A non-table target fails every probe rather than raising.
+---@param target any
+---@param names string[]
+---@return boolean, string[], string[]
 local function probeCapabilities(target, names)
     local missing = {}
     local present = {}
@@ -492,8 +509,10 @@ local function probeCapabilities(target, names)
     return #missing == 0, missing, present
 end
 
+---@param list string[]?
+---@return string
 local function joinCapabilities(list)
-    if type(list) ~= "table" or #list == 0 then
+    if not list or type(list) ~= "table" or #list == 0 then
         return "none"
     end
     local copy = {}
@@ -504,6 +523,8 @@ local function joinCapabilities(list)
     return table.concat(copy, "+")
 end
 
+---@param missing string[]
+---@return string
 local function missingSignature(missing)
     return #missing == 0 and "none" or joinCapabilities(missing)
 end
@@ -516,6 +537,8 @@ end
 -- that answers nil for the only library in the field is not a probe, it is a
 -- permanent rejection. The value is still reported in diagnostics, so a future
 -- library that does publish one becomes visible.
+---@param library any
+---@return number?
 local function inspectorVersion(library)
     if type(library) ~= "table" then
         return nil
@@ -530,11 +553,13 @@ local function inspectorVersion(library)
     return nil
 end
 
+---@return boolean
 local function qualityBehaviorValid()
     local gearScore = _G.TT_GS
     if type(gearScore) ~= "table" or type(gearScore.GetQuality) ~= "function" then
         return false
     end
+    ---@type boolean, number?, number?, number?, string?
     local ok, red, green, blue, label = pcall(
         gearScore.GetQuality,
         gearScore,
@@ -667,6 +692,9 @@ end
 local handleEquipmentLifecycle
 local invokeEquipmentRefresh
 
+---@param object any
+---@param member string
+---@return boolean, any
 local function readObjectMember(object, member)
     if object == nil then
         return false, nil
@@ -680,6 +708,9 @@ local function readObjectMember(object, member)
     return true, value
 end
 
+---@param object any
+---@param methodName string
+---@return function?
 local function objectMethod(object, methodName)
     local ok, method = readObjectMember(object, methodName)
     if ok and type(method) == "function" then
@@ -688,6 +719,8 @@ local function objectMethod(object, methodName)
     return nil
 end
 
+---@param object any
+---@return boolean, boolean?
 local function objectIsShown(object)
     local method = objectMethod(object, "IsShown")
     if not method then
@@ -703,6 +736,9 @@ local function objectIsShown(object)
     return true, shown
 end
 
+---@param object any
+---@param shown boolean
+---@return boolean
 local function setObjectShown(object, shown)
     local method = objectMethod(object, shown and "Show" or "Hide")
     if not method then
@@ -716,6 +752,8 @@ local function setObjectShown(object, shown)
     return read and actual == shown
 end
 
+---@param config table?
+---@return boolean
 local function equipmentConfigValid(config)
     return type(config) == "table"
         and type(config.show_gs_character) == "boolean"
@@ -723,6 +761,8 @@ local function equipmentConfigValid(config)
         and type(config.unlock_info_position) == "boolean"
 end
 
+---@param spec table
+---@return boolean
 local function allNamedFontsPresent(spec)
     for index = 1, #spec.fontNames do
         if _G[spec.fontNames[index]] == nil then
@@ -732,6 +772,8 @@ local function allNamedFontsPresent(spec)
     return true
 end
 
+---@param contextKey string
+---@return table
 local function captureEquipmentCompatibility(contextKey)
     local spec = EQUIPMENT_CONTEXTS[contextKey]
     local config = _G.TacoTipConfig
@@ -832,6 +874,7 @@ local function captureEquipmentCompatibility(contextKey)
     }
 end
 
+---@param contextKey string
 local function notifyEquipmentCompatibilityChanged(contextKey)
     local frames = namespace.Frames
     local handler = type(frames) == "table"
@@ -841,6 +884,7 @@ local function notifyEquipmentCompatibilityChanged(contextKey)
     end
 end
 
+---@return boolean
 local function inCombatLockdown()
     if type(_G.InCombatLockdown) ~= "function" then
         return false
@@ -849,6 +893,8 @@ local function inCombatLockdown()
     return ok and locked == true
 end
 
+---@param contextKey string
+---@return boolean, string?
 local function equipmentRuntimeValid(contextKey)
     local spec = EQUIPMENT_CONTEXTS[contextKey]
     if type(spec) ~= "table" then
@@ -907,6 +953,10 @@ local function equipmentRuntimeValid(contextKey)
     return true, nil
 end
 
+---@param object any
+---@param expectedType string
+---@param expectedParent any
+---@return boolean
 local function validateVisibilityObject(object, expectedType, expectedParent)
     local getObjectType = objectMethod(object, "GetObjectType")
     local getParent = objectMethod(object, "GetParent")
@@ -927,6 +977,8 @@ local function validateVisibilityObject(object, expectedType, expectedParent)
         and shownOk
 end
 
+---@param contextKey string
+---@return table?, string?
 local function captureEquipmentParents(contextKey)
     local spec = EQUIPMENT_CONTEXTS[contextKey]
     if not spec then
@@ -952,6 +1004,8 @@ local function captureEquipmentParents(contextKey)
     return parents, nil
 end
 
+---@param contextKey string
+---@return table?, string?, boolean
 local function captureEquipmentSnapshot(contextKey)
     local spec = EQUIPMENT_CONTEXTS[contextKey]
     if not spec then
@@ -1103,6 +1157,9 @@ local function captureEquipmentSnapshot(contextKey)
     }, nil, false
 end
 
+---@param records table[]
+---@param states boolean[]
+---@return boolean
 local function rollbackVisibility(records, states)
     local restored = true
     for index = #records, 1, -1 do
@@ -1117,6 +1174,8 @@ end
 -- pre-attempt visibility whenever the read phase completed, and
 -- rolledBack says whether visibility was fully restored -- callers must
 -- NOT abandon a lease believing the rollback worked when it did not.
+---@param records table[]
+---@return boolean, boolean[]?, boolean
 local function hideRecordsAtomic(records)
     local states = {}
     for index = 1, #records do
@@ -1135,6 +1194,8 @@ local function hideRecordsAtomic(records)
     return true, states, true
 end
 
+---@param records table[]
+---@return boolean
 local function restoreRecordsAtomic(records)
     local states = {}
     for index = 1, #records do
@@ -1156,6 +1217,9 @@ local function restoreRecordsAtomic(records)
     return true
 end
 
+---@param contextKey string
+---@param allowNewMovers boolean?
+---@return boolean, string?, table?
 local function validateLeasedObjects(contextKey, allowNewMovers)
     local spec = EQUIPMENT_CONTEXTS[contextKey]
     local state = equipmentStates[contextKey]
@@ -1279,7 +1343,8 @@ local function ensureDeferredEquipmentFrame()
     if not setScript or not registerEvent then
         return
     end
-    local scriptOk = pcall(setScript, frame, "OnEvent", function(_, event)
+    local scriptOk = pcall(setScript, frame, "OnEvent", function(...)
+        local event = select(2, ...)
         if event == "PLAYER_REGEN_ENABLED" and processEquipmentDeferred then
             processEquipmentDeferred()
         end
@@ -1291,6 +1356,9 @@ local function ensureDeferredEquipmentFrame()
     updateDeferredFrameRegistration()
 end
 
+---@param contextKey string
+---@param action string
+---@param reason string?
 local function deferEquipmentAction(contextKey, action, reason)
     local state = equipmentStates[contextKey]
     if not state then
@@ -1305,6 +1373,8 @@ local function deferEquipmentAction(contextKey, action, reason)
     ensureDeferredEquipmentFrame()
 end
 
+---@param contextKey string
+---@return boolean
 local function refreshNativeAfterRelease(contextKey)
     local spec = EQUIPMENT_CONTEXTS[contextKey]
     local captured = equipmentCompatibility[contextKey]
@@ -1326,6 +1396,10 @@ local function refreshNativeAfterRelease(contextKey)
     return true
 end
 
+---@param contextKey string
+---@param refreshNative boolean?
+---@param preserveReason boolean?
+---@return boolean
 releaseEquipmentLease = function(contextKey, refreshNative, preserveReason)
     local state = equipmentStates[contextKey]
     if not state then
@@ -1377,6 +1451,9 @@ releaseEquipmentLease = function(contextKey, refreshNative, preserveReason)
     return true
 end
 
+---@param contextKey string
+---@param reason string?
+---@param abandonLease boolean?
 local function invalidateEquipmentContext(contextKey, reason, abandonLease)
     local state = equipmentStates[contextKey]
     if not state then
@@ -1460,6 +1537,9 @@ local function auditEquipmentLease(contextKey)
     return true
 end
 
+---@param contextKey string
+---@param allowRefresh boolean?
+---@return boolean, string?
 acquireEquipmentLease = function(contextKey, allowRefresh)
     local state = equipmentStates[contextKey]
     local captured = equipmentCompatibility[contextKey]
@@ -1673,6 +1753,10 @@ invokeEquipmentRefresh = function(contextKey)
     return state.active == true
 end
 
+---@param contextKey string
+---@param methodName string
+---@param hookKind string
+---@return boolean
 local function installEquipmentHook(contextKey, methodName, hookKind)
     local captured = equipmentCompatibility[contextKey]
     if not captured or not captured.supported then
@@ -1714,6 +1798,7 @@ local function installEquipmentHook(contextKey, methodName, hookKind)
     return true
 end
 
+---@param contextKey string
 local function installEquipmentHooks(contextKey)
     local spec = EQUIPMENT_CONTEXTS[contextKey]
     local captured = equipmentCompatibility[contextKey]
@@ -1815,6 +1900,7 @@ end
 -- explained. One line per reason per session: the state is visible without
 -- becoming chat spam on every tick.
 local recoveryNotices = {}
+---@param reason string?
 local function noteRecoveryOutcome(reason)
     if type(reason) ~= "string" or reason == "" then
         return
@@ -1833,6 +1919,7 @@ local function noteRecoveryOutcome(reason)
 end
 
 -- Latch the conflict and say why.
+---@param reason string?
 local function noteConflict(reason)
     conflictLocked = true
     internalReason = reason
@@ -1869,6 +1956,8 @@ local function journalIdentity(journal)
     }
 end
 
+---@param identity table?
+---@return boolean
 local function journalIsOurs(identity)
     return identity ~= nil
         and identity.surface == SURFACE
@@ -1948,12 +2037,15 @@ local function recoverInterruptedLease()
     return true
 end
 
+---@param reason string?
 local function relinquishForConflict(reason)
     clearJournal()
     lease = nil
     noteConflict(reason)
 end
 
+---@param reason string?
+---@return boolean
 local function releaseLease(reason)
     if not lease then
         return true
@@ -2476,6 +2568,7 @@ end
 -- with the last reason kept; nothing returned and nothing displayed changes.
 local scoreColorFallbacks = 0
 local lastScoreColorReason = nil
+---@param reason string?
 local function noteScoreColorFallback(reason)
     scoreColorFallbacks = scoreColorFallbacks + 1
     lastScoreColorReason = reason
@@ -2507,6 +2600,7 @@ function Adapter.GetEquipmentScoreColor(score)
         noteScoreColorFallback("equipment-no-quality")
         return nil
     end
+    ---@type boolean, number?, number?, number?
     local ok, red, green, blue = pcall(
         gearScore.GetQuality,
         gearScore,
@@ -2539,6 +2633,7 @@ function Adapter.GetCurrentScoreColor(score)
         noteScoreColorFallback("current-no-quality")
         return nil
     end
+    ---@type boolean, number?, number?, number?
     local ok, red, green, blue = pcall(
         gearScore.GetQuality,
         gearScore,
