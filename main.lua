@@ -5442,7 +5442,7 @@ do
                 end)
 
                 TacoTipPowerBar:SetScript("OnEvent", function(self, ...)
-                    local unit = select(3, ...)
+                    local unit = select(2, ...)
                     if (not self:IsShown()) then
                         return
                     end
