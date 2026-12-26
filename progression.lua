@@ -11,8 +11,8 @@
 
 --]]
 
-local addOnName = ...
-local TT = _G[addOnName]
+local addOnName = ... ---@type string
+local TT = _G[addOnName] --[[@as TacoTipNamespace]]
 if (type(TT) ~= "table") then
     return
 end
@@ -20,13 +20,15 @@ end
 local CI = LibStub and LibStub("LibForeverInspector", true) or nil ---@type LibForeverInspector?
 
 -- Local annotated wrapper so wowlua_ls narrows secret values at call sites.
+---@param v TacoTipValue?
 ---@secret-guard v is-secret
+---@return boolean
 local function isSecretValue(v)
     return TT.isSecretValue and TT.isSecretValue(v) or false
 end
 
----@param a any
----@param b any
+---@param a TacoTipValue?
+---@param b TacoTipValue?
 ---@return boolean
 local function safeEquals(a, b)
     if (TT.safeEquals) then
@@ -74,7 +76,7 @@ local TROPHY_DEFINITIONS = {
     { id = "century_club",   name = "Century Club",       desc = "Record 100 equipment upgrades in your chronicle", icon = 133582 },
 }
 
----@param val any
+---@param val TacoTipValue?
 ---@return boolean
 local function isUsableIdentityPart(val)
     if (type(val) ~= "string" or isSecretValue(val) or val == "" or val == "Unknown") then
@@ -102,8 +104,8 @@ end
 ---@return string
 local function getSurnameSeparator()
     local consts = rawget(_G, "Constants") --[[@as table?]]
-    local sepTbl = type(consts) == "table" and consts.CharacterNameSeparatorConsts or nil
-    local sep = type(sepTbl) == "table" and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR or nil
+    local sepTbl = (type(consts) == "table" and consts.CharacterNameSeparatorConsts or nil) --[[@as table?]]
+    local sep = (type(sepTbl) == "table" and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR or nil) --[[@as string?]]
     if (type(sep) == "string" and sep ~= "") then
         return sep
     end
@@ -123,6 +125,7 @@ local function getProgressionCharKey()
     local regionalNames = isRegionalUniqueNames()
     local uName = rawget(_G, "UnitName") --[[@as function?]]
     if (type(uName) == "function") then
+        ---@type boolean, string?, string?
         local ok, n, second = pcall(uName, "player")
         if (ok and isUsableIdentityPart(n)) then
             firstName = n
@@ -130,9 +133,9 @@ local function getProgressionCharKey()
                 -- WoW Forever (Camelot): UnitName("player") returns (firstName, surname).
                 local sep = getSurnameSeparator()
                 if (type(second) == "string" and isUsableIdentityPart(second)
-                        and not n:find(sep, 1, true)
-                        and not n:find("-", 1, true)) then
-                    name = n .. sep .. second
+                        and not (n --[[@as string]]):find(sep, 1, true)
+                        and not (n --[[@as string]]):find("-", 1, true)) then
+                    name = (n --[[@as string]]) .. sep .. second
                 else
                     name = n
                 end
@@ -143,6 +146,7 @@ local function getProgressionCharKey()
     end
     local getRealm = rawget(_G, "GetRealmName") --[[@as function?]]
     if (type(getRealm) == "function") then
+        ---@type boolean, string?
         local ok, r = pcall(getRealm)
         if (ok and isUsableIdentityPart(r)) then
             realm = r
@@ -151,6 +155,7 @@ local function getProgressionCharKey()
     if (not realm) then
         local getNormRealm = rawget(_G, "GetNormalizedRealmName") --[[@as function?]]
         if (type(getNormRealm) == "function") then
+            ---@type boolean, string?
             local ok, nr = pcall(getNormRealm)
             if (ok and isUsableIdentityPart(nr)) then
                 realm = nr
@@ -159,6 +164,7 @@ local function getProgressionCharKey()
     end
     local uGUID = rawget(_G, "UnitGUID") --[[@as function?]]
     if (type(uGUID) == "function") then
+        ---@type boolean, string?
         local ok, g = pcall(uGUID, "player")
         if (ok and isUsableIdentityPart(g)) then
             playerGUID = g
@@ -203,6 +209,22 @@ end
 ---@field desc string?
 ---@field icon (number|string)?
 
+---@class TacoTipProgressionSnapshot
+---@field link string?
+---@field gs number?
+---@field ilvl number?
+---@field totalGS number?
+---@field avgILvl number?
+---@field time number?
+---@field level integer?
+---@field title string?
+---@field tierColorHex string?
+---@field slotName string?
+---@field newLink string?
+---@field deltaGS number?
+---@field equippedCount integer?
+---@field totalSlots integer?
+
 ---@class TacoTipProgressionRecord
 ---@field charKey string?
 ---@field charGUID string?
@@ -215,6 +237,8 @@ end
 ---@field history table[]
 ---@field timeline table[]
 ---@field trophies table<string, { unlockedAt: number, score: number, level: integer }>
+---@field equippedCount integer?
+---@field totalSlots integer?
 
 ---@return integer
 function TT:GetGearLevelStepSize()
@@ -323,7 +347,7 @@ local function matchesPlayerEquippedSnapshot(rec)
     local distinctMatched = 0
     local seenMatchedSigs = {}
     for _, slotID in ipairs(GEAR_SLOTS_ORDERED) do
-        local snap = rec.snapshots[slotID]
+        local snap = rec.snapshots[slotID] --[[@as TacoTipProgressionSnapshot?]]
         local snapSig = type(snap) == "table" and extractItemSignatureFromLink(snap.link) or nil
         if (snapSig) then
             totalSnapSlots = totalSnapSlots + 1
@@ -398,12 +422,11 @@ function TT:GetPlayerProgression()
             trophies = {},
         }, nil
     end
-    ---@type table<string, any>
-    local prog = TacoTipConfig.progression
-    local rec = prog[key]
+    local prog = TacoTipConfig.progression --[[@as table<string, TacoTipProgressionRecord>]]
+    local rec = prog[key] --[[@as TacoTipProgressionRecord?]]
     local canMigrate = (type(rec) ~= "table")
         or (isEmptyPlaceholderProgression(rec)
-            and (rec.charGUID == nil or (playerGUID ~= nil and safeEquals(rec.charGUID, playerGUID))))
+            and ((rec --[[@as TacoTipProgressionRecord]]).charGUID == nil or (playerGUID ~= nil and safeEquals((rec --[[@as TacoTipProgressionRecord]]).charGUID, playerGUID))))
     if (canMigrate) then
         ---@type table?
         local migrated = nil
@@ -413,7 +436,7 @@ function TT:GetPlayerProgression()
             prog[key] = migrated
             prog[playerGUID] = nil
         elseif (playerName and playerName ~= key and type(prog[playerName]) == "table") then
-            local candidate = prog[playerName]
+            local candidate = prog[playerName] --[[@as TacoTipProgressionRecord]]
             local guidMatch = (playerGUID and candidate.charGUID and safeEquals(candidate.charGUID, playerGUID))
             if (guidMatch or (candidate.charGUID == nil and matchesPlayerEquippedSnapshot(candidate))) then
                 migrated = candidate
@@ -474,6 +497,7 @@ function TT:GetPlayerProgression()
         }
         prog[key] = rec
     end
+    ---@cast rec TacoTipProgressionRecord
     rec.charKey = key
     if (playerGUID) then
         rec.charGUID = playerGUID
@@ -489,8 +513,8 @@ end
 ---@param peakScore number?
 ---@return number cap, number bracketSize, number baseCap
 function TT:GetGearScoreProgressCap(currentScore, peakScore)
-    local gs = TT_GS or rawget(_G, "GearScore")
-    local bracketSize = (gs and type(gs.BRACKET_SIZE) == "number" and gs.BRACKET_SIZE > 0) and gs.BRACKET_SIZE or nil
+    local gs = (TT_GS or rawget(_G, "GearScore")) --[[@as TacoTipGearScore?]]
+    local bracketSize = ((gs and type(gs.BRACKET_SIZE) == "number" and gs.BRACKET_SIZE > 0) and gs.BRACKET_SIZE or nil) --[[@as number?]]
     if (not bracketSize) then
         if (CI and CI.IsTBC and CI:IsTBC()) then
             bracketSize = 400
@@ -567,7 +591,7 @@ function TT:GetProgressionBarSnapshots(maxPins)
     end
 
     for i = 1, #candidates do
-        local c = candidates[i]
+        local c = candidates[i] --[[@as TacoTipProgressionSnapshot]]
         local gsVal = tonumber(c.totalGS) or 0
         local keep = (i == 1 or i == #candidates or i == peakIdx)
         if (not keep) then
@@ -623,6 +647,7 @@ function TT:CheckTrophies(rec, currentScore, levelInfo, isSilent)
     if (mainHandSnap and type(mainHandSnap.link) == "string" and mainHandSnap.link ~= "") then
         local getInst = (_G.C_Item and _G.C_Item.GetItemInfoInstant) or _G.GetItemInfoInstant
         if (type(getInst) == "function") then
+            ---@type boolean, any, any, any, string?
             local okInst, _, _, _, equipLoc = pcall(getInst, mainHandSnap.link)
             if (okInst and not isSecretValue(equipLoc)
                     and (equipLoc == "INVTYPE_2HWEAPON" or equipLoc == "INVTYPE_RANGED"
@@ -692,9 +717,9 @@ function TT:EvaluatePlayerEquipment(isSilent, forceBaseline)
     if (not charKey) then
         return false
     end
-    local currentScore, avgILvl = TT_GS:GetScore("player")
-    currentScore = tonumber(currentScore) or 0
-    avgILvl = tonumber(avgILvl) or 0
+    local rawScore, rawILvl = TT_GS:GetScore("player")
+    local currentScore = tonumber(rawScore) or 0
+    local avgILvl = tonumber(rawILvl) or 0
     if (currentScore <= 0) then
         return false
     end
@@ -709,12 +734,12 @@ function TT:EvaluatePlayerEquipment(isSilent, forceBaseline)
     -- previously left itemRarity = 1 and blocked the Purple Reign trophy there.
     local cItem = rawget(_G, "C_Item") --[[@as table?]]
     local rawGetItemInfo = rawget(_G, "GetItemInfo") --[[@as function?]]
-    local getItemInfoFn = (type(cItem) == "table" and type(cItem.GetItemInfo) == "function" and cItem.GetItemInfo)
-        or (type(rawGetItemInfo) == "function" and rawGetItemInfo) or nil
-    local getItemInstantFn = (type(cItem) == "table" and type(cItem.GetItemInfoInstant) == "function" and cItem.GetItemInfoInstant)
-        or (type(rawget(_G, "GetItemInfoInstant")) == "function" and rawget(_G, "GetItemInfoInstant")) or nil
-    local isItemCachedByIDFn = (type(cItem) == "table" and type(cItem.IsItemDataCachedByID) == "function" and cItem.IsItemDataCachedByID)
-        or nil
+    local getItemInfoFn = ((type(cItem) == "table" and type(cItem.GetItemInfo) == "function" and cItem.GetItemInfo)
+        or (type(rawGetItemInfo) == "function" and rawGetItemInfo) or nil) --[[@as function?]]
+    local getItemInstantFn = ((type(cItem) == "table" and type(cItem.GetItemInfoInstant) == "function" and cItem.GetItemInfoInstant)
+        or (type(rawget(_G, "GetItemInfoInstant")) == "function" and rawget(_G, "GetItemInfoInstant")) or nil) --[[@as function?]]
+    local isItemCachedByIDFn = (type(cItem) == "table" and type(cItem.IsItemDataCachedByID) == "function" and cItem.IsItemDataCachedByID
+        or nil) --[[@as function?]]
 
     local chat = _G.DEFAULT_CHAT_FRAME
     local playSound = _G.PlaySound
@@ -732,17 +757,17 @@ function TT:EvaluatePlayerEquipment(isSilent, forceBaseline)
                 link = rawLink
             end
         end
-        local oldSnap = rec.snapshots[slotID]
-        local oldLink = oldSnap and oldSnap.link
+        local oldSnap = rec.snapshots[slotID] --[[@as TacoTipProgressionSnapshot?]]
+        local oldLink = (oldSnap and oldSnap.link) --[[@as string?]]
         local oldGSZero = (oldSnap and (tonumber(oldSnap.gs) or 0) == 0)
 
         local isChange = (link and not isSecretValue(link) and (not safeEquals(link, oldLink) or oldGSZero))
         local isBaseline = (not isSilent and (forceBaseline or historyCountBefore == 0) and link and not isSecretValue(link))
 
         if (isChange or isBaseline) then
-            local slotGS, slotILvl, itemRarity = 0, 0, 1
+            local slotGS, slotILvl, itemRarity = 0, 0, 1 ---@type number, number, integer
             if (TT_GS.GetItemScore) then
-                local gs, ilvl = TT_GS:GetItemScore(link)
+                local gs, ilvl = TT_GS:GetItemScore(link) ---@type number?, number?
                 slotGS = tonumber(gs) or 0
                 slotILvl = tonumber(ilvl) or 0
             end
@@ -760,6 +785,7 @@ function TT:EvaluatePlayerEquipment(isSilent, forceBaseline)
                 hadUncachedSlot = true
             else
                 if (getItemInfoFn and type(link) == "string" and not isSecretValue(link)) then
+                    ---@type boolean, any, any, integer?
                     local okInfo, _, _, r = pcall(getItemInfoFn, link)
                     if (okInfo and not isSecretValue(r) and type(r) == "number") then
                         itemRarity = r
@@ -859,7 +885,7 @@ function TT:EvaluatePlayerEquipment(isSilent, forceBaseline)
 
     local equippedCount, epicCount = 0, 0
     for _, slotID in ipairs(GEAR_SLOTS_ORDERED) do
-        local snap = rec.snapshots[slotID]
+        local snap = rec.snapshots[slotID] --[[@as TacoTipProgressionSnapshot?]]
         if (snap and snap.link and snap.link ~= "") then
             equippedCount = equippedCount + 1
             if (snap.rarity and snap.rarity >= 4) then
@@ -937,13 +963,13 @@ do
         local getLink = rawget(_G, "GetInventoryItemLink") --[[@as function?]]
         if (type(getLink) ~= "function") then return end
         local cItem = rawget(_G, "C_Item") --[[@as table?]]
-        local getInst = (type(cItem) == "table" and type(cItem.GetItemInfoInstant) == "function" and cItem.GetItemInfoInstant)
-            or (type(rawget(_G, "GetItemInfoInstant")) == "function" and rawget(_G, "GetItemInfoInstant")) or nil
-        local isCached = (type(cItem) == "table" and type(cItem.IsItemDataCachedByID) == "function" and cItem.IsItemDataCachedByID)
-            or nil
-        local reqItem = rawget(_G, "TacoTip_RequestItemDataThrottled") --[[@as function?]]
+        local getInst = ((type(cItem) == "table" and type(cItem.GetItemInfoInstant) == "function" and cItem.GetItemInfoInstant)
+            or (type(rawget(_G, "GetItemInfoInstant")) == "function" and rawget(_G, "GetItemInfoInstant")) or nil) --[[@as function?]]
+        local isCached = (type(cItem) == "table" and type(cItem.IsItemDataCachedByID) == "function" and cItem.IsItemDataCachedByID
+            or nil) --[[@as function?]]
+        local reqItem = (rawget(_G, "TacoTip_RequestItemDataThrottled")
             or (type(cItem) == "table" and type(cItem.RequestLoadItemDataByID) == "function" and cItem.RequestLoadItemDataByID)
-            or nil
+            or nil) --[[@as function?]]
         if (type(getInst) ~= "function" or type(reqItem) ~= "function") then return end
 
         for _, slotID in ipairs(GEAR_SLOTS_ORDERED) do
@@ -991,6 +1017,7 @@ do
         end
     end
 
+    ---@param isSilent boolean?
     function TT:SchedulePlayerEquipmentEvaluation(isSilent)
         if (not isSilent) then
             pendingNonSilent = true

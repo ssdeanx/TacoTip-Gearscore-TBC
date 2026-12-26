@@ -14,7 +14,7 @@ local Core = namespace.Core
 
 -- Bound at file scope. TacoExtrasApplyLocale MUTATES this table rather than
 -- replacing it, so the reference stays live across a language change.
-local L = _G.TACOEXTRAS_LOCALE or {}
+local L = (_G.TACOEXTRAS_LOCALE or {}) --[[@as table<string, string>]]
 local Frames = {}
 namespace.Frames = Frames
 
@@ -230,7 +230,7 @@ local CONTEXTS = {
     },
 }
 
----@param value any
+---@param value TacoTipExtrasValue?
 ---@return boolean
 local function isFiniteNumber(value)
     if Core and type(Core.IsSecretValue) == "function" and Core.IsSecretValue(value) then
@@ -242,15 +242,15 @@ local function isFiniteNumber(value)
         and value ~= -math.huge
 end
 
----@param value any
+---@param value TacoTipExtrasValue?
 ---@return boolean
 local function validOffset(value)
-    return isFiniteNumber(value) and math.abs(value) <= POSITION_LIMIT
+    return isFiniteNumber(value) and math.abs(value --[[@as number]]) <= POSITION_LIMIT
 end
 
 ---@return table?
 local function equipmentSettings()
-    local value = type(settings) == "table" and settings.equipmentDisplay or nil
+    local value = (type(settings) == "table" and settings.equipmentDisplay or nil) --[[@as table?]]
     if type(value) == "table" then
         return value
     end
@@ -260,7 +260,7 @@ end
 ---@return string
 local function currentMode()
     local equipment = equipmentSettings()
-    local mode = equipment and equipment.mode
+    local mode = (equipment and equipment.mode) --[[@as string?]]
     if type(mode) == "string" and MODES[mode] then
         return mode
     end
@@ -310,7 +310,7 @@ end
 
 local scheduleInspectExpiry
 
----@param guid any
+---@param guid TacoTipExtrasValue?
 ---@return boolean
 local function validPlayerGUID(guid)
     -- Secret test first: `== ""` is a comparison on a secret string (raises), and
@@ -360,15 +360,19 @@ local function validateUnit(unit)
 end
 
 ---@param context table
----@return table?, table?, string?
+---@return Frame|table?, Frame|table?, string?
 local function validHostIdentity(context)
-    local host = _G[context.hostName]
-    local model = _G[context.modelName]
+    local host = _G[context.hostName] --[[@as Frame|table?]]
+    local model = _G[context.modelName] --[[@as Frame|table?]]
     if not model and context.key == "character" then
         model = _G.CharacterModelScene
     end
-    if type(host) ~= "table" or type(model) ~= "table"
-        or type(host.HookScript) ~= "function"
+    if type(host) ~= "table" or type(model) ~= "table" then
+        return nil, nil, "blizzard-equipment-frame-mismatch"
+    end
+    ---@cast host Frame|table
+    ---@cast model Frame|table
+    if type(host.HookScript) ~= "function"
         or type(host.CreateFontString) ~= "function"
         or type(host.GetRect) ~= "function"
         or type(model.GetParent) ~= "function" then
@@ -426,39 +430,40 @@ local function labelText(text)
     return colorText(text, BRAND_RED, BRAND_GREEN, BRAND_BLUE)
 end
 
----@param value any
+---@param value TacoTipExtrasValue?
 ---@return string?
 local function displayNumber(value)
     if not isFiniteNumber(value) then
         return nil
     end
+    ---@cast value number
     if value % 1 == 0 then
         return string.format("%d", value)
     end
     return string.format("%.2f", value)
 end
 
----@param value any
+---@param value TacoTipExtrasValue?
 ---@return string?
 local function signedNumber(value)
     local displayed = displayNumber(value)
     if not displayed then
         return nil
     end
-    if value >= 0 then
+    if (value --[[@as number]]) >= 0 then
         return "+" .. displayed
     end
     return displayed
 end
 
----@param red any
----@param green any
----@param blue any
+---@param red TacoTipExtrasValue?
+---@param green TacoTipExtrasValue?
+---@param blue TacoTipExtrasValue?
 ---@return boolean
 local function validColor(red, green, blue)
-    return isFiniteNumber(red) and red >= 0 and red <= 1
-        and isFiniteNumber(green) and green >= 0 and green <= 1
-        and isFiniteNumber(blue) and blue >= 0 and blue <= 1
+    return isFiniteNumber(red) and (red --[[@as number]]) >= 0 and (red --[[@as number]]) <= 1
+        and isFiniteNumber(green) and (green --[[@as number]]) >= 0 and (green --[[@as number]]) <= 1
+        and isFiniteNumber(blue) and (blue --[[@as number]]) >= 0 and (blue --[[@as number]]) <= 1
 end
 
 ---@param unit string?
@@ -491,7 +496,7 @@ local function classColor(unit)
     return NEUTRAL_RED, NEUTRAL_GREEN, NEUTRAL_BLUE
 end
 
----@param value any
+---@param value TacoTipExtrasValue?
 ---@return number, number, number
 local function currentScoreColor(value)
     local reader = Adapter.GetEquipmentScoreColor
@@ -499,10 +504,11 @@ local function currentScoreColor(value)
         reader = Adapter.GetCurrentScoreColor
     end
     if type(reader) == "function" then
+        ---@type boolean, number?, number?, number?
         local ok, red, green, blue = pcall(reader, value)
         if ok and type(red) == "number" and type(green) == "number" and type(blue) == "number"
             and validColor(red, green, blue) then
-            return red, green, blue
+            return red --[[@as number]], green --[[@as number]], blue --[[@as number]]
         end
     end
     return NEUTRAL_RED, NEUTRAL_GREEN, NEUTRAL_BLUE
@@ -510,18 +516,18 @@ end
 
 ---@param metrics table?
 ---@param name string
----@return any, table?
+---@return TacoTipExtrasValue?, table?
 local function completeMetric(metrics, name)
-    local metric = type(metrics) == "table" and metrics[name] or nil
+    local metric = (type(metrics) == "table" and metrics[name] or nil) --[[@as table?]]
     if type(metric) == "table" and metric.status == "complete" then
-        return metric.value, metric
+        return metric.value --[[@as TacoTipExtrasValue?]], metric
     end
     return nil, metric
 end
 
 ---@param label string
----@param value any
----@param formatter (fun(v: any): string?)?
+---@param value TacoTipExtrasValue?
+---@param formatter (fun(v: TacoTipExtrasValue?): string?)?
 ---@param red number?
 ---@param green number?
 ---@param blue number?
@@ -557,9 +563,9 @@ local function completionRow(value)
         return nil
     end
     local red, green, blue = NEUTRAL_RED, NEUTRAL_GREEN, NEUTRAL_BLUE
-    local warningColors = settings
+    local warningColors = (settings
         and settings.tooltip
-        and settings.tooltip.warningColors == true
+        and settings.tooltip.warningColors == true) == true
     if warningColors then
         if value.ratio == 1 then
             red, green, blue = 0.2, 1, 0.2
@@ -583,9 +589,15 @@ end
 ---@param metrics table?
 ---@return boolean
 local function enhancementSuppressed(metrics)
+    if type(metrics) ~= "table" then
+        return false
+    end
     for _, name in ipairs({ "potentialGS", "delta", "completion" }) do
-        local metric = type(metrics) == "table" and metrics[name] or nil
-        if type(metric) ~= "table" or metric.status ~= "suppressed" then
+        local metric = rawget(metrics, name) --[[@as table?]]
+        if type(metric) ~= "table" then
+            return false
+        end
+        if metric.status ~= "suppressed" then
             return false
         end
     end
@@ -598,14 +610,14 @@ end
 ---@return string[]
 local function makeRows(mode, result, unit)
     local rows = {}
-    local metrics = type(result) == "table" and result.metrics or nil
+    local metrics = (type(result) == "table" and result.metrics or nil) --[[@as table?]]
     if type(metrics) ~= "table" then
         return rows
     end
 
-    local current = completeMetric(metrics, "gearScore")
-    local average = completeMetric(metrics, "averageItemLevel")
-    local averageDisplay = type(average) == "table" and average.display or nil
+    local current = completeMetric(metrics, "gearScore") --[[@as number?]]
+    local average = completeMetric(metrics, "averageItemLevel") --[[@as table?]]
+    local averageDisplay = (type(average) == "table" and average.display or nil) --[[@as string?]]
     local classRed, classGreen, classBlue = classColor(unit)
 
     if type(current) == "number" then
@@ -623,8 +635,11 @@ local function makeRows(mode, result, unit)
 
     if mode == "Detailed" then
         local potential, potentialMetric = completeMetric(metrics, "potentialGS")
+        ---@cast potential number?
         local delta, deltaMetric = completeMetric(metrics, "delta")
+        ---@cast delta number?
         local completion, completionMetric = completeMetric(metrics, "completion")
+        ---@cast completion table?
         local completionText = completionRow(completion)
         local suppressed = enhancementSuppressed(metrics)
         local analysisComplete = type(potential) == "number"
@@ -643,7 +658,7 @@ local function makeRows(mode, result, unit)
             local deltaRed, deltaGreen, deltaBlue = NEUTRAL_RED,
                 NEUTRAL_GREEN,
                 NEUTRAL_BLUE
-            if delta > 0 then
+            if (delta --[[@as number]]) > 0 then
                 deltaRed, deltaGreen, deltaBlue = POSITIVE_RED,
                     POSITIVE_GREEN,
                     POSITIVE_BLUE
@@ -692,7 +707,7 @@ local function makeRows(mode, result, unit)
 
     local equipment = equipmentSettings()
     if mode == "Detailed" and equipment and equipment.showUnenhanced == true then
-        local base = completeMetric(metrics, "baseGS")
+        local base = completeMetric(metrics, "baseGS") --[[@as number?]]
         if type(base) == "number" then
             local _base = metricRow(
                 L["UNENHANCED_GS"],
@@ -715,6 +730,7 @@ local function hideRegion(region)
     end
 end
 
+---@param region Region?
 local function showRegion(region)
     if type(region) == "table" and type(region.Show) == "function" then
         pcall(region.Show, region)
@@ -724,7 +740,7 @@ end
 
 ---@param context table
 local function hideRows(context)
-    for _, row in ipairs(context.rows or {}) do
+    for _, row in ipairs((context.rows or {}) --[[@as FontString[] ]]) do
         if type(row.SetText) == "function" then
             row:SetText("")
         end
@@ -736,7 +752,7 @@ end
 ---@param context table
 ---@param visible boolean?
 local function setOutlineVisible(context, visible)
-    for _, texture in ipairs(context.outline or {}) do
+    for _, texture in ipairs((context.outline or {}) --[[@as Texture[] ]]) do
         if visible then
             showRegion(texture)
         else
@@ -749,9 +765,9 @@ end
 ---@return number, number
 local function positionValue(context)
     local equipment = equipmentSettings()
-    local saved = equipment and equipment[context.positionKey]
+    local saved = (equipment and equipment[context.positionKey]) --[[@as { x: number, y: number }?]]
     if type(saved) == "table" and validOffset(saved.x) and validOffset(saved.y) then
-        return saved.x, saved.y
+        return saved.x --[[@as number]], saved.y --[[@as number]]
     end
     return context.defaultX, context.defaultY
 end
@@ -776,13 +792,13 @@ end
 ---@param method string
 ---@return number?
 local function frameEdge(frame, method)
-    local reader = type(frame) == "table" and frame[method] or nil
+    local reader = (type(frame) == "table" and frame[method] or nil) --[[@as function?]]
     if type(reader) ~= "function" then
         return nil
     end
     local ok, value = pcall(reader, frame)
     if ok and isFiniteNumber(value) then
-        return value
+        return value --[[@as number]]
     end
     return nil
 end
@@ -790,7 +806,7 @@ end
 ---@param context table
 ---@return { left: number, right: number, bottom: number, top: number }
 local function safeBounds(context)
-    local fallback = context.fallbackBounds
+    local fallback = context.fallbackBounds --[[@as { left: number, right: number, bottom: number, top: number }]]
     local bounds = {
         left = fallback.left,
         right = fallback.right,
@@ -813,19 +829,19 @@ local function safeBounds(context)
         bounds.top = modelTop - hostBottom - 8
     end
 
-    for _, name in ipairs(context.leftSlots) do
+    for _, name in ipairs(context.leftSlots --[[@as string[] ]]) do
         local right = frameEdge(_G[name], "GetRight")
         if right then
             bounds.left = math.max(bounds.left, right - hostLeft + 8)
         end
     end
-    for _, name in ipairs(context.rightSlots) do
+    for _, name in ipairs(context.rightSlots --[[@as string[] ]]) do
         local left = frameEdge(_G[name], "GetLeft")
         if left then
             bounds.right = math.min(bounds.right, left - hostLeft - 8)
         end
     end
-    for _, name in ipairs(context.bottomSlots) do
+    for _, name in ipairs(context.bottomSlots --[[@as string[] ]]) do
         local top = frameEdge(_G[name], "GetTop")
         if top then
             bounds.bottom = math.max(bounds.bottom, top - hostBottom + 8)
@@ -890,7 +906,7 @@ end
 local function measureRows(context, rows)
     local width = MINIMUM_WIDTH
     for index, text in ipairs(rows) do
-        local row = context.rows[index]
+        local row = context.rows[index] --[[@as FontString?]]
         if row then
             row:SetText(text)
             if type(row.GetStringWidth) == "function" then
@@ -924,7 +940,7 @@ local function setRows(context, rows)
     context.height = height
     context.block:SetSize(width, height)
     for index, text in ipairs(rows) do
-        local row = context.rows[index]
+        local row = context.rows[index] --[[@as FontString]]
         row:SetWidth(width)
         row:SetText(text)
         showRegion(row)
@@ -947,7 +963,7 @@ end
 local function setInteractiveState(context)
     local equipment = equipmentSettings()
     local unlocked = equipment and equipment.locked == false
-    local active = unlocked and context.block and frameVisible(context.block)
+    local active = (unlocked and context.block and frameVisible(context.block) == true) and true or false
     if context.block and type(context.block.EnableMouse) == "function" then
         context.block:EnableMouse(false)
     end
@@ -1157,7 +1173,7 @@ end
 ---@return string?, string?
 local function inspectUnit()
     local frame = _G.InspectFrame
-    local unit = type(frame) == "table" and frame.unit or nil
+    local unit = (type(frame) == "table" and frame.unit or nil) --[[@as string?]]
     if type(unit) ~= "string" or Core.IsSecretValue(unit) or unit == "" then
         return nil, nil
     end
@@ -1170,12 +1186,13 @@ local function inspectPaperDollActive(context)
     if not frameVisible(context.host) then
         return false
     end
+    ---@type integer?
     local selected
     if type(_G.PanelTemplates_GetSelectedTab) == "function"
         and type(_G.InspectFrame) == "table" then
         local ok, value = pcall(_G.PanelTemplates_GetSelectedTab, _G.InspectFrame)
         if ok then
-            selected = value
+            selected = value --[[@as integer?]]
         end
     end
     return selected == nil or selected == 1
@@ -1188,7 +1205,7 @@ local function remoteSnapshotAllowed(context, snapshot)
     if type(snapshot) ~= "table" then
         return false
     end
-    local generation = snapshot.generation
+    local generation = snapshot.generation --[[@as number?]]
     if not isFiniteNumber(generation) then
         return false
     end
@@ -1295,7 +1312,7 @@ scheduleInspectExpiry = function(context)
     if not context or context.key ~= "inspect" or context.state ~= "pending" then
         return false
     end
-    local expectedGuid = context.guid
+    local expectedGuid = context.guid --[[@as string?]]
     if type(expectedGuid) ~= "string" or expectedGuid == "" then
         return false
     end
@@ -1313,7 +1330,7 @@ scheduleInspectExpiry = function(context)
             or context.guid ~= expectedGuid or not inspectPaperDollActive(context) then
             return
         end
-        local snapshot = (Cache.Peek or Cache.Get)(expectedGuid)
+        local snapshot = (Cache.Peek or Cache.Get)(expectedGuid) --[[@as TacoTipExtrasCacheEntry?]]
         if type(snapshot) == "table" and snapshot.state == "complete" then
             renderRemote(snapshot)
             return
@@ -1422,7 +1439,7 @@ local function bindInspectUnit(expectNewGeneration, acceptedSnapshot)
         and isFiniteNumber(acceptedSnapshot.generation) then
         context.minimumGeneration = acceptedSnapshot.generation
     elseif expectNewGeneration then
-        local prior = (Cache.Peek or Cache.Get)(guid)
+        local prior = (Cache.Peek or Cache.Get)(guid) --[[@as TacoTipExtrasCacheEntry?]]
         local priorGeneration = type(prior) == "table" and prior.generation or 0
         if isFiniteNumber(priorGeneration) then
             context.minimumGeneration = priorGeneration + 1
@@ -1490,11 +1507,11 @@ local function createOutline(context)
     }
     context.outline = {}
     for index, definition in ipairs(definitions) do
-        local texture = context.block:CreateTexture(nil, "OVERLAY")
+        local texture = context.block:CreateTexture(nil, "OVERLAY") --[[@as Texture]]
         if type(texture.SetColorTexture) == "function" then
             texture:SetColorTexture(BRAND_RED, BRAND_GREEN, BRAND_BLUE, 0.55)
         elseif type(texture.SetTexture) == "function" then
-            texture:SetTexture(BRAND_RED, BRAND_GREEN, BRAND_BLUE, 0.55)
+            (texture.SetTexture --[[@as function]])(texture, BRAND_RED, BRAND_GREEN, BRAND_BLUE, 0.55)
         end
         local startPoint, endPoint, thickness = definition[1], definition[2], definition[3]
         texture:SetPoint(startPoint, context.block, startPoint, 0, 0)
@@ -1519,11 +1536,11 @@ local function cursorInParentUnits(context)
     if not ok or not isFiniteNumber(x) or not isFiniteNumber(y) then
         return nil, nil
     end
-    local scale = 1
+    local scale = 1 --[[@as number]]
     if type(context.host.GetEffectiveScale) == "function" then
         local scaleOK, value = pcall(context.host.GetEffectiveScale, context.host)
-        if scaleOK and isFiniteNumber(value) and value > 0 then
-            scale = value
+        if scaleOK and isFiniteNumber(value) and (value --[[@as number]]) > 0 then
+            scale = value --[[@as number]]
         end
     end
     return x / scale, y / scale
@@ -1800,7 +1817,9 @@ local function bindInspect()
             bindInspectUnit(true)
         end), "InspectFrame.UnitChanged")
     end
-    safeSecureHook(nil, "InspectSwitchTabs", boundedCallback("InspectSwitchTabs", function(newID)
+    safeSecureHook(nil, "InspectSwitchTabs", boundedCallback("InspectSwitchTabs",
+        ---@param newID integer?
+        function(newID)
         if newID == 1 then
             onInspectShow()
         else
@@ -1861,9 +1880,10 @@ end
 
 ---@param _ Frame
 ---@param event string
+---@param ... TacoTipExtrasValue?
 local function onEvent(_, event, ...)
     if event == "ADDON_LOADED" then
-        local loaded = ...
+        local loaded = ... --[[@as string?]]
         if loaded == "Blizzard_CharacterUI" then
             bindCharacter()
             Frames.ApplySettings()

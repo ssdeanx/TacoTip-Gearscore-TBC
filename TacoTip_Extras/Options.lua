@@ -9,7 +9,7 @@ namespace.Options = Options
 
 -- Bound at file scope. TacoExtrasApplyLocale MUTATES this table rather than
 -- replacing it, so the reference stays live across a language change.
-local L = _G.TACOEXTRAS_LOCALE or {}
+local L = (_G.TACOEXTRAS_LOCALE or {}) --[[@as table<string, string>]]
 
 -- The add-on title and the settings-page titles come straight from the locale.
 -- CATEGORY_NAME is what the settings list shows, so it is the most visible
@@ -66,7 +66,7 @@ local lastActionFailure = nil
 -- Record one failed options-page action: count it, keep the reason, and say
 -- it once in the chat frame.
 ---@param reason string
----@param err any
+---@param err TacoTipExtrasValue?
 ---@param message string?
 local function noteActionFailure(reason, err, message)
     actionFailures = actionFailures + 1
@@ -80,8 +80,9 @@ end
 -- Returns the action's own result on success and false on a raise.
 ---@param reason string
 ---@param fn function
----@return any
+---@return TacoTipExtrasValue?
 local function runOptionsAction(reason, fn)
+    ---@type boolean, TacoTipExtrasValue?
     local ok, result = pcall(fn)
     if not ok then
         noteActionFailure(reason, result)
@@ -349,14 +350,14 @@ local function choiceText(choice)
     if type(choice) ~= "table" then
         return nil
     end
-    local key = choice.key
+    local key = choice.key --[[@as string?]]
     if type(key) == "string" then
         local localized = L[key]
         if type(localized) == "string" and localized ~= "" then
             return localized
         end
     end
-    return choice.text
+    return choice.text --[[@as string?]]
 end
 
 -- The display text of a mode VALUE, for the control that shows the mode in
@@ -467,6 +468,8 @@ local SOCKET_GEM_MISMATCH_LABEL =
 
 -- Returns the player-facing label for a reason code -- nil when the code has
 -- no label -- and whether the raw code itself is diagnostic only.
+---@param reason string?
+---@return string?, boolean
 local function resolveEnhancementReason(reason)
     if type(reason) ~= "string" then
         return nil, false
@@ -481,7 +484,9 @@ local function resolveEnhancementReason(reason)
     return nil, false
 end
 
+---@type TacoTipExtrasSettings?
 local settings
+---@type Frame|table?
 local panel
 local category
 local equipmentPanel
@@ -701,7 +706,7 @@ local function measuredTextDimension(fontString, method, fallback)
         return fallback
     end
     local core = namespace.Core
-    local reader = type(fontString) == "table" and fontString[method] or nil
+    local reader = (type(fontString) == "table" and fontString[method] or nil) --[[@as function?]]
     if type(reader) == "function" then
         local ok, value = pcall(reader, fontString)
         if ok
@@ -778,7 +783,7 @@ local function equipmentDisplaySettings()
     return nil
 end
 
----@param value any
+---@param value TacoTipExtrasValue?
 local function adoptReturnedSettings(value)
     if type(value) ~= "table" then
         return
@@ -851,12 +856,16 @@ local function applyAllSettings()
     Options.Refresh()
 end
 
+---@param control CheckButton|table?
+---@param checked boolean?
 local function setChecked(control, checked)
     if control and type(control.SetChecked) == "function" then
         control:SetChecked(checked == true)
     end
 end
 
+---@param control CheckButton|Button|table?
+---@param enabled boolean?
 local function setControlEnabled(control, enabled)
     if type(control) ~= "table" then
         return
@@ -866,7 +875,7 @@ local function setControlEnabled(control, enabled)
     elseif not enabled and type(control.Disable) == "function" then
         control:Disable()
     end
-    local label = control.optionLabel
+    local label = control.optionLabel --[[@as FontString?]]
     if type(label) == "table" and type(label.SetTextColor) == "function" then
         if enabled then
             label:SetTextColor(1, 1, 1)
@@ -986,15 +995,16 @@ end
 --
 -- Called from Options.Refresh, so the label always carries the CURRENT
 -- language's words and the hit rect always matches them.
+---@param check TacoTipExtrasOptionCheckButton|table?
 local function refreshCheckboxLabel(check)
     if type(check) ~= "table" then
         return
     end
-    local label = check.optionLabel
+    local label = check.optionLabel --[[@as FontString?]]
     if type(label) ~= "table" then
         return
     end
-    local text = check.optionHelpKey and helpHeading(check.optionHelpKey) or nil
+    local text = (check.optionHelpKey and helpHeading(check.optionHelpKey) or nil) --[[@as string?]]
     text = text or check.optionText
     if type(label.SetText) == "function" then
         label:SetText(text)
@@ -1127,7 +1137,8 @@ local function setMode(value)
 end
 
 local function createModeDropdown()
-    local label = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    if not panel then return end
+    local label = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal") --[[@as FontString]]
     label:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -108)
     label:SetText(helpHeading("mode") or "Tooltip mode")
     createHelpRegion("ModeLabel", 14, -104, 112, 22, "mode")
@@ -1140,7 +1151,8 @@ local function createModeDropdown()
     )
     dropDown:SetPoint("TOPLEFT", panel, "TOPLEFT", 132, -96)
     UIDropDownMenu_SetWidth(dropDown, 150)
-    UIDropDownMenu_Initialize(dropDown, ---@param frame Frame
+    UIDropDownMenu_Initialize(dropDown,
+        ---@param frame Frame
         function(frame)
         for _, choice in ipairs(MODE_CHOICES) do
             local info = UIDropDownMenu_CreateInfo()
@@ -1151,15 +1163,17 @@ local function createModeDropdown()
             info.checked = false
             info.func = ---@param item table
                 function(item)
-                local selected = item and item.value
+                local selected = (item and item.value) --[[@as string?]]
                 UIDropDownMenu_SetSelectedValue(frame, selected)
-                setMode(selected)
+                if selected then
+                    setMode(selected)
+                end
             end
             UIDropDownMenu_AddButton(info)
         end
     end)
     attachHelp(dropDown, "mode")
-    local dropDownButton = _G[addonName .. "TooltipModeDropdownButton"]
+    local dropDownButton = _G[addonName .. "TooltipModeDropdownButton"] --[[@as Frame?]]
     if type(dropDownButton) == "table" then
         attachHelp(dropDownButton, "mode")
     end
@@ -1238,6 +1252,7 @@ local function createEquipmentCheckbox(id, text, y, callback)
     return check
 end
 
+---@param value string?
 local function setEquipmentMode(value)
     local equipmentDisplay = equipmentDisplaySettings()
     if not equipmentDisplay then
@@ -1277,7 +1292,8 @@ local function createEquipmentModeDropdown()
     )
     dropDown:SetPoint("TOPLEFT", equipmentPanel, "TOPLEFT", 230, -50)
     UIDropDownMenu_SetWidth(dropDown, 150)
-    UIDropDownMenu_Initialize(dropDown, ---@param frame Frame
+    UIDropDownMenu_Initialize(dropDown,
+        ---@param frame Frame
         function(frame)
         for _, choice in ipairs(EQUIPMENT_MODE_CHOICES) do
             local info = UIDropDownMenu_CreateInfo()
@@ -1288,7 +1304,7 @@ local function createEquipmentModeDropdown()
             info.checked = false
             info.func = ---@param item table
                 function(item)
-                local selected = item and item.value
+                local selected = (item and item.value) --[[@as string?]]
                 UIDropDownMenu_SetSelectedValue(frame, selected)
                 setEquipmentMode(selected)
             end
@@ -1298,7 +1314,7 @@ local function createEquipmentModeDropdown()
     attachHelp(dropDown, "equipmentMode")
     local dropDownButton = _G[
     addonName .. "EquipmentSummaryModeDropdownButton"
-    ]
+    ] --[[@as Frame?]]
     if type(dropDownButton) == "table" then
         attachHelp(dropDownButton, "equipmentMode")
     end
@@ -1426,6 +1442,8 @@ local function safeIntegrationStatus()
     return false, (reason and INTEGRATION_REASONS[reason]) or "details unavailable"
 end
 
+---@param value boolean|string?
+---@return string
 local function normalizedEnhancementStatus(value)
     if value == true then
         return "complete"
@@ -1449,6 +1467,7 @@ local function normalizedEnhancementStatus(value)
     return statuses[value] or "not observed"
 end
 
+---@return string, string?, table?, string?, boolean?
 local function safeEnhancementStatus()
     local tooltips = namespace.Tooltips
     if type(tooltips) ~= "table"
@@ -1462,27 +1481,28 @@ local function safeEnhancementStatus()
         return "not observed", nil
     end
 
-    local status = first
-    local reason = second
-    local scope = third
-    local slotID = fourth
-    local itemID = fifth
+    local status = first --[[@as boolean|string?]]
+    local reason = second --[[@as string?]]
+    local scope = third --[[@as string?]]
+    local slotID = fourth --[[@as integer?]]
+    local itemID = fifth --[[@as integer?]]
     if type(first) == "table" then
         if first.available ~= nil then
-            status = first.available
+            status = first.available --[[@as boolean|string?]]
         else
-            status = first.status or first.availability
+            status = (first.status or first.availability) --[[@as boolean|string?]]
         end
-        reason = first.reason
-        scope = first.scope
-        slotID = first.slotID
-        itemID = first.itemID
+        reason = first.reason --[[@as string?]]
+        scope = first.scope --[[@as string?]]
+        slotID = first.slotID --[[@as integer?]]
+        itemID = first.itemID --[[@as integer?]]
     end
 
     if scope ~= "remote" then
         return "not observed", nil, nil
     end
     local safeStatus = normalizedEnhancementStatus(status)
+    ---@type string?
     local reasonCode
     if type(reason) == "string"
         and string.len(reason) <= 64
@@ -1651,6 +1671,7 @@ end
 -- action-failure boundary further up needs to print through it and that
 -- boundary is declared BEFORE this point in the file. The forward
 -- declaration lives with the boundary.
+---@param message TacoTipExtrasValue?
 printOptionsLine = function(message)
     if type(_G.DEFAULT_CHAT_FRAME) == "table"
         and type(_G.DEFAULT_CHAT_FRAME.AddMessage) == "function" then
@@ -1876,6 +1897,7 @@ local function createPanel()
             -- is missing, so the click is not a dead end.
             printOptionsLine(
                 "the server leaderboard is unavailable: RankBrowser.Toggle is missing.")
+            return nil
         end,
         "openLeaderboard",
         -14
@@ -1910,6 +1932,7 @@ local function createPanel()
         function()
             local sync = namespace.RankSync
             if type(sync) == "table" and type(sync.SyncNow) == "function" then
+                ---@type boolean, boolean?
                 local ok, res = pcall(sync.SyncNow, true)
                 if ok then return res end
             end
@@ -2066,6 +2089,8 @@ end
 -- SLASH_<NAME>n and SlashCmdList.<NAME> are ONE declaration: Blizzard pairs
 -- them by name, so both halves must be written or neither fires. Both are
 -- written through _G so the aliases and the registration cannot drift.
+---@param message string?
+---@return string
 local function slashWord(message)
     local text = type(message) == "string" and message or ""
     local trimmed = text:gsub("^%s+", ""):gsub("%s+$", "")
@@ -2076,7 +2101,7 @@ local function slashWord(message)
 end
 
 local function openLeaderboard()
-    local toggle = _G.TacoTipExtrasToggleLeaderboard
+    local toggle = _G.TacoTipExtrasToggleLeaderboard --[[@as function?]]
     if type(toggle) ~= "function" then
         local browser = namespace.RankBrowser
         if type(browser) == "table" and type(browser.Toggle) == "function" then
@@ -2109,7 +2134,9 @@ local function registerSlashCommand()
         return false
     end
     if not slashHandler then
-        slashHandler = function(message)
+        slashHandler =
+            ---@param message string?
+            function(message)
             local word = slashWord(message)
             if word == "" or word == "options" or word == "config"
                 or word == "settings" then
@@ -2134,7 +2161,7 @@ local function registerSlashCommand()
                 return
             end
             if word == "debug" or word == "diag" or word == "diagnostics" then
-                local debugPrint = _G.TacoTipExtrasPrintDebugSnapshot
+                local debugPrint = _G.TacoTipExtrasPrintDebugSnapshot --[[@as function?]]
                 if type(debugPrint) ~= "function" then
                     printOptionsLine("the debug snapshot is unavailable.")
                     return
@@ -2243,12 +2270,18 @@ end
 -- The equipment page is parented to THIS add-on's main page rather than to
 -- TacoTip's root, which is what makes /ex open straight to the main category
 -- while Esc still shows "Equipment Windows" indented one level under it.
+---@return boolean
 local function registerLegacyCategory()
-    local add = _G.InterfaceOptions_AddCategory
+    local add = _G.InterfaceOptions_AddCategory --[[@as function?]]
     if type(add) ~= "function" then
         return false
     end
 
+    if not panel or not equipmentPanel then
+        return false
+    end
+    ---@cast panel table
+    ---@cast equipmentPanel table
     panel.parent = tacoTipCategoryName()
     equipmentPanel.parent = panel.name
     if not pcall(add, panel) then
@@ -2264,18 +2297,20 @@ end
 -- The legacy open path. InterfaceOptionsFrame_OpenToCategory(frame) is the
 -- entry point that takes a FRAME; the frame's method takes a category id or
 -- name, so the frame's own `name` is the fallback key.
+---@return boolean
 local function openLegacyCategory()
-    local opener = _G.InterfaceOptionsFrame_OpenToCategory
+    local opener = _G.InterfaceOptionsFrame_OpenToCategory --[[@as function?]]
     if type(opener) == "function" then
         local ok, result = pcall(opener, category)
         if ok and result ~= false then
             return true
         end
     end
-    local frame = _G.InterfaceOptionsFrame
+    local frame = _G.InterfaceOptionsFrame --[[@as table?]]
     if type(frame) == "table" and type(frame.OpenToCategory) == "function" then
+        local targetCat = type(category) == "table" and category.name or category
         local ok, result = pcall(
-            frame.OpenToCategory, frame, category.name or category
+            frame.OpenToCategory, frame, targetCat
         )
         return ok and result ~= false
     end
@@ -2344,8 +2379,9 @@ function Options.Open()
         return false
     end
 
-    local target = category
+    local target = category --[[@as table|integer|string]]
     if type(category.GetID) == "function" then
+        ---@type boolean, (integer|string)?
         local idOK, categoryID = pcall(category.GetID, category)
         if idOK and categoryID ~= nil then
             target = categoryID
@@ -2355,25 +2391,35 @@ function Options.Open()
     return ok and result ~= false
 end
 
+---@param value table?
+---@return integer|string?
 local function categoryID(value)
-    if type(value) ~= "table" or type(value.GetID) ~= "function" then
+    if type(value) ~= "table" then
+        return nil
+    end
+    ---@cast value table
+    if type(value.GetID) ~= "function" then
         return nil
     end
     local ok, id = pcall(value.GetID, value)
     if ok then
-        return id
+        return id --[[@as integer|string?]]
     end
     return nil
 end
 
+---@return boolean, table?
 local function enhancerCategoryIsActive()
     if registrationMode == "legacy" then
         -- The legacy frame reports the CURRENT CATEGORY BY NAME, so the
         -- comparison has to be against the frame's `name` and not against the
         -- frame object the modern API hands back.
-        local frame = _G.InterfaceOptionsFrame
-        if type(frame) ~= "table"
-            or type(frame.IsShown) ~= "function"
+        local frame = _G.InterfaceOptionsFrame --[[@as table?]]
+        if type(frame) ~= "table" then
+            return false, frame
+        end
+        ---@cast frame table
+        if type(frame.IsShown) ~= "function"
             or type(frame.GetCurrentCategory) ~= "function" then
             return false, frame
         end
@@ -2385,10 +2431,11 @@ local function enhancerCategoryIsActive()
         if not currentOK or current == nil then
             return false, frame
         end
-        return current == category or current == category.name, frame
+        local catName = (type(category) == "table" and category.name or nil) --[[@as string?]]
+        return current == category or (catName ~= nil and current == catName), frame
     end
 
-    local settingsPanel = _G.SettingsPanel
+    local settingsPanel = _G.SettingsPanel --[[@as table?]]
     if not initialized
         or settingsPanel == nil
         or type(settingsPanel.IsShown) ~= "function"
@@ -2410,8 +2457,8 @@ local function enhancerCategoryIsActive()
     if current == category then
         return true, settingsPanel
     end
-    local currentID = categoryID(current)
-    local registeredID = categoryID(category)
+    local currentID = categoryID(current --[[@as table?]])
+    local registeredID = categoryID(category --[[@as table?]])
     return currentID ~= nil and currentID == registeredID, settingsPanel
 end
 

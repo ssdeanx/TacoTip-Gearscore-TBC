@@ -116,6 +116,10 @@ assert(LibStub:GetLibrary("CallbackHandler-1.0", true), "LibForeverInspector req
 ---@field fa string?
 ---@field gu string?
 
+---@class LibForeverInspectorQueueItem
+---@field guid string
+---@field unit string?
+
 ---@class LibForeverInspector
 ---@field callbacks table
 ---@field cache table<string, LibForeverInspectorCacheEntry>
@@ -126,6 +130,8 @@ assert(LibStub:GetLibrary("CallbackHandler-1.0", true), "LibForeverInspector req
 ---@field spec_table_localized table<string, string[]>?
 ---@field inspectStats LibForeverInspectorInspectStats?
 ---@field inspectRangeLimit table<string, number>?
+---@field inspectOutOfRange table<string, { time: number, yards: number?, dist: number? }|boolean|number>?
+---@field inspectTimedOut table<string, { time: number, count: integer, untilTime: number? }|number>?
 ---@field scanEnabled boolean?
 ---@field scanBudget integer?
 ---@field scanInterval number?
@@ -148,8 +154,8 @@ if (not lib) then return end
 -- Publishing when the name is free -- or already points at this library, which
 -- is what a same-major version bump leaves behind -- keeps the convenience.
 if (type(LibStub) == "table") then
-    local stubLibs = rawget(LibStub, "libs") --[[@as table?]]
-    local stubMinors = rawget(LibStub, "minors") --[[@as table?]]
+    local stubLibs = rawget(LibStub, "libs") --[[@as table<string, LibForeverInspector|table>?]]
+    local stubMinors = rawget(LibStub, "minors") --[[@as table<string, integer>?]]
     if (type(stubLibs) == "table") then
         local alias = stubLibs["LibClassicInspector"]
         if (alias == nil or alias == lib) then
@@ -202,8 +208,10 @@ local function uptimeSeconds()
     return (type(GetTime) == "function") and GetTime() or 0
 end
 
+---@alias LibForeverInspectorValue boolean|number|string|table|function|userdata
+
 ---@secret-guard v is-secret
----@param v any
+---@param v LibForeverInspectorValue?
 ---@return boolean
 local function isSecretValue(v)
     if (type(v) == "nil") then return false end
@@ -219,15 +227,15 @@ local function isSecretValue(v)
     return false
 end
 
----@param a unknown
----@param b unknown
+---@param a LibForeverInspectorValue?
+---@param b LibForeverInspectorValue?
 ---@return boolean
 local function rawEquals(a, b)
     return a == b
 end
 
----@param a unknown
----@param b unknown
+---@param a LibForeverInspectorValue?
+---@param b LibForeverInspectorValue?
 ---@return boolean
 local function safeEquals(a, b)
     if (type(a) == "nil" or type(b) == "nil" or isSecretValue(a) or isSecretValue(b)) then
@@ -237,10 +245,11 @@ local function safeEquals(a, b)
     return ok and eq == true
 end
 
----@param unit any
+---@param unit LibForeverInspectorValue?
 ---@return string?
 local function safeUnitGUID(unit)
     if (type(unit) == "nil" or type(UnitGUID) ~= "function" or isSecretValue(unit)) then return nil end
+    ---@cast unit string
     local ok, guid = pcall(UnitGUID, unit)
     -- UnitGUID is documented Nilable; type() answers "is nil" without ever
     -- comparing a value that can also arrive secret.
@@ -269,7 +278,8 @@ local function safeUnitIsUnit(unit1, unit2)
         return false
     end
     local secretsApi = rawget(_G, "C_Secrets") --[[@as table?]]
-    local canCompareUnitTokens = type(secretsApi) == "table" and secretsApi.CanCompareUnitTokens
+    local canCompareUnitTokens = type(secretsApi) == "table" and
+    rawget(secretsApi, "CanCompareUnitTokens") --[[@as function?]]
     if (type(canCompareUnitTokens) == "function") then
         local compareOk, permitted = pcall(canCompareUnitTokens, unit1, unit2)
         if (not compareOk or isSecretValue(permitted) or permitted == false) then
@@ -398,8 +408,8 @@ lib.frame = frame
 --    whichever is numeric removes the dependency on that unverified layout.
 local interfaceVersion = 0
 do
-    local ret4 = select(4, GetBuildInfo())
-    local ret7 = select(7, GetBuildInfo())
+    local ret4 = select(4, GetBuildInfo()) --[[@as number?]]
+    local ret7 = select(7, GetBuildInfo()) --[[@as string|number|nil]]
     if (type(ret4) == "number") then
         interfaceVersion = ret4
     elseif (type(ret7) == "number") then
@@ -647,10 +657,13 @@ else
     lib.spec_table_localized = lib.spec_table
 end
 
+---@type string?
 local inspectPendingUnit = nil
+---@type string?
 local inspectPendingGUID = nil
 local inspectPendingSince = 0
 local inspectBufferHoldUntil = 0
+---@type (LibForeverInspectorQueueItem|string)[]
 local queue = {}
 
 -- Inspect-interaction distance index.
@@ -3379,9 +3392,10 @@ function lib:GetTalentInfoByClass(class, tabIndex, talentIndex)
 end
 
 local defaultGetTalentInfoByClass = lib.GetTalentInfoByClass
+---@type table<string, table<integer, number|string|false>>
 local specIconByClassTab = {}
 
----@param arg any
+---@param arg LibForeverInspectorValue?
 ---@return string?
 local function getPlayerGUID(arg)
     if (not arg or isSecretValue(arg)) then return nil end
@@ -3396,7 +3410,7 @@ local function getPlayerGUID(arg)
             end
         end
     end
-    if (safeUnitIsPlayer(arg)) then
+    if (safeUnitIsPlayer(arg --[[@as string?]])) then
         return safeUnitGUID(arg)
     end
     return nil
@@ -3429,10 +3443,10 @@ local rawGetTalentInfo = _G.GetTalentInfo
 ---@param isInspect boolean?
 ---@param isPet boolean?
 ---@param groupIndex integer?
----@return unknown, unknown, unknown, unknown, integer?, integer?, unknown, unknown, integer?
+---@return string?, (number|string)?, integer?, integer?, integer?, integer?, boolean?, boolean?, integer?
 local function GetTalentInfo(tabIndex, talentIndex, isInspect, isPet, groupIndex)
     if (rawGetTalentInfo) then
-        ---@type boolean, any, any, any, any, integer?, integer?, any, any, integer?
+        ---@type boolean, string?, (number|string)?, integer?, integer?, integer?, integer?, boolean?, boolean?, integer?
         local ok, a, b, c, d, e, f, g, h, i = pcall(rawGetTalentInfo --[[@as function]], tabIndex, talentIndex,
             isInspect, isPet, groupIndex)
         if (ok) then
@@ -3616,8 +3630,10 @@ local function getModernSpecData(unit, groupIndex)
     -- specializationIndex) is the only group-aware form. GetInspectSpecialization
     -- takes just a unit and therefore cannot tell group 1 from group 2, which is
     -- why inspecting a dual-spec'd player used to report the same spec for both.
-    local activeSpecID
-    local activeSpecIndex
+    ---@type integer?
+    local activeSpecID = nil
+    ---@type integer?
+    local activeSpecIndex = nil
     local specOk, specId = pcall(C_SpecializationInfo.GetSpecialization, not isSelf, false, groupIndex, 1)
     if (specOk and not isSecretValue(specId)) then
         if (isForever) then
@@ -3637,40 +3653,40 @@ local function getModernSpecData(unit, groupIndex)
     -- Fallbacks for clients where the group-aware call returns nothing.
     -- Forever is excluded: its group-aware call answers with an index, while
     -- both legacy fallbacks answer with an ID.
-    if (not isForever and (type(activeSpecID) ~= "number" or activeSpecID <= 0) and isSelf) then
+    if (not isForever and (not activeSpecID or activeSpecID <= 0) and isSelf) then
         if (_G.GetSpecialization) then
             local gOk, gId = pcall(function()
                 local id = _G.GetSpecialization(false, nil, groupIndex)
                 if (not isSecretValue(id) and type(id) == "number" and id > 0) then return id end
                 return nil
             end)
-            if (gOk and gId) then activeSpecID = gId end
+            if (gOk and gId) then activeSpecID = gId --[[@as integer]] end
         end
     end
-    if (not isForever and (type(activeSpecID) ~= "number" or activeSpecID <= 0)
+    if (not isForever and (not activeSpecID or activeSpecID <= 0)
             and C_SpecializationInfo.GetInspectSpecialization) then
         local iOk, iId = pcall(function()
             local id = C_SpecializationInfo.GetInspectSpecialization(unit)
             if (not isSecretValue(id) and type(id) == "number" and id > 0) then return id end
             return nil
         end)
-        if (iOk and iId) then activeSpecID = iId end
+        if (iOk and iId) then activeSpecID = iId --[[@as integer]] end
     end
     if (isForever and not activeSpecIndex
-            and (type(activeSpecID) ~= "number" or activeSpecID <= 0)
+            and (not activeSpecID or activeSpecID <= 0)
             and C_SpecializationInfo.GetInspectSpecialization) then
         local iOk, iId = pcall(function()
             local id = C_SpecializationInfo.GetInspectSpecialization(unit)
             if (not isSecretValue(id) and type(id) == "number" and id > 0) then return id end
             return nil
         end)
-        if (iOk and iId) then activeSpecID = iId end
+        if (iOk and iId) then activeSpecID = iId --[[@as integer]] end
     end
     if (isForever) then
-        if (not activeSpecIndex and (type(activeSpecID) ~= "number" or activeSpecID <= 0)) then
+        if (not activeSpecIndex and (not activeSpecID or activeSpecID <= 0)) then
             return nil
         end
-    elseif (type(activeSpecID) ~= "number" or activeSpecID <= 0) then
+    elseif (not activeSpecID or activeSpecID <= 0) then
         return nil
     end
 
@@ -3823,6 +3839,9 @@ local function readForeverConfig(configID)
         end
     end
     -- orderIndex is the order the client draws the trees in.
+    ---@param a table
+    ---@param b table
+    ---@return boolean
     table.sort(ordered, function(a, b)
         local oiA = (type(a) == "table" and not isSecretValue(a.orderIndex)) and (a.orderIndex or 0) or 0
         local oiB = (type(b) == "table" and not isSecretValue(b.orderIndex)) and (b.orderIndex or 0) or 0
@@ -4099,11 +4118,11 @@ local function readForeverInspectTalentData()
 
     local enriched = {}
     for i = 1, #trees do
-        local t = trees[i]
+        local t = trees[i] --[[@as table?]]
         if (type(t) == "table") then
-            local name = t.name
+            local name = t.name --[[@as string?]]
             if (name == nil and type(t.displayName) == "string") then name = t.displayName end
-            local spent = t.points
+            local spent = t.points --[[@as number?]]
             if (type(spent) ~= "number") then
                 spent = tonumber(t.spent) or tonumber(t.spentInTree) or 0
             end
@@ -4203,7 +4222,9 @@ local function queryTalentIcon(specIndex, groupIndex, isInspect, target)
     end
 
     local budget = MAX_ICON_QUERIES
-    local bestIcon, bestTier = nil, -1
+    ---@type (number|string)?
+    local bestIcon = nil
+    local bestTier = -1
 
     ---@param info table?
     local function consider(info)
@@ -4219,9 +4240,9 @@ local function queryTalentIcon(specIndex, groupIndex, isInspect, target)
         local exceptional = info.isExceptional
         local tierN = tonumber(info.tier)
         if (type(exceptional) == "boolean" and not isSecretValue(exceptional) and exceptional) then
-            bestIcon, bestTier = info.icon, math.huge
+            bestIcon, bestTier = info.icon --[[@as (number|string)?]], math.huge
         elseif (tierN and not isSecretValue(tierN) and tierN > bestTier) then
-            bestIcon, bestTier = info.icon, tierN
+            bestIcon, bestTier = info.icon --[[@as (number|string)?]], tierN
         end
     end
 
@@ -4292,7 +4313,9 @@ local function queryTalentIcon(specIndex, groupIndex, isInspect, target)
     return bestIcon, bestIcon ~= nil
 end
 
+---@type table<string, (number|string|false)>
 local specializationIconCache = {}
+---@type table<string, number>
 local specializationIconMissUntil = {}
 
 -- Returns a Texture-ready icon for a specialization, or nil. MODERN CLIENTS
@@ -4380,7 +4403,7 @@ function lib:GetModernSpecializationIcon(specIndex, groupIndex, isInspect, targe
             return nil, nil, nil, nil
         end)
         if (ok and not isSecretValue(specIcon) and type(specIcon) ~= "nil") then
-            icon = specIcon
+            icon = specIcon --[[@as (number|string)?]]
         end
     end
 
@@ -4692,6 +4715,9 @@ local function evictCacheEntries(currentGuid, now)
         end
     end
     if (expired) then
+        ---@param a { guid: string, time: number }
+        ---@param b { guid: string, time: number }
+        ---@return boolean
         table.sort(expired, function(a, b) return a.time < b.time end)
         for i = 1, #expired do
             if (count <= CACHE_MAX_ENTRIES) then break end
@@ -4701,6 +4727,9 @@ local function evictCacheEntries(currentGuid, now)
         end
     end
     if (count > CACHE_MAX_ENTRIES and candidates) then
+        ---@param a { guid: string, time: number }
+        ---@param b { guid: string, time: number }
+        ---@return boolean
         table.sort(candidates, function(a, b) return a.time < b.time end)
         for i = 1, #candidates do
             if (count <= CACHE_MAX_ENTRIES) then break end
@@ -4715,7 +4744,9 @@ local nextInspectTime = 0
 local queueWakeupAt = 0
 local inspectQueueTick
 local isCloseEnoughToAsk
+---@type fun(cached: LibForeverInspectorCacheEntry?): boolean
 local isCacheFresh
+---@type fun(guid: string?, unit: string?): boolean
 local enqueueInspectUnit
 
 -- Returns true while Blizzard's single inspect buffer is still being held briefly
@@ -4763,8 +4794,11 @@ end
 -- cache retry closure inside cacheUnitData uses safeCacheUnitData
 -- (assigned right after cacheUnitData). Without these, those references
 -- resolve to nil globals at runtime.
+---@type fun(guid: string?)
 local noteInspectTimeout
+---@type fun(): boolean
 local isPendingUnitDead
+---@type fun(unit: string?, guid: string?, isRetry: boolean?): boolean
 local safeCacheUnitData
 
 ---@param unit string?
@@ -4804,7 +4838,8 @@ local function cacheUnitData(unit, guid, isRetry)
                 if (okName and not isSecretValue(uName)) then
                     if (type(uName) == "string" and uName ~= "" and uName ~= unk and uName ~= "Unknown") then
                         local consts = rawget(_G, "Constants") --[[@as table?]]
-                        local sepTbl = type(consts) == "table" and consts.CharacterNameSeparatorConsts or nil
+                        local sepTbl = type(consts) == "table" and
+                        rawget(consts, "CharacterNameSeparatorConsts") --[[@as table?]]
                         local sep = (type(sepTbl) == "table" and type(sepTbl.CHARACTERNAME_SURNAME_SEPARATOR) == "string"
                                 and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR ~= "") and
                             sepTbl.CHARACTERNAME_SURNAME_SEPARATOR or
@@ -4977,8 +5012,7 @@ local function cacheUnitData(unit, guid, isRetry)
         local reqItem = rawget(_G, "TacoTip_RequestItemDataThrottled") --[[@as function?]]
         if (type(reqItem) == "function") then
             local cItem = rawget(_G, "C_Item") --[[@as table?]]
-            local isCachedByID = type(cItem) == "table" and type(cItem.IsItemDataCachedByID) == "function"
-                and cItem.IsItemDataCachedByID or nil
+            local isCachedByID = type(cItem) == "table" and rawget(cItem, "IsItemDataCachedByID") --[[@as function?]]
             for slot = 1, 18 do
                 if (slot ~= 4) then
                     local link = staged[slot]
@@ -5106,6 +5140,7 @@ local function cacheUnitData(unit, guid, isRetry)
         -- Era / Anniversary have no achievement system at all. Do not "fix"
         -- Forever by assuming Retail behaviour: it is a different system.
         if (GetComparisonAchievementPoints) then
+            ---@type boolean, number?
             local ok, pts = pcall(GetComparisonAchievementPoints)
             if (ok and not isSecretValue(pts) and type(pts) == "number" and pts > 0) then
                 data.achievements = pts
@@ -5201,6 +5236,9 @@ local pendingRefusal
 -- cannot reach), and the arity of an engine API is not something this file can
 -- get wrong. Everything outside the handler is still checked normally.
 ---@diagnostic disable: redundant-parameter
+---@param _ Frame
+---@param event string
+---@param ... any
 frame:SetScript("OnEvent", function(_, event, ...)
     if (event == "INSPECT_READY") then
         local guid = ...
@@ -5229,7 +5267,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
             elseif (safeUnitExists("target") and safeEquals(safeUnitGUID("target"), guid)) then
                 unit = "target"
             elseif (guid and lib.PlayerGUIDToUnitToken) then
-                unit = lib:PlayerGUIDToUnitToken(guid)
+                unit = lib:PlayerGUIDToUnitToken(guid) --[[@as string?]]
             else
                 unit = nil
             end
@@ -5301,7 +5339,9 @@ frame:SetScript("OnEvent", function(_, event, ...)
             inspectPendingSince = 0
             pendingRefusal = nil
             if (not deadPending) then
-                noteInspectTimeout(timedOutGUID)
+                if (timedOutGUID) then
+                    noteInspectTimeout(timedOutGUID)
+                end
                 if (lib.inspectStats) then
                     lib.inspectStats.timeouts = (lib.inspectStats.timeouts or 0) + 1
                 end
@@ -5360,7 +5400,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
             ensureBlizzardInspectHooks()
         end
     elseif (event == "UNIT_INVENTORY_CHANGED") then
-        local unit = ...
+        local unit = ... --[[@as string?]]
         if (safeUnitExists(unit) and safeUnitIsPlayer(unit)
                 and (not safeUnitIsUnit(unit, "player"))) then
             local guid = safeUnitGUID(unit)
@@ -5410,7 +5450,7 @@ local function onBlizzardInspectTrigger(unit)
     local insFrame = rawget(_G, "InspectFrame") --[[@as table?]]
     local targetUnit = unit
     if (not targetUnit and type(insFrame) == "table") then
-        targetUnit = insFrame.unit
+        targetUnit = insFrame.unit --[[@as string?]]
     end
     if (not safeUnitExists(targetUnit) or not safeUnitIsPlayer(targetUnit)
             or safeUnitIsUnit(targetUnit, "player")) then
@@ -5422,7 +5462,7 @@ local function onBlizzardInspectTrigger(unit)
     end
     local now = uptimeSeconds()
     if (type(insFrame) == "table") then
-        local shown = (type(insFrame.IsShown) == "function") and insFrame:IsShown() or false
+        local shown = ((type(insFrame.IsShown) == "function") and insFrame:IsShown() or false) == true
         local unitMatch = safeEquals(insFrame.unit, targetUnit)
         if (not shown and not unitMatch) then
             return
@@ -5526,7 +5566,7 @@ function lib:IsCacheFresh(unitorguid)
     local guid = getPlayerGUID(unitorguid)
     if (not guid or isSecretValue(guid)) then return false end
     if (safeEquals(guid, safeUnitGUID("player"))) then return true end
-    return isCacheFresh(lib.cache[guid])
+    return isCacheFresh(lib.cache[guid]) and true or false
 end
 
 -- Public LibStub API consumed by companion/external addons.
@@ -5728,7 +5768,7 @@ function lib:PlayerGUIDToUnitToken(guid)
         -- old `UnitExists and` performed.
         if (insFrame and safeUnitExists(insFrame.unit)
                 and safeEquals(safeUnitGUID(insFrame.unit), guid)) then
-            return insFrame.unit
+            return insFrame.unit --[[@as string?]]
         end
         if (type(IsInGroup) == "function" and IsInGroup()) then
             if (type(IsInRaid) == "function" and IsInRaid()) then
@@ -5898,7 +5938,7 @@ end
 
 local REJECT_LEDGER_CAP = 512
 
----@param tbl table
+---@param tbl table<string, table|boolean|number>?
 ---@param now number
 ---@param maxAge number
 ---@param isTimeTable boolean?
@@ -6000,7 +6040,7 @@ noteInspectTimeout = function(guid)
     local now = uptimeSeconds()
     if (now <= 0) then return end
     lib.inspectTimedOut = lib.inspectTimedOut or {}
-    local prev = lib.inspectTimedOut[guid]
+    local prev = lib.inspectTimedOut[guid] --[[@as (number|{ time: number, count: integer, untilTime: number? })?]]
     if (type(prev) == "table" and type(prev.time) == "number" and (now - prev.time) >= INSPECT_TIMEOUT_PRUNE_AGE) then
         prev = nil
     end
@@ -6276,11 +6316,12 @@ requestInspect = requestInspectImpl
 -- not installed and the library still loads: it is defence around our own calls,
 -- not a load dependency.
 
+---@type table?
 local Detours
 do
-    local stub = rawget(_G, "LibStub") --[[@as function?]]
+    local stub = rawget(_G, "LibStub") --[[@as table?]]
     if (type(stub) == "table" and type(stub.GetLibrary) == "function") then
-        Detours = stub:GetLibrary("LibDetours-1.0", true)
+        Detours = stub:GetLibrary("LibDetours-1.0", true) --[[@as table?]]
     end
 end
 
@@ -6350,7 +6391,14 @@ local errGuard = {
         ERR_OUT_OF_RANGE = true,
     },
 }
-local inspectErrorAddMessage, inspectPlayVocal, inspectPlayVocalID, inspectGameMessageInfo
+---@type function?
+local inspectErrorAddMessage
+---@type function?
+local inspectPlayVocal
+---@type function?
+local inspectPlayVocalID
+---@type function?
+local inspectGameMessageInfo
 
 ---@param messageType integer?
 ---@return string?, number?, number?, number?
@@ -6359,6 +6407,7 @@ local function gameMessageInfo(messageType)
     if (type(messageType) ~= "number" or type(getter) ~= "function") then
         return nil
     end
+    ---@type boolean, string?, number?, number?
     local ok, name, soundKitID, voiceID = pcall(getter, messageType)
     if (not ok) then
         return nil
@@ -6375,7 +6424,7 @@ end
 ---@return boolean
 local function playerIsInspecting()
     local insFrame = rawget(_G, "InspectFrame") --[[@as table?]]
-    return (insFrame and type(insFrame.IsShown) == "function" and insFrame:IsShown()) and true or false
+    return (insFrame and type(insFrame.IsShown) == "function" and insFrame:IsShown() == true) and true or false
 end
 
 ---@return boolean
@@ -6394,7 +6443,7 @@ local function blamedProbe()
         return errGuard.probeUnit, nil, false, false
     end
     if (errGuard.guardUnit ~= nil and uptimeSeconds() <= errGuard.guardUntil) then
-        return errGuard.guardUnit, nil, false, true
+        return errGuard.guardUnit --[[@as string?]], nil, false, true
     end
     if (pendingRefusal) then
         return pendingRefusal.unit, pendingRefusal.yards, true, false
@@ -6455,10 +6504,11 @@ end
 
 ---@param self table?
 ---@param message string?
----@param ... unknown
+---@param ... LibForeverInspectorValue?
+---@return LibForeverInspectorValue?
 local function inspectErrorSink(self, message, ...)
     local argc = select("#", ...)
-    local messageType = (argc >= 5) and select(5, ...) or nil
+    local messageType = (argc >= 5) and select(5, ...) --[[@as integer?]]
     if (errGuard.probeDepth > 0) then
         noteSuppressedRefusal(messageType, nil)
         return nil
@@ -6471,13 +6521,14 @@ local function inspectErrorSink(self, message, ...)
         end
     end
     if (inspectErrorAddMessage) then
-        return inspectErrorAddMessage(self, message, ...)
+        return inspectErrorAddMessage(self, message, ...) --[[@as LibForeverInspectorValue?]]
     end
     return nil
 end
 
 ---@param voiceID integer?
----@param ... unknown
+---@param ... LibForeverInspectorValue?
+---@return LibForeverInspectorValue?
 local function inspectVoiceSink(voiceID, ...)
     if (errGuard.swallowedVoiceID ~= nil and voiceID == errGuard.swallowedVoiceID) then
         errGuard.swallowedVoiceID = nil
@@ -6487,17 +6538,19 @@ local function inspectVoiceSink(voiceID, ...)
         return nil
     end
     if (inspectPlayVocal) then
-        return inspectPlayVocal(voiceID, ...)
+        return inspectPlayVocal(voiceID, ...) --[[@as LibForeverInspectorValue?]]
     end
     if (inspectPlayVocalID) then
-        return inspectPlayVocalID(voiceID, ...)
+        return inspectPlayVocalID(voiceID, ...) --[[@as LibForeverInspectorValue?]]
     end
     return nil
 end
 
 ---@param messageType integer?
----@param ... unknown
+---@param ... LibForeverInspectorValue?
+---@return string?, integer?, integer?
 local function inspectGameMessageInfoSink(messageType, ...)
+    if (not inspectGameMessageInfo) then return nil, nil, nil end
     ---@type string?, integer?, integer?
     local errorName, soundKitID, voiceID = inspectGameMessageInfo(messageType, ...)
     if (errGuard.swallowedSoundKitID == nil or soundKitID == nil
@@ -6530,26 +6583,28 @@ local function installInspectErrorSuppressor()
         errGuard.familyUnsupported = true
         return false
     end
-    if (type(Detours) ~= "table" or type(Detours.DetourHook) ~= "function") then return false end
+    local detours = Detours
+    if (not detours or type(detours) ~= "table" or type(detours.DetourHook) ~= "function") then return false end
     local errors = rawget(_G, "UIErrorsFrame") --[[@as table?]]
     if (not errors or type(errors) ~= "table" or type(errors.AddMessage) ~= "function") then return false end
+    local detourHook = detours.DetourHook --[[@as function]]
     local installedOk = pcall(function()
-        inspectErrorAddMessage = Detours:DetourHook(lib, errors, "AddMessage", inspectErrorSink)
+        inspectErrorAddMessage = detourHook(detours, lib, errors, "AddMessage", inspectErrorSink) --[[@as function?]]
         local sound = rawget(_G, "C_Sound") --[[@as table?]]
         if (type(sound) == "table" and type(sound.PlayVocalErrorSound) == "function") then
-            inspectPlayVocal = Detours:DetourHook(lib, sound, "PlayVocalErrorSound", inspectVoiceSink)
+            inspectPlayVocal = detourHook(detours, lib, sound, "PlayVocalErrorSound", inspectVoiceSink) --[[@as function?]]
         end
         -- The deprecated alias is a COPY taken when Blizzard_DeprecatedSoundScript
         -- loads, so it bypasses a detour on C_Sound; hook it too where it exists.
         if (type(_G.PlayVocalErrorSoundID) == "function") then
-            inspectPlayVocalID = Detours:DetourHook(lib, "PlayVocalErrorSoundID", inspectVoiceSink)
+            inspectPlayVocalID = detourHook(detours, lib, "PlayVocalErrorSoundID", inspectVoiceSink) --[[@as function?]]
         end
         -- The sound kit is muted at GetGameMessageInfo, NOT at PlaySound.
         -- Replacing the client's global PlaySound was a taint bomb: the game menu's
         -- own Logout/Quit callback calls it, and the protected Logout()/Quit()
         -- that follows was refused (blocking the exit button).
         if (type(_G.GetGameMessageInfo) == "function") then
-            inspectGameMessageInfo = Detours:DetourHook(lib, "GetGameMessageInfo", inspectGameMessageInfoSink)
+            inspectGameMessageInfo = detourHook(detours, lib, "GetGameMessageInfo", inspectGameMessageInfoSink) --[[@as function?]]
         end
     end)
     if (not installedOk or type(inspectErrorAddMessage) ~= "function") then
@@ -6582,7 +6637,7 @@ probeCanInspect = function(unit)
     end
     local api = _G.CanInspect
     if (type(api) ~= "function") then return nil, nil end
-    local prevUnit = errGuard.probeUnit
+    local prevUnit = errGuard.probeUnit --[[@as string?]]
     errGuard.probeDepth = errGuard.probeDepth + 1
     errGuard.probeUnit = unit
     errGuard.swallowedVoiceID, errGuard.swallowedSoundKitID = nil, nil
@@ -6592,7 +6647,7 @@ probeCanInspect = function(unit)
     if (lib.inspectSuppressorInstalled) then armGuardWindow(unit) end
     if (not ok) then return false, false end
     if (isSecretValue(allowed)) then return true, true end
-    return ok, allowed
+    return ok, allowed == true
 end
 
 ---@param unit string?
@@ -6604,7 +6659,7 @@ probeInteractDistance = function(unit)
     end
     local api = _G.CheckInteractDistance
     if (type(api) ~= "function") then return nil end
-    local prevUnit = errGuard.probeUnit
+    local prevUnit = errGuard.probeUnit --[[@as string?]]
     errGuard.probeDepth = errGuard.probeDepth + 1
     errGuard.probeUnit = unit
     errGuard.swallowedVoiceID, errGuard.swallowedSoundKitID = nil, nil
@@ -6614,11 +6669,11 @@ probeInteractDistance = function(unit)
     if (lib.inspectSuppressorInstalled) then armGuardWindow(unit) end
     if (not ok) then return nil end
     if (isSecretValue(allowed)) then return true end
-    return allowed
+    return allowed == true
 end
 
 ---@param unit string?
----@return boolean, any
+---@return boolean, string?
 requestNotifyInspect = function(unit)
     if (not unit or isSecretValue(unit)) then return false, nil end
     if (not lib.inspectSuppressorInstalled and not errGuard.familyUnsupported) then
@@ -6627,7 +6682,7 @@ requestNotifyInspect = function(unit)
     local api = _G.NotifyInspect
     if (type(api) ~= "function") then return false, nil end
     pendingRefusal = { unit = unit, yards = inspectDistance(unit) }
-    local prevUnit = errGuard.probeUnit
+    local prevUnit = errGuard.probeUnit --[[@as string?]]
     errGuard.probeDepth = errGuard.probeDepth + 1
     errGuard.probeUnit = unit
     errGuard.swallowedVoiceID, errGuard.swallowedSoundKitID = nil, nil
@@ -6637,8 +6692,9 @@ requestNotifyInspect = function(unit)
     if (lib.inspectSuppressorInstalled) then armGuardWindow(unit) end
     if (not ok) then
         pendingRefusal = nil
+        return false, tostring(err)
     end
-    return ok, err
+    return true, nil
 end
 
 -- Cheap "is this unit anywhere near me" pre-filter for the hot paths. Separate
@@ -6661,12 +6717,14 @@ isCloseEnoughToAsk = function(unit)
     return distSq <= (NEARBY_ASK_YARDS * NEARBY_ASK_YARDS)
 end
 
----@param guid string
+---@param guid string?
 ---@param unit string?
+---@return boolean
 enqueueInspectUnit = function(guid, unit)
+    if (not guid) then return false end
     for i = 1, #queue do
-        local item = queue[i]
-        local g = type(item) == "table" and item.guid or item
+        local item = queue[i] --[[@as LibForeverInspectorQueueItem|string]]
+        local g = (type(item) == "table" and item.guid or item) --[[@as string?]]
         if (g == guid) then
             local isActiveMouseover = (unit == "mouseover")
                 or (type(item) == "table" and item.unit == "mouseover" and safeEquals(safeUnitGUID("mouseover"), guid))
@@ -6814,7 +6872,9 @@ local function doInspectInternal(unitorguid, gateAlreadyChecked)
             inspectPendingGUID = nil
             inspectPendingSince = 0
             pendingRefusal = nil
-            noteInspectTimeout(timedOutGUID)
+            if (timedOutGUID) then
+                noteInspectTimeout(timedOutGUID)
+            end
             if (lib.inspectStats) then
                 lib.inspectStats.timeouts = (lib.inspectStats.timeouts or 0) + 1
             end
@@ -6894,13 +6954,15 @@ local function inspectQueueTickImpl()
     if (inspectPendingUnit) then
         local deadPending = isPendingUnitDead()
         if (deadPending or (inspectPendingSince > 0 and now - inspectPendingSince > INSPECT_PENDING_TIMEOUT)) then
-            local timedOutGUID = inspectPendingGUID
+            local timedOutGUID = inspectPendingGUID --[[@as string?]]
             inspectPendingUnit = nil
             inspectPendingGUID = nil
             inspectPendingSince = 0
             pendingRefusal = nil
             if (not deadPending) then
-                noteInspectTimeout(timedOutGUID)
+                if (timedOutGUID) then
+                    noteInspectTimeout(timedOutGUID)
+                end
                 if (lib.inspectStats) then
                     lib.inspectStats.timeouts = (lib.inspectStats.timeouts or 0) + 1
                 end
@@ -6911,8 +6973,8 @@ local function inspectQueueTickImpl()
                 local moGUID = safeUnitGUID("mouseover")
                 if (moGUID and not isSecretValue(moGUID) and isScanPendingPreemptable(moGUID)) then
                     for i = #queue, 1, -1 do
-                        local item = queue[i]
-                        local itemGuid = type(item) == "table" and item.guid or item
+                        local item = queue[i] --[[@as LibForeverInspectorQueueItem|string]]
+                        local itemGuid = (type(item) == "table" and item.guid or item) --[[@as string?]]
                         if (itemGuid and not isSecretValue(itemGuid) and safeEquals(itemGuid, moGUID)) then
                             inspectPendingUnit = nil
                             inspectPendingGUID = nil
@@ -6947,8 +7009,8 @@ local function inspectQueueTickImpl()
             local sameAsRetryHold = holdingRetry and lib.lastInspectGUID and safeEquals(lib.lastInspectGUID, moGUID)
             if (not sameAsRetryHold) then
                 for i = #queue, 1, -1 do
-                    local item = queue[i]
-                    local itemGuid = type(item) == "table" and item.guid or item
+                    local item = queue[i] --[[@as LibForeverInspectorQueueItem|string]]
+                    local itemGuid = (type(item) == "table" and item.guid or item) --[[@as string?]]
                     if (itemGuid and not isSecretValue(itemGuid) and safeEquals(itemGuid, moGUID)) then
                         table.remove(queue, i)
                         if (holdingRetry) then
@@ -7036,9 +7098,10 @@ local function inspectQueueTickImpl()
         local bgPaced = nowTick < bgCooldownUntil
         for i = #queue, 1, -1 do
             local item = queue[i]
-            local guid = type(item) == "table" and item.guid or item
+            local guid = (type(item) == "table" and item.guid or item) --[[@as string?]]
             if (isSecretValue(guid)) then guid = nil end
-            local unitHint = type(item) == "table" and item.unit or nil
+            local unitHint = (type(item) == "table" and item.unit or nil) --[[@as string?]]
+            ---@type string?
             local unit
             if (safeUnitExists(unitHint) and safeEquals(safeUnitGUID(unitHint), guid)) then
                 unit = unitHint
@@ -7177,7 +7240,7 @@ local function tryScanPlate(plate, selfGUID)
         local guid = safeUnitGUID(unit)
         if (guid and not safeEquals(guid, selfGUID)) then
             local cached = lib.cache and lib.cache[guid]
-            local fresh = isCacheFresh(cached)
+            local fresh = isCacheFresh(cached) and true or false
             if (not fresh and isCloseEnoughToAsk(unit) and lib:CanInspect(unit)) then
                 if (doInspectInternal(unit, true)) then
                     if (lib.inspectStats) then
@@ -7242,8 +7305,8 @@ local function hasQueuedActiveMouseover()
     if (not moGUID or isSecretValue(moGUID)) then return false end
     if (isCacheFresh(lib.cache and lib.cache[moGUID])) then return false end
     for i = 1, #queue do
-        local item = queue[i]
-        local g = type(item) == "table" and item.guid or item
+        local item = queue[i] --[[@as LibForeverInspectorQueueItem|string]]
+        local g = (type(item) == "table" and item.guid or item) --[[@as string?]]
         if (g and not isSecretValue(g) and safeEquals(g, moGUID)) then
             return true
         end
@@ -7445,7 +7508,7 @@ function lib:GetUnitData(unitorguid)
     return guid and lib.cache[guid] or nil
 end
 
----@param v unknown
+---@param v LibForeverInspectorValue?
 ---@return number?
 local function clonePlainNum(v)
     if (type(v) == "number" and not isSecretValue(v) and v == v and v ~= math.huge and v ~= -math.huge) then
@@ -7454,7 +7517,7 @@ local function clonePlainNum(v)
     return nil
 end
 
----@param v unknown
+---@param v LibForeverInspectorValue?
 ---@return string?
 local function clonePlainString(v)
     if (type(v) == "string" and not isSecretValue(v) and v ~= "") then
@@ -7463,7 +7526,7 @@ local function clonePlainString(v)
     return nil
 end
 
----@param v unknown
+---@param v LibForeverInspectorValue?
 ---@return (number|string)?
 local function clonePlainIcon(v)
     if (isSecretValue(v)) then return nil end
@@ -7476,13 +7539,13 @@ local function clonePlainIcon(v)
     return nil
 end
 
----@param tp unknown
+---@param tp LibForeverInspectorValue?
 ---@return table<integer, number[]>?
 local function cloneTalentPoints(tp)
     if (type(tp) ~= "table" or isSecretValue(tp)) then return nil end
     local out
     for g = 1, 2 do
-        local grp = tp[g]
+        local grp = tp[g] --[[@as table?]]
         if (type(grp) == "table" and not isSecretValue(grp)) then
             local p1 = clonePlainNum(grp[1]) or 0
             local p2 = clonePlainNum(grp[2]) or 0
@@ -7634,6 +7697,9 @@ function lib:PruneAndTrimRecentTable(recentTable, maxEntries, maxAgeSeconds)
     end
     local count = #survivors
     if (count > cap) then
+        ---@param a { guid: string, t: number }
+        ---@param b { guid: string, t: number }
+        ---@return boolean
         table.sort(survivors, function(a, b)
             if (a.t ~= b.t) then return a.t > b.t end
             return a.guid < b.guid
@@ -8002,7 +8068,7 @@ function lib:GetTalentPoints(unitorguid, groupIndex)
     local cached = lib.cache[guid]
     local byGroup = cached and cached.talentPoints
     if (byGroup and type(byGroup[groupIndex]) == "table") then
-        local pts = byGroup[groupIndex]
+        local pts = byGroup[groupIndex] --[[@as number[] ]]
         return pts[1] or 0, pts[2] or 0, pts[3] or 0
     end
     -- Flat per-tab array from a cache written before the per-group shape.
@@ -8094,6 +8160,7 @@ function lib:GetTotalAchievementPoints(unitorguid)
         return cached.achievements
     end
     if (GetComparisonAchievementPoints) then
+        ---@type boolean, number?
         local ok, pts = pcall(GetComparisonAchievementPoints)
         if (ok and not isSecretValue(pts) and type(pts) == "number" and pts > 0) then
             return pts

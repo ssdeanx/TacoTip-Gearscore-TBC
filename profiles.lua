@@ -10,8 +10,8 @@
 
 --]]
 
-local addOnName = ...
-local TT = _G[addOnName]
+local addOnName = ... ---@type string
+local TT = _G[addOnName] --[[@as TacoTipNamespace]]
 if (type(TT) ~= "table") then
     return
 end
@@ -19,7 +19,9 @@ end
 local CI = LibStub and LibStub("LibForeverInspector", true) or nil ---@type LibForeverInspector?
 
 -- Local annotated wrapper so wowlua_ls narrows secret values at call sites.
+---@param v TacoTipValue?
 ---@secret-guard v is-secret
+---@return boolean
 local function isSecretValue(v)
     return TT.isSecretValue and TT.isSecretValue(v) or false
 end
@@ -47,7 +49,7 @@ local VALID_ANCHORS = {
     CENTER = true,
 }
 
----@param n any
+---@param n TacoTipValue?
 ---@return boolean
 local function isFiniteNumber(n)
     return type(n) == "number" and not isSecretValue(n) and n == n and n ~= math.huge and n ~= -math.huge
@@ -200,10 +202,14 @@ local function unescapeStringValue(s)
     return out
 end
 
----@param pos any
+---@param pos TacoTipValue?
 ---@return boolean
 local function isValidCustomPos(pos)
-    if (type(pos) ~= "table" or #pos ~= 4) then
+    if (type(pos) ~= "table") then
+        return false
+    end
+    ---@cast pos table
+    if (#pos ~= 4) then
         return false
     end
     return type(pos[1]) == "string" and VALID_ANCHORS[pos[1]] == true
@@ -264,7 +270,7 @@ local function refreshAfterProfileChange(prevCustomPos)
     if (TT.RefreshShownTooltipAppearance) then
         pcall(TT.RefreshShownTooltipAppearance)
     end
-    local extrasSync = rawget(_G, "TacoTipExtrasSyncTooltipStyle")
+    local extrasSync = rawget(_G, "TacoTipExtrasSyncTooltipStyle") --[[@as function?]]
     if (type(extrasSync) == "function") then
         pcall(extrasSync, TacoTipConfig.tip_style)
     end
@@ -296,8 +302,8 @@ function TT:ExportProfileString(opts)
     if (type(self.GetDefaults) ~= "function") then
         return nil, "Configuration defaults unavailable."
     end
-    local defaults = self:GetDefaults()
-    local cfg = (type(TacoTipConfig) == "table") and TacoTipConfig or {}
+    local defaults = self:GetDefaults() --[[@as TacoTipConfig]] --[[@as table<string, TacoTipValue>]]
+    local cfg = ((type(TacoTipConfig) == "table") and TacoTipConfig or {}) --[[@as table<string, TacoTipValue>]]
     local includePos = (type(opts) == "table" and opts.includePosition == true) and true or false
 
     local keys = {}
@@ -384,7 +390,7 @@ function TT:ParseProfileString(raw)
     if (type(self.GetDefaults) ~= "function") then
         return false, "Configuration defaults unavailable."
     end
-    local defaults = self:GetDefaults()
+    local defaults = self:GetDefaults() --[[@as TacoTipConfig]]
     local parsed = {}
     local skippedKeys = {}
     local keyCount = 0
@@ -464,18 +470,23 @@ function TT:ParseProfileString(raw)
     }
 end
 
+---@param parsed table<string, TacoTipValue>
+---@param opts { applyPosition: boolean? }?
+---@return TacoTipConfig
 local function buildSanitizedCandidate(parsed, opts)
-    local defaults = TT:GetDefaults()
+    local defaults = TT:GetDefaults() --[[@as TacoTipConfig]]
     local current = (type(TacoTipConfig) == "table") and TacoTipConfig or {}
     local candidate = {}
     for k, defVal in pairs(defaults) do
+        ---@cast k string
+        ---@cast defVal TacoTipValue?
         if (current[k] ~= nil and not isSecretValue(current[k])) then
             candidate[k] = current[k]
         else
             candidate[k] = defVal
         end
     end
-    candidate.custom_pos = copyCustomPos(current.custom_pos)
+    candidate.custom_pos = copyCustomPos(current.custom_pos --[[@as (number|string)[]?]])
 
     local isClassic = isClassicEraClient()
     local isRetail = isRetailClient()
@@ -483,7 +494,7 @@ local function buildSanitizedCandidate(parsed, opts)
     for k, v in pairs(parsed) do
         if (k == "custom_pos") then
             if (not (type(opts) == "table" and opts.applyPosition == false)) then
-                candidate.custom_pos = copyCustomPos(v)
+                candidate.custom_pos = copyCustomPos(v --[[@as (number|string)[]?]])
             end
         elseif (k == "shaman_blue") then
             -- Shaman Blue toggle exists only on Classic Era; preserve the receiver's
@@ -538,14 +549,14 @@ end
 ---@return boolean ok, (TacoTipProfilePreview|string) previewOrErr
 function TT:PreviewProfileImport(raw, opts)
     local ok, parsedOrErr, meta = self:ParseProfileString(raw)
-    if (not ok) then
-        return false, parsedOrErr
+    if (not ok or type(parsedOrErr) ~= "table") then
+        return false, tostring(parsedOrErr)
     end
     meta = meta or {}
 
-    local defaults = self:GetDefaults()
-    local current = (type(TacoTipConfig) == "table") and TacoTipConfig or {}
-    local candidate = buildSanitizedCandidate(parsedOrErr, opts)
+    local defaults = self:GetDefaults() --[[@as TacoTipConfig]] --[[@as table<string, TacoTipValue>]]
+    local current = ((type(TacoTipConfig) == "table") and TacoTipConfig or {}) --[[@as table<string, TacoTipValue>]]
+    local candidate = buildSanitizedCandidate(parsedOrErr, opts) --[[@as table<string, TacoTipValue>]]
 
     local changedKeys = {}
     local unchanged = 0
@@ -560,7 +571,7 @@ function TT:PreviewProfileImport(raw, opts)
             end
         end
     end
-    if (not customPosEquals(current.custom_pos, candidate.custom_pos)) then
+    if (not customPosEquals(current.custom_pos --[[@as table?]], candidate.custom_pos --[[@as table?]])) then
         changedKeys[#changedKeys + 1] = "custom_pos"
     elseif (meta.includesPosition) then
         unchanged = unchanged + 1
@@ -591,7 +602,7 @@ function TT:ImportProfileString(raw, opts)
         TacoTipConfig = self:GetDefaults()
     end
 
-    local defaults = self:GetDefaults()
+    local defaults = self:GetDefaults() --[[@as TacoTipConfig]] --[[@as table<string, TacoTipValue>]]
     local backup = {
         values = {},
         hadCustomPos = TacoTipConfig.custom_pos ~= nil,
@@ -599,19 +610,19 @@ function TT:ImportProfileString(raw, opts)
     }
     for k, _ in pairs(defaults) do
         if (not EXCLUDED_KEYS[k]) then
-            backup.values[k] = TacoTipConfig[k]
+            backup.values[k] = (TacoTipConfig --[[@as table<string, TacoTipValue>]])[k]
         end
     end
     self._lastProfileBackup = backup
 
     local prevCustomPos = TacoTipConfig.custom_pos
-    local candidate = previewOrErr.candidate
+    local candidate = previewOrErr.candidate --[[@as table<string, TacoTipValue>]]
     for k, _ in pairs(defaults) do
         if (not EXCLUDED_KEYS[k]) then
-            TacoTipConfig[k] = candidate[k]
+            (TacoTipConfig --[[@as table<string, TacoTipValue>]])[k] = candidate[k]
         end
     end
-    TacoTipConfig.custom_pos = copyCustomPos(candidate.custom_pos)
+    TacoTipConfig.custom_pos = copyCustomPos(candidate.custom_pos --[[@as table?]])
 
     if (type(self.SafeSanitizeConfig) == "function") then
         self:SafeSanitizeConfig(TacoTipConfig)
@@ -630,7 +641,7 @@ end
 ---@return boolean ok, (table|string) resultOrErr
 function TT:UndoProfileImport()
     local backup = self._lastProfileBackup
-    if (type(backup) ~= "table" or type(backup.values) ~= "table") then
+    if (not backup or type(backup) ~= "table" or type(backup.values) ~= "table") then
         return false, "No previous profile import to undo."
     end
     if (type(TacoTipConfig) ~= "table") then
@@ -638,13 +649,13 @@ function TT:UndoProfileImport()
     end
 
     local prevCustomPos = TacoTipConfig.custom_pos
-    local defaults = self:GetDefaults()
+    local defaults = self:GetDefaults() --[[@as TacoTipConfig]] --[[@as table<string, TacoTipValue>]]
     for k, _ in pairs(defaults) do
         if (not EXCLUDED_KEYS[k]) then
             if (backup.values[k] ~= nil) then
-                TacoTipConfig[k] = backup.values[k]
+                (TacoTipConfig --[[@as table<string, TacoTipValue>]])[k] = backup.values[k]
             else
-                TacoTipConfig[k] = defaults[k]
+                (TacoTipConfig --[[@as table<string, TacoTipValue>]])[k] = defaults[k]
             end
         end
     end

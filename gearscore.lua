@@ -14,16 +14,16 @@ assert(LibStub:GetLibrary("LibForeverInspector", true), "TacoTip requires LibFor
 assert(LibStub:GetLibrary("LibDetours-1.0", true), "TacoTip requires LibDetours-1.0")
 
 local CI = LibStub("LibForeverInspector") ---@type LibForeverInspector
-local TT = _G[addOnName]
+local TT = _G[addOnName] --[[@as TacoTipNamespace]]
 local L = _G.TACOTIP_LOCALE
 
 if (not TT) then
-    TT = {}
+    TT = { ev = {} } --[[@as TacoTipNamespace]]
     rawset(_G, addOnName, TT)
 end
 
 local function registerBootstrapSlash()
-    local slashCmdList = rawget(_G, "SlashCmdList")
+    local slashCmdList = rawget(_G, "SlashCmdList") --[[@as table<string, function>?]]
     if (not slashCmdList) then
         slashCmdList = {}
         rawset(_G, "SlashCmdList", slashCmdList)
@@ -40,6 +40,7 @@ local function registerBootstrapSlash()
     SLASH_TACOTIP6 = "/gearscore"
     SLASH_TACOTIP7 = "/taco"
 
+    ---@param msg string?
     rawset(slashCmdList, "TACOTIP", function(msg)
         local cmd = strlower((msg or "")):gsub("^%s+", ""):gsub("%s+$", "")
 
@@ -90,6 +91,9 @@ do
     local localeLoader = CreateFrame("Frame")
     if (localeLoader and type(localeLoader.RegisterEvent) == "function") then
         localeLoader:RegisterEvent("ADDON_LOADED")
+        ---@param self Frame
+        ---@param _ string
+        ---@param addonName string?
         localeLoader:SetScript("OnEvent", function(self, _, addonName)
             if (addonName == addOnName) then
                 if (_G.TacoTipApplyLocale) then
@@ -103,20 +107,22 @@ do
     end
 end
 
----@param guid any
+---@param guid TacoTipValue?
 ---@return boolean
 local function fallbackGUIDIsPlayer(guid)
     return type(guid) == "string" and string.find(guid, "Player-", 1, true) == 1
 end
 
+---@param v TacoTipValue?
 ---@secret-guard v is-secret
+---@return boolean
 local function isSecretValue(v)
     if (type(v) == "nil") then return false end
     if (type(issecretvalue) == "function") then
         local okSecret, isSec = pcall(issecretvalue, v)
         if (not okSecret or isSec == true) then return true end
     end
-    local canaccess = rawget(_G, "canaccessvalue")
+    local canaccess = rawget(_G, "canaccessvalue") --[[@as function?]]
     if (type(canaccess) == "function") then
         local okAccess, canAcc = pcall(canaccess, v)
         if (not okAccess or canAcc == false) then return true end
@@ -133,7 +139,7 @@ local function RequestLoadItemDataByID(itemID)
     if (type(itemID) ~= "number" or isSecretValue(itemID)) then
         return
     end
-    local sharedWarm = rawget(_G, "TacoTip_RequestItemDataThrottled")
+    local sharedWarm = rawget(_G, "TacoTip_RequestItemDataThrottled") --[[@as function?]]
     if (type(sharedWarm) == "function") then
         sharedWarm(itemID)
         return
@@ -141,10 +147,10 @@ local function RequestLoadItemDataByID(itemID)
     if (not rawRequestLoadItemDataByID) then
         return
     end
-    local TT_GS = rawget(_G, "TT_GS")
+    local TT_GS = rawget(_G, "TT_GS") --[[@as TacoTipGearScore?]]
     if (TT_GS) then
         TT_GS._itemRequestTime = TT_GS._itemRequestTime or {}
-        local last = TT_GS._itemRequestTime[itemID]
+        local last = (TT_GS._itemRequestTime --[[@as table<integer, number>]])[itemID]
         local now = (type(GetTime) == "function") and GetTime() or 0
         if (last and now >= last and (now - last) < ITEM_REQUEST_COOLDOWN) then
             return
@@ -165,6 +171,7 @@ local floor = math.floor
 
 ---@class TacoTipGearScore
 ---@field _itemRequestTime table<number, number>
+---@field _itemRequestCount integer?
 ---@field BRACKET_SIZE number
 ---@field MAX_SCORE number
 ---@field GetQuality fun(self: TacoTipGearScore, ItemScore: number?): number, number, number, string?
@@ -270,6 +277,8 @@ local GS_Quality = {
 -- shape -- instead of letting a refusal throw into the item-tooltip post-call.
 -- Callers read the 18 documented returns by position (slot 9 is itemEquipLoc),
 -- so the captures stay positional; a table would drop trailing nils.
+---@param itemLink string?
+---@return string?, string?, integer?, integer?, integer?, (string|integer)?, (string|integer)?, integer?, string?, (integer|string)?, integer?, integer?, integer?, integer?, integer?, integer?, boolean?, string?
 local function GetItemInfo(itemLink)
     if (type(itemLink) == "nil" or isSecretValue(itemLink) or not itemLink) then return nil end
     local fn = (_G.C_Item and _G.C_Item.GetItemInfo) or _G.GetItemInfo
@@ -291,6 +300,9 @@ end
 -- comparison that cannot be verified reads as false -- this only skips the
 -- UnitIsUnit shortcut, and the GUID equality check inside GetScore stays
 -- authoritative.
+---@param unit1 string?
+---@param unit2 string?
+---@return boolean
 local function safeUnitIsUnit(unit1, unit2)
     if (type(unit1) == "nil" or type(unit2) == "nil" or type(UnitIsUnit) ~= "function") then
         return false
@@ -298,8 +310,8 @@ local function safeUnitIsUnit(unit1, unit2)
     if (isSecretValue(unit1) or isSecretValue(unit2)) then
         return false
     end
-    local secretsApi = rawget(_G, "C_Secrets")
-    local canCompareUnitTokens = type(secretsApi) == "table" and secretsApi.CanCompareUnitTokens
+    local secretsApi = rawget(_G, "C_Secrets") --[[@as table?]]
+    local canCompareUnitTokens = (type(secretsApi) == "table" and secretsApi.CanCompareUnitTokens) --[[@as function?]]
     if (type(canCompareUnitTokens) == "function") then
         local compareOk, permitted = pcall(canCompareUnitTokens, unit1, unit2)
         if (not compareOk or isSecretValue(permitted) or permitted == false) then
@@ -313,7 +325,7 @@ local function safeUnitIsUnit(unit1, unit2)
     return isUnit == true
 end
 
----@param arg any
+---@param arg TacoTipValue?
 ---@return string?
 local function getPlayerGUID(arg)
     -- type()-based, not `arg and ...`: a truthiness test is itself a boolean
@@ -557,6 +569,7 @@ local function queueItemLoad(cb_table, item, itemID, useCallback)
         -- the first completion does not orphan a duplicate callback closure.
         local alreadyPending = false
         for _, pendingID in ipairs(cb_table.items) do
+            ---@cast pendingID integer
             if (pendingID == itemID) then
                 alreadyPending = true
                 break
@@ -640,6 +653,7 @@ function TT_GS:GetScore(unitorguid, useCallback)
             end
             if (okC and isC == true) then
                 if (type(mainHandItem.GetItemLink) == "function") then
+                    ---@type boolean, string?
                     local okL, link = pcall(mainHandItem.GetItemLink, mainHandItem)
                     if (okL) then mainHandLink = link end
                 end
@@ -658,6 +672,7 @@ function TT_GS:GetScore(unitorguid, useCallback)
             end
             if (okC and isC == true) then
                 if (type(offHandItem.GetItemLink) == "function") then
+                    ---@type boolean, string?
                     local okL, link = pcall(offHandItem.GetItemLink, offHandItem)
                     if (okL) then offHandLink = link end
                 end
@@ -702,7 +717,7 @@ function TT_GS:GetScore(unitorguid, useCallback)
                 local item = CI:GetInventoryItemMixin(guid, i)
                 if (item and not isSecretValue(item)) then
                     if (item.IsItemDataCached and item:IsItemDataCached()) then
-                        local link = item.GetItemLink and item:GetItemLink()
+                        local link = (item.GetItemLink and item:GetItemLink()) --[[@as string?]]
                         if (link and not isSecretValue(link)) then
                             local TempScore, ItemLevel = TT_GS:GetItemScore(link)
                             if (PlayerEnglishClass == "HUNTER") then
@@ -721,7 +736,7 @@ function TT_GS:GetScore(unitorguid, useCallback)
                         end
                     else
                         IsReady = false
-                        local itemID = item.GetItemID and item:GetItemID()
+                        local itemID = (item.GetItemID and item:GetItemID()) --[[@as integer?]]
                         queueItemLoad(cb_table, item, itemID, useCallback)
                     end
                 end

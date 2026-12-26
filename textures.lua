@@ -1,7 +1,7 @@
-local addOnName = ...
-local TT = _G[addOnName]
+local addOnName = ... ---@type string
+local TT = _G[addOnName] --[[@as TacoTipNamespace]]
 if (not TT) then
-    TT = {}
+    TT = { ev = {} } --[[@as TacoTipNamespace]]
     rawset(_G, addOnName, TT)
 end
 
@@ -544,9 +544,8 @@ local SCRIPT_FONTS = {
 ---@return table[]
 local function ttFilterFontList(list, displayLocale)
     if (type(list) ~= "table") then return list end
-    ---@type string
-    local locale = (type(displayLocale) == "string" and displayLocale)
-        or ((type(GetLocale) == "function") and GetLocale() or "enUS")
+    local locale = ((type(displayLocale) == "string" and displayLocale)
+        or ((type(GetLocale) == "function") and GetLocale() or "enUS")) --[[@as string]]
     local isCJK = (locale == "zhCN" or locale == "zhTW")
     local scriptFonts = SCRIPT_FONTS[locale]
     local out = {}
@@ -649,14 +648,16 @@ end
 --   U+2E80-U+2FDF / U+3000-U+9FFF / U+F900-U+FFEF / U+20000+  CJK, kana, compat, fullwidth
 -- ASCII short-circuits first: almost every line is plain Latin and must not
 -- pay pattern scans for it.
+---@param v TacoTipValue?
 ---@secret-guard v is-secret
+---@return boolean
 local function isSecretValue(v)
     if (type(v) == "nil") then return false end
     if (type(issecretvalue) == "function") then
         local okSecret, isSec = pcall(issecretvalue, v)
         if (not okSecret or isSec == true) then return true end
     end
-    local canaccess = rawget(_G, "canaccessvalue")
+    local canaccess = rawget(_G, "canaccessvalue") --[[@as function?]]
     if (type(canaccess) == "function") then
         local okAccess, canAcc = pcall(canaccess, v)
         if (not okAccess or canAcc == false) then return true end
@@ -666,7 +667,7 @@ end
 
 local normalizedFacePaths = {}
 
----@param text any
+---@param text TacoTipValue?
 ---@return integer
 local function detectScripts(text)
     if (isSecretValue(text) or type(text) ~= "string" or text == "") then return 0 end
@@ -735,7 +736,7 @@ function TT.PickScriptFont(basePath, mask)
 end
 
 ---@param basePath string?
----@param text any
+---@param text TacoTipValue?
 ---@return string?
 function TT.GetScriptFontPath(basePath, text)
     if (isSecretValue(text)) then

@@ -9,3 +9,5 @@
 - Keep `AGENTS.md` a thin index that points at `MEMORY.md`; never duplicate the full project memory into it — it is an index, not a second copy. Confidence: 0.7
 - Focus testing on WoW Forever, but must not break other clients (Classic Era, TBC Anniversary, Titanforge, Retail): never add Classic Era-specific verification/checklist items, but every change must remain compatible with and not regress all five clients. Confidence: 0.95
 - Wants a plan presented for approval before implementation work begins, rather than jumping straight into coding. Confidence: 0.75
+- Keep README.md user-facing and complete for end users (all useful user info), while keeping CHANGELOG.md developer-focused; do not mix the two audiences. Confidence: 0.85
+- Verify touched APIs/contracts against the wow-ui-source directory before committing; only if verification passes, write a professional commit, push, and return the PR link. Confidence: 0.8

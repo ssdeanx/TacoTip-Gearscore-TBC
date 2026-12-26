@@ -1,19 +1,20 @@
-# p AGENTS.md
+# spap AGENTS.md
 
 start here. the detail lives in the linked files — read them before your first
 edit. this file is an index, not a second copy.
 
 ## what this repo is
 
-two addons, one repo: **TacoTip** (root, v1.3.5) and **TacoTip Extras**
-(`TacoTip_Extras/`, v1.5.5), for five client families (era 11509, tbc
+two addons, one repo: **TacoTip** (root, v1.3.6) and **TacoTip Extras**
+(`TacoTip_Extras/`, v1.5.6), for five client families (era 11509, tbc
 20506, titanforge 38002, forever 16001 / 16002 (1.60.2 PTR), retail
 120105 / 120107).
 both READMEs carry a pending in-game verification status on WoW Forever
-(`16001` / `16002` 1.60.2 PTR); the 2026-12-25 `v1.3.5` / `v1.5.5` tree builds
-on `v1.3.4` / `v1.5.4` with an expanded `wowlua_ls` static-typing pass
-(`76.7% -> 90.1%`, `38 -> 55` classes, `5,507 -> 2,834` hidden hints) and
-surfaced nil/secret/index fixes recorded in `CHANGELOG.md`. the root doubles
+(`16001` / `16002` 1.60.2 PTR); the 2026-12-26 `v1.3.6` / `v1.5.6` tree builds
+on `v1.3.5` / `v1.5.5` with the `TacoTipPowerBar` event payload fix (`f6776ba`),
+an expanded `wowlua_ls` static-typing pass (`90.1% -> 98.1%`, `55 -> 69` classes,
+`2,834 -> 1,236` hidden hints, `88 -> 0` `incomplete-signature-doc`, `0` runtime `lua-language-server` warnings in first-party shipped files), and
+surfaced nil/type/bounds fixes recorded in `CHANGELOG.md`. the root doubles
 as the workshop — `desks/`, `bench/`, `Tools/`, `docs/`, `Tests/` are not
 shipped; `OLD/` was removed in 45ea3ca.
 
@@ -333,10 +334,9 @@ the pre-existing compiler-budget pin inside
 `Tests/harness/contract_pins_test.lua`, which runs as part of the lua5.1
 harness and must not be copied into ad-hoc commands or summaries. the gate is
 `wowlua_ls check .`:
-**0 errors, and 25 baseline `unused-function` warnings (0 in main TacoTip root
-`*.lua`; 19 public LibStub APIs/aliases in `LibForeverInspector.lua` and 6
-in `TacoTip_Extras` runtime files, recorded in `README.md`'s `linter:`
-line)**. the command exits 1 whenever any diagnostic exists, so
+**0 errors, 0 non-`unused-function` warnings, and 28 `unused-function` warnings
+(98.1% type coverage, 69 classes, 2,303/2,854 annotated functions, 1,236 hidden hints;
+recorded in `README.md`'s `linter:` line)**. the command exits 1 whenever any diagnostic exists, so
 "green" means 0 errors plus the baseline held — not exit 0. update that
 baseline line when the count legitimately moves; never silence a diagnostic to
 move it.

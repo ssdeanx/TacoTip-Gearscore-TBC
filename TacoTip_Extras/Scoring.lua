@@ -102,7 +102,7 @@ local OFF_HAND_SLOT = 17
 local SOCKET_POSITIONS = 3
 Scoring.SOCKET_POSITIONS = SOCKET_POSITIONS
 
----@param value any
+---@param value TacoTipExtrasValue?
 ---@return boolean
 local function isFiniteNumber(value)
     return type(value) == "number"
@@ -111,22 +111,22 @@ local function isFiniteNumber(value)
         and value ~= -math.huge
 end
 
----@param value any
+---@param value TacoTipExtrasValue?
 ---@return boolean
 local function isInteger(value)
-    return isFiniteNumber(value) and value % 1 == 0
+    return isFiniteNumber(value) and (value --[[@as number]]) % 1 == 0
 end
 
----@param value any
+---@param value TacoTipExtrasValue?
 ---@return boolean
 local function isNonnegativeInteger(value)
-    return isInteger(value) and value >= 0
+    return isInteger(value) and (value --[[@as number]]) >= 0
 end
 
----@param value any
+---@param value TacoTipExtrasValue?
 ---@return boolean
 local function isPositiveInteger(value)
-    return isInteger(value) and value > 0
+    return isInteger(value) and (value --[[@as number]]) > 0
 end
 
 ---@return boolean
@@ -138,9 +138,9 @@ local function isRetailClient()
             return val
         end
     end
-    local libStub = rawget(_G, "LibStub")
+    local libStub = rawget(_G, "LibStub") --[[@as function|table?]]
     if libStub then
-        local okLib, ci = pcall(libStub, "LibForeverInspector", true)
+        local okLib, ci = pcall(libStub --[[@as function]], "LibForeverInspector", true)
         if okLib and type(ci) == "table" and type(ci.IsRetail) == "function" then
             local okAns, res = pcall(ci.IsRetail, ci)
             if okAns and type(res) == "boolean" then
@@ -170,9 +170,9 @@ local function isForeverClient()
             return val
         end
     end
-    local libStub = rawget(_G, "LibStub")
+    local libStub = rawget(_G, "LibStub") --[[@as function|table?]]
     if libStub then
-        local okLib, ci = pcall(libStub, "LibForeverInspector", true)
+        local okLib, ci = pcall(libStub --[[@as function]], "LibForeverInspector", true)
         if okLib and type(ci) == "table" and type(ci.IsForever) == "function" then
             local okAns, res = pcall(ci.IsForever, ci)
             if okAns and res == true then
@@ -237,8 +237,8 @@ end
 
 ---@param cell table?
 ---@param label string
----@param validator (fun(v: any): boolean)?
----@return any, table?
+---@param validator (fun(v: TacoTipExtrasValue?): boolean)?
+---@return TacoTipExtrasValue?, table?
 local function readCell(cell, label, validator)
     if type(cell) ~= "table" then
         return nil, makeBlocker("unknown", label .. "-missing")
@@ -258,7 +258,7 @@ local function readCell(cell, label, validator)
     return cell.value, nil
 end
 
----@param value any
+---@param value TacoTipExtrasValue?
 ---@return table
 local function completeMetric(value)
     return { status = "complete", value = value }
@@ -270,7 +270,7 @@ local function blockedMetric(blocker)
     return { status = blocker.status, value = nil, reason = blocker.reason }
 end
 
----@param value any
+---@param value TacoTipExtrasValue?
 ---@param blocker table?
 ---@return table
 local function metricFrom(value, blocker)
@@ -416,7 +416,7 @@ function Scoring.ParseEquippedLink(nativeLink, expectedItemID)
     }
 end
 
----@param values any
+---@param values TacoTipExtrasValue?
 ---@return boolean
 local function validateThreeIDs(values)
     if type(values) ~= "table" then
@@ -428,6 +428,7 @@ local function validateThreeIDs(values)
         end
     end
     for key in pairs(values) do
+        ---@cast key integer
         if not isInteger(key) or key < 1 or key > 3 then
             return false
         end
@@ -435,22 +436,26 @@ local function validateThreeIDs(values)
     return true
 end
 
----@param value any
+---@param value TacoTipExtrasValue?
 ---@return boolean
 local function validateSockets(value)
-    if type(value) ~= "table"
-        or not isNonnegativeInteger(value.capacity)
+    if type(value) ~= "table" then
+        return false
+    end
+    ---@cast value table
+    if not isNonnegativeInteger(value.capacity)
         or type(value.gemIDs) ~= "table" then
         return false
     end
 
-    for index = 1, value.capacity do
+    for index = 1, (value.capacity --[[@as integer]]) do
         if not isNonnegativeInteger(value.gemIDs[index]) then
             return false
         end
     end
     for key in pairs(value.gemIDs) do
-        if not isInteger(key) or key < 1 or key > value.capacity then
+        ---@cast key integer
+        if not isInteger(key) or key < 1 or key > (value.capacity --[[@as integer]]) then
             return false
         end
     end
@@ -461,15 +466,18 @@ end
 ---@return TacoTipExtrasParsedItem?, table?
 local function readLink(item)
     local itemID, itemIDBlocker = readCell(item.itemID, "item-id", isPositiveInteger)
-    local nativeLink, linkBlocker = readCell(item.nativeLink, "native-link", function(value)
-        return type(value) == "string"
-    end)
+    local nativeLink, linkBlocker = readCell(item.nativeLink, "native-link",
+        ---@param value TacoTipExtrasValue?
+        ---@return boolean
+        function(value)
+            return type(value) == "string"
+        end)
     local blocker = mergeBlocker(itemIDBlocker, linkBlocker)
     if blocker then
         return nil, blocker
     end
 
-    local parsed, reason = Scoring.ParseEquippedLink(nativeLink, itemID)
+    local parsed, reason = Scoring.ParseEquippedLink(nativeLink --[[@as string?]], itemID --[[@as integer?]])
     if not parsed then
         return nil, makeBlocker("contradictory", reason)
     end
@@ -493,7 +501,7 @@ local function readPermanentEnchant(item, parsed, linkBlocker)
     if permanentEnchantID ~= parsed.permanentEnchantID then
         return nil, makeBlocker("contradictory", "permanent-enchant-mismatch")
     end
-    return permanentEnchantID, nil
+    return permanentEnchantID --[[@as integer?]], nil
 end
 
 ---@param item table
@@ -506,12 +514,13 @@ local function readScoreGems(item, parsed, linkBlocker)
     if blocker or not gemIDs or not parsed then
         return nil, blocker or makeBlocker("unknown", "score-gems-missing")
     end
+    local gemList = gemIDs --[[@as integer[] ]]
     for index = 1, 3 do
-        if gemIDs[index] ~= parsed.gemIDs[index] then
+        if gemList[index] ~= parsed.gemIDs[index] then
             return nil, makeBlocker("contradictory", "score-gem-mismatch-" .. index)
         end
     end
-    return gemIDs, nil
+    return gemList, nil
 end
 
 -- The one place this add-on obtains a GearScore.
@@ -554,7 +563,7 @@ local function baseScoreFromTacoTip(nativeLink, info, isHunter)
             if not ok then
                 return nil, "taco-tip-score-failed"
             end
-            score = value
+            score = value --[[@as integer?]]
         elseif type(gearScore.GetItemScore) == "function" then
             local ok, value = pcall(
                 gearScore.GetItemScore,
@@ -564,7 +573,7 @@ local function baseScoreFromTacoTip(nativeLink, info, isHunter)
             if not ok then
                 return nil, "taco-tip-score-failed"
             end
-            score = value
+            score = value --[[@as integer?]]
         else
             return nil, "taco-tip-score-unavailable"
         end
@@ -573,13 +582,13 @@ local function baseScoreFromTacoTip(nativeLink, info, isHunter)
         if not ok then
             return nil, "taco-tip-score-failed"
         end
-        score = value
+        score = value --[[@as integer?]]
     elseif type(gearScore.GetItemScore) == "function" then
         local ok, value = pcall(gearScore.GetItemScore, gearScore, nativeLink)
         if not ok then
             return nil, "taco-tip-score-failed"
         end
-        score = value
+        score = value --[[@as integer?]]
     else
         return nil, "taco-tip-score-unavailable"
     end
@@ -591,7 +600,7 @@ local function baseScoreFromTacoTip(nativeLink, info, isHunter)
     if not isNonnegativeInteger(score) then
         return nil, "taco-tip-score-invalid"
     end
-    return score, nil
+    return score --[[@as integer]], nil
 end
 
 ---@param item table
@@ -611,7 +620,7 @@ local function calculateBaseItem(item, classToken, classBlocker, equipLoc, equip
     local nativeLink, linkBlocker = readCell(
         item.nativeLink,
         "native-link",
-        ---@param value any
+        ---@param value TacoTipExtrasValue?
         ---@return boolean
         function(value) return type(value) == "string" end
     )
@@ -627,7 +636,7 @@ local function calculateBaseItem(item, classToken, classBlocker, equipLoc, equip
     end
 
     local score, scoreReason = baseScoreFromTacoTip(
-        nativeLink,
+        nativeLink --[[@as string]],
         item.itemInfoValue,
         classToken == "HUNTER"
     )
@@ -659,7 +668,7 @@ local function calculateCurrentItem(baseItem, permanentEnchantID, permanentBlock
         return nil, blocker or makeBlocker("unknown", "link-missing")
     end
 
-    local value = baseItem.value
+    local value = baseItem.value --[[@as number]]
     if baseItem.slotPolicy.currentEnchant and permanentEnchantID > 0 then
         value = math.floor(value * ENCHANT_MULTIPLIER)
     end
@@ -692,13 +701,14 @@ local function readPotentialEnchantEligibility(item, equipLoc, equipLocBlocker)
         return true, nil
     end
 
-    return readCell(
+    local eligible, eligBlocker = readCell(
         item.scopeCapablePhysicalRanged,
         "scope-capable-physical-ranged",
-        ---@param value any
+        ---@param value TacoTipExtrasValue?
         ---@return boolean
         function(value) return type(value) == "boolean" end
     )
+    return eligible --[[@as boolean?]], eligBlocker
 end
 
 ---@param item table
@@ -713,7 +723,8 @@ local function readSocketEvidence(item, parsed)
         }, nil
     end
 
-    local sockets, socketBlocker = readCell(item.sockets, "sockets", validateSockets)
+    local socketsRaw, socketBlocker = readCell(item.sockets, "sockets", validateSockets)
+    local sockets = socketsRaw --[[@as { capacity: integer, gemIDs: integer[] }?]]
     if socketBlocker or not sockets then
         return nil, socketBlocker or makeBlocker("unknown", "sockets-missing")
     end
@@ -781,9 +792,13 @@ end
 ---@param classBlocker table?
 ---@return table
 local function evaluateOccupiedItem(item, classToken, classBlocker)
-    local equipLoc, equipLocBlocker = readCell(item.equipLoc, "equip-location", function(value)
-        return type(value) == "string" and value ~= ""
-    end)
+    local equipLocRaw, equipLocBlocker = readCell(item.equipLoc, "equip-location",
+        ---@param value TacoTipExtrasValue?
+        ---@return boolean
+        function(value)
+            return type(value) == "string" and value ~= ""
+        end)
+    local equipLoc = equipLocRaw --[[@as string?]]
     local baseItem = calculateBaseItem(item, classToken, classBlocker, equipLoc, equipLocBlocker)
 
     local parsed, linkBlocker = readLink(item)
@@ -951,10 +966,11 @@ local function enhancementPolicy(revision, policy)
     if type(revision) ~= "table" or not revision then
         return nil, makeBlocker("unknown", "revision-missing")
     end
-    local level, levelBlocker = readCell(revision.level, "player-level", isNonnegativeInteger)
+    local levelRaw, levelBlocker = readCell(revision.level, "player-level", isNonnegativeInteger)
     if levelBlocker then
         return nil, levelBlocker
     end
+    local level = levelRaw --[[@as integer]]
 
     if isForeverClient() then
         return level < 60, nil
@@ -963,14 +979,17 @@ local function enhancementPolicy(revision, policy)
     return level ~= 70, nil
 end
 
+---@param metric table
+---@param blocker table?
+---@return table
 local function blockMetricWith(metric, blocker)
     if not blocker then
         return metric
     end
     if blocker.status ~= "suppressed" and metric.status ~= "complete" then
-        blocker = mergeBlocker(blocker, metric)
+        blocker = mergeBlocker(blocker, metric) or blocker
     end
-    return blockedMetric(blocker)
+    return blockedMetric(blocker --[[@as table]])
 end
 
 ---@param result table
@@ -978,13 +997,13 @@ end
 ---@param policyBlocker table?
 local function gateItemEnhancementMetrics(result, socketBlocker, policyBlocker)
     for _, slotID in ipairs(REQUIRED_SLOTS) do
-        local itemResult = result.items[slotID]
+        local itemResult = result.items[slotID] --[[@as table?]]
         if itemResult and itemResult.state == "occupied" then
             for _, field in ipairs(SOCKET_DERIVED_ITEM_FIELDS) do
-                itemResult[field] = blockMetricWith(itemResult[field], socketBlocker)
+                itemResult[field] = blockMetricWith(itemResult[field] --[[@as table]], socketBlocker)
             end
             for _, field in ipairs(LEVEL_GATED_ITEM_FIELDS) do
-                itemResult[field] = blockMetricWith(itemResult[field], policyBlocker)
+                itemResult[field] = blockMetricWith(itemResult[field] --[[@as table]], policyBlocker)
             end
         end
     end
@@ -1024,16 +1043,21 @@ function Scoring.Evaluate(revision, policy)
         return result
     end
 
-    local classToken, classBlocker = readCell(revision.classToken, "class-token", function(value)
-        return type(value) == "string" and value ~= ""
-    end)
-    local socketCapability, socketCapabilityBlocker = readCell(
+    local classTokenRaw, classBlocker = readCell(revision.classToken, "class-token",
+        ---@param value TacoTipExtrasValue?
+        ---@return boolean
+        function(value)
+            return type(value) == "string" and value ~= ""
+        end)
+    local classToken = classTokenRaw --[[@as string?]]
+    local socketCapabilityRaw, socketCapabilityBlocker = readCell(
         revision.socketCapability,
         "socket-capability",
-        ---@param value any
+        ---@param value TacoTipExtrasValue?
         ---@return boolean
         function(value) return type(value) == "boolean" end
     )
+    local socketCapability = socketCapabilityRaw --[[@as boolean?]]
     if clientHasSockets() then
         if not socketCapabilityBlocker and not socketCapability then
             socketCapabilityBlocker = makeBlocker("unavailable", "socket-capability")
@@ -1055,16 +1079,20 @@ function Scoring.Evaluate(revision, policy)
     local totalOpportunities = 0
     local averageTotal = 0
 
-    local mainHand = revision.slots[MAIN_HAND_SLOT]
-    local offHand = revision.slots[OFF_HAND_SLOT]
+    local mainHand = revision.slots[MAIN_HAND_SLOT] --[[@as table?]]
+    local offHand = revision.slots[OFF_HAND_SLOT] --[[@as table?]]
     local bothHandsOccupied = type(mainHand) == "table" and mainHand.state == "occupied"
         and type(offHand) == "table" and offHand.state == "occupied"
     local mhTitanGripScale = 1
     local ohTitanGripScale = 1
     if bothHandsOccupied then
+        ---@cast mainHand table
+        ---@cast offHand table
         local mhLoc, mhLocBlocker = readCell(
             mainHand.equipLoc,
             "main-hand-equip-location",
+            ---@param value TacoTipExtrasValue?
+            ---@return boolean
             function(value) return type(value) == "string" and value ~= "" end
         )
         if not mhLocBlocker and mhLoc == "INVTYPE_2HWEAPON" then
@@ -1073,6 +1101,8 @@ function Scoring.Evaluate(revision, policy)
         local ohLoc, ohLocBlocker = readCell(
             offHand.equipLoc,
             "off-hand-equip-location",
+            ---@param value TacoTipExtrasValue?
+            ---@return boolean
             function(value) return type(value) == "string" and value ~= "" end
         )
         if not ohLocBlocker and ohLoc == "INVTYPE_2HWEAPON" then
@@ -1081,7 +1111,7 @@ function Scoring.Evaluate(revision, policy)
     end
 
     for _, slotID in ipairs(REQUIRED_SLOTS) do
-        local slot = revision.slots[slotID]
+        local slot = revision.slots[slotID] --[[@as table?]]
         local slotBlocker = occupancyBlocker(slot)
         if slotBlocker then
             baseBlocker = mergeBlocker(baseBlocker, slotBlocker)
@@ -1093,6 +1123,7 @@ function Scoring.Evaluate(revision, policy)
         elseif slot and slot.state == "confirmed-empty" then
             result.items[slotID] = { state = "confirmed-empty" }
         else
+            ---@cast slot table
             local itemResult = evaluateOccupiedItem(slot, classToken, classBlocker)
             itemResult.state = "occupied"
             result.items[slotID] = itemResult
@@ -1123,7 +1154,7 @@ function Scoring.Evaluate(revision, policy)
             end
 
             if itemResult.completion.status == "complete" then
-                local itemCompletionValue = itemResult.completion.value
+                local itemCompletionValue = itemResult.completion.value --[[@as { filled?: integer, opportunities?: integer }?]]
                 if type(itemCompletionValue) == "table" then
                     filledOpportunities = filledOpportunities + (itemCompletionValue.filled or 0)
                     totalOpportunities = totalOpportunities + (itemCompletionValue.opportunities or 0)
@@ -1132,15 +1163,17 @@ function Scoring.Evaluate(revision, policy)
                 completionBlocker = mergeBlocker(completionBlocker, itemResult.completion)
             end
 
-            local effectiveItemLevel, averageItemBlocker = readCell(
+            local effectiveItemLevelRaw, averageItemBlocker = readCell(
                 slot and slot.effectiveItemLevel,
                 "effective-item-level",
-                function(value) return isFiniteNumber(value) and value >= 0 end
+                ---@param value TacoTipExtrasValue?
+                ---@return boolean
+                function(value) return isFiniteNumber(value) and (value --[[@as number]]) >= 0 end
             )
             if averageItemBlocker then
                 averageBlocker = mergeBlocker(averageBlocker, averageItemBlocker)
             else
-                averageTotal = averageTotal + effectiveItemLevel
+                averageTotal = averageTotal + (effectiveItemLevelRaw --[[@as number]])
             end
 
             if slotID == MAIN_HAND_SLOT and itemResult.equipLocBlocker then
@@ -1153,19 +1186,23 @@ function Scoring.Evaluate(revision, policy)
         local mainEquipLoc, mainEquipBlocker = readCell(
             mainHand.equipLoc,
             "main-hand-equip-location",
+            ---@param value TacoTipExtrasValue?
+            ---@return boolean
             function(value) return type(value) == "string" and value ~= "" end
         )
         averageBlocker = mergeBlocker(averageBlocker, mainEquipBlocker)
         if not mainEquipBlocker and mainEquipLoc == "INVTYPE_2HWEAPON" then
             if type(offHand) == "table" and offHand.state == "confirmed-empty" then
-                local mainEffectiveLevel, mainLevelBlocker = readCell(
+                local mainEffectiveLevelRaw, mainLevelBlocker = readCell(
                     mainHand.effectiveItemLevel,
                     "main-hand-effective-item-level",
+                    ---@param value unknown
+                    ---@return boolean
                     function(value) return isFiniteNumber(value) and value >= 0 end
                 )
                 averageBlocker = mergeBlocker(averageBlocker, mainLevelBlocker)
                 if not mainLevelBlocker then
-                    averageTotal = averageTotal + mainEffectiveLevel
+                    averageTotal = averageTotal + (mainEffectiveLevelRaw --[[@as number]])
                 end
             end
         end
@@ -1340,7 +1377,8 @@ function Scoring.RankColor(rank, total)
     if fraction == nil then
         return nil
     end
-    return Scoring.QualityColor(fraction)
+    local r, g, b = Scoring.QualityColor(fraction)
+    return r, g, b
 end
 
 return Scoring

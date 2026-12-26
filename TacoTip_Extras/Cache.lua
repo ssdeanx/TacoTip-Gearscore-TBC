@@ -13,7 +13,9 @@ local MAX_ENTRIES = 128
 -- At 10s the tooltip rows expired and vanished seconds after appearing.
 local FRESHNESS_SECONDS = 300
 local EMPTY_PENDING = {}
+---@type table<string, TacoTipExtrasCacheEntry>
 local entries = {}
+---@type table<function, "readonly"|"clone"|"snapshot"|boolean>
 local listeners = {}
 local accessSequence = 0
 local revisionSequence = 0
@@ -22,6 +24,8 @@ local entryCount = 0
 Cache.MAX_ENTRIES = MAX_ENTRIES
 Cache.FRESHNESS_SECONDS = FRESHNESS_SECONDS
 
+---@param value TacoTipExtrasValue?
+---@return boolean
 local function isPositiveInteger(value)
     return type(value) == "number"
         and value == value
@@ -30,6 +34,8 @@ local function isPositiveInteger(value)
         and value ~= math.huge
 end
 
+---@param guid TacoTipExtrasValue?
+---@return boolean
 local function validGUID(guid)
     -- Secret test BEFORE the empty-string comparison, and before this value can
     -- become a table key. `==`/`~= ""` on a secret string is a comparison and
@@ -42,6 +48,7 @@ local function validGUID(guid)
     return type(guid) == "string" and guid ~= ""
 end
 
+---@return number
 local function clock()
     if type(GetTime) == "function" then
         -- GetTime is a plain engine global on all five client families and
@@ -54,6 +61,10 @@ local function clock()
     return 0
 end
 
+---@generic T
+---@param value T
+---@param seen table<table, table>?
+---@return T
 local function clone(value, seen)
     if type(value) ~= "table" then
         return value
@@ -67,11 +78,15 @@ local function clone(value, seen)
     local copy = {}
     seen[value] = copy
     for key, child in pairs(value) do
+        ---@cast key TacoTipExtrasValue
+        ---@cast child TacoTipExtrasValue
         copy[key] = clone(child, seen)
     end
     return copy
 end
 
+---@param pending table<integer, boolean|integer>?
+---@return integer[]
 local function sortedPending(pending)
     local itemIDs = {}
     for itemID in pairs(pending or {}) do
@@ -83,11 +98,14 @@ local function sortedPending(pending)
     return itemIDs
 end
 
+---@param entry TacoTipExtrasCacheEntry
 local function touch(entry)
     accessSequence = accessSequence + 1
     entry.accessOrder = accessSequence
 end
 
+---@param entry TacoTipExtrasCacheEntry?
+---@return table?
 local function makeSnapshot(entry)
     if type(entry) ~= "table" then
         return nil
@@ -111,6 +129,8 @@ local function makeSnapshot(entry)
     return snapshot
 end
 
+---@param entry TacoTipExtrasCacheEntry?
+---@return table?
 local function makeReadOnlyView(entry)
     if type(entry) ~= "table" then
         return nil
@@ -145,6 +165,8 @@ end
 local listenerErrors = 0
 local lastListenerError = nil
 
+---@param guid string
+---@param entry TacoTipExtrasCacheEntry
 local function notify(guid, entry)
     if next(listeners) == nil then
         return
@@ -188,14 +210,20 @@ local function notify(guid, entry)
     end
 end
 
+---@param guid string
+---@param entry TacoTipExtrasCacheEntry
 local function publishState(guid, entry)
     touch(entry)
     notify(guid, entry)
 end
 
+---@param pendingOnly boolean?
+---@return string?
 local function findOldestEvictionCandidate(pendingOnly)
-    local evictedGUID
-    local evictedOrder
+    ---@type string?
+    local evictedGUID = nil
+    ---@type integer?
+    local evictedOrder = nil
     for guid, entry in pairs(entries) do
         local eligible
         if pendingOnly then
@@ -206,17 +234,19 @@ local function findOldestEvictionCandidate(pendingOnly)
             eligible = entry.state ~= "pending"
         end
         if eligible then
+            local order = entry.accessOrder or 0
             if evictedOrder == nil
-                or entry.accessOrder < evictedOrder
-                or (entry.accessOrder == evictedOrder and guid < evictedGUID) then
+                or order < evictedOrder
+                or (order == evictedOrder and (not evictedGUID or guid < evictedGUID)) then
                 evictedGUID = guid
-                evictedOrder = entry.accessOrder
+                evictedOrder = order
             end
         end
     end
     return evictedGUID
 end
 
+---@return string?
 local function evictIfNeeded()
     if entryCount <= MAX_ENTRIES then
         return nil
@@ -246,12 +276,15 @@ local function evictIfNeeded()
     return evictedGUID
 end
 
+---@param guid string
+---@param entry TacoTipExtrasCacheEntry
+---@return boolean
 local function expireIfNeeded(guid, entry)
     if entry.state ~= "complete" then
         return false
     end
     local now = clock()
-    if now <= entry.expiresAt then
+    if not entry.expiresAt or now <= entry.expiresAt then
         return false
     end
 
@@ -264,8 +297,9 @@ local function expireIfNeeded(guid, entry)
 end
 
 ---@class TacoTipExtrasCacheEntry
----@field state "pending"|"complete"|"unavailable"|"stale"
----@field generation integer
+---@field state? "pending"|"complete"|"unavailable"|"stale"
+---@field generation? integer
+---@field accessOrder? integer
 ---@field revisionID integer?
 ---@field startedAt number?
 ---@field updatedAt number?
@@ -287,7 +321,7 @@ function Cache.Begin(guid, generation, reason)
 
     local at = clock()
     local entry = entries[guid]
-    if entry and generation <= entry.generation then
+    if entry and generation <= (entry.generation or 0) then
         return false
     end
     if not entry then
