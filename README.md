@@ -2,13 +2,13 @@
 
 <p style="text-align:center;">![tbc-ss1](https://media.forgecdn.net/attachments/2178/795/1-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-Almost 1M!-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.3.5-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-1M+!-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.3.6-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
 <p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01 | 16.0.02-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![wowlua_ls Clean](<https://img.shields.io/badge/Quality-0 Errors-success?style=flat-square&logo=checkmarx&logoColor=white>) ![Automated harness 82/82 (offline pins, not in-game verification)](<https://img.shields.io/badge/Verification-82/82 Automated Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
 ---
 
-<div><h2>🏆 Approaching 1,000,000 Downloads &amp; Community Celebration</h2><p>**A monumental thank you to nearly 1,000,000 World of Warcraft players and guild leaders worldwide!** *Your passionate feedback, bug reports, and community support have powered TacoTip from a Classic tooltip tweak into the definitive cross-engine tooltip suite.* **<a href="https://discord.gg/JuVJBwXqv" target="_blank" rel="nofollow">Join our official Discord community</a>** to share your ideas, get instant support, and shape the next generation of features!</p></div>
+<div><h2>🏆 1,000,000+ Downloads &amp; Community Celebration</h2><p>**A monumental thank you to over 1,000,000 World of Warcraft players and guild leaders worldwide!** *Your passionate feedback, bug reports, and community support have powered TacoTip from a Classic tooltip tweak into the definitive cross-engine tooltip suite.* **<a href="https://discord.gg/JuVJBwXqv" target="_blank" rel="nofollow">Join our official Discord community</a>** to share your ideas, get instant support, and shape the next generation of features!</p></div>
 
 ---
 
@@ -33,6 +33,25 @@
 | **<span style="color:#e74c3c">Retail / Live (Midnight)</span>** | <code>120105, 120107</code> | <span style="color:#2ecc71">**Active**</span> | Mainline Family (<code>C_SpecializationInfo</code>) |
 
 > **<span style="color:#e67e23">Interface tokens:</span>** both `TacoTip.toc` and `TacoTip_Extras.toc` declare all seven supported interfaces (`11509`, `20506`, `38002`, `16001`, `16002`, `120105`, `120107`). **<span style="color:#e67e23">Seamless 1:1 Migration:</span>** This universal release replaces all previous single-client TacoTip builds. Your configuration carries over automatically, and Classic Era / TBC GearScore numbers remain byte-identical.
+
+---
+
+## 📥 <span style="color:#e67e23">Getting Started</span>
+
+**Install (1 minute):**
+
+1. Download TacoTip from [CurseForge](https://www.curseforge.com/wow/addons/tacotip-gearscore).
+2. Extract it so the folder is `Interface/AddOns/TacoTip/` and contains `TacoTip.toc` (the add-on will not load if the folder name does not match the TOC).
+3. In-game, enable it on the character-select **AddOns** screen, then log in. TacoTip prints a short welcome line; open settings any time with `/tt` or **Esc → Options → AddOns → TacoTip**.
+
+**Your first 2 minutes:**
+
+* Hover any player within inspect range (~20–30 yards, client-dependent) — GearScore, average item level, talents, guild, and portrait appear on the tooltip.
+* Press **`/tt`** to open the dashboard: search-based settings, the **Raid Audit** (`/tt raid`), **Guild Roster** (`/tt guild`), diagnostics, and your **Progression** chronicle.
+* Move the tooltip with **`/tt custom`** (drag the mover, click **Save**) and undo it with **`/tt default`**.
+* Share your look with **`/tt profile`** — export a `!TT1!` string, preview someone else's before applying, import with one click, **Undo** if you change your mind.
+
+**Companion (optional):** [TacoTip Extras](https://www.curseforge.com/wow/addons/tacotip-extras) adds enhancement scoring (Potential GS / Delta / Completion), the realm leaderboard (`/ex ranks`), and peer-to-peer sync. Install it beside TacoTip in `Interface/AddOns/TacoTip_Extras/` — see its README for setup and its privacy section below.
 
 ---
 
@@ -70,13 +89,26 @@
 | <code>/tt custom</code> | Show the draggable green anchor button to set custom tooltip position |
 | <code>/tt minimap</code> or <code>/tt icon</code> | Toggle the **LibDBIcon minimap launcher button** |
 | <code>/tt default</code> | Reset tooltip placement back to stock game default |
+| <code>/tt anchor &lt;point&gt;</code> | Set custom-position anchor (`topleft` / `topright` / `bottomleft` / `bottomright` / `center`) |
+| <code>/tt changelog</code> | Show the in-game **What's New** release notes |
+| <code>/tt save</code> | Save the current mover position (same as clicking **Save** on the mover) |
 | <code>/tt help</code> | Display full in-game command reference |
 
 ---
 
+## <span style="color:#a8ff28">What's New in v1.3.6</span>
+
+⚡ **<span style="color:#a8ff28">Power-Bar Live Updates &amp; Cross-Client Stability Polish:</span>**
+
+* **Tooltip Power Bar Live Updates:** Fixed the tooltip power bar so live mana, rage, energy, and focus updates always track the unit you are hovering over.
+* **Smoother Tooltip, Profile &amp; Inspect Handling:** Hardened item-level text formatting, quality-colored borders, Profile Import preview/undo checks, Dashboard sync progress updates, and inspect timeout handling across all five supported WoW clients (Classic Era, TBC Anniversary, Titanforge, WoW Forever, and Retail).
+* **Companion Update:** Ships alongside **TacoTip Extras v1.5.6** with matching gear-cache, minimap button, and sync reliability improvements.
+
+### Included from v1.3.5
+
 ## <span style="color:#a8ff28">What's New in v1.3.5</span>
 
-_Current build status: offline verification gates passed (`lua5.1` harness 82/82, `wowlua_ls` 0 errors / 0 warnings in main TacoTip root `*.lua`, 90.1% workspace type coverage across 55 classes); in-game verification pending on WoW Forever 1.60.2 PTR._
+_Historical build status at its release (2026-12-25): offline verification gates passed (`lua5.1` harness 82/82, `wowlua_ls` 0 errors / 90.1% workspace type coverage across 55 classes); in-game verification on WoW Forever 1.60.2 PTR remained pending. Superseded by v1.3.6 above._
 
 ⚡ **<span style="color:#a8ff28">90.1% Static Type Coverage — What It Means for Players &amp; What Changed:</span>**
 
@@ -97,7 +129,7 @@ _Current build status: offline verification gates passed (`lua5.1` harness 82/82
 
 ## <span style="color:#a8ff28">What's New in v1.3.4</span>
 
-_Current build status: offline verification gates passed (`lua5.1` harness 82/82, `wowlua_ls` 0 errors / 0 warnings in main TacoTip root `*.lua`); in-game verification pending on WoW Forever 1.60.2 PTR._
+_Historical build status at its release (2026-12-24): offline verification gates passed (`lua5.1` harness 82/82, `wowlua_ls` 0 errors); in-game verification on WoW Forever 1.60.2 PTR remained pending. Superseded by v1.3.5 / v1.3.6 above._
 
 ⚡ **<span style="color:#a8ff28">Stability, Nil-Safety &amp; Diagnostics Polish:</span>**
 
@@ -107,15 +139,7 @@ _Current build status: offline verification gates passed (`lua5.1` harness 82/82
 
 ---
 
-* **Item tooltips too.** The post-call payload can itself be a secret table, and indexing one raises — so `issecretvalue` is the wrong test for it. Every `data.<field>` read (item hyperlink/guid, unit guid) is now gated on the documented `canaccesstable`, which answers exactly "may this function index this table?". A payload that cannot be read draws no row instead of erroring.
-* **Verify it yourself, solo, with no group and no instance** — the client can force the restrictions anywhere:
-
-    ```
-    /console addonEncounterRestrictionsForced 1
-    /console addonCombatRestrictionsForced 1
-    ```
-
-    Hover players in a city and watch for errors; set them back to `0` afterwards (they do not persist across a restart).
+* **WoW Forever / Retail restricted tooltips:** in combat, instances, battlegrounds, and other restricted content the client may withhold some unit/item data. TacoTip then draws the tooltip chrome without the missing row instead of raising a Lua error — and on a restricted map an enemy player may legitimately show without GearScore/talents/guild (the client withholds that identity there; see the FAQ). This is expected behaviour, not a bug.
 
 🌐 **<span style="color:#b4e634">Universal Engine Integrity:</span>** Complete zero-regression parity across Classic Era (`11509`), TBC Anniversary (`20506`), WotLK Titanforge (`38002`), WoW Forever (`16001`), and Retail (`120105`, `120107`).
 
@@ -133,6 +157,9 @@ Configure TacoTip quickly from your chat bar using `/tt`, `/tacotip`, `/tip`, or
 | **<span style="color:#59f0dc">/tt custom</span>** | Shows the draggable visual mover to place your tooltips anywhere on screen. |
 | **<span style="color:#59f0dc">/tt save</span>** | Saves the current position of the tooltip mover. |
 | **<span style="color:#59f0dc">/tt default</span>** | Disables custom positioning and restores Blizzard's default tooltip anchor. |
+| **<span style="color:#59f0dc">/tt anchor &lt;point&gt;</span>** | Sets the custom-position anchor (`topleft`, `topright`, `bottomleft`, `bottomright`, `center`). |
+| **<span style="color:#59f0dc">/tt changelog</span>** | Shows the in-game **What's New** release notes (`whatsnew` / `notes` also work). |
+| **<span style="color:#59f0dc">/tt lb</span>** | Toggles the TacoTip Extras realm leaderboard when Extras is installed (`rank` / `ranks` / `leaderboard` also work). |
 | **<span style="color:#59f0dc">/tt anchor &lt;point&gt;</span>** | Sets custom anchor point (<code>topleft</code>, <code>topright</code>, <code>bottomleft</code>, <code>bottomright</code>). |
 | **<span style="color:#59f0dc">/tt reset</span>** | Restores all configuration settings to their factory defaults. |
 | **<span style="color:#59f0dc">/tt diag</span>** | Prints the live diagnostic telemetry to chat: target range, inspect flags, queue depth, and addon health. |
@@ -163,6 +190,20 @@ Access settings at any time by pressing **Esc → Options → AddOns → TacoTip
 
 ---
 
+## ✅ <span style="color:#e67e23">Supported Clients &amp; Versions</span>
+
+| Client | Interface | Status |
+| :--- | :--- | :--- |
+| Classic Era / Season of Discovery | `11509` | Active |
+| The Burning Crusade Classic Anniversary | `20506` | Active |
+| WotLK Titanforge | `38002` | Active |
+| WoW Forever (Camelot) | `16001`, `16002` (1.60.2 PTR) | Active — in-game verification on the 1.60.2 PTR still pending |
+| Retail / Live | `120105`, `120107` | Active |
+
+One installation covers all five families. Your `TacoTipConfig` settings carry over automatically when you move between clients. TacoTip Extras requires TacoTip `>= 0.8.0` (see its README).
+
+---
+
 ## ❓ <span style="color:#e67e23">Frequently Asked Questions (FAQ)</span>
 
 **<span style="color:#59f0dc">Q: Why doesn't a player's GearScore show immediately when I hover them?</span>** **A:** World of Warcraft limits gear inspection to players within inspect range (approx. 20–30 yards depending on client version). When a player is in range, TacoTip queries their equipment and caches the result for 5 minutes. If a player is out of range, TacoTip smoothly falls back to showing their name, guild, and level without lagging your game.
@@ -172,6 +213,28 @@ Access settings at any time by pressing **Esc → Options → AddOns → TacoTip
 **<span style="color:#59f0dc">Q: Can I move where tooltips appear?</span>** **A:** Yes! Type `/tt custom` in chat. A green anchor button will appear on your screen. Drag it to your desired location and click **Save**. To reset back to default placement, type `/tt default`.
 
 **<span style="color:#59f0dc">Q: Something seems off with an inspection. How can I check what is happening?</span>** **A:** Target or hover the unit and type `/tt diag`. TacoTip prints real-time yardage, inspect capability flags (`CanInspect`, `CheckInteractDistance`), cache status, inspect queue depth, and any recent error history to chat. Add `ui` (`/tt diag ui`) to read the same telemetry in the dashboard's interactive Diagnostics tab.
+
+**<span style="color:#59f0dc">Q: Why does an enemy player in a battleground show no GearScore or talents?</span>** **A:** On restricted maps (PvP matches, encounters, combat restrictions) the client withholds unit identity for non-group players, so GearScore/talents/guild/class colour cannot be read there by any add-on. TacoTip still draws the tooltip chrome, level line, and portrait. Ally/raid members are unaffected.
+
+**<span style="color:#59f0dc">Q: My tooltip disappeared in combat. Is that a bug?</span>** **A:** By design when **Combat Suppression / hide in combat** is enabled (dashboard **General** / Root page): heavy inspection overlays hide while you are fighting, with an optional modifier-key override. Type `/tt` and check **Combat Hiding** if you want it off.
+
+**<span style="color:#59f0dc">Q: How do I reset everything without losing my progression?</span>** **A:** `/tt reset` restores factory settings but preserves your progression history, recent-inspect cache, language override, and last-seen changelog marker. Use `/tt default` if you only want standard tooltip placement back.
+
+**<span style="color:#59f0dc">Q: What does TacoTip Extras share, and can other players see my settings?</span>** **A:** Only leaderboard fields (guid, name, class, guild, level, GearScore/iLvl, timestamp) and — on request — equipped item IDs. No chat text, links, or settings leave your client, and realm is never sent. See Extras' **Sync Privacy** section.
+
+**<span style="color:#59f0dc">Q: Where are my settings saved, and can I share a profile?</span>** **A:** In the per-character `SavedVariables` file (`TacoTipConfig` for TacoTip, `TacoTipExtrasDB` for Extras). Yes — `/tt profile` exports a `!TT1!` string you can paste to a friend; preview first, import, and undo anytime.
+
+---
+
+## 🆘 <span style="color:#e67e23">Getting Help &amp; Reporting Bugs</span>
+
+1. **Reproduce first:** note the client family, the exact hover/target, and whether you were in a group, instance, or combat.
+2. **Run diagnostics:** `/tt diag` (chat) or `/tt diag ui` (dashboard **Diagnostics** tab). Pixel-perfect layout and secret-value handling differ by client, so the report's client-family and interface rows matter.
+3. **Export the report:** `/tt report` (or **Export** in the dashboard) copies a Markdown report with one click — paste it into Discord or GitHub.
+4. **Ask in Discord:** [https://discord.gg/JuVJBwXqv](https://discord.gg/JuVJBwXqv) — attach the `/tt report` output and a screenshot or short clip when the problem is visual.
+5. **Check the FAQ / Troubleshooting below** — out-of-range hovers, combat hiding, and friends-list fonts are covered there.
+
+Please never paste account credentials, authenticator codes, or full SavedVariables dumps in a public report. The `/tt report` output is designed to be safe to share.
 
 ---
 
@@ -191,6 +254,15 @@ It prints TacoTip's comprehensive live telemetry to the chat frame (use `/tt dia
 * **Load Status:** Verifies that all modules loaded cleanly without raising Lua errors.
 
 ***
+
+## 🔒 <span style="color:#e67e23">Privacy &amp; Your Data</span>
+
+* **Local only (TacoTip core):** settings and your personal progression live in the `TacoTipConfig` SavedVariables on your own machine. TacoTip core sends nothing over the network.
+* **Inspect data:** gear/talent reads use Blizzard's own inspect APIs in-game; recent-inspect snapshots (up to 128) are cached locally in `TacoTipConfig.recentCache` so a reload does not lose them.
+* **TacoTip Extras sync (optional companion):** if you install Extras, its peer-to-peer `ttgssync` channel shares leaderboard fields only (guid, name, class, guild, level, GearScore/iLvl, timestamps) and item IDs on request — never chat text, links, or settings. Extras stores its data in `TacoTipExtrasDB`. The protocol is open and lives in the shipped Lua files.
+* **Diagnostics:** `/tt report` is generated locally for you to copy; nothing is auto-uploaded.
+
+---
 
 ## 🌍 <span style="color:#e67e23">Localization</span>
 
@@ -230,7 +302,7 @@ Bundled third-party libraries under `Libs/` keep their **own** licenses and are 
 | <code>LibDataBroker-1.1</code> | Public Domain | Tekkub and contributors |
 | <code>LibDBIcon-1.0</code> | Public Domain | Rabbit, funkehdude and contributors |
 | <code>LibForeverInspector</code> | MIT | Derived from <code>LibClassicInspector</code> by kebabstorm; extended by AcidBomb |
- p
+
 The three bundled fonts under `Media/Fonts/` keep their **own** licenses, shipped beside each file: **Noto Sans** (SIL OFL 1.1), **NanumGothic** (SIL OFL 1.1) and **WenQuanYi Micro Hei** (Apache 2.0). They are used for player names and guild names in another script, never as a replacement for the client's own UI face.
 
 Full attribution and license notices are available in [THIRD\_PARTY\_NOTICES.md](THIRD_PARTY_NOTICES.md). GearScore calculation behavior derives from GearScoreLite (Mirrikat45 & others) and GearScoreTBCClassic; see [THIRD\_PARTY\_NOTICES.md](THIRD_PARTY_NOTICES.md) and [LICENSE](LICENSE).
@@ -239,6 +311,6 @@ Full attribution and license notices are available in [THIRD\_PARTY\_NOTICES.md]
 
 <!--
 release-metadata (verified by Tools/verify_release.sh --worktree)
-version: 1.3.5
-linter: wowlua_ls check . — 0 errors, 25 warnings (0 in main TacoTip root *.lua; 19 public LibStub APIs/aliases in LibForeverInspector.lua; 6 unused-function warnings in TacoTip_Extras runtime files), 90.1% type coverage (55 classes, 2,207/2,769 functions annotated)
+version: 1.3.6
+linter: wowlua_ls check . — 0 errors, 28 unused-function warnings (0 non-unused-function warnings), 98.1% type coverage (69 classes, 2,303/2,854 functions annotated, 1,236 hidden hints)
 -->

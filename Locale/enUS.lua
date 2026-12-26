@@ -321,7 +321,7 @@ local function pickDefaultLocale()
     -- LibForeverInspector is listed before every Locale file in the toc, so the
     -- client family is already resolved here. Guarded anyway so a locale file
     -- loaded standalone cannot error.
-    local ok, CI = pcall(LibStub, "LibForeverInspector", true)
+    local ok, CI = pcall(LibStub --[[@as function]], "LibForeverInspector", true)
     if (ok and CI and CI.IsWotlk and CI:IsWotlk()) then
         return "zhCN"
     end
@@ -334,7 +334,7 @@ end
 function _G.TacoTipApplyLocale()
     local locales = _G.TACOTIP_LOCALES or {}
 
-    local requested = TacoTipConfig and TacoTipConfig.locale_override
+    local requested = (TacoTipConfig and TacoTipConfig.locale_override) --[[@as string?]]
     if (type(requested) ~= "string" or requested == "") then
         requested = pickDefaultLocale()
     end
@@ -343,7 +343,7 @@ function _G.TacoTipApplyLocale()
         requested = "enUS"
     end
 
-    local pick = requested
+    local pick = requested --[[@as string]]
 
     local base = locales[pick] or locales["enUS"] or defaults
 
@@ -353,9 +353,12 @@ function _G.TacoTipApplyLocale()
         _G.TACOTIP_LOCALE = target
     end
     for key in pairs(target) do
+        ---@cast key string
         target[key] = nil
     end
     for key, value in pairs(base) do
+        ---@cast key string
+        ---@cast value string
         target[key] = value
     end
     for key, value in pairs(defaults) do

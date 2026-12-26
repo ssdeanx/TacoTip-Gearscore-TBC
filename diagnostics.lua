@@ -15,8 +15,8 @@
 
 --]]
 
-local addOnName = ...
-local TT = _G[addOnName]
+local addOnName = ... ---@type string
+local TT = _G[addOnName] --[[@as TacoTipNamespace]]
 if (type(TT) ~= "table") then
     return
 end
@@ -46,7 +46,9 @@ local safeUnitIsPlayer = TT.safeUnitIsPlayer
 -- function carrying ---@secret-guard, and does not narrow a dotted call or a
 -- plain `local f = TT.f` alias (workshop.md -> "---@secret-guard on a dotted
 -- function is not honoured at call sites").
+---@param v TacoTipValue?
 ---@secret-guard v is-secret
+---@return boolean
 local function isSecretValue(v)
     return TT.isSecretValue(v)
 end
@@ -79,7 +81,7 @@ local DIAG_ZERO_RENDER_WARN_SECONDS = 120
 -- is never parsed with this build's assumptions.
 local DIAG_FORMAT_VERSION = 4
 
----@param value any
+---@param value TacoTipValue?
 ---@return string
 local function diagValue(value)
     if (value == nil) then return "unknown" end
@@ -95,7 +97,7 @@ end
 
 ---@param section TacoTipDiagSection?
 ---@param label string
----@param value any
+---@param value TacoTipValue?
 ---@param status string?
 local function diagRow(section, label, value, status)
     if (not section or type(section.rows) ~= "table") then return end
@@ -142,6 +144,9 @@ local function diagSortTeardowns(teardownBy)
     for reason, count in pairs(teardownBy) do
         list[#list + 1] = { reason = tostring(reason), count = tonumber(count) or 0 }
     end
+    ---@param a { reason: string, count: number }
+    ---@param b { reason: string, count: number }
+    ---@return boolean
     table.sort(list, function(a, b)
         if (a.count ~= b.count) then return a.count > b.count end
         return a.reason < b.reason
@@ -194,7 +199,7 @@ end
 local function collectProblems()
     local problems = {}
     ---@param severity string
-    ---@param text any
+    ---@param text TacoTipValue?
     local function add(severity, text)
         problems[#problems + 1] = { severity = severity, text = tostring(text) }
     end
@@ -224,6 +229,7 @@ local function collectProblems()
     if (cfg and cfg.tooltip_border_texture and TT.GetTooltipBorderChoices) then
         local value = cfg.tooltip_border_texture
         local matched = false
+        ---@type boolean, table[]?
         local ok, choices = pcall(function() return TT:GetTooltipBorderChoices() end)
         if (ok and choices) then
             for _, entry in ipairs(choices) do
@@ -272,7 +278,7 @@ local function collectProblems()
     local resolveFailed = tonumber(TT.ev and TT.ev.resolveTooltipUnitFailed) or 0
     if (resolveFailed > 0) then
         add("error", string.format("Unit resolution failed %d time(s) since load (last cause: '%s')",
-            resolveFailed, tostring(TT.ev.resolveTooltipUnitLastCause or "unknown")))
+            resolveFailed, tostring((TT.ev and TT.ev.resolveTooltipUnitLastCause) or "unknown")))
     end
 
     if (CI and type(CI.GetInspectStats) == "function") then
@@ -335,14 +341,14 @@ local function collectProblems()
     end
     if (type(GameTooltip) == "table") then
         local okShow, ttShown = pcall(function() return GameTooltip.IsShown and GameTooltip:IsShown() == true end)
-        ttShown = okShow and ttShown or false
+        local isShown = (okShow and ttShown == true)
         local p3 = rawget(GameTooltip, "TacoTipPortrait3D") --[[@as table?]]
         if (type(p3) ~= "table") then p3 = nil end
         local p2 = rawget(GameTooltip, "TacoTipPortrait") --[[@as Texture?]]
         if (type(p2) ~= "table") then p2 = nil end
-        local p3Shown = (p3 and p3.IsShown and pcall(p3.IsShown, p3) and p3:IsShown() == true) or false
-        local p2Shown = (p2 and p2.IsShown and pcall(p2.IsShown, p2) and p2:IsShown() == true) or false
-        if ((p3Shown or p2Shown) and not ttShown) then
+        local p3Shown = ((p3 and p3.IsShown and pcall(p3.IsShown, p3) and p3:IsShown() == true) or false) == true
+        local p2Shown = ((p2 and p2.IsShown and pcall(p2.IsShown, p2) and p2:IsShown() == true) or false) == true
+        if ((p3Shown or p2Shown) and not isShown) then
             add("warn", "Portrait frame is still shown while GameTooltip is hidden (stale reset state)")
         end
         if (p3Shown and p2Shown) then
@@ -368,7 +374,7 @@ local function collectProblems()
         add("warn", string.format("%d item hover(s) ended with FEWER tooltip lines than they started with",
             lostRows))
     end
-    local refusedTally = TT.ev and TT.ev.secretRefused
+    local refusedTally = (TT.ev and TT.ev.secretRefused) --[[@as table<string, integer>?]]
     if (type(refusedTally) == "table") then
         local total, names = 0, {}
         for key, count in pairs(refusedTally) do
@@ -403,12 +409,14 @@ local function collectProblems()
     return problems
 end
 
+---@param problems { severity: string, text: string }[]
+---@return table
 local function buildVerdict(problems)
     local count = 0
     local highest = "warn"
     local firstText = nil
     for i = 1, #problems do
-        local p = problems[i]
+        local p = problems[i] --[[@as table?]]
         if (type(p) == "table" and p.severity ~= "info") then
             count = count + 1
             if (not firstText) then
@@ -458,8 +466,10 @@ local function collectActiveUnitSection()
     local fnUnitLevel = _G.UnitLevel or UnitLevel
     local fnUnitClass = _G.UnitClass or UnitClass
     local fnUnitRace = _G.UnitRace or UnitRace
+    ---@type string?
     local name
     if (type(fnUnitName) == "function") then
+        ---@type string?, string?
         local rawN, rawSurname = fnUnitName(activeUnit)
         local cleanN = (type(rawN) == "string" and not isSecretValue(rawN)) and rawN or nil
         if (cleanN and cleanN ~= "") then
@@ -500,7 +510,7 @@ local function collectActiveUnitSection()
         local fnUnitIsConnected = _G.UnitIsConnected or UnitIsConnected
         local fnUnitCanAttack = _G.UnitCanAttack or UnitCanAttack
         local okCan, rawCan = pcall(fnCanInspect, activeUnit)
-        local canInspect = (type(fnCanInspect) == "function" and okCan) and rawCan or false
+        local canInspect = ((type(fnCanInspect) == "function" and okCan) and rawCan or false) --[[@as TacoTipValue?]]
         local canInspectStr = isSecretValue(canInspect) and "<secret>" or tostring(canInspect)
         local interactDist = "n/a"
         if (type(fnCheckInteractDistance) == "function" and activeUnit and not isSecretValue(activeUnit)) then
@@ -511,19 +521,19 @@ local function collectActiveUnitSection()
                 interactDist = "protected"
             end
         end
-        local isVisible = false
+        local isVisible = false --[[@as TacoTipValue?]]
         if (type(_G.UnitIsVisible) == "function" and activeUnit and not isSecretValue(activeUnit)) then
             local okVis, vis = pcall(_G.UnitIsVisible, activeUnit)
             if (okVis) then isVisible = vis end
         end
         local isVisibleStr = isSecretValue(isVisible) and "<secret>" or tostring(isVisible)
-        local isConnected = false
+        local isConnected = false ---@type TacoTipValue?
         if (type(fnUnitIsConnected) == "function" and activeUnit and not isSecretValue(activeUnit)) then
             local okConn, conn = pcall(fnUnitIsConnected, activeUnit)
             if (okConn) then isConnected = conn end
         end
         local isConnectedStr = isSecretValue(isConnected) and "<secret>" or tostring(isConnected)
-        local canAttack = false
+        local canAttack = false ---@type TacoTipValue?
         if (type(fnUnitCanAttack) == "function" and activeUnit and not isSecretValue(activeUnit)) then
             local okAtk, atk = pcall(fnUnitCanAttack, "player", activeUnit)
             if (okAtk) then canAttack = atk end
@@ -574,6 +584,7 @@ local function collectActiveUnitSection()
         -- client for uncached item data, which the hover path already does.
         if (guid ~= "?" and guid ~= "<secret>" and safeEquals(guid, safeUnitGUID("player")) and type(_G.TT_GS) == "table"
                 and type(_G.TT_GS.GetScore) == "function") then
+            ---@type boolean, number|string?, number?
             local scoreOk, liveScore, liveIlvl = pcall(_G.TT_GS.GetScore, _G.TT_GS, guid, false)
             local liveText = scoreOk
                 and string.format("%s (iLvl %s)", tostring(liveScore), tostring(liveIlvl))
@@ -616,6 +627,7 @@ local function collectActiveUnitSection()
                     allCached = false
                 end
                 if (anyLink and allCached and GearScore and GearScore.GetScore) then
+                    ---@type boolean, number?, number?
                     local okScore, score, itemLevel = pcall(GearScore.GetScore, GearScore, guid, false)
                     if (okScore) then
                         gs, ilvl, scoreReady = score or 0, itemLevel or 0, true
@@ -624,8 +636,10 @@ local function collectActiveUnitSection()
                 local spec = (CI.GetLocalizedSpecName and CI:GetLocalizedSpecName(guid)) or nil
                 if (not spec and CI.GetSpecialization) then
                     local specIndex = CI:GetSpecialization(guid)
+                    ---@type string?, string?
                     local _, classToken
                     if (type(fnUnitClass) == "function") then
+                        ---@type string?, string?
                         _, classToken = fnUnitClass(activeUnit)
                     end
                     if (specIndex and classToken and not isSecretValue(classToken) and CI.GetSpecializationName) then
@@ -690,8 +704,9 @@ local function collectActiveUnitSection()
                 okForb, isForb = pcall(owner.IsForbidden, owner)
             end
             if (not okForb or isForb ~= true) then
-                ownerUnit = owner.unit or owner.displayedUnit
+                ownerUnit = owner.unit or owner.displayedUnit --[[@as string?]]
                 if (not ownerUnit and type(owner.GetAttribute) == "function") then
+                    ---@type boolean, string?
                     local okAttr, attrUnit = pcall(owner.GetAttribute, owner, "unit")
                     if (okAttr) then ownerUnit = attrUnit end
                 end
@@ -798,6 +813,9 @@ local function collectTooltipSection()
         for i = 1, #samples do
             if (type(samples[i]) == "table") then ordered[#ordered + 1] = samples[i] end
         end
+        ---@param a { seq?: integer }
+        ---@param b { seq?: integer }
+        ---@return boolean
         table.sort(ordered, function(a, b) return (a.seq or 0) < (b.seq or 0) end)
         local start = math.max(1, #ordered - 1)
         for i = start, #ordered do
@@ -849,13 +867,13 @@ local function collectTooltipSection()
         (portraitFailed > 0 or portraitBlocked > 0) and "warn" or "info")
     if (type(GameTooltip) == "table") then
         local okShown, ttShown = pcall(function() return GameTooltip.IsShown and GameTooltip:IsShown() == true end)
-        ttShown = okShown and ttShown or false
+        ttShown = (okShown and ttShown == true) or false
         local p3 = rawget(GameTooltip, "TacoTipPortrait3D") --[[@as table?]]
         if (type(p3) ~= "table") then p3 = nil end
         local p2 = rawget(GameTooltip, "TacoTipPortrait") --[[@as Texture?]]
         if (type(p2) ~= "table") then p2 = nil end
-        local p3Shown = (p3 and p3.IsShown and pcall(p3.IsShown, p3) and p3:IsShown() == true) or false
-        local p2Shown = (p2 and p2.IsShown and pcall(p2.IsShown, p2) and p2:IsShown() == true) or false
+        local p3Shown = ((p3 and p3.IsShown and pcall(p3.IsShown, p3) and p3:IsShown() == true) and true or false) --[[@as boolean]]
+        local p2Shown = ((p2 and p2.IsShown and pcall(p2.IsShown, p2) and p2:IsShown() == true) and true or false) --[[@as boolean]]
         local p3Pts = (p3 and p3.GetNumPoints and pcall(p3.GetNumPoints, p3)) and tostring(p3:GetNumPoints()) or "?"
         local p3Alpha = "?"
         if (p3 and p3.GetAlpha) then
@@ -926,12 +944,17 @@ local function collectTooltipSection()
             tostring(itemRowsBefore), tostring(itemRowsAfter), itemRowsAfter - itemRowsBefore,
             tostring(lost)), lost > 0 and "warn" or "info")
     end
-    local refusedTally = ev.secretRefused
+    local refusedTally = ev.secretRefused --[[@as table<string, number>?]]
     if (type(refusedTally) == "table") then
         local list = {}
         for key, count in pairs(refusedTally) do
+            ---@cast key string
+            ---@cast count number
             list[#list + 1] = { key = tostring(key), count = tonumber(count) or 0 }
         end
+        ---@param a { key: string, count: number }
+        ---@param b { key: string, count: number }
+        ---@return boolean
         table.sort(list, function(a, b)
             if (a.count ~= b.count) then return a.count > b.count end
             return a.key < b.key
@@ -944,7 +967,7 @@ local function collectTooltipSection()
             diagRow(s, "secret refusals by API", table.concat(parts, ", "), "warn")
         end
     end
-    local lastItem = ev.lastItem
+    local lastItem = ev.lastItem --[[@as table?]]
     if (type(lastItem) == "table") then
         diagRow(s, "last item hover", string.format(
             "id=%s, ours=%+d rows, payload=%s, secret link=%s, restrictions=%s, at %ss",
@@ -1103,7 +1126,7 @@ local function collectErrorsSection()
         local startIdx = math.max(1, #log - (DIAG_MAX_ERROR_ROWS - 1))
         local shown = 0
         for i = startIdx, #log do
-            local entry = log[i]
+            local entry = log[i] --[[@as table?]]
             if (type(entry) == "table") then
                 shown = shown + 1
                 local value = string.format("[%.1fs] [%s] %s%s",
@@ -1125,7 +1148,7 @@ local function collectErrorsSection()
         local wStart = math.max(1, #wlog - 3)
         local wShown = 0
         for i = wStart, #wlog do
-            local entry = wlog[i]
+            local entry = wlog[i] --[[@as table?]]
             if (type(entry) == "table") then
                 wShown = wShown + 1
                 local value = string.format("[%.1fs] [%s] %s%s",
@@ -1264,14 +1287,14 @@ local DIAG_CAPABILITIES = {
 }
 
 ---@param path string
----@return any
+---@return TacoTipValue?
 local function diagResolvePath(path)
-    local node = _G
+    local node = _G ---@type TacoTipValue?
     for part in string.gmatch(path, "[^%.]+") do
         if (node == nil or (type(node) ~= "table" and type(node) ~= "userdata")) then
             return nil
         end
-        node = node[part]
+        node = (node --[[@as table]])[part] --[[@as TacoTipValue?]]
         if (node == nil or node == false) then return nil end
     end
     return node
@@ -1493,7 +1516,10 @@ end
 local function diagCountKeys(tbl)
     if (type(tbl) ~= "table") then return "absent" end
     local n = 0
-    for _ in pairs(tbl) do n = n + 1 end
+    for _ in pairs(tbl) do
+        ---@cast _ TacoTipValue
+        n = n + 1
+    end
     return n
 end
 
@@ -1511,9 +1537,9 @@ local function collectSavedVariablesSection()
     -- (main.lua:SaveRecentInspectEntry / RestoreRecentInspectCache). This row
     -- used to read a `cfg.recent` field that nothing ever writes, so every
     -- report claimed the cache was absent and marked it a warning.
-    local recent = cfg.recentCache
+    local recent = cfg.recentCache --[[@as table?]]
     if (type(recent) ~= "table" and type(cfg.recent) == "table") then
-        recent = cfg.recent -- legacy shape, read-only fallback
+        recent = cfg.recent --[[@as table?]] -- legacy shape, read-only fallback
     end
     if (type(recent) == "table") then
         diagRow(s, "inspect cache", tostring(diagCountKeys(recent)) .. " players", "ok")
@@ -1542,6 +1568,8 @@ local function collectSavedVariablesSection()
     if (type(prog) == "table") then
         local records, entries = 0, 0
         for _, rec in pairs(prog) do
+            ---@cast _ string
+            ---@cast rec table
             records = records + 1
             if (type(rec) == "table" and type(rec.history) == "table") then
                 entries = entries + #rec.history
@@ -1559,8 +1587,13 @@ local function collectSavedVariablesSection()
         local ranks = 0
         if (type(extrasDB.ranks) == "table") then
             for _, realmTbl in pairs(extrasDB.ranks) do
+                ---@cast _ string
                 if (type(realmTbl) == "table") then
-                    for _ in pairs(realmTbl) do ranks = ranks + 1 end
+                    ---@cast realmTbl table
+                    for _ in pairs(realmTbl) do
+                        ---@cast _ string
+                        ranks = ranks + 1
+                    end
                 end
             end
         end
@@ -1569,9 +1602,14 @@ local function collectSavedVariablesSection()
         local gearRows, gearRealms = 0, 0
         if (type(extrasDB.gear) == "table") then
             for _, realmTbl in pairs(extrasDB.gear) do
+                ---@cast _ string
                 gearRealms = gearRealms + 1
                 if (type(realmTbl) == "table") then
-                    for _ in pairs(realmTbl) do gearRows = gearRows + 1 end
+                    ---@cast realmTbl table
+                    for _ in pairs(realmTbl) do
+                        ---@cast _ string
+                        gearRows = gearRows + 1
+                    end
                 end
             end
         end
@@ -1673,7 +1711,7 @@ local function collectProblemSection(problems)
     local shown = 0
     local totalProblems = 0
     for i = 1, #problems do
-        local p = problems[i]
+        local p = problems[i] --[[@as table?]]
         if (type(p) == "table" and p.severity ~= "info") then
             totalProblems = totalProblems + 1
             if (shown < DIAG_MAX_PROBLEM_ROWS) then
@@ -1829,7 +1867,7 @@ function TT:FormatDiagnosticTraces()
         lines[#lines + 1] = "  (No errors recorded since reload)"
     else
         for i = 1, #errLog do
-            local e = errLog[i]
+            local e = errLog[i] --[[@as table]]
             lines[#lines + 1] = string.format("[%d] Time: %.1fs | Subsystem: %s%s",
                 i, tonumber(e.time) or 0, tostring(e.subsystem or "Error"),
                 e.context and (" | Context: " .. tostring(e.context)) or "")
@@ -1847,7 +1885,7 @@ function TT:FormatDiagnosticTraces()
         lines[#lines + 1] = "  (No warnings recorded since reload)"
     else
         for i = 1, #warnLog do
-            local w = warnLog[i]
+            local w = warnLog[i] --[[@as table]]
             lines[#lines + 1] = string.format("[%d] Time: %.1fs | Subsystem: %s%s",
                 i, tonumber(w.time) or 0, tostring(w.subsystem or "Warning"),
                 w.context and (" | Context: " .. tostring(w.context)) or "")
@@ -1951,9 +1989,11 @@ function TT:FormatDiagnosticExport(opts)
         lines[#lines + 1] = string.format("## System Health: %s", tostring(verdict.text or "UNKNOWN"))
         lines[#lines + 1] = ""
         for _, sec in ipairs(diag.sections or {}) do
+            ---@cast sec table
             if (type(sec) == "table") then
                 lines[#lines + 1] = string.format("### %s", tostring(sec.title or sec.id or "Section"))
                 for _, r in ipairs(sec.rows or {}) do
+                    ---@cast r table
                     if (type(r) == "table") then
                         lines[#lines + 1] = string.format("- **%s**: %s", tostring(r.label or ""),
                             tostring(r.value or ""))
@@ -1968,7 +2008,7 @@ function TT:FormatDiagnosticExport(opts)
     if (#errLog > 0) then
         lines[#lines + 1] = string.format("## Captured Error Traces (%d)", #errLog)
         for i = 1, #errLog do
-            local e = errLog[i]
+            local e = errLog[i] --[[@as table]]
             lines[#lines + 1] = string.format("[%d] (%.1fs) [%s] %s%s",
                 i, tonumber(e.time) or 0, tostring(e.subsystem or "Error"),
                 tostring(e.message or ""),
@@ -1984,7 +2024,7 @@ function TT:FormatDiagnosticExport(opts)
     if (#warnLog > 0) then
         lines[#lines + 1] = string.format("## Captured Warning Traces (%d)", #warnLog)
         for i = 1, #warnLog do
-            local w = warnLog[i]
+            local w = warnLog[i] --[[@as table]]
             lines[#lines + 1] = string.format("[%d] (%.1fs) [%s] %s%s",
                 i, tonumber(w.time) or 0, tostring(w.subsystem or "Warning"),
                 tostring(w.message or ""),
@@ -2030,13 +2070,17 @@ end
 -- ============================================================================
 TT.DIAG_FORMAT_VERSION = DIAG_FORMAT_VERSION
 
+---@param text string
+---@return string
 diagRedact = function(text)
     if (type(text) ~= "string") then return text end
     local identity = TT.diagIdentity or {}
     local out = text
-    ---@param value any
+    ---@param value TacoTipValue?
     local function scrub(value)
-        if (type(value) ~= "string" or value == "" or #value < 2) then return end
+        if (type(value) ~= "string" or value == "") then return end
+        ---@cast value string
+        if (#value < 2) then return end
         local plain = string.gsub(value, "(%W)", "%%%1")
         out = string.gsub(out, plain, "<redacted>")
     end
@@ -2058,7 +2102,7 @@ local JSON_ESCAPE_TABLE = {
     ['\t'] = '\\t',
     ['/'] = '/',
 }
----@param value any
+---@param value TacoTipValue?
 ---@return string
 local function diagJsonEscape(value)
     local text = tostring(value == nil and "" or value)
@@ -2091,12 +2135,12 @@ function TT:FormatDiagnosticJSON(opts)
         .. '","summary":"' .. diagJsonEscape(vSummary) .. '"}'
     parts[#parts + 1] = ',"sections":['
     for i = 1, #(diag.sections or {}) do
-        local section = diag.sections[i]
+        local section = diag.sections[i] --[[@as TacoTipDiagSection]]
         if (i > 1) then parts[#parts + 1] = "," end
         parts[#parts + 1] = string.format('{"id":"%s","title":"%s","rows":[',
             diagJsonEscape(section.id), diagJsonEscape(section.title))
         for j = 1, #(section.rows or {}) do
-            local row = section.rows[j]
+            local row = section.rows[j] --[[@as TacoTipDiagRow]]
             if (j > 1) then parts[#parts + 1] = "," end
             parts[#parts + 1] = string.format('{"label":"%s","value":"%s","status":"%s"}',
                 diagJsonEscape(row.label), diagJsonEscape(row.value), diagJsonEscape(row.status))
@@ -2105,7 +2149,7 @@ function TT:FormatDiagnosticJSON(opts)
     end
     parts[#parts + 1] = '],"problems":['
     for i = 1, #(diag.problems or {}) do
-        local problem = diag.problems[i]
+        local problem = diag.problems[i] --[[@as { severity: string, text: string }]]
         if (i > 1) then parts[#parts + 1] = "," end
         parts[#parts + 1] = string.format('{"severity":"%s","text":"%s"}',
             diagJsonEscape(problem.severity), diagJsonEscape(problem.text))

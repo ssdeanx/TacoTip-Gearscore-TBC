@@ -8,8 +8,8 @@
 
 local pawnApiPresent = type(PawnGetItemData) == "function" and type(PawnGetSingleValueFromItem) == "function" and
     type(PawnGetScaleColor) == "function"
-local pawnClassicVer = rawget(_G, "PawnClassicLastUpdatedVersion")
-local pawnRetailVer = rawget(_G, "PawnLastUpdatedVersion")
+local pawnClassicVer = rawget(_G, "PawnClassicLastUpdatedVersion") --[[@as number?]]
+local pawnRetailVer = rawget(_G, "PawnLastUpdatedVersion") --[[@as number?]]
 local isPawnLoaded = (type(pawnClassicVer) == "number" and pawnClassicVer >= 2.0538)
     or (type(pawnRetailVer) == "number" and pawnRetailVer >= 2.0)
     or pawnApiPresent
@@ -24,7 +24,7 @@ assert(LibStub:GetLibrary("LibDetours-1.0", true), "TacoTip requires LibDetours-
 
 local CI = LibStub("LibForeverInspector") ---@type LibForeverInspector
 
----@param guid any
+---@param guid TacoTipValue?
 ---@return boolean
 local function fallbackGUIDIsPlayer(guid)
     return type(guid) == "string" and string.find(guid, "Player-", 1, true) == 1
@@ -68,7 +68,7 @@ local SCALE_LIBRARIES = {
 ---@param spec (string|integer)?
 ---@return string?
 local function pawnLoadedScaleName(class, spec)
-    local scales = PawnCommon and PawnCommon.Scales
+    local scales = (PawnCommon and PawnCommon.Scales) --[[@as table<string, table>?]]
     if ((not scales) or (not class) or (not spec)) then
         return nil
     end
@@ -85,14 +85,16 @@ end
 TT_PAWN = {}
 local TT_PAWN = TT_PAWN
 
+---@param v TacoTipValue?
 ---@secret-guard v is-secret
+---@return boolean
 local function isSecretValue(v)
     if (type(v) == "nil") then return false end
     if (type(issecretvalue) == "function") then
         local okSecret, isSec = pcall(issecretvalue, v)
         if (not okSecret or isSec == true) then return true end
     end
-    local canaccess = rawget(_G, "canaccessvalue")
+    local canaccess = rawget(_G, "canaccessvalue") --[[@as function?]]
     if (type(canaccess) == "function") then
         local okAccess, canAcc = pcall(canaccess, v)
         if (not okAccess or canAcc == false) then return true end
@@ -110,8 +112,8 @@ end
 -- pcall and the strong secret predicate above carry the guard. A comparison that
 -- cannot be verified reads as false -- this only skips the UnitIsUnit shortcut,
 -- and the GUID equality check inside GetScore stays authoritative.
----@param unit1 any
----@param unit2 any
+---@param unit1 TacoTipValue?
+---@param unit2 TacoTipValue?
 ---@return boolean
 local function safeUnitIsUnit(unit1, unit2)
     if (type(unit1) == "nil" or type(unit2) == "nil" or type(UnitIsUnit) ~= "function") then
@@ -120,14 +122,16 @@ local function safeUnitIsUnit(unit1, unit2)
     if (isSecretValue(unit1) or isSecretValue(unit2)) then
         return false
     end
-    local secretsApi = rawget(_G, "C_Secrets")
-    local canCompareUnitTokens = type(secretsApi) == "table" and secretsApi.CanCompareUnitTokens
+    local secretsApi = rawget(_G, "C_Secrets") --[[@as table?]]
+    local canCompareUnitTokens = (type(secretsApi) == "table" and secretsApi.CanCompareUnitTokens) --[[@as function?]]
     if (type(canCompareUnitTokens) == "function") then
         local compareOk, permitted = pcall(canCompareUnitTokens, unit1, unit2)
         if (not compareOk or isSecretValue(permitted) or permitted == false) then
             return false
         end
     end
+    ---@cast unit1 string
+    ---@cast unit2 string
     local ok, isUnit = pcall(UnitIsUnit, unit1, unit2)
     if (not ok or isSecretValue(isUnit)) then
         return false
@@ -135,7 +139,7 @@ local function safeUnitIsUnit(unit1, unit2)
     return isUnit == true
 end
 
----@param arg any
+---@param arg TacoTipValue?
 ---@return string?
 local function getPlayerGUID(arg)
     -- type()-based, not `arg and ...`: a truthiness test is itself a boolean
@@ -178,6 +182,7 @@ function TT_PAWN:GetItemScore(itemLink, class, specIndex, scaleName)
                         return 0
                     end
                 end
+                ---@type boolean, TacoTipValue?, number|string?
                 local okScore, _, score = pcall(PawnGetSingleValueFromItem, item, scaleName)
                 if (okScore and score and not isSecretValue(score)) then
                     local num = tonumber(score)
@@ -314,7 +319,7 @@ function TT_PAWN:GetScore(unitorguid, useCallback, specGroup)
                                     -- duplicate-slot rationale.
                                     if (type(item.ContinueOnItemLoad) == "function") then
                                         local alreadyPending = false
-                                        for _, pendingID in ipairs(cb_table.items) do
+                                        for _, pendingID in ipairs(cb_table.items --[[@as integer[] ]]) do
                                             if (pendingID == itemID) then
                                                 alreadyPending = true
                                                 break
@@ -350,6 +355,7 @@ function TT_PAWN:GetScore(unitorguid, useCallback, specGroup)
             if (not IsReady) then
                 pawnScore = 0
             end
+            ---@type string?
             local pawnColor
             -- Only ever called with a name pawnLoadedScaleName proved is in
             -- PawnCommon.Scales, so this cannot reach the VgerCore.Fail branch.
@@ -358,8 +364,9 @@ function TT_PAWN:GetScore(unitorguid, useCallback, specGroup)
             -- has no "Classic" library at all, that probe printed the ScaleName
             -- error to chat by itself.
             if (scaleName and type(PawnGetScaleColor) == "function") then
+                ---@type boolean, string?
                 local pcOk, pcResult = pcall(PawnGetScaleColor, scaleName, true)
-                pawnColor = (pcOk and not isSecretValue(pcResult) and type(pcResult) == "string") and pcResult or nil
+                pawnColor = ((pcOk and not isSecretValue(pcResult) and type(pcResult) == "string") and pcResult or nil) --[[@as string?]]
             else
                 pawnColor = nil
             end

@@ -16,14 +16,15 @@ with a later outcome signal.
   secure aura pipeline. it is not a generic filter for every addon. the
   UnitFrame mover text and the UnitAura secret taint are separate problems;
   the block is not a lever for either.
-- **current tree is TacoTip `v1.3.5` / Extras `v1.5.5` (uncommitted working
-  tree).** Builds on `v1.3.4` / `v1.5.4` with an expanded 2026-12-25 `wowlua_ls`
-  static type-coverage pass (`76.7% -> 90.1%` coverage, `38 -> 55` classes,
-  `5,507 -> 2,834` hidden hints) and surfaced nil/secret/index fixes across
-  core TacoTip and `TacoTip_Extras`.
-  Offline gates on 2026-12-25: main `82/82` (`lua5.1`), Extras `14/14`
-  (`LUA=lua5.1`), `wowlua_ls check .` `0 errors / 25 baseline warnings`, both
-  `--worktree` verifiers PASS. **Remaining before release:** in-game
+- **current tree is TacoTip `v1.3.6` / Extras `v1.5.6` (uncommitted working
+  tree).** Builds on `v1.3.5` / `v1.5.5` with the `TacoTipPowerBar` event
+  payload index fix (`f6776ba`) and an expanded 2026-12-26 `wowlua_ls` static
+  type-coverage pass (`90.1% -> 98.1%` coverage, `55 -> 69` classes,
+  `2,834 -> 1,236` hidden hints, `88 -> 0` `incomplete-signature-doc`, `0` runtime `lua-language-server` warnings in first-party shipped files) and
+  surfaced nil/type/bounds fixes across core TacoTip and `TacoTip_Extras`.
+  Offline gates on 2026-12-26: main `82/82` (`lua5.1`), Extras `14/14`
+  (`LUA=lua5.1`), `wowlua_ls check .` `0 errors / 0 non-unused-function warnings`
+  (`28` `unused-function` warnings), both `--worktree` verifiers PASS. **Remaining before release:** in-game
   verification on WoW Forever (`16001` / `16002` 1.60.2 PTR) — specifically
   the 1.60.2 PTR load, Forever nameplate scanning, and the `_itemMixins`
   cache under retry refresh.
