@@ -739,7 +739,7 @@ end
 ---@param text TacoTipValue?
 ---@return string?
 function TT.GetScriptFontPath(basePath, text)
-    if (isSecretValue(text)) then
+    if (type(basePath) ~= "string" or basePath == "" or isSecretValue(text) or not TT.PickScriptFont) then
         return basePath
     end
     return TT.PickScriptFont(basePath, detectScripts(text))

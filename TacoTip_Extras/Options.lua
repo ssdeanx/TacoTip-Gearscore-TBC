@@ -761,7 +761,7 @@ end
 local function fieldSettings()
     local tooltip = tooltipSettings()
     if tooltip and type(tooltip.fields) == "table" then
-        return tooltip.fields
+        return tooltip.fields --[[@as table?]]
     end
     return nil
 end
@@ -834,6 +834,10 @@ local function applyEquipmentSettings()
     if type(frames) == "table" and type(frames.ApplySettings) == "function" then
         frames.ApplySettings()
     end
+    local rankSync = namespace.RankSync
+    if type(rankSync) == "table" and type(rankSync.ApplySettings) == "function" then
+        rankSync.ApplySettings()
+    end
     Options.Refresh()
 end
 
@@ -852,6 +856,10 @@ local function applyAllSettings()
     local frames = namespace.Frames
     if type(frames) == "table" and type(frames.ApplySettings) == "function" then
         frames.ApplySettings()
+    end
+    local rankSync = namespace.RankSync
+    if type(rankSync) == "table" and type(rankSync.ApplySettings) == "function" then
+        rankSync.ApplySettings()
     end
     Options.Refresh()
 end
@@ -1151,9 +1159,8 @@ local function createModeDropdown()
     )
     dropDown:SetPoint("TOPLEFT", panel, "TOPLEFT", 132, -96)
     UIDropDownMenu_SetWidth(dropDown, 150)
-    UIDropDownMenu_Initialize(dropDown,
-        ---@param frame Frame
-        function(frame)
+    ---@param frame Frame
+    local function initModeDropdown(frame)
         for _, choice in ipairs(MODE_CHOICES) do
             local info = UIDropDownMenu_CreateInfo()
             -- The label comes from the locale, resolved at MENU-BUILD time --
@@ -1171,7 +1178,8 @@ local function createModeDropdown()
             end
             UIDropDownMenu_AddButton(info)
         end
-    end)
+    end
+    UIDropDownMenu_Initialize(dropDown, initModeDropdown)
     attachHelp(dropDown, "mode")
     local dropDownButton = _G[addonName .. "TooltipModeDropdownButton"] --[[@as Frame?]]
     if type(dropDownButton) == "table" then
@@ -1292,9 +1300,8 @@ local function createEquipmentModeDropdown()
     )
     dropDown:SetPoint("TOPLEFT", equipmentPanel, "TOPLEFT", 230, -50)
     UIDropDownMenu_SetWidth(dropDown, 150)
-    UIDropDownMenu_Initialize(dropDown,
-        ---@param frame Frame
-        function(frame)
+    ---@param frame Frame
+    local function initEquipModeDropdown(frame)
         for _, choice in ipairs(EQUIPMENT_MODE_CHOICES) do
             local info = UIDropDownMenu_CreateInfo()
             -- The label comes from the locale, exactly as the tooltip-mode
@@ -1310,7 +1317,8 @@ local function createEquipmentModeDropdown()
             end
             UIDropDownMenu_AddButton(info)
         end
-    end)
+    end
+    UIDropDownMenu_Initialize(dropDown, initEquipModeDropdown)
     attachHelp(dropDown, "equipmentMode")
     local dropDownButton = _G[
     addonName .. "EquipmentSummaryModeDropdownButton"
@@ -1891,13 +1899,13 @@ local function createPanel()
             local browser = namespace.RankBrowser
             if type(browser) == "table" and type(browser.Toggle) == "function" then
                 runBrowserAction("Toggle", "open the server leaderboard")
-                return nil
+                return false
             end
             -- The button was pressed and NOTHING happened. Say which module
             -- is missing, so the click is not a dead end.
             printOptionsLine(
                 "the server leaderboard is unavailable: RankBrowser.Toggle is missing.")
-            return nil
+            return false
         end,
         "openLeaderboard",
         -14
@@ -1934,7 +1942,7 @@ local function createPanel()
             if type(sync) == "table" and type(sync.SyncNow) == "function" then
                 ---@type boolean, boolean?
                 local ok, res = pcall(sync.SyncNow, true)
-                if ok then return res end
+                if ok then return res == true end
             end
             return false
         end,

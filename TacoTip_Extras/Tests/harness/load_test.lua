@@ -739,7 +739,19 @@ local GAME_TOOLTIP_EXTRA = {
         GAME_TOOLTIP_ADDED[#GAME_TOOLTIP_ADDED + 1] = tostring(left or "")
     end,
     ClearLines = function(f) rawset(f, "__lines", 0) end,
-    IsTooltipType = function() return false end,
+    IsTooltipType = function(f, tipType)
+        local unitType = REALG.Enum and REALG.Enum.TooltipDataType and REALG.Enum.TooltipDataType.Unit
+        if unitType ~= nil and tipType == unitType then
+            if rawget(f, "__unit") ~= nil then
+                return true
+            end
+            if type(f.GetUnit) == "function" then
+                local _, u = f:GetUnit()
+                return type(u) == "string" and u ~= ""
+            end
+        end
+        return false
+    end,
     GetPrimaryTooltipData = function() return nil end,
 }
 
@@ -1368,10 +1380,14 @@ local function baseEnv()
         REALG.Enum = REALG.Enum or {}
         REALG.Enum.TooltipDataType = REALG.Enum.TooltipDataType or { Unit = 0, Item = 1 }
         REALG.TooltipDataProcessor = {
+            AllTypes = "ALL",
             AddTooltipPostCall = function(dataType, fn)
                 if dataType == REALG.Enum.TooltipDataType.Unit and type(fn) == "function" then
                     REALG.__ttUnitPostCalls = REALG.__ttUnitPostCalls or {}
                     REALG.__ttUnitPostCalls[#REALG.__ttUnitPostCalls + 1] = fn
+                elseif dataType == "ALL" and type(fn) == "function" then
+                    REALG.__ttAllPostCalls = REALG.__ttAllPostCalls or {}
+                    REALG.__ttAllPostCalls[#REALG.__ttAllPostCalls + 1] = fn
                 end
             end,
         }
@@ -1931,8 +1947,8 @@ end
 check(REALG.io.open(ROOT .. "/" .. ADDON_NAME .. ".toc", "r") ~= nil,
     "TOC filename equals add-on folder name",
     "WoW requires it; a mismatch means the add-on never loads at all")
-check(tocMeta.Version == "1.5.6",
-    "TOC ## Version is 1.5.6", "got " .. tostring(tocMeta.Version))
+check(tocMeta.Version == "1.5.7",
+    "TOC ## Version is 1.5.7", "got " .. tostring(tocMeta.Version))
 check(tocMeta.Dependencies == "TacoTip",
     "TOC ## Dependencies is TacoTip", "got " .. tostring(tocMeta.Dependencies))
 check(tocMeta.SavedVariables == "TacoTipExtrasDB",
@@ -2750,18 +2766,19 @@ do
     end
 
     -- The bands are ordered best-first and must be strictly monotonic: a better
-    -- standing can never produce a lower band.
-    check(colorAt(1.00) == "0.64,0.21,0.93", "fraction 1.00 is the top band", colorAt(1.00))
-    check(colorAt(0.99) == "0.64,0.21,0.93", "fraction 0.99 is still the top band", colorAt(0.99))
-    check(colorAt(0.98) ~= colorAt(0.99), "fraction 0.98 drops below the top band", colorAt(0.98))
-    check(colorAt(0.95) ~= colorAt(0.94), "the 95% band boundary is honoured")
-    check(colorAt(0.90) ~= colorAt(0.89), "the 90% band boundary is honoured")
-    check(colorAt(0.75) ~= colorAt(0.74), "the 75% band boundary is honoured")
+    -- standing can never produce a lower band (full 7-tier GearScore palette).
+    check(colorAt(1.00) == "0.92,0.10,0.10", "fraction 1.00 is the top band (Artifact)", colorAt(1.00))
+    check(colorAt(0.99) == "0.92,0.10,0.10", "fraction 0.99 is still the top band (Artifact)", colorAt(0.99))
+    check(colorAt(0.95) == "1.00,0.63,0.00", "fraction 0.95 is Legendary", colorAt(0.95))
+    check(colorAt(0.85) == "0.63,0.20,0.83", "fraction 0.85 is Epic", colorAt(0.85))
+    check(colorAt(0.65) == "0.12,0.40,0.83", "fraction 0.65 is Superior", colorAt(0.65))
+    check(colorAt(0.40) == "0.12,0.81,0.04", "fraction 0.40 is Uncommon", colorAt(0.40))
+    check(colorAt(0.15) == "1.00,1.00,1.00", "fraction 0.15 is Common", colorAt(0.15))
+    check(colorAt(0.10) == "0.50,0.50,0.50", "below 0.15 is Trash", colorAt(0.10))
 
     -- No data must be muted, never bright: a wrong confident colour is worse
     -- than an obviously missing one.
     check(colorAt(nil) == "0.62,0.62,0.62", "an unknown fraction is muted", colorAt(nil))
-    check(colorAt(0.10) == "0.62,0.62,0.62", "below every band is muted", colorAt(0.10))
 
     -- Out-of-range input clamps rather than returning nonsense.
     check(colorAt(5) == colorAt(1), "a fraction above 1 clamps to the top band")
@@ -2799,12 +2816,12 @@ do
         "rank 2 keeps the silver medal even where every place is top 5%", rankColorOf(2, 20))
     check(rankColorOf(3, 20) == "0.80,0.51,0.20",
         "rank 3 keeps the bronze medal", rankColorOf(3, 20))
-    check(rankColorOf(4, 100) == "1.00,0.84,0.00",
-        "the rest of the top 5% is gold too", rankColorOf(4, 100))
-    check(rankColorOf(20, 100) == "1.00,1.00,1.00",
-        "mid-pack takes the percentile band", rankColorOf(20, 100))
-    check(rankColorOf(100, 100) == "0.62,0.62,0.62",
-        "the bottom of a pool is muted, not gold", rankColorOf(100, 100))
+    check(rankColorOf(4, 100) == "1.00,0.63,0.00",
+        "rank 4 of 100 (97%) uses Legendary from the full 7-band scale", rankColorOf(4, 100))
+    check(rankColorOf(20, 100) == "0.12,0.40,0.83",
+        "rank 20 of 100 (81%) uses Superior from the full 7-band scale", rankColorOf(20, 100))
+    check(rankColorOf(100, 100) == "0.50,0.50,0.50",
+        "the bottom of a pool is Trash grey, not gold", rankColorOf(100, 100))
     check(Scoring.RankColor(nil, 10) == nil, "an unknown rank has no colour")
     check(Scoring.RankColor(9, 0) == nil, "an empty pool has no colour")
 end
@@ -5683,13 +5700,15 @@ do
     out(("\n-- RankDB: PruneStaleRecords --\n"))
     local RankDB = namespace.RankDB
     local staleRealm = "StaleRealm"
-    local oldTime = (REALG.time and REALG.time() or 1000000) - (70 * 24 * 3600)
-    local freshTime = (REALG.time and REALG.time() or 1000000) - (10 * 24 * 3600)
+    local oldTime = (REALG.time and REALG.time() or 1000000) - (31 * 24 * 3600)
+    local freshTime = (REALG.time and REALG.time() or 1000000) - (29 * 24 * 3600)
     RankDB.StoreRecord({ guid = "Player-1-Old", name = "Oldie", gs = 3000, timestamp = oldTime }, staleRealm)
     RankDB.StoreRecord({ guid = "Player-1-Fresh", name = "Freshie", gs = 4000, timestamp = freshTime }, staleRealm)
 
-    local prunedCount = RankDB.PruneStaleRecords(staleRealm, 60, 5000)
-    check(prunedCount == 1, "RankDB.PruneStaleRecords evicts record older than 60 days",
+    local prunedCount = RankDB.PruneStaleRecords(staleRealm, 30, 5000)
+    check(RankDB.MAX_AGE_SECONDS == 30 * 24 * 3600, "RankDB.MAX_AGE_SECONDS is 30 days",
+        tostring(RankDB.MAX_AGE_SECONDS))
+    check(prunedCount == 1, "RankDB.PruneStaleRecords evicts record older than 30 days",
         "pruned=" .. tostring(prunedCount))
     local remaining, remCount = RankDB.GetLeaderboard(staleRealm, "all")
     check(remCount == 1 and remaining[1].name == "Freshie",
@@ -7836,7 +7855,7 @@ do
         fireEvent("PLAYER_ENTERING_WORLD")
 
         check(RankDB.GetRecord("Player-21-A1", "PruneA") == nil,
-            "Stage2: the login prune removes rows older than the 60-day window",
+            "Stage2: the login prune removes rows older than the 30-day window",
             "stale=" .. tostring(RankDB.GetRecord("Player-21-A1", "PruneA")))
         check(type(RankDB.GetRecord("Player-21-A2", "PruneA")) == "table",
             "Stage2: the login prune keeps fresh rows")
@@ -8042,7 +8061,7 @@ do
         -- Bookkeeping stays exact across the preserved prune path: PruneStaleRecords
         -- of 20000 fresh rows down to 19998 evicts the two oldest and the count
         -- equality must survive it.
-        RankDB.PruneStaleRecords(capRealm, 60, 19998)
+        RankDB.PruneStaleRecords(capRealm, 30, 19998)
         check(visibleCount(capRealm) == 19998 and countRows(capRealm) == 19998,
             "Stage2: the count identity survives a wholesale prune pass",
             ("visible=%d rows=%d"):format(visibleCount(capRealm), countRows(capRealm)))
@@ -8416,7 +8435,7 @@ do
             and freshRow.level == 80 and freshRow.pvpRank == 11 and freshRow.arena == 2100,
             "Stage-3 fields persist and prune like the rest",
             "guild=" .. tostring(freshRow and freshRow.guild))
-        RankDB.PruneStaleRecords(nil, 60, RankDB.MAX_CAPACITY or 20000)
+        RankDB.PruneStaleRecords(nil, 30, RankDB.MAX_CAPACITY or 20000)
         check(RankDB.GetRecord("Player-71-A") == nil
             and type(RankDB.GetRecord("Player-71-F")) == "table",
             "Stage-3 fields persist and prune like the rest (aged row pruned, fresh survives)",
@@ -13436,8 +13455,8 @@ do
             -- The secret result must never raise and must never be read as a
             -- failure: whatever the handler does, the entry is not "unavailable".
             check(okSecret == true and secretRecognized > 0
-                    and stSecret ~= "unavailable"
-                    and promotedSecret == true and stSecretFinal == "complete",
+                and stSecret ~= "unavailable"
+                and promotedSecret == true and stSecretFinal == "complete",
                 "a secret item-load result is recognized as unknown and recovers to complete",
                 ("ok=%s recognized=%d res=%s state=%s promoted=%s final=%s"):format(
                     tostring(okSecret), secretRecognized, tostring(resSecret),
@@ -16603,13 +16622,14 @@ end)()
                 if type(RankBrowser.Hide) == "function" then RankBrowser.Hide() end
                 check(eligCalls == 1 and lbCalls == 0 and RankBrowser.IsScanAvailable() == false,
                     "v1.4.9 RankBrowser: shown AnnounceSyncReceived uses GetEligibleRowCount without GetLeaderboard and keeps scan disabled",
-                    ("eligCalls=%d lbCalls=%d scan=%s"):format(eligCalls, lbCalls, tostring(RankBrowser.IsScanAvailable())))
+                    ("eligCalls=%d lbCalls=%d scan=%s"):format(eligCalls, lbCalls,
+                        tostring(RankBrowser.IsScanAvailable())))
             end
 
-            -- RankDB.GetEligibleRowCount: excludes >60-day expired and non-numeric-GS rows without BuildSortedIndices
+            -- RankDB.GetEligibleRowCount: excludes >30-day expired and non-numeric-GS rows without BuildSortedIndices
             do
                 local eligRealm = "EligibleCountRealm"
-                local expiredTs = freshTs - (61 * 24 * 3600)
+                local expiredTs = freshTs - (31 * 24 * 3600)
                 dbAfter.ranks[eligRealm] = {
                     ["Player-99-A"] = { guid = "Player-99-A", name = "Fresh", faction = "Alliance", class = "MAGE", classID = 8, gs = 500, ilvl = 60, timestamp = freshTs },
                     ["Player-99-B"] = { guid = "Player-99-B", name = "Expired", faction = "Alliance", class = "MAGE", classID = 8, gs = 900, ilvl = 70, timestamp = expiredTs },
@@ -16624,7 +16644,7 @@ end)()
                 local eligCount = RankDB.GetEligibleRowCount(eligRealm)
                 RankDB.BuildSortedIndices = savedBuildElig
                 check(eligSortCalls == 0 and eligCount == 1,
-                    "v1.4.9 RankDB: GetEligibleRowCount counts 60-day-eligible rows without BuildSortedIndices",
+                    "v1.4.9 RankDB: GetEligibleRowCount counts 30-day-eligible rows without BuildSortedIndices",
                     ("calls=%d count=%d"):format(eligSortCalls, tostring(eligCount)))
                 dbAfter.ranks[eligRealm] = nil
             end
@@ -16668,7 +16688,8 @@ end)()
                 local expectedAfter = not (stBefore.postCallHooked == true)
                 check(armedBefore == true and armedAfter == expectedAfter,
                     "v1.4.9 Tooltips: non-unit OnUpdate poll disarms pollArmed when post-call is hooked",
-                    ("before=%s after=%s expected=%s"):format(tostring(armedBefore), tostring(armedAfter), tostring(expectedAfter)))
+                    ("before=%s after=%s expected=%s"):format(tostring(armedBefore), tostring(armedAfter),
+                        tostring(expectedAfter)))
             end
         end
         if type(dbAfter) == "table" then
@@ -16798,7 +16819,7 @@ end)()
                 if type(callback) == "function" then callback() end
             end
             check(requestOK == true and saturated == true and seedCalls >= 1
-                    and #scheduledDelays == 1,
+                and #scheduledDelays == 1,
                 "v1.5.2 saturated seed request pumps once and schedules no zero-progress slice",
                 ("request=%s result=%s saturated=%s seedCalls=%d scheduled=%d"):format(
                     tostring(requestOK), tostring(requestResult), tostring(saturated),
@@ -16880,6 +16901,108 @@ end)()
         if type(REALG.InspectModelFrame) == "table"
             and type(REALG.InspectModelFrame.SetParent) == "function" then
             REALG.InspectModelFrame:SetParent(savedModelParent)
+        end
+    end
+
+    -- v1.5.7 regression: buff tooltip bleed-over & RankSync Enable addon switch
+    if SURFACE_ACTIVE and type(Tooltips) == "table" and type(GameTooltipFrame) == "table" then
+        local savedGetUnit = GameTooltipFrame.GetUnit
+        local savedIsTT = GameTooltipFrame.IsTooltipType
+        local savedOwner = GameTooltipFrame.GetOwner
+        local savedIsUnit = GameTooltipFrame.IsUnit
+        local savedLines = rawget(GameTooltipFrame, "__lines")
+        local buffOwner = { unit = "player" }
+
+        -- First hover a player so a live binding is active.
+        local playerGuidForBuffTest = REALG.UnitGUID and REALG.UnitGUID("player") or SELF_GUID
+        GameTooltipFrame:Show()
+        GameTooltipFrame.SetUnit(GameTooltipFrame, "player")
+        GameTooltipFrame.GetOwner = function() return nil end
+        GameTooltipFrame.IsTooltipType = function(_, typ)
+            return REALG.Enum and REALG.Enum.TooltipDataType and typ == REALG.Enum.TooltipDataType.Unit
+        end
+        GameTooltipFrame.GetUnit = function() return "SelfPlayer", "player", playerGuidForBuffTest end
+        if type(GameTooltipFrame:GetScript("OnTooltipSetUnit")) == "function" then
+            GameTooltipFrame:GetScript("OnTooltipSetUnit")(GameTooltipFrame)
+        elseif type(REALG.__ttUnitPostCalls) == "table" then
+            for _, fn in ipairs(REALG.__ttUnitPostCalls) do
+                fn(GameTooltipFrame, { guid = playerGuidForBuffTest, type = REALG.Enum.TooltipDataType.Unit })
+            end
+        end
+        local drvBefore = Tooltips.GetDriverState()
+
+        -- Now hover a buff button whose owner carries unit="player" while the tooltip is UnitAura / non-Unit.
+        rawset(GameTooltipFrame, "__unit", nil)
+        GameTooltipFrame.GetUnit = function() return nil, nil, nil end
+        GameTooltipFrame.GetOwner = function() return buffOwner end
+        GameTooltipFrame.IsTooltipType = function() return false end
+        GameTooltipFrame.IsUnit = nil
+        GameTooltipFrame:ClearLines()
+        local beforeBuffLines = GameTooltipFrame:NumLines()
+        if type(GameTooltipFrame:GetScript("OnTooltipSetSpell")) == "function" then
+            GameTooltipFrame:GetScript("OnTooltipSetSpell")(GameTooltipFrame)
+        end
+        if type(REALG.__ttAllPostCalls) == "table" then
+            for _, fn in ipairs(REALG.__ttAllPostCalls) do
+                fn(GameTooltipFrame, { type = 99 })
+            end
+        end
+        if type(GameTooltipFrame:GetScript("OnShow")) == "function" then
+            GameTooltipFrame:GetScript("OnShow")(GameTooltipFrame)
+        end
+        if type(GameTooltipFrame:GetScript("OnUpdate")) == "function" then
+            GameTooltipFrame:GetScript("OnUpdate")(GameTooltipFrame, 1.0)
+        end
+        local drvAfter = Tooltips.GetDriverState()
+        check(drvBefore.bound == true and drvAfter.bound == false and drvAfter.pollArmed == false
+            and GameTooltipFrame:NumLines() == beforeBuffLines,
+            "v1.5.7 Tooltips: hovering a buff button with owner.unit='player' clears binding and adds no Extras rows",
+            ("boundBefore=%s boundAfter=%s pollArmed=%s lines=%d/%d"):format(
+                tostring(drvBefore.bound), tostring(drvAfter.bound), tostring(drvAfter.pollArmed),
+                GameTooltipFrame:NumLines(), beforeBuffLines))
+
+        GameTooltipFrame.GetUnit = savedGetUnit
+        GameTooltipFrame.IsTooltipType = savedIsTT
+        GameTooltipFrame.GetOwner = savedOwner
+        GameTooltipFrame.IsUnit = savedIsUnit
+        rawset(GameTooltipFrame, "__lines", savedLines)
+    end
+
+    if type(RankSync) == "table" and type(Core) == "table" and type(Core.GetSettings) == "function" then
+        local s = Core.GetSettings()
+        local savedEnabled = s.enabled
+        local sentWhileDisabled = 0
+        s.enabled = true
+        if type(RankSync.ApplySettings) == "function" then
+            RankSync.ApplySettings()
+        end
+        REALG.C_ChatInfo.SendAddonMessage = function()
+            return 3 -- RESULT_THROTTLE: keep queued item in sendQueue
+        end
+        RankSync.Enqueue("Q;9998", "GUILD")
+        local qSeeded = RankSync.GetDebugState().queueDepth
+        REALG.C_ChatInfo.SendAddonMessage = function()
+            sentWhileDisabled = sentWhileDisabled + 1
+            return 0
+        end
+        s.enabled = false
+        if type(RankSync.ApplySettings) == "function" then
+            RankSync.ApplySettings()
+        end
+        local qCleared = RankSync.GetDebugState().queueDepth
+        local enqOk = RankSync.Enqueue("Q;9999", "GUILD")
+        local reqId = RankSync.RequestSync()
+        local gearOk = RankSync.RequestGear(SELF_GUID)
+        RankSync.HandlePayload("Q;8888", "GUILD", "OtherPlayer-Realm", "Player-1-8888")
+        local qAfter = RankSync.GetDebugState().queueDepth
+        check(qSeeded > 0 and qCleared == 0 and enqOk == false and reqId == nil and gearOk == false
+            and qAfter == 0 and sentWhileDisabled == 0,
+            "v1.5.7 RankSync: honors settings.enabled = false (clears queue and blocks enqueue, RequestSync, RequestGear, and inbound Q replies)",
+            ("seeded=%d cleared=%d enq=%s req=%s gear=%s q=%d sent=%d"):format(
+                qSeeded, qCleared, tostring(enqOk), tostring(reqId), tostring(gearOk), qAfter, sentWhileDisabled))
+        s.enabled = savedEnabled
+        if type(RankSync.ApplySettings) == "function" then
+            RankSync.ApplySettings()
         end
     end
 

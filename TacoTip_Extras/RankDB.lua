@@ -48,11 +48,13 @@ end
 -- refuses the file, SAVED_VARIABLES_TOO_LARGE runs PruneAggressive (7-day age,
 -- half-cap) before the next logout.
 local MAX_CAPACITY = 100000
-local MAX_AGE_SECONDS = 60 * 24 * 3600 -- 60 days
+local MAX_AGE_DAYS = 30
+local MAX_AGE_SECONDS = MAX_AGE_DAYS * 24 * 3600 -- 30 days
 local MAX_GEARSCORE = 15000
 local MAX_ILVL = 1500
 
 RankDB.MAX_CAPACITY = MAX_CAPACITY
+RankDB.MAX_AGE_DAYS = MAX_AGE_DAYS
 RankDB.MAX_AGE_SECONDS = MAX_AGE_SECONDS
 
 -- Stage 4: bounded persisted gear (storage-expansion §6.2 Stage 4, §2.2).
@@ -61,7 +63,7 @@ RankDB.MAX_AGE_SECONDS = MAX_AGE_SECONDS
 -- ids = "1=123,5=456" } } } -- the sparse §2.2 run, ascending REQUIRED_SLOTS
 -- order, empty slots omitted. Created lazily (absent = no gear; nothing
 -- migrates, nothing rewrites). Cap: 15,000 entries realm-scoped + the same
--- 60-day age prune as ranks (~2.25 MiB at ~150 bytes/row). No heap: a 15,000-row
+-- 30-day age prune as ranks (~2.25 MiB at ~150 bytes/row). No heap: a 15,000-row
 -- table needs no amortized machinery, so eviction counts its pairs once per
 -- prune pass (O(15k) at login, not O(100k) per insert) and never threads through
 -- entryCount/oldestHeap -- coupling two lifecycles with different caps would
@@ -719,7 +721,7 @@ local function safeClientMetaValues()
             addonVersion = ver --[[@as string]]
         end
     end
-    return region, regionName, iface, clientFamily, addonVersion
+    return region, regionName, iface, clientFamily, addonVersion --[[@as string?]]
 end
 
 ---@class TacoTipExtrasRankRecord
@@ -2065,7 +2067,7 @@ end
 ---@return integer
 function RankDB.PruneStaleRecords(realm, maxAgeDays, maxCapacity)
     local db, realmKey = getDB(realm)
-    local ageLimit = (maxAgeDays or 60) * 24 * 3600
+    local ageLimit = (maxAgeDays or MAX_AGE_DAYS) * 24 * 3600
     local cap = maxCapacity or MAX_CAPACITY
     local now = GetServerTime and GetServerTime() or 0
     local cutoff = now > ageLimit and (now - ageLimit) or 0
@@ -2918,7 +2920,7 @@ end
 -- One realm's gear prune: the age window first, then oldest-t-first count
 -- eviction down to the cap. The owner's own guid is exempt from COUNT
 -- eviction (it is re-persisted on every own scan) but never from the age
--- prune -- a 60-day-absent local row is correctly dead. Returns removals.
+-- prune -- a 30-day-absent local row is correctly dead. Returns removals.
 ---@param realmKey string
 ---@param gearRoot table
 ---@param maxAgeDays number
@@ -2980,7 +2982,7 @@ local function pruneGearRealm(realmKey, gearRoot, maxAgeDays, cap)
 end
 
 -- Every gear realm with the same window as ranks and a cap proportional to
--- GEAR_MAX_ENTRIES (defaults 60 days / 15,000 rows; the aggressive pass
+-- GEAR_MAX_ENTRIES (defaults 30 days / 15,000 rows; the aggressive pass
 -- arrives with MAX_CAPACITY / 2, halving gear to 7,500). Emptied realm keys
 -- are deleted, never orphaned. Returns total gear removals; the caller folds
 -- realm deletions into its own counter.
@@ -2989,7 +2991,7 @@ end
 ---@param maxCapacity integer?
 ---@return integer
 local function pruneAllGear(gearRoot, maxAgeDays, maxCapacity)
-    local ageDays = maxAgeDays or 60
+    local ageDays = maxAgeDays or MAX_AGE_DAYS
     local gearCap = RankDB.GEAR_MAX_ENTRIES or 15000
     local cap
     if maxCapacity ~= nil and MAX_CAPACITY > 0 then
@@ -3033,7 +3035,7 @@ end
 -- realm key the prune left empty (plus any non-table junk, which getDB would
 -- otherwise paper over with a fresh table until the end of time).
 --
--- Defaults match PruneStaleRecords: 60 days and MAX_CAPACITY. Returns the
+-- Defaults match PruneStaleRecords: 30 days and MAX_CAPACITY. Returns the
 -- number of rows removed and the number of realm keys deleted.
 ---@param maxAgeDays number?
 ---@param maxCapacity integer?
@@ -3075,7 +3077,7 @@ function RankDB.PruneAllRealms(maxAgeDays, maxCapacity)
     end
 
     -- Stage 4: the same pass prunes the gear side table with the same age
-    -- window and proportional GEAR_MAX_ENTRIES cap (default 60 days / 15,000 rows;
+    -- window and proportional GEAR_MAX_ENTRIES cap (default 30 days / 15,000 rows;
     -- aggressive 7 days / 7,500). Rank return values are untouched; gear
     -- removals ride a third return so no caller changes shape.
     local gearRemoved = 0

@@ -320,7 +320,7 @@ local function widgetMethod(obj, name)
     ---@type boolean, function?
     local okIdx, direct = pcall(function() return obj[name] end)
     if okIdx and type(direct) == "function" then
-        return direct
+        return direct --[[@as function]]
     end
     return nil
 end
@@ -602,11 +602,11 @@ local function classDisplayOf(entry)
     end
     local clsLocal = L["CLASS_" .. token]
     if type(clsLocal) == "string" and clsLocal ~= "" then
-        return clsLocal
+        return clsLocal --[[@as string]]
     end
     local male = rawget(_G, "LOCALIZED_CLASS_NAMES_MALE") --[[@as table<string, string>?]]
     if type(male) == "table" and type(male[token]) == "string" and male[token] ~= "" then
-        return male[token]
+        return male[token] --[[@as string]]
     end
     local female = rawget(_G, "LOCALIZED_CLASS_NAMES_FEMALE") --[[@as table<string, string>?]]
     if type(female) == "table" and type(female[token]) == "string" and female[token] ~= "" then
@@ -1767,7 +1767,7 @@ local function slotLabel(row)
     if type(text) == "string" and text ~= "" then
         return text
     end
-    return row.fallback
+    return row.fallback --[[@as string]]
 end
 
 -- The item link is rendered AS A LINK rather than as a name, so the client
@@ -2900,9 +2900,8 @@ local function buildBrowserFilters(f, g, searchLabel)
     if guildSearch.SetAutoFocus then
         guildSearch:SetAutoFocus(false)
     end
-    guildSearch:SetScript("OnTextChanged",
-        ---@param self EditBox
-        function(self)
+    ---@param self EditBox
+    local function onGuildSearchChanged(self)
         currentGuild = self:GetText() or ""
         local timer = _G.C_Timer
         if type(timer) == "table" and type(timer.After) == "function" then
@@ -2913,7 +2912,8 @@ local function buildBrowserFilters(f, g, searchLabel)
         else
             RankBrowser.UpdateUI()
         end
-    end)
+    end
+    guildSearch:SetScript("OnTextChanged", onGuildSearchChanged)
     local guildLabel = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall") --[[@as FontString]]
     guildLabel:SetPoint("RIGHT", guildSearch, "LEFT", -8, 0)
     guildLabel:SetText(L["LB_GUILD"] or "Guild:")
@@ -3378,9 +3378,8 @@ function RankBrowser.CreateUI()
     -- W5 debounce: one 0.2s C_Timer flush per keystroke burst instead of a
     -- full re-sort per keystroke on 20k-row realms. Guarded: without C_Timer
     -- the search renders synchronously, exactly today's behaviour.
-    search:SetScript("OnTextChanged",
-        ---@param self EditBox
-        function(self)
+    ---@param self EditBox
+    local function onSearchTextChanged(self)
         currentSearch = self:GetText() or ""
         local timer = _G.C_Timer
         if type(timer) == "table" and type(timer.After) == "function" then
@@ -3391,7 +3390,8 @@ function RankBrowser.CreateUI()
         else
             RankBrowser.UpdateUI()
         end
-    end)
+    end
+    search:SetScript("OnTextChanged", onSearchTextChanged)
     local searchLabel = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall") --[[@as FontString]]
     searchLabel:SetPoint("RIGHT", search, "LEFT", -8, 0)
     searchLabel:SetText(L["LB_SEARCH"] or "Search:")
@@ -3408,14 +3408,14 @@ function RankBrowser.CreateUI()
     local sf = g.CreateFrame("ScrollFrame", "TacoTipRankScrollFrame", f, "FauxScrollFrameTemplate") --[[@as TacoTipExtrasScrollFrame]]
     sf:SetPoint("TOPLEFT", f, "TOPLEFT", ROW_LEFT, rowTop())
     sf:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -40, tableBottom())
-    sf:SetScript("OnVerticalScroll",
-        ---@param self TacoTipExtrasScrollFrame
-        ---@param ofs number
-        function(self, ofs)
+    ---@param self TacoTipExtrasScrollFrame
+    ---@param ofs number
+    local function onRankVerticalScroll(self, ofs)
         if type(g.FauxScrollFrame_OnVerticalScroll) == "function" then
             g.FauxScrollFrame_OnVerticalScroll(self, ofs, rowHeight(), RankBrowser.RenderVisibleRows)
         end
-    end)
+    end
+    sf:SetScript("OnVerticalScroll", onRankVerticalScroll)
     f.scrollFrame = sf
 
     -- Rows.
@@ -3650,8 +3650,8 @@ local function toggleLeaderboard()
     return RankBrowser.Toggle()
 end
 rawset(g, "TacoTipExtrasToggleLeaderboard", toggleLeaderboard)
-rawset(g, "TacoTipExtrasShowGear",
-    ---@param entry table?
-    function(entry)
+---@param entry table?
+local function showGearGlobal(entry)
     return RankBrowser.ShowGear(entry)
-end)
+end
+rawset(g, "TacoTipExtrasShowGear", showGearGlobal)

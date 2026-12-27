@@ -2,7 +2,7 @@
 
 <p style="text-align:center;">![tbc-ss1](https://media.forgecdn.net/attachments/2178/795/1-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-1M+!-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.3.6-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-1M+!-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.3.7-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
 <p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01 | 16.0.02-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![wowlua_ls Clean](<https://img.shields.io/badge/Quality-0 Errors-success?style=flat-square&logo=checkmarx&logoColor=white>) ![Automated harness 82/82 (offline pins, not in-game verification)](<https://img.shields.io/badge/Verification-82/82 Automated Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
@@ -96,7 +96,19 @@
 
 ---
 
+## <span style="color:#a8ff28">What's New in v1.3.7</span>
+
+⚡ **<span style="color:#a8ff28">Preserved On-Screen Notices, Smoother Tooltip Refreshes &amp; Companion Extras v1.5.7:</span>**
+
+* **On-Screen Notices Preserved During Inspects:** Fixed an issue where unrelated game notices could be hidden while TacoTip was inspecting nearby players.
+* **Smoother, Single-Pass Tooltip Refreshes:** Stopped player tooltips from rebuilding twice when GearScore finishes loading, reducing flicker on hover.
+* **Clearer Setup &amp; Bug-Report Guidance:** Updated the FAQ and bug-report steps to clarify that settings are stored account-wide and to press `Ctrl+C` after `/tt report` before pasting.
+* **Tighter Pre-Release Type Safety:** Expanded static type checking (98.3% coverage across all 5 supported WoW clients with zero suppressed diagnostics) so edge cases are caught before release.
+* **Companion Update — TacoTip Extras v1.5.7:** Ships alongside **TacoTip Extras v1.5.7** with a 30-day leaderboard cache, full 7-tier GearScore colors on `GS Rank:`, a fix for player stats bleeding onto buff tooltips, and a master **Enable addon** switch that stops all background sync.
+
 ## <span style="color:#a8ff28">What's New in v1.3.6</span>
+
+_Historical build status at its release (2026-12-26): offline verification gates passed (`lua5.1` harness 82/82, `wowlua_ls` 0 errors / 98.1% workspace type coverage across 69 classes); in-game verification on WoW Forever 1.60.2 PTR remained pending. Superseded by v1.3.7 above._
 
 ⚡ **<span style="color:#a8ff28">Power-Bar Live Updates &amp; Cross-Client Stability Polish:</span>**
 
@@ -222,7 +234,7 @@ One installation covers all five families. Your `TacoTipConfig` settings carry o
 
 **<span style="color:#59f0dc">Q: What does TacoTip Extras share, and can other players see my settings?</span>** **A:** Only leaderboard fields (guid, name, class, guild, level, GearScore/iLvl, timestamp) and — on request — equipped item IDs. No chat text, links, or settings leave your client, and realm is never sent. See Extras' **Sync Privacy** section.
 
-**<span style="color:#59f0dc">Q: Where are my settings saved, and can I share a profile?</span>** **A:** In the per-character `SavedVariables` file (`TacoTipConfig` for TacoTip, `TacoTipExtrasDB` for Extras). Yes — `/tt profile` exports a `!TT1!` string you can paste to a friend; preview first, import, and undo anytime.
+**<span style="color:#59f0dc">Q: Where are my settings saved, and can I share a profile?</span>** **A:** In the account-wide `SavedVariables` file (`TacoTipConfig` for TacoTip, `TacoTipExtrasDB` for Extras). Yes — `/tt profile` exports a `!TT1!` string you can paste to a friend; preview first, import, and undo anytime.
 
 ---
 
@@ -230,7 +242,7 @@ One installation covers all five families. Your `TacoTipConfig` settings carry o
 
 1. **Reproduce first:** note the client family, the exact hover/target, and whether you were in a group, instance, or combat.
 2. **Run diagnostics:** `/tt diag` (chat) or `/tt diag ui` (dashboard **Diagnostics** tab). Pixel-perfect layout and secret-value handling differ by client, so the report's client-family and interface rows matter.
-3. **Export the report:** `/tt report` (or **Export** in the dashboard) copies a Markdown report with one click — paste it into Discord or GitHub.
+3. **Export the report:** `/tt report` (or **Export** in the dashboard) generates and selects a Markdown report — press `Ctrl+C` to copy it, then paste it into Discord or GitHub.
 4. **Ask in Discord:** [https://discord.gg/JuVJBwXqv](https://discord.gg/JuVJBwXqv) — attach the `/tt report` output and a screenshot or short clip when the problem is visual.
 5. **Check the FAQ / Troubleshooting below** — out-of-range hovers, combat hiding, and friends-list fonts are covered there.
 
@@ -311,6 +323,6 @@ Full attribution and license notices are available in [THIRD\_PARTY\_NOTICES.md]
 
 <!--
 release-metadata (verified by Tools/verify_release.sh --worktree)
-version: 1.3.6
-linter: wowlua_ls check . — 0 errors, 28 unused-function warnings (0 non-unused-function warnings), 98.1% type coverage (69 classes, 2,303/2,854 functions annotated, 1,236 hidden hints)
+version: 1.3.7
+linter: wowlua_ls check . — 0 errors, 28 unused-function warnings (0 non-unused-function warnings), 98.3% type coverage (69 classes, 2,319/2,872 functions annotated, 1,202 hidden hints)
 -->

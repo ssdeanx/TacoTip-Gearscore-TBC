@@ -299,7 +299,7 @@ local function applyTooltipFieldModeRule(tooltipSettings)
     end
     local fields = tooltipSettings.fields --[[@as table<string, boolean>?]]
     if type(fields) ~= "table" then
-        return tooltipSettings.mode
+        return tooltipSettings.mode --[[@as string?]]
     end
 
     local anyField = false
@@ -321,7 +321,7 @@ local function applyTooltipFieldModeRule(tooltipSettings)
             tooltipSettings.modeDisabledByEmptyFields = nil
             tooltipSettings.modeBeforeEmptyFields = nil
         end
-        return tooltipSettings.mode
+        return tooltipSettings.mode --[[@as string?]]
     end
 
     if tooltipSettings.mode ~= "Disabled" then
@@ -331,7 +331,7 @@ local function applyTooltipFieldModeRule(tooltipSettings)
         tooltipSettings.mode = "Disabled"
         tooltipSettings.modeDisabledByEmptyFields = true
     end
-    return tooltipSettings.mode
+    return tooltipSettings.mode --[[@as string?]]
 end
 
 ---@param target table
@@ -707,7 +707,7 @@ local function scheduleOneShot(delay, callback)
 end
 
 -- Storage hygiene, stage 2 of the storage-expansion audit (§6.2 item 1): the
--- 60-day prune existed for a whole release but nothing ever INVOKED it, so
+-- 30-day prune existed for a whole release but nothing ever INVOKED it, so
 -- rows only ever left the database through capacity eviction. It now runs
 -- once per session over every realm we know, deferred off the loading screen,
 -- and takes realm tables whose last row the prune removed with it.
@@ -993,6 +993,7 @@ end
 ---@class TacoTipExtrasSettings
 ---@field enabled boolean
 ---@field shamanBlue boolean
+---@field comfortableRows? boolean
 ---@field tooltip table<string, any>
 ---@field equipmentDisplay table<string, any>
 ---@field sync? table<string, any>
@@ -1520,7 +1521,7 @@ end
 ---@return table?
 local function rawSlot(revision, slotID)
     if type(revision) == "table" and type(revision.slots) == "table" then
-        return revision.slots[slotID]
+        return revision.slots[slotID] --[[@as table?]]
     end
     return nil
 end
@@ -1946,7 +1947,7 @@ local function buildExtrasDiagnosticsReport()
         end
     end
 
-    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.5.6") .. ") ===")
+    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.5.7") .. ") ===")
 
     local adapter = namespace.TacoTipAdapter
     if type(adapter) == "table" and type(adapter.GetCapabilityReport) == "function" then

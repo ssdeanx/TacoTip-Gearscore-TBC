@@ -1025,10 +1025,10 @@ end
 
 RankBrowser.ScrollToTop()
 
--- Rank 1 is the best in view, so its fraction is 1.0 -> the epic band.
+-- Rank 1 is the best in view, so its fraction is 1.0 -> the Artifact band.
 local gr, gg, gb = rows[1].gsText:GetTextColor()
-check(near(gr, 0.64) and near(gg, 0.21) and near(gb, 0.93),
-    "the leader's GearScore uses the legendary colour",
+check(near(gr, 0.92) and near(gg, 0.10) and near(gb, 0.10),
+    "the leader's GearScore uses the Artifact colour",
     tostring(gr) .. "," .. tostring(gg) .. "," .. tostring(gb))
 
 -- iLvl must share the GearScore colour; it used to be class-coloured.
@@ -3530,12 +3530,12 @@ do
     end
 
     -- No adapter (offline harness, incompatible TacoTip): the relative
-    -- view-best scale is unchanged, so every earlier fixture holds as-is.
+    -- view-best scale uses the full 7-band GearScore palette (1.0 -> Artifact).
     namespace.TacoTipAdapter = nil
     RankBrowser.ScrollToTop()
     do
         local r, g, b = colorOf(rows[1].gsText)
-        check(near(r, 0.64) and near(g, 0.21) and near(b, 0.93),
+        check(near(r, 0.92) and near(g, 0.10) and near(b, 0.10),
             "without an adapter the relative view-best scale is unchanged",
             "got " .. tostring(r) .. "," .. tostring(g) .. "," .. tostring(b))
     end

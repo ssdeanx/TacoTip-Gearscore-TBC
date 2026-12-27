@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.3.6"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.3.7"
 local addOnTitle = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Title")) or
     (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Title")) or addOnName
 local LoadAddOn = _G.LoadAddOn
@@ -2208,10 +2208,9 @@ local function createScrollPage(frame)
         function(self, width)
         content:SetWidth((width or self:GetWidth()) - 24)
     end)
-    scrollFrame:SetScript("OnMouseWheel",
-        ---@param self ScrollFrame
-        ---@param delta number
-        function(self, delta)
+    ---@param self ScrollFrame
+    ---@param delta number
+    local function onMouseWheel(self, delta)
         local stepValue = 32
         local nextOffset = self:GetVerticalScroll() - (delta * stepValue)
         local maxOffset = self:GetVerticalScrollRange() or 0
@@ -2221,7 +2220,8 @@ local function createScrollPage(frame)
             nextOffset = maxOffset
         end
         self:SetVerticalScroll(nextOffset)
-    end)
+    end
+    scrollFrame:SetScript("OnMouseWheel", onMouseWheel)
 
     local function proxyWheel(...)
         ---@type number
@@ -2933,10 +2933,9 @@ local function buildTooltipsPage()
     scrollFrame:SetPoint("TOPLEFT", panel, "TOPLEFT", 12, -12)
     scrollFrame:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -30, 12)
     scrollFrame:EnableMouseWheel(true)
-    scrollFrame:SetScript("OnMouseWheel",
-        ---@param self ScrollFrame
-        ---@param delta number
-        function(self, delta)
+    ---@param self ScrollFrame
+    ---@param delta number
+    local function onMouseWheel(self, delta)
         local stepValue = 32
         local nextOffset = self:GetVerticalScroll() - (delta * stepValue)
         local maxOffset = self:GetVerticalScrollRange() or 0
@@ -2946,7 +2945,8 @@ local function buildTooltipsPage()
             nextOffset = maxOffset
         end
         self:SetVerticalScroll(nextOffset)
-    end)
+    end
+    scrollFrame:SetScript("OnMouseWheel", onMouseWheel)
 
     local content = CreateFrame("Frame", nil, scrollFrame)
     content:SetPoint("TOPLEFT")

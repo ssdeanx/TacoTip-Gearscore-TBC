@@ -295,7 +295,7 @@ local function looksLikeTacoTipTable(candidate)
     for index = 1, #TT_MARKER_METHODS do
         ---@type boolean, TacoTipExtrasValue?
         local ok, member = pcall(function()
-            return candidate[TT_MARKER_METHODS[index]]
+            return candidate[TT_MARKER_METHODS[index]] --[[@as TacoTipExtrasValue?]]
         end)
         if ok and type(member) == "function" then
             hits = hits + 1
@@ -506,7 +506,7 @@ local function probeCapabilities(target, names)
     for index = 1, #names do
         local name = names[index]
         ---@type boolean, TacoTipExtrasValue?
-        local ok, member = pcall(function() return target[name] end)
+        local ok, member = pcall(function() return target[name] --[[@as TacoTipExtrasValue?]] end)
         if ok and type(member) == "function" then
             present[#present + 1] = name
         else
@@ -708,7 +708,7 @@ local function readObjectMember(object, member)
     end
     ---@type boolean, TacoTipExtrasValue?
     local ok, value = pcall(function()
-        return object[member]
+        return object[member] --[[@as TacoTipExtrasValue?]]
     end)
     if not ok then
         return false, nil

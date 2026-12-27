@@ -473,6 +473,15 @@ local function removeSyncChannelIfMade()
     return removed
 end
 
+---@return boolean
+local function isAddonEnabled()
+    local s = Core.GetSettings and Core.GetSettings()
+    if type(s) == "table" and s.enabled == false then
+        return false
+    end
+    return true
+end
+
 local function isGuildOnlySync()
     local s = Core.GetSettings and Core.GetSettings()
     return type(s) == "table" and type(s.sync) == "table" and s.sync.guildOnly == true
@@ -823,7 +832,7 @@ end
 ---@return boolean
 local function flagIsOn(name)
     local fn = rawget(_G, name) --[[@as function?]]
-    return (type(fn) == "function" and fn()) and true or false
+    return ((type(fn) == "function" and fn()) and true or false) --[[@as boolean]]
 end
 
 -- Send one message, capture the outcome, and bucket it.
@@ -865,6 +874,9 @@ end
 ---@param countsAsQuery boolean?
 ---@return string
 local function rawSend(msg, chatType, target, countsAsQuery)
+    if not isAddonEnabled() then
+        return "disabled"
+    end
     local g = _G
     ---@type integer?
     local result
@@ -1279,13 +1291,19 @@ end
 ---@param chatType string
 ---@param target string?
 ---@param gearQueryGuid string?
+---@return boolean
 function RankSync.Enqueue(msg, chatType, target, gearQueryGuid)
+    if not isAddonEnabled() then
+        return false
+    end
     enqueueWithoutDispatch(msg, chatType, target, gearQueryGuid)
     processQueue()
+    return true
 end
 
 ---@param record TacoTipExtrasRankRecord|table?
 function RankSync.BroadcastRecord(record)
+    if not isAddonEnabled() then return end
     if type(record) ~= "table" then return end
     local payload = RankSync.SerializeRecord(record)
     if not payload then return end
@@ -1708,6 +1726,7 @@ end
 
 ---@param record TacoTipExtrasRankRecord|table?
 function RankSync.QueueInspectRecord(record)
+    if not isAddonEnabled() then return end
     if type(record) ~= "table" then return end
     if (tonumber(record.classID) or 0) == 0 and type(record.class) == "string" then
         record.classID = CLASS_ID_BY_TOKEN[record.class] or 0
@@ -1877,8 +1896,11 @@ end
 
 -- Ask the channel to re-send. Safe to call often: it is one short message, and
 -- peers throttle their answers themselves.
----@return string
+---@return string?
 function RankSync.RequestSync()
+    if not isAddonEnabled() then
+        return nil
+    end
     local id = makeRequestId()
     if syncSession.active then
         local transports = countAvailableTransports()
@@ -2198,6 +2220,9 @@ end
 ---@param sender string?
 ---@return boolean, string?
 local function respondToQuery(requestId, chatType, sender)
+    if not isAddonEnabled() then
+        return false, "disabled"
+    end
     if isInCombatLockdown() then
         enqueuePendingCombatQuery(requestId, chatType, sender)
         return false, "combat"
@@ -2551,6 +2576,9 @@ end
 ---@param guid string?
 ---@return boolean
 function RankSync.RequestGear(guid)
+    if not isAddonEnabled() then
+        return false
+    end
     if Core.IsSecretValue(guid) or type(guid) ~= "string" then
         countOutcome("gearBadGuid")
         return false
@@ -2695,6 +2723,9 @@ end
 ---@param guid string?
 ---@return boolean, string?
 local function respondToGear(requestId, chatType, sender, guid)
+    if not isAddonEnabled() then
+        return false, "disabled"
+    end
     if isInCombatLockdown() then
         enqueuePendingCombatGear(requestId, chatType, sender, guid)
         return false, "combat"
@@ -3116,8 +3147,14 @@ local lastSyncAt = 0
 ---@param token integer
 ---@param isManual boolean?
 local function joinThenQuery(retries, token, isManual)
+    if not isAddonEnabled() then
+        return
+    end
     retries = retries or 0
     token = token or syncSession.token
+    if token ~= syncSession.token or not syncSession.active then
+        return
+    end
     local g = _G
     local getChan = rawget(g, "GetChannelName") --[[@as function?]]
     local cTimer = rawget(g, "C_Timer") --[[@as table?]]
@@ -3238,6 +3275,9 @@ end
 ---@param force boolean?
 ---@return boolean
 local function syncNow(force)
+    if not isAddonEnabled() then
+        return false
+    end
     -- This throttle measures elapsed time inside one session, never a calendar
     -- date: the value is compared only against lastSyncAt and is not persisted.
     -- Uptime is the correct clock here. Server epoch can be adjusted under us,
@@ -3332,6 +3372,9 @@ local function onEvent(...)
     local arg4 = select(6, ...) --[[@as TacoTipExtrasValue?]]
     local arg10 = select(12, ...) --[[@as TacoTipExtrasValue?]]
     if event == "CHAT_MSG_ADDON" then
+        if not isAddonEnabled() then
+            return
+        end
         if not Core.IsSecretValue(arg1) and arg1 == PREFIX
             and not Core.IsSecretValue(arg2) and type(arg2) == "string" then
             local safeChat = (not Core.IsSecretValue(arg3) and type(arg3) == "string") and arg3 --[[@as string]] or nil
@@ -3356,7 +3399,9 @@ local function onEvent(...)
         or event == "ZONE_CHANGED_NEW_AREA" then
         removeSyncChannelIfMade()
         suppressChannelFromChat(CHANNEL_NAME)
-        syncNow()
+        if isAddonEnabled() then
+            syncNow()
+        end
     elseif event == "GROUP_ROSTER_UPDATE" then
         local inGroup = type(_G.IsInGroup) == "function" and _G.IsInGroup()
         local groupCount = 0
@@ -3368,15 +3413,18 @@ local function onEvent(...)
         elseif inGroup then
             groupCount = 1
         end
-        if groupCount > lastKnownGroupSize then
+        if isAddonEnabled() and groupCount > lastKnownGroupSize then
             syncNow()
         end
         lastKnownGroupSize = groupCount
     elseif event == "PLAYER_GUILD_UPDATE" then
-        if type(_G.IsInGuild) == "function" and _G.IsInGuild() then
+        if isAddonEnabled() and type(_G.IsInGuild) == "function" and _G.IsInGuild() then
             syncNow()
         end
     elseif event == "PLAYER_REGEN_ENABLED" then
+        if not isAddonEnabled() then
+            return
+        end
         ---@param fromTimer boolean?
         local function flushPendingCombatRequests(fromTimer)
             if fromTimer then
@@ -3486,7 +3534,7 @@ local function onEvent(...)
             return
         end
         cTimer.After(0, function()
-            if (isChatRestricted()) then
+            if (not isAddonEnabled() or isChatRestricted()) then
                 return
             end
             -- lastSyncAt was cleared when the session paused, so this is not
@@ -3519,6 +3567,40 @@ if syncFrame then
     if #sendQueue > 0 then
         armQueueDriver()
     end
+end
+
+---@return boolean
+function RankSync.ApplySettings()
+    local enabled = isAddonEnabled()
+    if not enabled then
+        for i = #sendQueue, 1, -1 do
+            local item = sendQueue[i]
+            if type(item) == "table" and item.gearQueryGuid then
+                releaseGearQuery(item.gearQueryGuid, false)
+            end
+            sendQueue[i] = nil
+        end
+        for i = #pendingCombatQueries, 1, -1 do
+            pendingCombatQueries[i] = nil
+        end
+        for i = #pendingCombatGears, 1, -1 do
+            pendingCombatGears[i] = nil
+        end
+        for i = #deferredInspectBroadcasts, 1, -1 do
+            local item = deferredInspectBroadcasts[i]
+            if type(item) == "table" and item.guid and deferredInspectMap[item.guid] == item then
+                deferredInspectMap[item.guid] = nil
+            end
+            deferredInspectBroadcasts[i] = nil
+        end
+        disarmQueueDriver()
+        syncSession.token = (syncSession.token or 0) + 1
+        syncSession.active = false
+        syncSession.status = "idle"
+        syncSession.message = ""
+        notifySyncProgress(false)
+    end
+    return enabled
 end
 
 ---@param manual boolean?

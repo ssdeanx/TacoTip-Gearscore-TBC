@@ -155,6 +155,9 @@ local remoteGeneration = 0
 ---@field createdAt number?
 ---@field lastActivityAt number?
 ---@field source string?
+---@field sourceTag string?
+---@field meta table?
+---@field capturedSlots table<integer, { rawItemID?: integer, nativeLink?: string }>?
 ---@field [string] any
 
 ---@type table<string, TacoTipExtrasRemoteContext>
@@ -689,6 +692,7 @@ local isRetailClient
 
 ---@class TacoTipExtrasUnitRevision
 ---@field guid string?
+---@field level TacoTipExtrasUnitCell?
 ---@field classToken TacoTipExtrasUnitCell?
 ---@field socketCapability TacoTipExtrasUnitCell?
 ---@field slots table<integer, TacoTipExtrasUnitSlot>?
@@ -3284,7 +3288,7 @@ local function remoteGearStamp(context)
     if type(context) == "table" and context.sourceTag == "recent-restore"
             and type(context.meta) == "table"
             and type(context.meta.savedAt) == "number" then
-        return context.meta.savedAt
+        return context.meta.savedAt --[[@as integer]]
     end
     local serverClock = rawget(_G, "GetServerTime") --[[@as function?]]
     if type(serverClock) == "function" then
