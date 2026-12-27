@@ -188,7 +188,7 @@ local equipmentStates = {
 local resolveTacoTipTable
 local resolveTacoTipAddonName
 
----@param value any
+---@param value TacoTipExtrasValue?
 ---@return boolean
 local function isFiniteUnitNumber(value)
     return type(value) == "number"
@@ -285,7 +285,7 @@ local OWN_ADDON_NAME = addonName
 
 -- Two or more markers means "this is TacoTip's private table". One hit could be
 -- any add-on that copied a single function name; zero means it is not TacoTip.
----@param candidate any
+---@param candidate TacoTipExtrasValue?
 ---@return boolean
 local function looksLikeTacoTipTable(candidate)
     if type(candidate) ~= "table" then
@@ -293,6 +293,7 @@ local function looksLikeTacoTipTable(candidate)
     end
     local hits = 0
     for index = 1, #TT_MARKER_METHODS do
+        ---@type boolean, TacoTipExtrasValue?
         local ok, member = pcall(function()
             return candidate[TT_MARKER_METHODS[index]]
         end)
@@ -346,12 +347,12 @@ end
 -- the wrong TacoTip.
 ---@return table?, string?, string?
 local function scanForTacoTipTable()
-    local forever = _G["TacoTip_Forever"]
+    local forever = _G["TacoTip_Forever"] --[[@as table?]]
     if looksLikeTacoTipTable(forever) then
         return forever, "TacoTip_Forever", "TacoTip_Forever"
     end
 
-    local packaged = _G[PACKAGED_TACOTIP_NAME]
+    local packaged = _G[PACKAGED_TACOTIP_NAME] --[[@as table?]]
     if PACKAGED_TACOTIP_NAME ~= OWN_ADDON_NAME and looksLikeTacoTipTable(packaged) then
         return packaged, PACKAGED_TACOTIP_NAME, PACKAGED_TACOTIP_NAME
     end
@@ -366,22 +367,27 @@ local function scanForTacoTipTable()
     end
     if #matches == 1 then
         local name = matches[1]
-        return _G[name], name, name
+        return _G[name] --[[@as table?]], name, name
     end
     if #matches > 1 then
         table.sort(matches)
         return nil, nil, ("ambiguous:%s+%d"):format(matches[1], #matches - 1)
     end
 
-    local found, foundName = nil, nil
+    ---@type table?
+    local found = nil
+    ---@type string?
+    local foundName = nil
     for key, value in pairs(_G) do
+        ---@cast key string
+        ---@cast value TacoTipExtrasValue?
         if type(key) == "string"
             and key ~= OWN_ADDON_NAME
             and looksLikeTacoTipTable(value) then
             if foundName ~= nil then
                 return nil, nil, ("ambiguous:%s+1"):format(foundName)
             end
-            found, foundName = value, key
+            found, foundName = value --[[@as table]], key
         end
     end
     if found then
@@ -430,7 +436,7 @@ end
 
 -- "0.8.0" -> { 0, 8, 0 }. Anything else (nil, a non-string, a non-numeric
 -- component) is nil, which every caller treats as NOT satisfying a minimum.
----@param value any
+---@param value TacoTipExtrasValue?
 ---@return integer[]?
 local function parseVersionString(value)
     if type(value) ~= "string" then
@@ -466,7 +472,7 @@ end
 -- Numeric component-wise comparison; a shorter version is 0-padded, so "0.8"
 -- equals "0.8.0". No upper bound on purpose: a NEWER TacoTip is not a reason to
 -- refuse to work -- that is exactly what the capability probe is for.
----@param value any
+---@param value TacoTipExtrasValue?
 ---@param minimum integer[]
 ---@return boolean
 local function versionAtLeast(value, minimum)
@@ -485,7 +491,7 @@ end
 
 -- Probes a named list of members. Returns ok, missing, present.
 -- A non-table target fails every probe rather than raising.
----@param target any
+---@param target TacoTipExtrasValue?
 ---@param names string[]
 ---@return boolean, string[], string[]
 local function probeCapabilities(target, names)
@@ -499,6 +505,7 @@ local function probeCapabilities(target, names)
     end
     for index = 1, #names do
         local name = names[index]
+        ---@type boolean, TacoTipExtrasValue?
         local ok, member = pcall(function() return target[name] end)
         if ok and type(member) == "function" then
             present[#present + 1] = name
@@ -537,7 +544,7 @@ end
 -- that answers nil for the only library in the field is not a probe, it is a
 -- permanent rejection. The value is still reported in diagnostics, so a future
 -- library that does publish one becomes visible.
----@param library any
+---@param library TacoTipExtrasValue?
 ---@return number?
 local function inspectorVersion(library)
     if type(library) ~= "table" then
@@ -692,13 +699,14 @@ end
 local handleEquipmentLifecycle
 local invokeEquipmentRefresh
 
----@param object any
+---@param object (table|userdata)?
 ---@param member string
----@return boolean, any
+---@return boolean, TacoTipExtrasValue?
 local function readObjectMember(object, member)
     if object == nil then
         return false, nil
     end
+    ---@type boolean, TacoTipExtrasValue?
     local ok, value = pcall(function()
         return object[member]
     end)
@@ -708,18 +716,18 @@ local function readObjectMember(object, member)
     return true, value
 end
 
----@param object any
+---@param object TacoTipExtrasValue?
 ---@param methodName string
 ---@return function?
 local function objectMethod(object, methodName)
-    local ok, method = readObjectMember(object, methodName)
+    local ok, method = readObjectMember(object --[[@as (table|userdata)?]], methodName)
     if ok and type(method) == "function" then
-        return method
+        return method --[[@as function]]
     end
     return nil
 end
 
----@param object any
+---@param object TacoTipExtrasValue?
 ---@return boolean, boolean?
 local function objectIsShown(object)
     local method = objectMethod(object, "IsShown")
@@ -736,7 +744,7 @@ local function objectIsShown(object)
     return true, shown
 end
 
----@param object any
+---@param object TacoTipExtrasValue?
 ---@param shown boolean
 ---@return boolean
 local function setObjectShown(object, shown)
@@ -846,13 +854,15 @@ local function captureEquipmentCompatibility(contextKey)
         type(config) == "table" and type(config.unlock_info_position) or "missing",
     }
 
+    ---@type function?
     local refreshFunction = nil
     if tacoTip and spec and refresh then
-        refreshFunction = tacoTip[spec.refreshMethod]
+        refreshFunction = tacoTip[spec.refreshMethod] --[[@as function?]]
     end
+    ---@type function?
     local initFunction = nil
     if tacoTip and spec and init then
-        initFunction = tacoTip[spec.initMethod]
+        initFunction = tacoTip[spec.initMethod] --[[@as function?]]
     end
 
     return {
@@ -938,7 +948,7 @@ local function equipmentRuntimeValid(contextKey)
         return false, contextKey .. "-refresh-hook-missing"
     end
     ---@cast currentTacoTip table
-    local currentInit = currentTacoTip[spec.initMethod]
+    local currentInit = currentTacoTip[spec.initMethod] --[[@as function?]]
     if captured.initPath == "method" then
         if currentInit ~= captured.initFunction
             and not (currentInit == nil and allNamedFontsPresent(spec)) then
@@ -953,9 +963,9 @@ local function equipmentRuntimeValid(contextKey)
     return true, nil
 end
 
----@param object any
+---@param object TacoTipExtrasValue?
 ---@param expectedType string
----@param expectedParent any
+---@param expectedParent TacoTipExtrasValue?
 ---@return boolean
 local function validateVisibilityObject(object, expectedType, expectedParent)
     local getObjectType = objectMethod(object, "GetObjectType")
@@ -968,13 +978,13 @@ local function validateVisibilityObject(object, expectedType, expectedParent)
         return false
     end
     local typeOk, objectType = pcall(getObjectType, object)
-    local parentOk, parent = pcall(getParent, object)
+    local parentOk, parent = pcall(getParent, object) --[[@as boolean, Frame|Region|table?]]
     local shownOk = objectIsShown(object)
-    return typeOk
+    return typeOk == true
         and objectType == expectedType
-        and parentOk
+        and parentOk == true
         and parent == expectedParent
-        and shownOk
+        and shownOk == true
 end
 
 ---@param contextKey string
@@ -989,10 +999,10 @@ local function captureEquipmentParents(contextKey)
     local parents = {}
     for index = 1, #spec.parentNames do
         local name = spec.parentNames[index]
-        local parent = _G[name]
+        local parent = _G[name] --[[@as Frame?]]
         if parent == nil then
             if contextKey == "character" and name == "CharacterModelFrame" and _G.PaperDollFrame ~= nil then
-                parent = _G.CharacterModelScene or _G.PaperDollFrame
+                parent = (_G.CharacterModelScene or _G.PaperDollFrame) --[[@as Frame?]]
             else
                 return nil, contextKey == "inspect"
                     and "inspect-not-loaded"
@@ -1034,22 +1044,22 @@ local function captureEquipmentSnapshot(contextKey)
     local records = {}
     local fonts = {}
     local tacoTip = resolveTacoTipTable()
-    local foreverBadge = nil
-    local foreverFooter = nil
+    local foreverBadge = nil ---@type Frame?
+    local foreverFooter = nil ---@type Frame?
     if contextKey == "character" and type(tacoTip) == "table" then
         ---@cast tacoTip table
-        foreverBadge = tacoTip.foreverCharStatsBadge or tacoTip.foreverStatsFooter
-        foreverFooter = tacoTip.foreverStatsFooter
+        foreverBadge = (tacoTip.foreverCharStatsBadge or tacoTip.foreverStatsFooter) --[[@as Frame?]]
+        foreverFooter = tacoTip.foreverStatsFooter --[[@as Frame?]]
     end
-    local fontParent = parents[spec.fontParentName]
-    local paperDollItems = contextKey == "character" and _G.PaperDollItemsFrame or nil
+    local fontParent = parents[spec.fontParentName] --[[@as Frame?]]
+    local paperDollItems = (contextKey == "character" and _G.PaperDollItemsFrame or nil) --[[@as Frame?]]
     if contextKey == "character" and not _G.CharacterModelFrame and parents["PaperDollFrame"] then
-        fontParent = parents["PaperDollFrame"]
+        fontParent = parents["PaperDollFrame"] --[[@as Frame?]]
     end
     for index = 1, #spec.fontNames do
         local name = spec.fontNames[index]
-        local object = _G[name]
-        local expectedParent = fontParent
+        local object = _G[name] --[[@as FontString?]]
+        local expectedParent = fontParent --[[@as Frame?]]
         if not validateVisibilityObject(object, "FontString", expectedParent) then
             if contextKey == "character" and paperDollItems ~= nil and validateVisibilityObject(object, "FontString", paperDollItems) then
                 expectedParent = paperDollItems
@@ -1077,11 +1087,14 @@ local function captureEquipmentSnapshot(contextKey)
         }
     end
 
+    ---@type Frame|Region|table?
     local leasedBadge = nil
+    ---@type Frame|Region|table?
     local badgeParent = nil
     if foreverBadge ~= nil then
-        local candidateParent = parents["CharacterModelFrame"] or parents["PaperDollFrame"]
+        local candidateParent = (parents["CharacterModelFrame"] or parents["PaperDollFrame"]) --[[@as Frame|Region|table?]]
         local statsScrollBox = (foreverBadge == foreverFooter) and _G.CharacterStatsPaneScrollBox or nil
+        ---@type Frame|Region|table?
         local expectedParent = nil
         if fontParent == foreverBadge or (candidateParent and validateVisibilityObject(foreverBadge, "Frame", candidateParent)) then
             expectedParent = candidateParent
@@ -1092,11 +1105,11 @@ local function captureEquipmentSnapshot(contextKey)
             local badgeRead, badgeShown = objectIsShown(foreverBadge)
             if badgeRead then
                 local getParentFn = objectMethod(foreverBadge, "GetParent")
-                local resolvedBadgeParent = expectedParent
+                local resolvedBadgeParent = expectedParent --[[@as Frame|Region|table?]]
                 if getParentFn then
                     local bParentOk, bParentVal = pcall(getParentFn, foreverBadge)
                     if bParentOk and bParentVal ~= nil then
-                        resolvedBadgeParent = bParentVal
+                        resolvedBadgeParent = bParentVal --[[@as Frame|Region|table]]
                     end
                 end
                 leasedBadge = foreverBadge
@@ -1112,10 +1125,10 @@ local function captureEquipmentSnapshot(contextKey)
     end
 
     local movers = {}
-    local moverParent = parents[spec.moverParentName]
+    local moverParent = parents[spec.moverParentName] --[[@as Frame|Region|table?]]
     for index = 1, #spec.moverOwnerNames do
         local ownerName = spec.moverOwnerNames[index]
-        local owner = fonts[ownerName]
+        local owner = fonts[ownerName] --[[@as FontString|table?]]
         local memberOk, mover = readObjectMember(owner, "mover")
         if not memberOk then
             return nil, contextKey .. "-mover-capability-invalid", false
@@ -1127,6 +1140,8 @@ local function captureEquipmentSnapshot(contextKey)
                 return nil, contextKey .. "-mover-ownership-invalid", false
             end
             for existingOwner, existingMover in pairs(movers) do
+                ---@cast existingOwner string
+                ---@cast existingMover Frame|boolean
                 if existingMover == mover and existingOwner ~= ownerName then
                     return nil, contextKey .. "-mover-ownership-invalid", false
                 end
@@ -1236,7 +1251,7 @@ local function validateLeasedObjects(contextKey, allowNewMovers)
 
     for index = 1, #spec.parentNames do
         local name = spec.parentNames[index]
-        local liveParent = _G[name]
+        local liveParent = _G[name] --[[@as Frame|Region|table?]]
         if liveParent == nil and contextKey == "character" and name == "CharacterModelFrame" then
             liveParent = _G.CharacterModelScene or _G.PaperDollFrame
         end
@@ -1245,10 +1260,10 @@ local function validateLeasedObjects(contextKey, allowNewMovers)
         end
     end
 
-    local fontParent = currentLease.fontParent or currentLease.parents[spec.fontParentName]
+    local fontParent = (currentLease.fontParent or currentLease.parents[spec.fontParentName]) --[[@as Frame|Region|table?]]
     for index = 1, #spec.fontNames do
         local name = spec.fontNames[index]
-        local object = currentLease.fonts[name]
+        local object = currentLease.fonts[name] --[[@as FontString|table?]]
         if _G[name] ~= object
             or not validateVisibilityObject(object, "FontString", fontParent) then
             return false, contextKey .. "-fontstring-identity-changed", nil
@@ -1257,10 +1272,10 @@ local function validateLeasedObjects(contextKey, allowNewMovers)
 
     if currentLease.badge ~= nil then
         local liveTacoTip = resolveTacoTipTable()
-        local liveBadge = nil
+        local liveBadge = nil ---@type Frame?
         if type(liveTacoTip) == "table" then
             ---@cast liveTacoTip table
-            liveBadge = liveTacoTip.foreverCharStatsBadge or liveTacoTip.foreverStatsFooter
+            liveBadge = (liveTacoTip.foreverCharStatsBadge or liveTacoTip.foreverStatsFooter) --[[@as Frame?]]
         end
         if liveBadge ~= currentLease.badge
             or not validateVisibilityObject(currentLease.badge, "Frame", currentLease.badgeParent) then
@@ -1269,15 +1284,15 @@ local function validateLeasedObjects(contextKey, allowNewMovers)
     end
 
     local additions = {}
-    local moverParent = currentLease.parents[spec.moverParentName]
+    local moverParent = currentLease.parents[spec.moverParentName] --[[@as Frame|Region|table?]]
     for index = 1, #spec.moverOwnerNames do
         local ownerName = spec.moverOwnerNames[index]
-        local owner = currentLease.fonts[ownerName]
+        local owner = currentLease.fonts[ownerName] --[[@as FontString|table?]]
         local memberOk, mover = readObjectMember(owner, "mover")
         if not memberOk then
             return false, contextKey .. "-mover-capability-changed", nil
         end
-        local captured = currentLease.movers[ownerName]
+        local captured = currentLease.movers[ownerName] --[[@as Button|boolean?]]
         if captured == false and mover ~= nil then
             if not allowNewMovers then
                 return false, contextKey .. "-mover-identity-changed", nil
@@ -1286,6 +1301,8 @@ local function validateLeasedObjects(contextKey, allowNewMovers)
                 return false, contextKey .. "-mover-ownership-invalid", nil
             end
             for capturedOwner, capturedMover in pairs(currentLease.movers) do
+                ---@cast capturedOwner string
+                ---@cast capturedMover Frame|boolean
                 if capturedMover ~= false
                     and capturedMover == mover
                     and capturedOwner ~= ownerName then
@@ -1344,7 +1361,7 @@ local function ensureDeferredEquipmentFrame()
         return
     end
     local scriptOk = pcall(setScript, frame, "OnEvent", function(...)
-        local event = select(2, ...)
+        local event = select(2, ...) --[[@as string?]]
         if event == "PLAYER_REGEN_ENABLED" and processEquipmentDeferred then
             processEquipmentDeferred()
         end
@@ -1510,7 +1527,7 @@ local function auditEquipmentLease(contextKey)
     end
     local visibilityConflict = false
     for index = 1, #state.lease.records do
-        local record = state.lease.records[index]
+        local record = state.lease.records[index] --[[@as table]]
         local read, shown = objectIsShown(record.object)
         if not read then
             invalidateEquipmentContext(
@@ -1554,7 +1571,7 @@ acquireEquipmentLease = function(contextKey, allowRefresh)
             state.deferred = nil
             updateDeferredFrameRegistration()
         end
-        return auditEquipmentLease(contextKey)
+        return auditEquipmentLease(contextKey) and true or false
     end
     local runtimeValid, runtimeReason = equipmentRuntimeValid(contextKey)
     if not runtimeValid then
@@ -1691,7 +1708,7 @@ handleEquipmentLifecycle = function(contextKey)
         records[index].restoreShown = latestStates[index]
     end
     for index = 1, #additions do
-        local addition = additions[index]
+        local addition = additions[index] --[[@as table]]
         state.lease.movers[addition.name] = addition.object
         state.lease.records[#state.lease.records + 1] = addition
     end
@@ -1859,6 +1876,8 @@ processEquipmentDeferred = function()
     return not hasDeferredEquipmentWork()
 end
 
+---@param config table?
+---@return boolean
 local function hasSourceInspectionPath(config)
     if type(config) ~= "table" then
         return false
@@ -1878,13 +1897,14 @@ local function hasSourceInspectionPath(config)
         and type(_G.TT_PAWN.GetScore) == "function"
 end
 
+---@return table?, table?
 local function recoveryRecord()
     if type(database) ~= "table" then
         return nil, nil
     end
-    local journal = database.tacoTipRecovery
-    local entries = type(journal) == "table" and journal.entries or nil
-    local record = type(entries) == "table" and entries[MANAGED_KEY] or nil
+    local journal = database.tacoTipRecovery --[[@as table?]]
+    local entries = (type(journal) == "table" and journal.entries or nil) --[[@as table?]]
+    local record = (type(entries) == "table" and entries[MANAGED_KEY] or nil) --[[@as table?]]
     return journal, record
 end
 
@@ -1934,15 +1954,17 @@ end
 -- does have -- surface, key and schema number -- and a record left by an
 -- older build is still recognised as ours. That is the whole point: the
 -- identity has to survive an upgrade of EITHER add-on.
+---@param journal table?
+---@return table?
 local function journalIdentity(journal)
     if type(journal) ~= "table" then
         return nil
     end
-    local entries = journal.entries
+    local entries = journal.entries --[[@as table?]]
     if type(entries) ~= "table" then
         return nil
     end
-    local record = entries[MANAGED_KEY]
+    local record = entries[MANAGED_KEY] --[[@as table?]]
     if type(record) ~= "table" then
         return nil
     end
@@ -2145,7 +2167,7 @@ local function acquireLease()
         return false
     end
 
-    local originalValue = config[MANAGED_KEY]
+    local originalValue = config[MANAGED_KEY] --[[@as TacoTipExtrasValue?]]
     local owned = originalValue ~= false
     local record = {
         originalValue = originalValue,
@@ -2327,7 +2349,11 @@ function Adapter.RegisterInventoryReady(callback)
             pcall(inspector.UnregisterCallback, legacy, "INVENTORY_READY")
         end
     end
-    local registerCallback = inspector and inspector.RegisterCallback
+    local registerCallback = (inspector and inspector.RegisterCallback) --[[@as function?]]
+    if type(registerCallback) ~= "function" then
+        internalReason = "inspector-callback-registration-failed"
+        return false
+    end
     local ok, registered = pcall(
         registerCallback,
         addonName,
@@ -2497,7 +2523,7 @@ function Adapter.GetEquipmentSurfaceReason(contextKey)
         return state.reason
     end
     if captured then
-        return captured.reason
+        return captured.reason --[[@as string?]]
     end
     return "not-initialized"
 end

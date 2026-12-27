@@ -2,7 +2,7 @@
 
 <p style="text-align:center;">![TacoTip Extras](https://media.forgecdn.net/attachments/2065/485/2-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-30,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Version](https://img.shields.io/badge/Release-v1.5.5-d4a84b?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Dependency](https://img.shields.io/badge/Requires-TacoTip-2ecc71?style=for-the-badge&logo=curseforge&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-30,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Version](https://img.shields.io/badge/Release-v1.5.6-d4a84b?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Dependency](https://img.shields.io/badge/Requires-TacoTip-2ecc71?style=for-the-badge&logo=curseforge&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
 <p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01 | 16.0.02-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![Harness 14/14 Lua 5.1](<https://img.shields.io/badge/Verification-14/14 Lua-5.1 Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
@@ -32,6 +32,8 @@
 
 > **<span style="color:#d4a84b">Separate Add-On Package:</span>** `TacoTip_Extras` is its own CurseForge project with its own TOC (`TacoTip_Extras.toc`), SavedVariables (`TacoTipExtrasDB`), and release verification. Drop the `TacoTip_Extras` folder into `Interface/AddOns/` alongside `TacoTip` — the folder name must match `TacoTip_Extras.toc`.
 
+> **<span style="color:#d4a84b">Supported clients:</span>** Classic Era (`11509`), TBC Anniversary (`20506`), Titanforge (`38002`), WoW Forever (`16001` / `16002` PTR), and Retail (`120105` / `120107`) — one install covers all five. In-game verification on the Forever 1.60.2 PTR is still pending; offline gates pass (see Verification below).
+
 ---
 
 ## ⚡ <span style="color:#d4a84b">Key Feature Matrix</span>
@@ -56,15 +58,25 @@
 | :--- | :--- |
 | **<span style="color:#59f0dc">/ex</span>**, **<span style="color:#59f0dc">/extras</span>**, or **<span style="color:#59f0dc">/tte</span>** | Open **TacoTip Extras** Settings (nested cleanly under TacoTip in Esc → Options → AddOns) |
 | **<span style="color:#59f0dc">/ex ranks</span>**, **<span style="color:#59f0dc">/ex lb</span>**, **<span style="color:#59f0dc">/ex rank</span>**, or **<span style="color:#59f0dc">/ex leaderboard</span>** | Open the interactive **Realm GearScore Leaderboard** centered on your own rank |
+| **<span style="color:#59f0dc">/ex sync</span>** | Trigger an immediate peer-to-peer leaderboard sync (same as **Sync Now** in the dashboard) |
 | **<span style="color:#59f0dc">/ex debug</span>** | Print live diagnostic snapshot to chat (scan state, metrics, sync buckets, listener errors) |
+| **<span style="color:#59f0dc">/ex help</span>** | List the Extras slash commands in chat |
 | 🖱️ **<span style="color:#d4a84b">Minimap Left-Click</span>** | Toggle the **Realm GearScore Leaderboard** window |
 | 🖱️ **<span style="color:#d4a84b">Minimap Right-Click</span>** | Toggle the **TacoTip Extras** Settings category |
 
 ---
 
+## 🆕 <span style="color:#d4a84b">What's New in v1.5.6</span>
+
+⚡ **<span style="color:#b4e634">Reliability &amp; Stability Polish:</span>**
+
+* **Safer Gear Caching &amp; Background Sync:** Improved how cached player gear, expiration checks, and background leaderboard sync handle partial or missing data so tooltips and the Realm Leaderboard stay responsive without errors.
+* **Minimap Button &amp; Tooltip Formatting:** Hardened minimap button angle normalization and tooltip metric formatting when character values are incomplete or restricted.
+* **100% Compatible with TacoTip v1.3.6:** Ships alongside **TacoTip v1.3.6** with zero changes to GearScore scoring, `R;2` sync wire format, or `TacoTipExtrasDB` SavedVariables layout.
+
 ## 🆕 <span style="color:#d4a84b">What's New in v1.5.5</span>
 
-_Current build status: offline verification gates passed (Lua 5.1 harness 14/14, `wowlua_ls` 0 errors / 90.1% workspace type coverage); in-game verification pending on WoW Forever 1.60.2 PTR._
+_Historical build status at its release (2026-12-25): offline verification gates passed (Lua 5.1 harness 14/14, `wowlua_ls` 0 errors / 90.1% workspace type coverage); in-game verification on WoW Forever 1.60.2 PTR remained pending. Superseded by v1.5.6 above._
 
 ⚡ **<span style="color:#b4e634">90.1% Static Type Coverage — What It Means for Players &amp; What Changed:</span>**
 
@@ -81,7 +93,7 @@ _Current build status: offline verification gates passed (Lua 5.1 harness 14/14,
 
 ## 🆕 <span style="color:#d4a84b">What's New in v1.5.4</span>
 
-_Current build status: offline verification gates passed (Lua 5.1 harness 14/14, `wowlua_ls` 0 errors); in-game verification pending on WoW Forever 1.60.2 PTR._
+_Historical build status at its release (2026-12-24): offline verification gates passed (Lua 5.1 harness 14/14, `wowlua_ls` 0 errors); in-game verification on WoW Forever 1.60.2 PTR remained pending. Superseded by v1.5.5 / v1.5.6 above._
 
 ⚡ **<span style="color:#b4e634">Stability &amp; Nil-Safety Hardening:</span>**
 
@@ -90,7 +102,7 @@ _Current build status: offline verification gates passed (Lua 5.1 harness 14/14,
 
 ## 🆕 <span style="color:#d4a84b">What's New in v1.5.3</span>
 
-_Current build status: offline verification gates passed (Lua 5.1 harness 14/14, `wowlua_ls` 0 errors); in-game verification pending on WoW Forever 1.60.2 PTR._
+_Historical build status at its release (2026-12-22): offline verification gates passed (Lua 5.1 harness 14/14, `wowlua_ls` 0 errors); in-game verification on WoW Forever 1.60.2 PTR remained pending. Superseded by v1.5.4–v1.5.6 above._
 
 ⚡ **<span style="color:#b4e634">WoW Forever 1.60.2 PTR Support &amp; Town Load Optimizations:</span>**
 
@@ -102,11 +114,13 @@ _Current build status: offline verification gates passed (Lua 5.1 harness 14/14,
 
 ## 📋 <span style="color:#d4a84b">Requirements &amp; Installation</span>
 
-* **Required Dependency:** **[TacoTip](https://www.curseforge.com/wow/addons/tacotip-gearscore)** (`v0.8.0+`, recommended **`v1.1.5`**). `TacoTip_Extras.toc` declares `## Dependencies: TacoTip`, so TacoTip loads first and supplies base GearScore (`TT_GS`) and inspection data via `LibForeverInspector`.
+* **Required Dependency:** **[TacoTip](https://www.curseforge.com/wow/addons/tacotip-gearscore)** (`>= 0.8.0`; the current v1.3.6 is recommended). `TacoTip_Extras.toc` declares `## Dependencies: TacoTip`, so TacoTip loads first and supplies base GearScore (`TT_GS`) and inspection data via `LibForeverInspector`. If TacoTip is missing or too old, Extras stays inert and reports it in Options / `/ex debug` instead of erroring.
 * **Install Steps:**
   1. Ensure **TacoTip** is installed in `Interface/AddOns/TacoTip/`.
   2. Drop **TacoTip Extras** into `Interface/AddOns/TacoTip_Extras/`.
   3. Confirm the TOC filename matches the folder name (`TacoTip_Extras.toc`), otherwise the WoW client will not load the add-on.
+  4. Enable both add-ons on the character-select **AddOns** screen, log in, then open **`/ex`** (or right-click the minimap button) and pick your tooltip mode — a fresh install starts in **Detailed** so every metric is visible while you decide.
+  5. Open the leaderboard with **`/ex ranks`** or the minimap left-click. It populates as you and nearby players are inspected and as peer sync arrives — an empty board on first login is normal.
 
 ---
 
@@ -196,9 +210,25 @@ Character and Inspect windows share one summary mode (`Disabled`, `Basic`, `Deta
 
 ---
 
+## 🆘 <span style="color:#d4a84b">Getting Help &amp; Troubleshooting</span>
+
+1. **Leaderboard empty?** It fills from your own inspects plus peer sync. Stand near other players, hover/inspect a few, or press **Sync Now** (`/ex sync`). A solo fresh install starts near-empty — that is expected.
+2. **Run the snapshot:** `/ex debug` prints scan state, metric values, sync buckets, and listener health. TacoTip's `/tt report` also includes Extras lines when Extras is loaded.
+3. **Ask in Discord** ([https://discord.gg/JuVJBwXqv](https://discord.gg/JuVJBwXqv)) with your client family, `/ex debug` output, and a screenshot for visual issues. Never paste account credentials or full SavedVariables dumps publicly.
+4. **Reset safely:** **Restore TacoTip settings** in Extras Options returns player tooltips to TacoTip without touching your saved leaderboard data (`TacoTipExtrasDB`). Deleting that file resets the board — back it up first if you care about history.
+
+**FAQ**
+
+* **Why is my rank missing on the board?** You must be captured (inspected or synced). If your own record qualifies, it appears once you inspect yourself via tooltip/character flow or sync; check `/ex debug` for scan state.
+* **Why are Potential GS / Completion missing on my Classic character?** Classic-family clients below level 70 hide them while **Restrict … to level 70** is on (default), and socket-based metrics are omitted where the client has no socket API — never guessed. WoW Forever bypasses the level gate.
+* **Does Extras change my GearScore?** No. Base GearScore always comes from TacoTip's `TT_GS`; Extras only adds verified enchant/gem deltas on top.
+* **Can I opt out of sync?** Yes — the master **Enable add-on** switch stops all Extras output and sync. Guild-Only Sync (Options) limits sharing to guild/party/raid transports.
+
+---
+
 ## ⚠️ <span style="color:#d4a84b">Known Limitations &amp; Technical Contracts</span>
 
-* **Release Status:** **v1.5.5** is the current repository build (offline verification passed; in-game verification pending).
+* **Release Status:** **v1.5.6** is the current repository build (offline verification passed; in-game verification pending).
 * **Partial English Status Lines:** While all core UI, columns, tooltips, class names, options controls, and 11 locales are translated, the three Options diagnostic status strings (`TacoTip integration: …`, `Remote enhancement analysis: …`, `Remote enhancement blocker: …`), `Reset summary positions`, `How these scores work`, the `Drag` handle label, and gear panel `Last synced …` notes remain English-only.
 * **`GetItemStats` & Socket Contract:** Classic Era, TBC Anniversary, and Titanforge lack `GetItemStats`, so gem bonuses still score from item links while empty sockets / Potential GS / Completion stay omitted rather than guessed. On Retail & WoW Forever, `C_Item.GetItemNumSockets` is cross-checked in both directions against parsed link gems; contradictory items withhold socket-based metrics instead of guessing.
 * **Capability Gating (`TacoTipAdapter`):** Enforces TacoTip `>= 0.8.0` and probes required `LibForeverInspector` capabilities rather than hardcoding inspector versions (`Adapter.GetCapabilityReport()` exposes every probe).
@@ -209,10 +239,11 @@ Character and Inspect windows share one summary mode (`Disabled`, `Basic`, `Deta
 
 ## 🧪 <span style="color:#d4a84b">Automated Verification</span>
 
-The offline harness loads every file in `TacoTip_Extras.toc` order against mocked client profiles for all 5 client families and runs across **Lua 5.1, Lua 5.4, and LuaJIT** (`42` invocations total: `14` scenarios × `3` interpreters):
+The offline harness loads every file in `TacoTip_Extras.toc` order against mocked client profiles for all 5 client families. The release gate is **Lua 5.1 only** (`14` invocations: 12 load scenarios + 2 leaderboard-behaviour runs) because WoW ships Lua 5.1 — other interpreters may accept code the client rejects. Run other interpreters only as an exploratory check:
 
 ```bash
-bash TacoTip_Extras/Tests/harness/run_all.sh
+LUA=lua5.1 bash TacoTip_Extras/Tests/harness/run_all.sh   # the gate (default)
+LUA=lua5.4 bash TacoTip_Extras/Tests/harness/run_all.sh   # exploratory, not a gate
 ```
 
 | Client | `WOW_PROJECT_*` Constants | `GameTooltip` `OnTooltipSetUnit` | Tooltip Driver | `GetItemStats` Gate |
@@ -245,11 +276,11 @@ TacoTip Extras is released under the **MIT License** — see [LICENSE](LICENSE) 
 ### Provenance Summary
 
 * **From TacoTip GearScore Enhancer (`Copyright (c) 2026 NS`):** Companion add-on dependency architecture, enhancement scoring model (`Current GS`, `Potential GS`, `Delta`, `Completion`, `Average iLvl`, `Unenhanced GS`, `x1.05` enchant / `+5` gem rules, slot policies, level-70 gate), session inspect cache & async item-load scanning, tooltip display modes, Character/Inspect overlays, Options layout, and minimap toggle concept.
-* **Added & Redesigned in TacoTip Extras (`Copyright (c) 2026 AcidBomb`):** Isolated `TacoTipExtrasDB`, `TT_GS`-delegated base GearScore (fixing ilvl 120+ drift) & capability-probed `TacoTipAdapter`, the 100,000-player Class-only **Realm Leaderboard & `ttgssync` P2P Sync Engine** (`RankDB`, `RankSync`, `RankBrowser`, `/tt` dashboard tab, 17-slot Gear Inspector, website-ready SavedVariables enrichment), full 5-client support including WoW Forever (`16001`) & Retail (`120105`/`120107`) secret-value/taint hardening, 11-language localization, and the 42-invocation multi-Lua automated test suite.
+* **Added & Redesigned in TacoTip Extras (`Copyright (c) 2026 AcidBomb`):** Isolated `TacoTipExtrasDB`, `TT_GS`-delegated base GearScore (fixing ilvl 120+ drift) & capability-probed `TacoTipAdapter`, the 100,000-player Class-only **Realm Leaderboard & `ttgssync` P2P Sync Engine** (`RankDB`, `RankSync`, `RankBrowser`, `/tt` dashboard tab, 17-slot Gear Inspector, website-ready SavedVariables enrichment), full 5-client support including WoW Forever (`16001`) & Retail (`120105`/`120107`) secret-value/taint hardening, 11-language localization, and the 14-invocation Lua 5.1 automated test suite.
 
 > _TacoTip is a required external dependency; it is not bundled, modified, redistributed, or forked, and this project does not imply endorsement by TacoTip or its author._
 
 <!--
 release-metadata (verified by Tools/verify_release_extras.sh --worktree)
-version: 1.5.5
+version: 1.5.6
 -->

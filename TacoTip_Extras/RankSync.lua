@@ -75,6 +75,12 @@ local outcomes = {}
 local lastRecordRejectedReason = nil
 local lastEvictedKind = nil
 
+---@class TacoTipExtrasSyncSession : TacoTipExtrasSyncProgress
+---@field startedAt number
+---@field finishedAt number
+---@field token integer
+
+---@type TacoTipExtrasSyncSession
 local syncSession = {
     active = false,
     status = "idle", -- "idle" | "syncing" | "complete" | "failed"
@@ -247,7 +253,7 @@ local function suppressChannelFromChat(cName)
             -- shape filterChannelNotice uses) so the sync channel does not
             -- linger as a visible tab entry after suppression.
             if type(cf.channelList) == "table" then
-                for idx, val in pairs(cf.channelList) do
+                for idx, val in pairs(cf.channelList --[[@as table<integer, string>]]) do
                     if type(val) == "string" and val:lower() == cName:lower() then
                         cf.channelList[idx] = nil
                         if type(cf.zoneChannelList) == "table" then
@@ -264,9 +270,11 @@ local function suppressChannelFromChat(cName)
     end
 end
 
+---@param ... TacoTipExtrasValue?
 ---@return boolean
 local function filterChannelNotice(...)
-    local msg, channelName = select(3, ...), select(11, ...)
+    local msg = select(3, ...) --[[@as string?]]
+    local channelName = select(11, ...) --[[@as string?]]
     if channelName and not Core.IsSecretValue(channelName) and type(channelName) == "string"
         and channelName:lower():find(CHANNEL_NAME:lower(), 1, true) then
         return true
@@ -278,9 +286,10 @@ local function filterChannelNotice(...)
     return false
 end
 
+---@param ... TacoTipExtrasValue?
 ---@return boolean
 local function filterChannelChat(...)
-    local channelName = select(11, ...)
+    local channelName = select(11, ...) --[[@as string?]]
     if channelName and not Core.IsSecretValue(channelName) and type(channelName) == "string"
         and channelName:lower():find(CHANNEL_NAME:lower(), 1, true) then
         return true
@@ -296,16 +305,20 @@ end
 
 if type(_G.ChannelListMixin) == "table" and type(_G.ChannelListMixin.AddChatSystemButton) == "function" then
     local origAddBtn = _G.ChannelListMixin.AddChatSystemButton
-    rawset(_G.ChannelListMixin, "AddChatSystemButton", function(self, channelID)
+    rawset(_G.ChannelListMixin, "AddChatSystemButton",
+        ---@param self table
+        ---@param channelID integer|string?
+        ---@return TacoTipExtrasValue?
+        function(self, channelID)
         local getInfo = _G.GetChannelDisplayInfo
-        if type(getInfo) == "function" then
+        if type(getInfo) == "function" and type(channelID) == "number" then
             local name = getInfo(channelID)
             if name and not Core.IsSecretValue(name) and type(name) == "string"
                 and name:lower() == CHANNEL_NAME:lower() then
                 return
             end
         end
-        return origAddBtn(self, channelID)
+        return origAddBtn(self, channelID) --[[@as TacoTipExtrasValue?]]
     end)
 end
 
@@ -355,9 +368,9 @@ local function chatRestrictionType()
         return ENUM_CHAT_RESTRICTION
     end
     local enums = rawget(_G, "Enum") --[[@as table?]]
-    local restrictionTypes = type(enums) == "table" and enums.AddOnRestrictionType or nil
+    local restrictionTypes = (type(enums) == "table" and enums.AddOnRestrictionType or nil) --[[@as table?]]
     if type(restrictionTypes) == "table" and type(restrictionTypes.Chat) == "number" then
-        ENUM_CHAT_RESTRICTION = restrictionTypes.Chat
+        ENUM_CHAT_RESTRICTION = restrictionTypes.Chat --[[@as integer]]
     end
     return ENUM_CHAT_RESTRICTION
 end
@@ -389,10 +402,10 @@ local function removeSyncChannelIfMade()
     if (isChatRestricted()) then
         return false
     end
-    local leaveByName = rawget(g, "LeaveChannelByName")
-    local leaveById = rawget(g, "LeaveChannelByLocalID")
+    local leaveByName = rawget(g, "LeaveChannelByName") --[[@as function?]]
+    local leaveById = rawget(g, "LeaveChannelByLocalID") --[[@as function?]]
     local getChan = rawget(g, "GetChannelName") --[[@as function?]]
-    local cChat = rawget(g, "C_ChatInfo")
+    local cChat = rawget(g, "C_ChatInfo") --[[@as table?]]
     local canLeave = (type(leaveByName) == "function")
         or (type(leaveById) == "function")
         or (type(cChat) == "table" and type(cChat.LeaveChannelByName) == "function")
@@ -405,6 +418,7 @@ local function removeSyncChannelIfMade()
 
     -- Check if ttgssync accidentally occupied a protected slot (1..4); leave
     -- only if it sits in 1..4 so valid high slots (5+) keep carrying sync traffic.
+    ---@type boolean, integer|string?, string?
     local okName, idByName, nameByName = pcall(getChan, CHANNEL_NAME)
     if okName and type(idByName) == "number" and idByName > 0 and idByName <= 4 then
         if type(leaveByName) == "function" then
@@ -424,6 +438,7 @@ local function removeSyncChannelIfMade()
 
     -- Check protected channel slots (1..4) to catch ttgssync if sitting in slot 1-4
     for slot = 1, 4 do
+        ---@type boolean, integer|string?, string?
         local okSlot, slotId, slotName = pcall(getChan, slot)
         if okSlot then
             local isTtg = false
@@ -508,10 +523,10 @@ rawset(_G, "TacoTipExtrasIsGuildOnlySync", RankSync.IsGuildOnly)
 
 local function joinSyncChannel()
     local g = _G
-    local leaveByName = rawget(g, "LeaveChannelByName")
-    local leaveById = rawget(g, "LeaveChannelByLocalID")
+    local leaveByName = rawget(g, "LeaveChannelByName") --[[@as function?]]
+    local leaveById = rawget(g, "LeaveChannelByLocalID") --[[@as function?]]
     local getChan = rawget(g, "GetChannelName") --[[@as function?]]
-    local cChat = rawget(g, "C_ChatInfo")
+    local cChat = rawget(g, "C_ChatInfo") --[[@as table?]]
 
     -- Never issue the protected join while addon chat is restricted. Returns
     -- false so the caller can pause the session instead of retrying into a
@@ -639,7 +654,7 @@ end
 -- (TBC/Wrath inspectable best, 0 none/unknown; Retail/Forever always 0).)
 local WIRE_VERSION = "2"
 
----@param val any
+---@param val TacoTipExtrasValue?
 ---@param default number?
 ---@return number
 local function safeNumber(val, default)
@@ -651,7 +666,7 @@ local function safeNumber(val, default)
     return n
 end
 
----@param val any
+---@param val TacoTipExtrasValue?
 ---@return string
 local function safeString(val)
     if Core.IsSecretValue(val) then
@@ -808,7 +823,7 @@ end
 ---@return boolean
 local function flagIsOn(name)
     local fn = rawget(_G, name) --[[@as function?]]
-    return type(fn) == "function" and fn() and true or false
+    return (type(fn) == "function" and fn()) and true or false
 end
 
 -- Send one message, capture the outcome, and bucket it.
@@ -851,8 +866,9 @@ end
 ---@return string
 local function rawSend(msg, chatType, target, countsAsQuery)
     local g = _G
+    ---@type integer?
     local result
-    local cChat = rawget(g, "C_ChatInfo")
+    local cChat = rawget(g, "C_ChatInfo") --[[@as table?]]
     if type(cChat) == "table" and type(cChat.SendAddonMessage) == "function" then
         local ok, r = pcall(cChat.SendAddonMessage, PREFIX, msg, chatType, target)
         if not ok then
@@ -860,7 +876,7 @@ local function rawSend(msg, chatType, target, countsAsQuery)
             recordSessionSendOutcome("sendError", countsAsQuery)
             return "sendError"
         end
-        result = r
+        result = r --[[@as integer?]]
     elseif type(rawget(g, "SendAddonMessage")) == "function" then
         local ok = pcall(g["SendAddonMessage"], PREFIX, msg, chatType, target)
         if not ok then
@@ -878,9 +894,9 @@ local function rawSend(msg, chatType, target, countsAsQuery)
     local outcome
     local lockdownCode = RESULT_LOCKDOWN
     local enums = rawget(_G, "Enum") --[[@as table?]]
-    local samResult = type(enums) == "table" and enums.SendAddonMessageResult or nil
+    local samResult = (type(enums) == "table" and enums.SendAddonMessageResult or nil) --[[@as table?]]
     if type(samResult) == "table" and type(samResult.AddOnMessageLockdown) == "number" then
-        lockdownCode = samResult.AddOnMessageLockdown
+        lockdownCode = samResult.AddOnMessageLockdown --[[@as integer]]
     end
     if result == RESULT_SUCCESS then
         outcome = "sendSuccess"
@@ -914,9 +930,11 @@ local function groupChatType()
     if not (type(inRaid) == "function" and inRaid()) then
         return "PARTY"
     end
+    ---@type string?
     local instanceType
     local inInstance = rawget(g, "IsInInstance") --[[@as function?]]
     if type(inInstance) == "function" then
+        ---@type boolean, boolean?, string?
         local ok, inInst, kind = pcall(inInstance)
         if ok and inInst and type(kind) == "string" then
             instanceType = kind
@@ -1115,7 +1133,7 @@ processQueue = function()
             local ct = (type(candidate) == "table" and candidate.chatType) or "GUILD"
             if not blockedTypes[ct] then
                 local tRetry = transportRetryAfter[ct]
-                local iRetry = type(candidate) == "table" and candidate.retryAfter or nil
+                local iRetry = (type(candidate) == "table" and candidate.retryAfter or nil) --[[@as number?]]
                 if (tRetry and now < tRetry) or (iRetry and now < iRetry) then
                     blockedTypes[ct] = true
                 else
@@ -1182,7 +1200,7 @@ processQueue = function()
                 local item = sendQueue[idx]
                 local ct = (type(item) == "table" and item.chatType) or "GUILD"
                 local tAt = transportRetryAfter[ct]
-                local iAt = type(item) == "table" and item.retryAfter or nil
+                local iAt = (type(item) == "table" and item.retryAfter or nil) --[[@as number?]]
                 local candAt = nil
                 if tAt and iAt then
                     candAt = math.max(tAt, iAt)
@@ -1318,6 +1336,8 @@ end
 -- only a positive "different server" verdict skips. Which is also why the
 -- harness mocks (UnitIsSameServer true, UnitTokenFromGUID nil) behave
 -- exactly like the unresolved case that passes.
+---@param name string?
+---@return string?
 local function normalizeRealmKey(name)
     if type(name) ~= "string" or name == "" then
         return nil
@@ -1329,6 +1349,8 @@ local function normalizeRealmKey(name)
     return string.lower(stripped)
 end
 
+---@param record table?
+---@return boolean
 local function recordIsSameRealm(record)
     if type(record) ~= "table" then
         return false
@@ -1341,8 +1363,8 @@ local function recordIsSameRealm(record)
     if type(Core.IsForeverClient) == "function" and Core.IsForeverClient() then
         return true
     end
-    local guid = type(record.guid) == "string" and not Core.IsSecretValue(record.guid)
-        and record.guid ~= "" and record.guid or nil
+    local guid = (type(record.guid) == "string" and not Core.IsSecretValue(record.guid)
+        and record.guid ~= "" and record.guid or nil) --[[@as string?]]
     if not guid then
         return true
     end
@@ -1355,7 +1377,7 @@ local function recordIsSameRealm(record)
     -- from C_PlayerInfo/PlayerLocation on Forever or uncached bystanders.
     -- Mismatched serverIDs fall through to live checks (connected realms).
     local myServer = type(mine) == "string" and mine:match("^Player%-(%d+)%-") or nil
-    local targetServer = guid:match("^Player%-(%d+)%-")
+    local targetServer = guid:match("^Player%-(%d+)%-") --[[@as string?]]
     if myServer and targetServer and myServer == targetServer then
         return true
     end
@@ -1378,7 +1400,7 @@ local function recordIsSameRealm(record)
     if not unit and type(rawget(_G, "UnitGUID")) == "function" then
         for _, candidate in ipairs({ "mouseover", "target", "focus" }) do
             local okUG, ug = pcall(_G.UnitGUID, candidate)
-            if okUG and not Core.IsSecretValue(ug) and type(ug) == "string" and ug == guid then
+            if okUG and not Core.IsSecretValue(ug) and type(ug) == "string" and Core.SafeEquals(ug, guid) then
                 unit = candidate
                 break
             end
@@ -1413,17 +1435,19 @@ local function recordIsSameRealm(record)
 
     if unit then
         local uName = rawget(_G, "UnitName") --[[@as function?]]
-        local targetName = nil
-        local targetRealm = nil
+        local targetName = nil ---@type string?
+        local targetRealm = nil ---@type string?
         if type(uName) == "function" then
+            ---@type boolean, string?, string?
             local okName, name, second = pcall(uName, unit)
             if okName and not Core.IsSecretValue(name) and type(name) == "string" and name ~= "" then
                 if regionalNames then
                     -- WoW Forever (Camelot): 2nd UnitName return is surname, not realm.
                     local consts = rawget(_G, "Constants") --[[@as table?]]
-                    local sepTbl = type(consts) == "table" and consts.CharacterNameSeparatorConsts or nil
+                    local sepTbl = (type(consts) == "table" and consts.CharacterNameSeparatorConsts or nil) --[[@as table?]]
                     local sep = (type(sepTbl) == "table" and type(sepTbl.CHARACTERNAME_SURNAME_SEPARATOR) == "string"
-                        and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR ~= "") and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR or " "
+                        and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR ~= "") and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR or
+                    " "
                     if not Core.IsSecretValue(second) and type(second) == "string" and second ~= ""
                         and not name:find(sep, 1, true) and not name:find("-", 1, true) then
                         targetName = name .. sep .. second
@@ -1458,7 +1482,7 @@ local function recordIsSameRealm(record)
         local plObj = rawget(_G, "PlayerLocation") --[[@as table?]]
         local cPlayerInfo = rawget(_G, "C_PlayerInfo") --[[@as table?]]
         if type(cPlayerInfo) == "table" and type(cPlayerInfo.UnitIsSameServer) == "function"
-                and type(plObj) == "table" and type(plObj.CreateFromUnit) == "function" then
+            and type(plObj) == "table" and type(plObj.CreateFromUnit) == "function" then
             local okLoc, loc = pcall(plObj.CreateFromUnit, plObj, unit)
             if okLoc and loc and type(loc.IsValid) == "function" and loc:IsValid() then
                 local okSame, isSame = pcall(cPlayerInfo.UnitIsSameServer, loc)
@@ -1478,6 +1502,7 @@ local function recordIsSameRealm(record)
     else
         local getPlayerInfo = rawget(_G, "GetPlayerInfoByGUID") --[[@as function?]]
         if type(getPlayerInfo) == "function" and localRealm and localRealm ~= "" then
+            ---@type boolean, string?, string?, string?, string?, string?, string?, string?
             local okInfo, _, _, _, _, _, _, gRealm = pcall(getPlayerInfo, guid)
             if okInfo and not Core.IsSecretValue(gRealm) and type(gRealm) == "string" and gRealm ~= "" then
                 local normG = normalizeRealmKey(gRealm)
@@ -1501,10 +1526,13 @@ local LIVE_REFRESH_LARGE_REALM_THRESHOLD = 500
 local LIVE_REFRESH_MEGA_REALM_THRESHOLD = 10000
 local DEFERRED_INSPECT_INTERVAL = 2.0
 local DEFERRED_INSPECT_CAP = 16
+---@type table<string, { at: number }>
 local recentInspectBroadcasts = {}
 local recentInspectBroadcastCount = 0
 local liveRefreshPending = false
+---@type table[]
 local deferredInspectBroadcasts = {}
+---@type table<string, { guid: string?, record: table }>
 local deferredInspectMap = {}
 local deferredInspectScheduled = false
 
@@ -1589,6 +1617,9 @@ local function pruneRecentInspectBroadcasts(now)
         for k, entry in pairs(recentInspectBroadcasts) do
             ordered[#ordered + 1] = { key = k, at = (type(entry) == "table" and entry.at) or 0 }
         end
+        ---@param a { key: string, at: number }
+        ---@param b { key: string, at: number }
+        ---@return boolean
         table.sort(ordered, function(a, b) return a.at < b.at end)
         local target = math.floor(INSPECT_BROADCAST_DEDUP_MAX / 2)
         for i = 1, #ordered do
@@ -1691,7 +1722,7 @@ function RankSync.QueueInspectRecord(record)
         local ok, status = namespace.RankDB.StoreRecord(record)
         if ok and status ~= "up-to-date" then
             scheduleLiveLeaderboardRefresh()
-            local guid = type(record.guid) == "string" and not Core.IsSecretValue(record.guid) and record.guid or nil
+            local guid = (type(record.guid) == "string" and not Core.IsSecretValue(record.guid) and record.guid or nil) --[[@as string?]]
             if record.deferTooltipRefresh ~= true then
                 notifyTooltipsForGUID(guid)
             end
@@ -1990,6 +2021,9 @@ local function inboundWindowAllows()
     return true
 end
 
+---@param sender string?
+---@param senderGUID string?
+---@return boolean
 local function isOwnSender(sender, senderGUID)
     if type(senderGUID) == "string" and not Core.IsSecretValue(senderGUID) and senderGUID ~= "" then
         local selfGuid = ownGUID()
@@ -2004,6 +2038,7 @@ local function isOwnSender(sender, senderGUID)
     if type(uName) ~= "function" then
         return false
     end
+    ---@type boolean, string?, string?
     local okName, myName, mySecond = pcall(uName, "player")
     if not okName or type(myName) ~= "string" or Core.IsSecretValue(myName) or myName == "" then
         return false
@@ -2018,7 +2053,7 @@ local function isOwnSender(sender, senderGUID)
         -- WoW Forever (Camelot): UnitName("player") returns (firstName, surname).
         -- Sender may be "FirstName Surname", "FirstName-Surname", or "FirstName Surname-Realm".
         local consts = rawget(_G, "Constants") --[[@as table?]]
-        local sepTbl = type(consts) == "table" and consts.CharacterNameSeparatorConsts or nil
+        local sepTbl = (type(consts) == "table" and consts.CharacterNameSeparatorConsts or nil) --[[@as table?]]
         local sep = (type(sepTbl) == "table" and type(sepTbl.CHARACTERNAME_SURNAME_SEPARATOR) == "string"
             and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR ~= "") and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR or " "
         local mySurname = (type(mySecond) == "string" and not Core.IsSecretValue(mySecond) and mySecond ~= "")
@@ -2050,7 +2085,7 @@ local function isOwnSender(sender, senderGUID)
         return senderRealm == mySecond
     end
     local getNormRealm = rawget(_G, "GetNormalizedRealmName") --[[@as function?]]
-    local localRealm = (type(getNormRealm) == "function" and getNormRealm()) or nil
+    local localRealm = (type(getNormRealm) == "function" and getNormRealm() or nil) --[[@as string?]]
     if type(localRealm) == "string" and not Core.IsSecretValue(localRealm) and localRealm ~= "" then
         return senderRealm == localRealm
     end
@@ -2311,10 +2346,11 @@ function RankSync.BuildGearBlob(slots)
     for _, slotID in ipairs(order) do
         allowed[slotID] = true
     end
-    local bySlot = {}
+    local bySlot = {} ---@type table<integer, integer>
     for slotID, cell in pairs(slots) do
+        ---@cast slotID integer
         if allowed[slotID] and type(cell) == "table" then
-            local value = cell.itemID and cell.itemID.value or nil
+            local value = cell.itemID and cell.itemID.value or nil --[[@as number?]]
             if value == nil then
                 value = tonumber(cell)
             end
@@ -2326,6 +2362,7 @@ function RankSync.BuildGearBlob(slots)
     end
     local out = {}
     for _, slotID in ipairs(order) do
+        ---@cast slotID integer
         if bySlot[slotID] then
             out[#out + 1] = slotID .. "=" .. bySlot[slotID]
         end
@@ -2343,10 +2380,14 @@ end
 -- full framing stays at or under the door; a single pair always fits (max
 -- ~10 bytes of pair against a ~157-byte worst-case head), so the loop always
 -- makes progress. More chunks than the cap refuses the whole answer.
+---@param headLen integer
+---@param pairStrings string[]
+---@return string[]?
 local function chunkGearRun(headLen, pairStrings)
     local budget = MAX_PAYLOAD_BYTES - headLen
     local chunks, current, currentLen = {}, {}, 0
     for _, pair in ipairs(pairStrings) do
+        ---@cast pair string
         local add = #pair + (#current > 0 and 1 or 0)
         if #current > 0 and currentLen + add > budget then
             chunks[#chunks + 1] = table.concat(current, ",")
@@ -2365,6 +2406,8 @@ local function chunkGearRun(headLen, pairStrings)
     return chunks
 end
 
+---@param raw string?
+---@return string?
 local function cleanGearGuid(raw)
     if type(raw) ~= "string" then
         return nil
@@ -2389,6 +2432,8 @@ local function serverClock()
     return 0
 end
 
+---@param senderKey string
+---@param guid string
 local function noteGearAnswer(senderKey, guid)
     local key = tostring(senderKey) .. "\0" .. tostring(guid)
     lastGearAnswerAt[key] = getClock()
@@ -2415,6 +2460,9 @@ end
 -- scan covers the "still queued" half (an answer sitting in the FIFO past
 -- the window must still suppress its own duplicate); the ring covers the
 -- "recent" half.
+---@param senderKey string
+---@param guid string
+---@return boolean
 local function gearAnswerRecent(senderKey, guid)
     local key = tostring(senderKey) .. "\0" .. tostring(guid)
     local at = lastGearAnswerAt[key]
@@ -2667,24 +2715,26 @@ local function respondToGear(requestId, chatType, sender, guid)
         return false
     end
 
-    local slots = nil
+    local slots ---@type table?
     local scanner = namespace.Scanner
     if type(scanner) == "table" then
         local mine = ownGUID()
         if mine and cleanGuid == mine and type(scanner.GetCurrent) == "function" then
+            ---@type boolean, table?
             local ok, current = pcall(scanner.GetCurrent)
             if ok and type(current) == "table" then
-                local state = current.status or current.state
+                local state = (current.status or current.state) --[[@as string?]]
                 if state == "complete" and type(current.revision) == "table" then
-                    slots = current.revision.slots
+                    slots = current.revision.slots --[[@as table?]]
                 end
             end
         elseif type(scanner.GetFreshRemote) == "function" then
+            ---@type boolean, table?
             local ok, fresh = pcall(scanner.GetFreshRemote, cleanGuid)
             if ok and type(fresh) == "table" then
-                local state = fresh.state or fresh.status
+                local state = (fresh.state or fresh.status) --[[@as string?]]
                 if state == "complete" and type(fresh.revision) == "table" then
-                    slots = fresh.revision.slots
+                    slots = fresh.revision.slots --[[@as table?]]
                 end
             end
         end
@@ -2797,6 +2847,7 @@ local function recordSessionReceive(validCount, storedCount)
 end
 
 ---@param payload string
+---@return integer, integer
 local function ingestRecords(payload)
     local parts = splitFields(payload)
     local stored, seen, validSeen = 0, 0, 0
@@ -3069,7 +3120,7 @@ local function joinThenQuery(retries, token, isManual)
     token = token or syncSession.token
     local g = _G
     local getChan = rawget(g, "GetChannelName") --[[@as function?]]
-    local cTimer = rawget(g, "C_Timer")
+    local cTimer = rawget(g, "C_Timer") --[[@as table?]]
     -- Ensure default zone channels (General, Trade) have established slot 1 before joining ttgssync (up to 3 attempts)
     if retries < 3 and type(getChan) == "function" and type(cTimer) == "table" and type(cTimer.After) == "function" then
         local ok1, id1 = pcall(getChan, 1)
@@ -3272,16 +3323,21 @@ end
 local lastKnownGroupSize = 0
 local lastChannelSuppressAt = 0
 
+---@param ... TacoTipExtrasValue?
 local function onEvent(...)
-    local event, arg1, arg2, arg3, arg4 = select(2, ...)
-    local arg10 = select(12, ...)
+    local event = select(2, ...) --[[@as string?]]
+    local arg1 = select(3, ...) --[[@as TacoTipExtrasValue?]]
+    local arg2 = select(4, ...) --[[@as TacoTipExtrasValue?]]
+    local arg3 = select(5, ...) --[[@as TacoTipExtrasValue?]]
+    local arg4 = select(6, ...) --[[@as TacoTipExtrasValue?]]
+    local arg10 = select(12, ...) --[[@as TacoTipExtrasValue?]]
     if event == "CHAT_MSG_ADDON" then
         if not Core.IsSecretValue(arg1) and arg1 == PREFIX
             and not Core.IsSecretValue(arg2) and type(arg2) == "string" then
-            local safeChat = (not Core.IsSecretValue(arg3) and type(arg3) == "string") and arg3 or nil
-            local safeSender = (not Core.IsSecretValue(arg4) and type(arg4) == "string") and arg4 or nil
+            local safeChat = (not Core.IsSecretValue(arg3) and type(arg3) == "string") and arg3 --[[@as string]] or nil
+            local safeSender = (not Core.IsSecretValue(arg4) and type(arg4) == "string") and arg4 --[[@as string]] or nil
             local safeSenderGUID = (not Core.IsSecretValue(arg10) and type(arg10) == "string" and arg10 ~= "")
-                and arg10 or nil
+                and arg10 --[[@as string]] or nil
             -- The wire is the least trusted input this addon sees, and the
             -- handler runs store/sanitizer/clock code inside the client's
             -- frame script. One raise used to abort the payload silently;

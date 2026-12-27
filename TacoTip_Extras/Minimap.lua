@@ -25,6 +25,8 @@ local button
 local initialized = false
 local dragging = false
 
+---@param value TacoTipExtrasValue?
+---@return boolean
 local function isFinite(value)
     if Core and type(Core.IsSecretValue) == "function" and Core.IsSecretValue(value) then
         return false
@@ -35,8 +37,10 @@ local function isFinite(value)
         and value ~= -math.huge
 end
 
+---@param value number?
+---@return number
 local function normalizeAngle(value)
-    if not isFinite(value) then
+    if type(value) ~= "number" or not isFinite(value) then
         return DEFAULT_ANGLE
     end
     value = value % 360
@@ -46,9 +50,10 @@ local function normalizeAngle(value)
     return value
 end
 
+---@return table?
 local function minimapSettings()
     if type(settings) == "table" and type(settings.minimap) == "table" then
-        return settings.minimap
+        return settings.minimap --[[@as table]]
     end
     return nil
 end
@@ -75,6 +80,9 @@ local function minimapRadius()
     return math.max(0, math.min(MAX_RADIUS, math.min(width, height) * 0.5 + 4))
 end
 
+---@param y number
+---@param x number
+---@return number?
 local function quadrantAngle(y, x)
     if x > 0 then
         return math.atan(y / x)
@@ -130,21 +138,24 @@ local function onDragUpdate()
     end
 end
 
+---@param self Button
 local function onDragStart(self)
     dragging = true
     self:SetScript("OnUpdate", onDragUpdate)
     updateAngleFromCursor()
 end
 
+---@param self Button
 local function onDragStop(self)
     updateAngleFromCursor()
     dragging = false
     self:SetScript("OnUpdate", nil)
 end
 
+---@param ... TacoTipExtrasValue?
 ---@return boolean?
 local function onClick(...)
-    local mouseButton = select(2, ...)
+    local mouseButton = select(2, ...) --[[@as string?]]
     -- Left opens the leaderboard, right opens settings. Both are guarded: either
     -- module can be absent if its file failed to load, and a click must never
     -- raise just because the other half of the addon is missing.
@@ -165,6 +176,7 @@ local function onClick(...)
     return false
 end
 
+---@param self Button
 local function onEnter(self)
     local tooltip = _G.GameTooltip
     if type(tooltip) ~= "table"

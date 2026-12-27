@@ -13,9 +13,11 @@ namespace.RankBrowser = RankBrowser
 -- The COLUMNS and SORTS tables below store locale KEYS rather than display text
 -- because they are built at load time, before a language can change. Everything
 -- that reads them resolves through L at render time.
-local L = _G.TACOEXTRAS_LOCALE or {}
+local L = (_G.TACOEXTRAS_LOCALE or {}) --[[@as table<string, string>]]
 
+---@param val TacoTipExtrasValue?
 ---@secret-guard val is-secret
+---@return boolean
 local function isSecretValue(val)
     if type(val) == "nil" then return false end
     if type(issecretvalue) == "function" then
@@ -307,6 +309,7 @@ local function widgetMethod(obj, name)
     if type(obj) ~= "table" or type(name) ~= "string" or name == "" then
         return nil
     end
+    ---@type boolean, function?
     local okRaw, method = pcall(rawget, obj, name)
     if okRaw then
         if type(method) == "function" then
@@ -314,6 +317,7 @@ local function widgetMethod(obj, name)
         end
         return nil
     end
+    ---@type boolean, function?
     local okIdx, direct = pcall(function() return obj[name] end)
     if okIdx and type(direct) == "function" then
         return direct
@@ -507,9 +511,9 @@ end
 --     reads neutral grey.
 --
 -- Both are preserved exactly. This is a refactor, not a behaviour change.
----@param red any
----@param green any
----@param blue any
+---@param red TacoTipExtrasValue?
+---@param green TacoTipExtrasValue?
+---@param blue TacoTipExtrasValue?
 ---@return boolean
 local PERMISSIVE_COLOR = function(red, green, blue)
     return type(red) == "number"
@@ -553,7 +557,7 @@ local function classTokenOf(entry)
         if id and CLASS_FILE_BY_ID[id] then
             return CLASS_FILE_BY_ID[id]
         end
-        local stored = entry.class
+        local stored = entry.class --[[@as string?]]
         if type(stored) == "string" and not isSecretValue(stored) then
             if stored ~= "" then
                 return stored
@@ -583,7 +587,7 @@ local function classAtlasOf(classToken)
     if ok and type(atlas) == "string"
         and not isSecretValue(atlas)
         and atlas ~= "" then
-        return atlas
+        return atlas --[[@as string]]
     end
     return nil
 end
@@ -600,11 +604,11 @@ local function classDisplayOf(entry)
     if type(clsLocal) == "string" and clsLocal ~= "" then
         return clsLocal
     end
-    local male = rawget(_G, "LOCALIZED_CLASS_NAMES_MALE") --[[@as table?]]
+    local male = rawget(_G, "LOCALIZED_CLASS_NAMES_MALE") --[[@as table<string, string>?]]
     if type(male) == "table" and type(male[token]) == "string" and male[token] ~= "" then
         return male[token]
     end
-    local female = rawget(_G, "LOCALIZED_CLASS_NAMES_FEMALE") --[[@as table?]]
+    local female = rawget(_G, "LOCALIZED_CLASS_NAMES_FEMALE") --[[@as table<string, string>?]]
     if type(female) == "table" and type(female[token]) == "string" and female[token] ~= "" then
         return female[token]
     end
@@ -647,12 +651,12 @@ local function pvpLinesOf(entry)
     local rankLine, arenaLine = nil, nil
     local pvpRank = tonumber(entry.pvpRank)
     if pvpRank and pvpRank > 0 then
-        local name = nil
+        local name = nil --[[@as string?]]
         local byRank = rawget(_G, "GetPVPRankInfo") --[[@as function?]]
         if type(byRank) == "function" then
             local ok, rankName = pcall(byRank, pvpRank)
             if ok and type(rankName) == "string" and rankName ~= "" then
-                name = rankName
+                name = rankName --[[@as string]]
             end
         end
         rankLine = string.format(L["LB_TIP_PVP_RANK"] or "PvP rank: %s",
@@ -947,7 +951,7 @@ end
 -- GetDebugState below; the valid path is byte-identical.
 local rowTooltipErrors = 0
 local lastRowTooltipError = nil
----@param err any
+---@param err TacoTipExtrasValue?
 local function noteRowTooltipError(err)
     rowTooltipErrors = rowTooltipErrors + 1
     lastRowTooltipError = tostring(err)
@@ -1113,6 +1117,7 @@ local function applyClassIcon(row, entry)
     end
 end
 
+---@param row TacoTipExtrasRankRow?
 ---@param entry table<string, any> Score entry being rendered.
 ---@param index number Position of the entry in the current view.
 ---@param gsRank number? GearScore rank (falls back to the row index).
@@ -1132,7 +1137,7 @@ local function renderRow(row, entry, index, gsRank, myGUID)
 
     -- Name in class colour, plus a thin class bar down the left edge.
     local c = getClassColor(classTokenOf(entry))
-    local pName = entry.name
+    local pName = entry.name --[[@as string?]]
     if isSecretValue(pName) then pName = "Restricted" end
     row.nameText:SetText(pName or L["LB_TIP_UNKNOWN"])
     row.nameText:SetTextColor(c[1], c[2], c[3])
@@ -1158,12 +1163,12 @@ local function renderRow(row, entry, index, gsRank, myGUID)
     end
 
     -- GearScore and iLvl share the score's quality colour.
-    local gs = entry.gs or 0
+    local gs = (entry.gs or 0) --[[@as number]]
     if isSecretValue(gs) then gs = 0 end
     local gr, gg, gb = getGSQualityColor(gs, viewBestGS)
     row.gsText:SetText(tostring(gs))
     row.gsText:SetTextColor(gr, gg, gb)
-    local ilvl = entry.ilvl or 0
+    local ilvl = (entry.ilvl or 0) --[[@as number]]
     if isSecretValue(ilvl) then ilvl = 0 end
     if type(ilvl) == "number" and ilvl > 0 then
         row.ilvlText:SetText(string.format("%.1f", ilvl))
@@ -1174,7 +1179,7 @@ local function renderRow(row, entry, index, gsRank, myGUID)
     end
 
     -- Level renders blank when unknown (0) -- old rows stay clean.
-    local rawLevel = entry.level
+    local rawLevel = entry.level --[[@as number|string?]]
     local level = (not isSecretValue(rawLevel)) and tonumber(rawLevel) or 0
     row.levelText:SetText((level > 0) and tostring(level) or "")
     row.levelText:SetTextColor(MUTED_R, MUTED_G, MUTED_B)
@@ -1252,7 +1257,7 @@ local function moveFocus(delta)
     end
     -- Keep the focused row on screen, centred like the jump logic.
     local f = rankFrame
-    local sf = f and f.scrollFrame or nil
+    local sf = (f and f.scrollFrame or nil) --[[@as TacoTipExtrasScrollFrame?]]
     if sf then
         local offset = 0
         if type(_G.FauxScrollFrame_GetOffset) == "function" then
@@ -1321,7 +1326,9 @@ function RankBrowser.StyleScanButton(button, explain)
     if type(button.SetScript) ~= "function" then
         return true
     end
-    pcall(button.SetScript, button, "OnClick", function(self)
+    pcall(button.SetScript, button, "OnClick",
+        ---@param self Button
+        function(self)
         local sync = namespace.RankSync
         if type(sync) ~= "table" or type(sync.SyncNow) ~= "function" then
             local f = rankFrame
@@ -1401,7 +1408,9 @@ function RankBrowser.StyleScanButton(button, explain)
         end
     end)
     if explain then
-        pcall(button.SetScript, button, "OnEnter", function(self)
+        pcall(button.SetScript, button, "OnEnter",
+            ---@param self Button
+            function(self)
             local tip = _G.GameTooltip
             if type(tip) ~= "table"
                 or type(tip.SetOwner) ~= "function"
@@ -1470,8 +1479,8 @@ local function announceScanComplete()
         -- Flash, then get out of the way -- where a timer exists. Without one
         -- the line persists until the next scan: extra information, never an
         -- error. The token stops a stale timer from wiping a newer line.
-        f.scanStatusToken = (f.scanStatusToken or 0) + 1
-        local token = f.scanStatusToken
+        f.scanStatusToken = ((f.scanStatusToken or 0) --[[@as integer]]) + 1
+        local token = f.scanStatusToken --[[@as integer]]
         local timer = _G.C_Timer
         if type(timer) == "table" and type(timer.After) == "function" then
             timer.After(SCAN_STATUS_SECONDS, function()
@@ -1522,8 +1531,8 @@ function RankBrowser.AnnounceSyncReceived(count)
     if type(f.scanStatus.Show) == "function" then
         pcall(f.scanStatus.Show, f.scanStatus)
     end
-    f.scanStatusToken = (f.scanStatusToken or 0) + 1
-    local token = f.scanStatusToken
+    f.scanStatusToken = ((f.scanStatusToken or 0) --[[@as integer]]) + 1
+    local token = f.scanStatusToken --[[@as integer]]
     local timer = _G.C_Timer
     if type(timer) == "table" and type(timer.After) == "function" then
         timer.After(4.0, function()
@@ -1641,7 +1650,7 @@ function RankBrowser.RefreshProgress()
         f.scanning = false
         return false
     end
-    local wasScanning = f.scanning
+    local wasScanning = f.scanning == true
     f.scanning = progress.active == true
     if f.scanning then
         -- A fresh scan supersedes any completion line from the last one.
@@ -1754,7 +1763,7 @@ end
 ---@return string
 local function slotLabel(row)
     local g = _G
-    local text = rawget(g, row.global) --[[@as FontString?]]
+    local text = rawget(g, row.global) --[[@as string?]]
     if type(text) == "string" and text ~= "" then
         return text
     end
@@ -1772,16 +1781,20 @@ end
 -- keeps today's literal with no suffix, no spinner, no blocking. A numeric-ID
 -- call form the client rejects degrades the same way (suffix path stays
 -- dark, literal carries the panel).
+---@param itemID number?
+---@return integer?
 local function sessionItemLevel(itemID)
-    if type(itemID) ~= "number"
-        or itemID <= 0
-        or itemID ~= math.floor(itemID) then
+    if type(itemID) ~= "number" then
+        return nil
+    end
+    if itemID <= 0 or itemID ~= math.floor(itemID) then
         return nil
     end
     local itemAPI = rawget(_G, "C_Item") --[[@as table?]]
     if not itemAPI or type(itemAPI) ~= "table" or type(itemAPI.GetItemInfo) ~= "function" then
         return nil
     end
+    ---@type boolean, any, any, any, number?
     local ok, _, _, _, itemLevel = pcall(itemAPI.GetItemInfo, itemID)
     local levelOk = false
     if ok and type(itemLevel) == "number" and not isSecretValue(itemLevel) then
@@ -1789,9 +1802,9 @@ local function sessionItemLevel(itemID)
         levelOk = cmpOk and isPositive == true
     end
     if levelOk then
-        local floorOk, floored = pcall(math.floor, itemLevel)
+        local floorOk, floored = pcall(math.floor, itemLevel --[[@as number]])
         if floorOk and type(floored) == "number" then
-            return floored
+            return floored --[[@as integer]]
         end
     end
     -- Prime the cache for the next open; this open renders the literal.
@@ -1811,23 +1824,25 @@ local function slotValueText(slot, withILvl)
     if slot.state == "confirmed-empty" then
         return nil
     end
+    ---@type integer?
     local itemIDValue = nil
-    local cell = slot.itemID
+    local cell = slot.itemID --[[@as table?]]
     -- Zero is not an item: an unscored/unknown cell must fall through to the
     -- empty-state note, never render as "item:0".
     if type(cell) == "table" and type(cell.value) == "number"
         and cell.value > 0 then
-        itemIDValue = cell.value
+        itemIDValue = cell.value --[[@as integer]]
     end
-    local link = slot.nativeLink
+    local link = slot.nativeLink --[[@as table?]]
     if type(link) == "table" and type(link.value) == "string" and link.value ~= "" then
+        local linkVal = link.value --[[@as string]]
         if withILvl and itemIDValue then
             local ilvl = sessionItemLevel(itemIDValue)
             if ilvl then
-                return link.value .. "  |cff9e9e9e(" .. tostring(ilvl) .. ")|r"
+                return linkVal .. "  |cff9e9e9e(" .. tostring(ilvl) .. ")|r"
             end
         end
-        return link.value
+        return linkVal
     end
     if itemIDValue then
         local text = "|cffffffffitem:" .. tostring(itemIDValue) .. "|r"
@@ -1846,22 +1861,24 @@ end
 -- (permanentEnchantID complete and nonzero) and sockets filled (capacity > 0
 -- with every socket holding a gem). Session-only by design -- never from
 -- persisted gear.ids strings, which carry no enchant or gem data.
+---@param slot table?
+---@return boolean, boolean
 local function slotDots(slot)
     if type(slot) ~= "table" then
         return false, false
     end
     local enchanted = false
-    local ench = slot.permanentEnchantID
+    local ench = slot.permanentEnchantID --[[@as table?]]
     if type(ench) == "table" and ench.status == "complete"
         and type(ench.value) == "number" and ench.value ~= 0 then
         enchanted = true
     end
     local socketed = false
-    local socks = slot.sockets
+    local socks = slot.sockets --[[@as table?]]
     if type(socks) == "table" and socks.status == "complete"
         and type(socks.value) == "table" then
         local cap = tonumber(socks.value.capacity) or 0
-        local gems = socks.value.gemIDs
+        local gems = socks.value.gemIDs --[[@as table?]]
         if cap > 0 and type(gems) == "table" then
             socketed = true
             for i = 1, cap do
@@ -1887,8 +1904,9 @@ local function adoptGearParent()
     if want == nil then
         return
     end
-    local have = nil
+    local have = nil ---@type Frame?
     if type(gearFrame.GetParent) == "function" then
+        ---@type boolean, Frame?
         local ok, parent = pcall(gearFrame.GetParent, gearFrame)
         if ok then
             have = parent
@@ -2127,7 +2145,7 @@ function RankBrowser.ShowGear(entry)
         adoptGearParent()
     end
 
-    local name = entry.name or L["LB_TIP_UNKNOWN"] or "Unknown"
+    local name = (entry.name or L["LB_TIP_UNKNOWN"] or "Unknown") --[[@as string]]
     gearFrame.title:SetText(string.format(L["GEAR_TITLE"] or "%s's Gear", name))
 
     -- The Scanner cache is in-memory only, so a player scanned in a previous
@@ -2138,10 +2156,10 @@ function RankBrowser.ShowGear(entry)
         and type(scanner.GetRemote) == "function"
         and scanner.GetRemote(entry.guid)
         or nil
-    local slots = type(cached) == "table"
+    local slots = (type(cached) == "table"
         and type(cached.revision) == "table"
         and cached.revision.slots
-        or nil
+        or nil) --[[@as table?]]
     if type(slots) ~= "table" and type(scanner) == "table"
             and type(scanner.GetCurrent) == "function" then
         local myGUID = getPlayerGUID()
@@ -2154,7 +2172,7 @@ function RankBrowser.ShowGear(entry)
             if type(cur) == "table" and type(cur.revision) == "table"
                     and type(cur.revision.slots) == "table" then
                 cached = cur
-                slots = cur.revision.slots
+                slots = cur.revision.slots --[[@as table?]]
             end
         end
     end
@@ -2254,7 +2272,7 @@ function RankBrowser.ShowGear(entry)
     local anyItem, anyPersisted = false, false
     for index = 1, #SLOT_ROWS do
         local spec = SLOT_ROWS[index]
-        local slot = type(slots) == "table" and slots[spec.slot] or nil
+        local slot = (type(slots) == "table" and slots[spec.slot] or nil) --[[@as table?]]
         local value = slot and slotValueText(slot, true) or nil
         if value then
             anyItem = true
@@ -2277,6 +2295,7 @@ function RankBrowser.ShowGear(entry)
         end
     end
 
+    ---@type string
     local noteText = ""
     if anyItem then
         noteText = ""
@@ -2438,7 +2457,7 @@ local function renderVisibleRows()
     end
     local view = lastView
     local totalCount = #view
-    local scrollFrame = rankFrame.scrollFrame
+    local scrollFrame = rankFrame.scrollFrame --[[@as TacoTipExtrasScrollFrame?]]
     local maxOffset = getMaxOffset(totalCount)
     local offset = 0
     if scrollFrame and type(_G.FauxScrollFrame_GetOffset) == "function" then
@@ -2550,7 +2569,7 @@ function RankBrowser.UpdateUI()
         end
     end
 
-    local scrollFrame = rankFrame.scrollFrame
+    local scrollFrame = rankFrame.scrollFrame --[[@as TacoTipExtrasScrollFrame?]]
     local maxOffset = getMaxOffset(totalCount)
 
     -- Consume the jump request exactly once.
@@ -2819,7 +2838,7 @@ end
 -- scope (not inside CreateUI) so it is a local, not a stray global.
 local function refreshSortHeaders()
     for _, col in ipairs(COLUMNS) do
-        local header = col.header
+        local header = col.header --[[@as table?]]
         if header and header.sortHighlight then
             if currentSort == col.key then
                 header.sortHighlight:Show()
@@ -2832,7 +2851,7 @@ local function refreshSortHeaders()
         -- The arrow reports the DIRECTION, not the column (A2/G2): it used to
         -- hard-code "up" for last-seen while the list below it sorted down.
         local arrow = sortAsc and ARROW_UP or ARROW_DOWN
-        local sortLabelKey = SORTS[currentSort]
+        local sortLabelKey = SORTS[currentSort] --[[@as string?]]
         local sortLabel = (type(sortLabelKey) == "string") and (L[sortLabelKey] or "") or ""
         sortHint:SetText(string.format(
             L["LB_SORTED_BY"] or "Sorted by %s %s",
@@ -2881,7 +2900,8 @@ local function buildBrowserFilters(f, g, searchLabel)
     if guildSearch.SetAutoFocus then
         guildSearch:SetAutoFocus(false)
     end
-    guildSearch:SetScript("OnTextChanged", ---@param self EditBox
+    guildSearch:SetScript("OnTextChanged",
+        ---@param self EditBox
         function(self)
         currentGuild = self:GetText() or ""
         local timer = _G.C_Timer
@@ -2894,11 +2914,11 @@ local function buildBrowserFilters(f, g, searchLabel)
             RankBrowser.UpdateUI()
         end
     end)
-    local guildLabel = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    local guildLabel = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall") --[[@as FontString]]
     guildLabel:SetPoint("RIGHT", guildSearch, "LEFT", -8, 0)
     guildLabel:SetText(L["LB_GUILD"] or "Guild:")
 
-    local myGuildBtn = g.CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    local myGuildBtn = g.CreateFrame("Button", nil, f, "UIPanelButtonTemplate") --[[@as Button]]
     myGuildBtn:SetSize(74, 22)
     myGuildBtn:SetPoint("RIGHT", guildLabel, "LEFT", -8, 0)
     myGuildBtn:SetText("My Guild")
@@ -2918,7 +2938,8 @@ local function buildBrowserFilters(f, g, searchLabel)
             guildSearch:SetText(pGuild)
         end
     end)
-    myGuildBtn:SetScript("OnEnter", function(self)
+    myGuildBtn:SetScript("OnEnter", ---@param self Button
+        function(self)
         local tip = rawget(g, "GameTooltip") --[[@as GameTooltip?]]
         if not tip or type(tip) ~= "table" or type(tip.SetOwner) ~= "function" then return end
         local apiGuild = rawget(g, "GetGuildInfo") --[[@as function?]]
@@ -2950,11 +2971,13 @@ local function buildBrowserFilters(f, g, searchLabel)
         end
     end)
 
-    local classDD = g.CreateFrame("Frame", "TacoTipRankClassFilter", f, "UIDropDownMenuTemplate")
+    local classDD = g.CreateFrame("Frame", "TacoTipRankClassFilter", f, "UIDropDownMenuTemplate") --[[@as Frame]]
     classDD:SetPoint("RIGHT", myGuildBtn, "LEFT", -16, 0)
     classFilterButton = classDD
     if type(g.UIDropDownMenu_Initialize) == "function" and type(g.UIDropDownMenu_AddButton) == "function" then
         g.UIDropDownMenu_Initialize(classDD, function()
+            ---@param text string
+            ---@param value string
             local function entryFor(text, value)
                 local icon = nil
                 if value ~= "ALL" then
@@ -2981,7 +3004,7 @@ local function buildBrowserFilters(f, g, searchLabel)
     return true
 end
 
----@param f table
+---@param f Frame|{ headerWidgets: table[]?, sortHint: FontString? }
 ---@param g table
 local function buildBrowserHeaders(f, g)
     for _, col in ipairs(COLUMNS) do
@@ -2990,13 +3013,14 @@ local function buildBrowserHeaders(f, g)
             if key == col.key then isSortable = true end
         end
 
+        ---@type Button|FontString
         local header
         if isSortable then
-            header = g.CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-            header:SetSize(col.width, 20)
-            header:SetPoint("TOPLEFT", f, "TOPLEFT", ROW_LEFT + col.x, headerTop() - 2)
-            header:SetText(col.headerText or L[col.label] or col.fallback or col.label)
-            header:SetScript("OnClick", function()
+            local btn = g.CreateFrame("Button", nil, f, "UIPanelButtonTemplate") --[[@as Button|{ sortHighlight: Texture? }]]
+            btn:SetSize(col.width, 20)
+            btn:SetPoint("TOPLEFT", f, "TOPLEFT", ROW_LEFT + col.x, headerTop() - 2)
+            btn:SetText(col.headerText or L[col.label] or col.fallback or col.label)
+            btn:SetScript("OnClick", function()
                 if currentSort == col.key then
                     sortAsc = not sortAsc
                 else
@@ -3006,34 +3030,37 @@ local function buildBrowserHeaders(f, g)
                 refreshSortHeaders()
                 RankBrowser.ScrollToTop()
             end)
-            header:SetScript("OnEnter", function()
-                if header.sortHighlight then
-                    header.sortHighlight:Show()
+            btn:SetScript("OnEnter", function()
+                if btn.sortHighlight then
+                    btn.sortHighlight:Show()
                 end
             end)
-            header:SetScript("OnLeave", function()
-                if header.sortHighlight and currentSort ~= col.key then
-                    header.sortHighlight:Hide()
+            btn:SetScript("OnLeave", function()
+                if btn.sortHighlight and currentSort ~= col.key then
+                    btn.sortHighlight:Hide()
                 end
             end)
 
-            local underline = header:CreateTexture(nil, "ARTWORK")
-            underline:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", 0, -1)
-            underline:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", 0, -1)
+            local underline = btn:CreateTexture(nil, "ARTWORK") --[[@as Texture]]
+            underline:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 0, -1)
+            underline:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", 0, -1)
             underline:SetHeight(2)
             underline:SetColorTexture(BRAND_R, BRAND_G, BRAND_B, 0.9)
             underline:Hide()
-            header.sortHighlight = underline
+            btn.sortHighlight = underline
+            header = btn --[[@as Button]]
         else
-            header = f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-            header:SetPoint("TOPLEFT", f, "TOPLEFT", ROW_LEFT + col.x, headerTop() - 6)
-            header:SetWidth(col.width)
-            header:SetJustifyH(col.justify)
-            header:SetText(col.headerText or L[col.label] or col.fallback or col.label)
+            local fs = f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+            fs:SetPoint("TOPLEFT", f, "TOPLEFT", ROW_LEFT + col.x, headerTop() - 6)
+            fs:SetWidth(col.width)
+            fs:SetJustifyH(col.justify)
+            fs:SetText(col.headerText or L[col.label] or col.fallback or col.label)
+            header = fs
         end
         col.header = header
-        f.headerWidgets = f.headerWidgets or {}
-        f.headerWidgets[#f.headerWidgets + 1] = header
+        local hw = f.headerWidgets or {}
+        hw[#hw + 1] = header
+        f.headerWidgets = hw
     end
 
     sortHint = f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
@@ -3041,14 +3068,14 @@ local function buildBrowserHeaders(f, g)
     f.sortHint = sortHint
     refreshSortHeaders()
 
-    local separator = f:CreateTexture(nil, "ARTWORK")
+    local separator = f:CreateTexture(nil, "ARTWORK") --[[@as Texture]]
     separator:SetPoint("TOPLEFT", f, "TOPLEFT", ROW_LEFT, headerTop() - BAND_HEADER + 1)
     separator:SetPoint("TOPRIGHT", f, "TOPRIGHT", -40, headerTop() - BAND_HEADER + 1)
     separator:SetHeight(1)
     separator:SetColorTexture(1, 1, 1, 0.15)
 end
 
----@param f table
+---@param f Frame|{ footerText: FontString?, scanButton: Button?, progressBar: StatusBar?, scanStatus: FontString? }
 ---@param g table
 local function buildBrowserFooterAndProgress(f, g)
     local footer = f:CreateFontString(nil, "ARTWORK", "GameFontNormal")
@@ -3056,7 +3083,7 @@ local function buildBrowserFooterAndProgress(f, g)
     footer:SetText(L["LB_LOADING"] or "Loading rankings...")
     f.footerText = footer
 
-    local topButton = g.CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    local topButton = g.CreateFrame("Button", nil, f, "UIPanelButtonTemplate") --[[@as Button]]
     topButton:SetSize(80, 22)
     topButton:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -126, footerBottom())
     topButton:SetText(L["LB_TOP"] or "Top")
@@ -3064,7 +3091,7 @@ local function buildBrowserFooterAndProgress(f, g)
         RankBrowser.ScrollToTop()
     end)
 
-    local meButton = g.CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    local meButton = g.CreateFrame("Button", nil, f, "UIPanelButtonTemplate") --[[@as Button]]
     meButton:SetSize(90, 22)
     meButton:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -34, footerBottom())
     meButton:SetText(L["LB_MY_RANK_ARROW"] or "My Rank")
@@ -3072,19 +3099,19 @@ local function buildBrowserFooterAndProgress(f, g)
         RankBrowser.TrackToPlayer()
     end)
 
-    local scanButton = g.CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    local scanButton = g.CreateFrame("Button", nil, f, "UIPanelButtonTemplate") --[[@as Button]]
     scanButton:SetSize(140, 22)
     scanButton:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -210, footerBottom())
     RankBrowser.StyleScanButton(scanButton, true)
     f.scanButton = scanButton
 
-    local bar = g.CreateFrame("StatusBar", nil, f)
+    local bar = g.CreateFrame("StatusBar", nil, f) --[[@as StatusBar|{ text: FontString? }]]
     bar:SetSize(ROW_WIDTH, PROGRESS_BAR_HEIGHT)
     bar:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", ROW_LEFT, progressBottom())
     if type(bar.CreateTexture) == "function" then
-        local track = bar:CreateTexture(nil, "BACKGROUND")
+        local track = bar:CreateTexture(nil, "BACKGROUND") --[[@as Texture]]
         if track and type(track.SetAllPoints) == "function" then
-            track:SetAllPoints(bar)
+            track:SetAllPoints(bar --[[@as StatusBar]])
             if type(track.SetColorTexture) == "function" then
                 pcall(track.SetColorTexture, track, 0.08, 0.08, 0.11, 0.85)
             end
@@ -3282,30 +3309,30 @@ function RankBrowser.CreateUI()
     -- Title. When the ButtonFrame template already provides its own title
     -- text, reuse it (set the text, create nothing); otherwise build ours in
     -- the title band.
-    local titleObj = providedTitle
+    local titleObj = providedTitle --[[@as FontString?]]
     if templateTitle and titleObj and type(titleObj.SetText) == "function" then
         titleObj:SetText(L["LB_TITLE"] or "TacoTip GearScore Leaderboard")
     else
-        local title = f:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+        local title = f:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge") --[[@as FontString]]
         title:SetPoint("TOPLEFT", f, "TOPLEFT", ROW_LEFT, titleTop())
         title:SetText(L["LB_TITLE"] or "TacoTip GearScore Leaderboard")
     end
 
     -- Same for the close button: the template's own wins when present.
     if type(rawget(g, "TacoTipRankFrameCloseButton")) ~= "table" then
-        local close = g.CreateFrame("Button", nil, f, "UIPanelCloseButton")
+        local close = g.CreateFrame("Button", nil, f, "UIPanelCloseButton") --[[@as Button]]
         close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -4, -4)
     end
 
     -- Whole-server scope. There is deliberately NO Alliance/Horde split: the
     -- leaderboard ranks the entire realm, and a faction filter would only ever
     -- hide the players you want to compare yourself against.
-    local scopeLabel = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    local scopeLabel = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall") --[[@as FontString]]
     scopeLabel:SetPoint("TOPLEFT", f, "TOPLEFT", ROW_LEFT, controlTop())
     scopeLabel:SetText(L["LB_REALM"] or "Whole Realm")
 
     -- Active-scope underline, sitting under the scope label.
-    tabHighlight = f:CreateTexture(nil, "ARTWORK")
+    tabHighlight = f:CreateTexture(nil, "ARTWORK") --[[@as Texture]]
     tabHighlight:SetColorTexture(BRAND_R, BRAND_G, BRAND_B, 0.9)
     tabHighlight:SetHeight(2)
     tabHighlight:SetPoint("BOTTOMLEFT", scopeLabel, "BOTTOMLEFT", 0, -3)
@@ -3316,7 +3343,7 @@ function RankBrowser.CreateUI()
     -- render from rows already in hand. Hidden until the first UpdateUI paint
     -- (the footer carries LB_LOADING before that) and whenever the pool is
     -- empty (the empty state speaks; the strip stays silent).
-    statStrip = f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    statStrip = f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall") --[[@as FontString]]
     statStrip:SetPoint("TOPLEFT", f, "TOPLEFT", ROW_LEFT, statTop())
     statStrip:SetText("")
     statStrip:SetTextColor(MUTED_R, MUTED_G, MUTED_B)
@@ -3351,7 +3378,9 @@ function RankBrowser.CreateUI()
     -- W5 debounce: one 0.2s C_Timer flush per keystroke burst instead of a
     -- full re-sort per keystroke on 20k-row realms. Guarded: without C_Timer
     -- the search renders synchronously, exactly today's behaviour.
-    search:SetScript("OnTextChanged", function(self)
+    search:SetScript("OnTextChanged",
+        ---@param self EditBox
+        function(self)
         currentSearch = self:GetText() or ""
         local timer = _G.C_Timer
         if type(timer) == "table" and type(timer.After) == "function" then
@@ -3363,7 +3392,7 @@ function RankBrowser.CreateUI()
             RankBrowser.UpdateUI()
         end
     end)
-    local searchLabel = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    local searchLabel = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall") --[[@as FontString]]
     searchLabel:SetPoint("RIGHT", search, "LEFT", -8, 0)
     searchLabel:SetText(L["LB_SEARCH"] or "Search:")
 
@@ -3376,10 +3405,13 @@ function RankBrowser.CreateUI()
     -- FauxScrollFrame hosting the virtual rows. It spans the TABLE band
     -- exactly -- the rows and nothing else -- so the last row's bottom meets
     -- the progress band's top and cannot collide with the progress rail.
-    local sf = g.CreateFrame("ScrollFrame", "TacoTipRankScrollFrame", f, "FauxScrollFrameTemplate")
+    local sf = g.CreateFrame("ScrollFrame", "TacoTipRankScrollFrame", f, "FauxScrollFrameTemplate") --[[@as TacoTipExtrasScrollFrame]]
     sf:SetPoint("TOPLEFT", f, "TOPLEFT", ROW_LEFT, rowTop())
     sf:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -40, tableBottom())
-    sf:SetScript("OnVerticalScroll", function(self, ofs)
+    sf:SetScript("OnVerticalScroll",
+        ---@param self TacoTipExtrasScrollFrame
+        ---@param ofs number
+        function(self, ofs)
         if type(g.FauxScrollFrame_OnVerticalScroll) == "function" then
             g.FauxScrollFrame_OnVerticalScroll(self, ofs, rowHeight(), RankBrowser.RenderVisibleRows)
         end
@@ -3394,7 +3426,7 @@ function RankBrowser.CreateUI()
     -- State line under the list: first-run, no-match or only-you (A1/G1; the
     -- message is chosen per render in UpdateUI). Exposed on the frame like
     -- footerText/progressBar so the harness can read the state it renders.
-    emptyStateText = f:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    emptyStateText = f:CreateFontString(nil, "ARTWORK", "GameFontHighlight") --[[@as FontString]]
     emptyStateText:SetPoint("TOP", sf, "TOP", 0, -math.floor(tableBandHeight / 2))
     emptyStateText:SetText(L["LB_EMPTY_FILTERS"] or "No players match the current filters.")
     emptyStateText:SetTextColor(MUTED_R, MUTED_G, MUTED_B)
@@ -3477,7 +3509,7 @@ function RankBrowser.RegisterEscapeClose(frame)
     -- branches; an entry may be a frame or a frame NAME.
     local special = rawget(_G, "UISpecialFrames") --[[@as string[]?]]
     if type(special) == "table" and rankFrame then
-        local frameName = rankFrame:GetName()
+        local frameName = rankFrame:GetName() --[[@as string?]]
         if type(frameName) == "string" and frameName ~= "" then
             local already = false
             for _, entry in ipairs(special) do
@@ -3499,6 +3531,8 @@ function RankBrowser.RegisterEscapeClose(frame)
         registered = ok == true
     end
     if type(frame.SetScript) == "function" then
+        ---@param _ Frame
+        ---@param event string
         frame:SetScript("OnEvent", function(_, event)
             if registered and event == "KEY_ESCAPE" then
                 closeIfShown()
@@ -3541,7 +3575,7 @@ end
 -- content at the new row height.
 ---@return Frame?
 function RankBrowser.RebuildUI()
-    local wasShown = rankFrame and rankFrame:IsShown()
+    local wasShown = (rankFrame and rankFrame:IsShown()) == true
     -- The gear panel is closed BEFORE the frame swap and re-rendered AFTER the
     -- re-parenting.
     --
@@ -3616,6 +3650,8 @@ local function toggleLeaderboard()
     return RankBrowser.Toggle()
 end
 rawset(g, "TacoTipExtrasToggleLeaderboard", toggleLeaderboard)
-rawset(g, "TacoTipExtrasShowGear", function(entry)
+rawset(g, "TacoTipExtrasShowGear",
+    ---@param entry table?
+    function(entry)
     return RankBrowser.ShowGear(entry)
 end)

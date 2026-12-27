@@ -18,13 +18,13 @@ blizzard truth lives outside the repo at `/home/sam/wow-ui-source`, one
 api claims.
 
 current version state lives in `README.md`, `CHANGELOG.md`, both TOCs, the
-`main.lua`/`options.lua` fallbacks and the `load_test.lua` pins (`v1.3.5` /
-Extras `v1.5.5`, uncommitted working tree, in-game verification pending on
+`main.lua`/`options.lua` fallbacks and the `load_test.lua` pins (`v1.3.6` /
+Extras `v1.5.6`, uncommitted working tree, in-game verification pending on
 WoW Forever `16001` / `16002` 1.60.2 PTR).
-offline gates last run 2026-12-25: main 82/82
-(`lua5.1`), Extras 14/14 (`LUA=lua5.1`), `wowlua_ls check .` 25 warnings /
-0 errors (baseline: 19 in `LibForeverInspector.lua`, 6 in `TacoTip_Extras/`,
-90.1% type coverage, 55 classes), both `--worktree`
+offline gates last run 2026-12-26: main 82/82
+(`lua5.1`), Extras 14/14 (`LUA=lua5.1`), `wowlua_ls check .` 0 errors /
+0 non-`unused-function` warnings (28 `unused-function` warnings;
+98.1% type coverage, 69 classes, 2,303/2,854 annotated functions, 1,236 hidden hints), both `--worktree`
 verifiers PASS. Slot readout:
 `LibForeverInspector.lua` 177/200, `main.lua` 178/200.
 

@@ -294,7 +294,7 @@ local function pickLocale()
         return _G.TacoTipConfig.locale_override
     end
     if type(_G.GetLocale) == "function" then
-        return _G.GetLocale()
+        return _G.GetLocale() --[[@as string]]
     end
     return "enUS"
 end
@@ -306,7 +306,7 @@ end
 function _G.TacoExtrasApplyLocale()
     local locales = _G.TACOEXTRAS_LOCALES or {}
 
-    local requested = pickLocale()
+    local requested = pickLocale() --[[@as string]]
     -- English is the source of truth for both enUS and enGB.
     if requested == "enGB" then
         requested = "enUS"
@@ -321,6 +321,7 @@ function _G.TacoExtrasApplyLocale()
         _G.TACOEXTRAS_LOCALE = target
     end
     for key in pairs(target) do
+        ---@cast key string
         target[key] = nil
     end
     for key, value in pairs(base) do

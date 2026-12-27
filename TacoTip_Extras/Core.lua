@@ -4,6 +4,8 @@ if type(namespace) ~= "table" then
     return
 end
 
+---@alias TacoTipExtrasValue boolean|number|string|table|function|userdata
+
 local Core = {}
 namespace.Core = Core
 
@@ -52,17 +54,17 @@ end
 --- executes in. The fallback (no securecall on this client) keeps the
 --- add-on working; it only drops the taint guard.
 ---@param fn function
----@param ... any
----@return any ...
+---@param ... TacoTipExtrasValue?
+---@return TacoTipExtrasValue? ...
 function Core.RunUntainted(fn, ...)
     if (secureCallFn) then
-        return secureCallFn(fn, ...)
+        return secureCallFn(fn, ...) --[[@as TacoTipExtrasValue?]]
     end
-    return fn(...)
+    return fn(...) --[[@as TacoTipExtrasValue?]]
 end
 
 ---@secret-guard v is-secret
----@param v any
+---@param v TacoTipExtrasValue?
 ---@return boolean
 function Core.IsSecretValue(v)
     if (type(v) == "nil") then return false end
@@ -78,8 +80,8 @@ function Core.IsSecretValue(v)
     return false
 end
 
----@param a any
----@param b any
+---@param a TacoTipExtrasValue?
+---@param b TacoTipExtrasValue?
 ---@return boolean
 function Core.SafeEquals(a, b)
     if (type(a) == "nil" or type(b) == "nil" or Core.IsSecretValue(a) or Core.IsSecretValue(b)) then
@@ -96,7 +98,7 @@ end
 function Core.SafeBackdropSetupTextureCoordinates(self)
     if (not self) then return end
     local mixin = rawget(_G, "BackdropTemplateMixin") --[[@as table?]]
-    local impl = type(mixin) == "table" and mixin.SetupTextureCoordinates or nil
+    local impl = (type(mixin) == "table" and mixin.SetupTextureCoordinates or nil) --[[@as function?]]
     if (type(impl) ~= "function") then return end
     local okW, w = pcall(self.GetWidth, self)
     local okH, h = pcall(self.GetHeight, self)
@@ -167,14 +169,14 @@ function Core.ResolveFactionForGUID(guid)
     if (Core.IsSecretValue(guid) or type(guid) ~= "string" or guid == "") then
         return nil
     end
-    local memo = factionMemo[guid]
+    local memo = factionMemo[guid] --[[@as (string|false)?]]
     if (memo ~= nil) then
         return memo or nil
     end
     local faction = nil
     local getByGUID = rawget(_G, "GetPlayerInfoByGUID") --[[@as function?]]
     if (type(getByGUID) == "function") then
-        ---@type boolean, any, any, any, string?
+        ---@type boolean, TacoTipExtrasValue?, TacoTipExtrasValue?, TacoTipExtrasValue?, string?
         local ok, _, _, _, englishRace = pcall(getByGUID, guid)
         if (ok and not Core.IsSecretValue(englishRace)
                 and type(englishRace) == "string" and englishRace ~= "") then
@@ -295,7 +297,7 @@ local function applyTooltipFieldModeRule(tooltipSettings)
     if type(tooltipSettings) ~= "table" then
         return nil
     end
-    local fields = tooltipSettings.fields
+    local fields = tooltipSettings.fields --[[@as table<string, boolean>?]]
     if type(fields) ~= "table" then
         return tooltipSettings.mode
     end
@@ -312,8 +314,8 @@ local function applyTooltipFieldModeRule(tooltipSettings)
         -- A field is enabled again: bring back the mode the empty set had
         -- forced off, if there was one.
         if tooltipSettings.modeDisabledByEmptyFields == true then
-            local restore = tooltipSettings.modeBeforeEmptyFields
-            if VALID_TOOLTIP_MODES[restore] and restore ~= "Disabled" then
+            local restore = tooltipSettings.modeBeforeEmptyFields --[[@as string?]]
+            if restore and VALID_TOOLTIP_MODES[restore] and restore ~= "Disabled" then
                 tooltipSettings.mode = restore
             end
             tooltipSettings.modeDisabledByEmptyFields = nil
@@ -341,6 +343,8 @@ local function defaultBoolean(target, key, value)
     end
 end
 
+---@param value TacoTipExtrasValue?
+---@return boolean
 local function isFiniteNumber(value)
     return type(value) == "number"
         and value == value
@@ -348,9 +352,9 @@ local function isFiniteNumber(value)
         and value ~= -math.huge
 end
 
----@param value any
+---@param value TacoTipExtrasValue?
 ---@param seen table<table, table>?
----@return any
+---@return TacoTipExtrasValue?
 local function copyTable(value, seen)
     if type(value) ~= "table" then
         return value
@@ -362,7 +366,7 @@ local function copyTable(value, seen)
     local result = {}
     seen[value] = result
     for key, entry in pairs(value) do
-        result[copyTable(key, seen)] = copyTable(entry, seen)
+        result[copyTable(key, seen) --[[@as string|number]]] = copyTable(entry, seen)
     end
     return result
 end
@@ -459,7 +463,7 @@ function Core.IsClassicFamilyClient()
         return nil
     end
     for _, method in ipairs({ "IsClassic", "IsTBC", "IsWotlk" }) do
-        local ask = inspector[method]
+        local ask = inspector[method] --[[@as function?]]
         if type(ask) == "function" then
             local answered, result = pcall(ask, inspector)
             if answered and result == true then
@@ -504,6 +508,8 @@ function Core.IsClassicEraClient()
     return false
 end
 
+---@param methodName string?
+---@return boolean?
 local function queryInspectorFlag(methodName)
     if type(methodName) ~= "string" then
         return nil
@@ -512,7 +518,7 @@ local function queryInspectorFlag(methodName)
     if type(adapter) == "table" and type(adapter.GetInspector) == "function" then
         local ok, inspector = pcall(adapter.GetInspector)
         if ok and inspector and type(inspector) == "table" then
-            local fn = inspector[methodName]
+            local fn = inspector[methodName] --[[@as function?]]
             if type(fn) == "function" then
                 local ans, res = pcall(fn, inspector)
                 if ans and not Core.IsSecretValue(res) and type(res) == "boolean" then
@@ -525,7 +531,7 @@ local function queryInspectorFlag(methodName)
     if libStub then
         local okLib, ci = pcall(libStub, "LibForeverInspector", true)
         if okLib and ci and type(ci) == "table" then
-            local fn = ci[methodName]
+            local fn = ci[methodName] --[[@as function?]]
             if type(fn) == "function" then
                 local ans, res = pcall(fn, ci)
                 if ans and not Core.IsSecretValue(res) and type(res) == "boolean" then
@@ -815,6 +821,7 @@ local function scheduleWelcome(runtimeSettings, initializationSucceeded)
 end
 
 ---@param runtime table
+---@return table
 local function normalizeSettings(runtime)
     defaultBoolean(runtime, "enabled", true)
     -- The Shaman Blue switch. It lives at the top level of the settings table,
@@ -827,8 +834,8 @@ local function normalizeSettings(runtime)
         runtime.tooltip = {}
     end
 
-    local tooltipSettings = runtime.tooltip
-    if not VALID_TOOLTIP_MODES[tooltipSettings.mode] then
+    local tooltipSettings = runtime.tooltip --[[@as TacoTipExtrasTooltipSettings]]
+    if not tooltipSettings.mode or not VALID_TOOLTIP_MODES[tooltipSettings.mode] then
         -- The DEFAULT tooltip mode. Detailed is what the operator asked for:
         -- Compact hides the enhancement rows behind a two-line summary, and
         -- the whole point of the Extras is those rows.
@@ -866,7 +873,7 @@ local function normalizeSettings(runtime)
         tooltipSettings.fields = {}
     end
 
-    local fields = tooltipSettings.fields
+    local fields = tooltipSettings.fields --[[@as table<string, boolean>]]
     defaultBoolean(fields, "gearScore", true)
     defaultBoolean(fields, "baseGS", false)
     defaultBoolean(fields, "potentialGS", true)
@@ -894,16 +901,16 @@ local function normalizeSettings(runtime)
         runtime.minimap.angle = runtime.minimap.angle % 360
     end
 
-    local equipmentSource = type(runtime.equipmentDisplay) == "table"
+    local equipmentSource = (type(runtime.equipmentDisplay) == "table"
         and runtime.equipmentDisplay
-        or {}
+        or {}) --[[@as table]]
     local showUnenhanced = false
     if type(equipmentSource.showUnenhanced) == "boolean" then
-        showUnenhanced = equipmentSource.showUnenhanced
+        showUnenhanced = equipmentSource.showUnenhanced --[[@as boolean]]
     end
     local locked = true
     if type(equipmentSource.locked) == "boolean" then
-        locked = equipmentSource.locked
+        locked = equipmentSource.locked --[[@as boolean]]
     end
     local equipmentDisplay = {
         mode = VALID_EQUIPMENT_DISPLAY_MODES[equipmentSource.mode]
@@ -944,7 +951,7 @@ local function initializeDatabase()
     if futureDatabaseSchema then
         local runtimeRoot = {
             schema = persistedRoot.schema,
-            settings = type(persistedRoot.settings) == "table" and copyTable(persistedRoot.settings) or {},
+            settings = (type(persistedRoot.settings) == "table" and copyTable(persistedRoot.settings) or {}) --[[@as table]],
             selfProfile = type(persistedRoot.selfProfile) == "table" and persistedRoot.selfProfile or {},
         }
         normalizeSettings(runtimeRoot.settings)
@@ -983,10 +990,28 @@ local function initializeDatabase()
     return root
 end
 
----@return table
+---@class TacoTipExtrasSettings
+---@field enabled boolean
+---@field shamanBlue boolean
+---@field tooltip table<string, any>
+---@field equipmentDisplay table<string, any>
+---@field sync? table<string, any>
+---@field minimap? table<string, any>
+---@field [string] any
+
+---@class TacoTipExtrasSavedDB
+---@field settings TacoTipExtrasSettings
+---@field ranks? table<string, table<string, TacoTipExtrasRankRecord>>
+---@field gear? table<string, table<string, TacoTipExtrasGearSnapshot>>
+---@field meta? table<string, table<string, any>>
+---@field selfProfile? table<string, table<string, any>>
+---@field tacoTipRecovery? table<string, any>
+---@field [string] any
+
+---@return TacoTipExtrasSettings
 function Core.GetSettings()
     local root = database or initializeDatabase()
-    return root.settings
+    return root.settings --[[@as TacoTipExtrasSettings]]
 end
 
 -- Apply the empty-field mode rule to the LIVE settings table.
@@ -997,11 +1022,17 @@ end
 -- so there is exactly ONE implementation of it: the Options page and the
 -- normalise cannot drift apart.
 --
+---@class TacoTipExtrasTooltipSettings
+---@field mode string?
+---@field fields table?
+---@field restrictEnhancementMetricsToLevel70 boolean?
+---@field shiftToDetailed boolean?
+
 -- Returns the mode in effect afterwards.
 ---@return string?
 function Core.ApplyTooltipFieldModeRule()
-    local runtime = database and database.settings or nil
-    local tooltip = type(runtime) == "table" and runtime.tooltip or nil
+    local runtime = (database and database.settings or nil) --[[@as TacoTipExtrasSettings?]]
+    local tooltip = (type(runtime) == "table" and runtime.tooltip or nil) --[[@as TacoTipExtrasTooltipSettings?]]
     if type(tooltip) ~= "table" then
         return nil
     end
@@ -1038,6 +1069,7 @@ function Core.GetClientFamily()
     end
     local getBuild = rawget(_G, "GetBuildInfo") --[[@as function?]]
     if type(getBuild) == "function" then
+        ---@type boolean, TacoTipExtrasValue?, TacoTipExtrasValue?, TacoTipExtrasValue?, number?
         local ok, _, _, _, iface = pcall(getBuild)
         if ok and not Core.IsSecretValue(iface) and type(iface) == "number" then
             if iface >= 30000 and iface < 40000 then
@@ -1060,12 +1092,12 @@ function Core.GetEnhancementPolicy()
     --
     -- Before initialisation there is no settings table, and the shipped
     -- default (restricted) is what the add-on would use anyway.
-    local runtime = database and database.settings or nil
-    local tooltip = type(runtime) == "table" and runtime.tooltip or nil
+    local runtime = (database and database.settings or nil) --[[@as TacoTipExtrasSettings?]]
+    local tooltip = (type(runtime) == "table" and runtime.tooltip or nil) --[[@as TacoTipExtrasTooltipSettings?]]
     local restrict = true
     if type(tooltip) == "table"
         and type(tooltip.restrictEnhancementMetricsToLevel70) == "boolean" then
-        restrict = tooltip.restrictEnhancementMetricsToLevel70
+        restrict = tooltip.restrictEnhancementMetricsToLevel70 --[[@as boolean]]
     end
     return restrict and POLICY_RESTRICTED or POLICY_UNRESTRICTED
 end
@@ -1129,11 +1161,11 @@ local SHAMAN_BLUE_COLOR = { r = 0.0, g = 0.44, b = 0.87 }
 -- side effect of initialising the database.
 ---@return boolean
 function Core.IsShamanBlueEnabled()
-    local runtime = database and database.settings or nil
+    local runtime = (database and database.settings or nil) --[[@as TacoTipExtrasSettings?]]
     ---@type boolean
     local own = true
     if type(runtime) == "table" and type(runtime.shamanBlue) == "boolean" then
-        own = runtime.shamanBlue
+        own = runtime.shamanBlue --[[@as boolean]]
     end
     if not own then
         return false
@@ -1300,7 +1332,7 @@ function Core.ApplyEquipmentSettings()
     if namespace.Options and type(namespace.Options.Refresh) == "function" then
         namespace.Options.Refresh()
     end
-    return runtime.equipmentDisplay
+    return runtime.equipmentDisplay --[[@as table]]
 end
 
 ---@return table
@@ -1377,7 +1409,7 @@ local lastConsumerError = nil
 local announcedConsumerErrors = {}
 local announcedConsumerErrorCount = 0
 
----@param err any
+---@param err TacoTipExtrasValue?
 local function recordConsumerError(err)
     consumerErrors = consumerErrors + 1
     lastConsumerError = tostring(err)
@@ -1402,7 +1434,7 @@ end
 ---@param guid string?
 ---@param isInspect boolean?
 ---@param unit string?
----@return any
+---@return boolean
 local function onInventoryReady(event, guid, isInspect, unit)
     if namespace.Scanner
         and type(namespace.Scanner.HandleInventoryReady) == "function" then
@@ -1417,7 +1449,7 @@ local function onInventoryReady(event, guid, isInspect, unit)
             recordConsumerError(result)
             return false
         end
-        return result
+        return result == true
     end
     return false
 end
@@ -1425,7 +1457,7 @@ end
 ---@param event string
 ---@param guid string?
 ---@param unit string?
----@return any
+---@return boolean
 local function onTalentsReady(event, guid, unit)
     if namespace.Scanner
         and type(namespace.Scanner.HandleTalentsReady) == "function" then
@@ -1439,7 +1471,7 @@ local function onTalentsReady(event, guid, unit)
             recordConsumerError(result)
             return false
         end
-        return result
+        return result == true
     end
     return false
 end
@@ -1452,15 +1484,15 @@ local function addChatLine(message)
 end
 
 ---@param cell table?
----@return any, boolean
+---@return boolean|number|string|table?, boolean
 local function cellValue(cell)
     if type(cell) == "table" and cell.status == "complete" then
-        return cell.value, true
+        return cell.value --[[@as boolean|number|string|table?]], true
     end
     return nil, false
 end
 
----@param value any
+---@param value TacoTipExtrasValue?
 ---@return string
 local function formatNumber(value)
     if type(value) ~= "number" then
@@ -1620,9 +1652,11 @@ local function slotText(slotID, slot)
         .. " sockets=" .. socketCapacity(slot)
 end
 
+---@param metric table?
+---@return string
 local function completionText(metric)
     local status = type(metric) == "table" and metric.status or "unknown"
-    local value = status == "complete" and metric.value or nil
+    local value = ((metric and status == "complete") and metric.value or nil) --[[@as table?]]
     if type(value) ~= "table" then
         return "completion=" .. tostring(status)
             .. " filled=unknown total=unknown percent=unknown category=unknown"
@@ -1637,9 +1671,11 @@ local function completionText(metric)
         .. " category=" .. tostring(value.category or "unknown")
 end
 
+---@param metric table?
+---@return string
 local function averageText(metric)
     local status = type(metric) == "table" and metric.status or "unknown"
-    local value = status == "complete" and metric.value or nil
+    local value = ((metric and status == "complete") and metric.value or nil) --[[@as table?]]
     if type(value) ~= "table" then
         return "Average iLvl=" .. tostring(status) .. " raw=unknown display=unknown"
     end
@@ -1655,8 +1691,8 @@ local function collectDebugSnapshotLines(emit)
     local state = scanner and scanner.GetCurrent and scanner.GetCurrent() or nil
     state = type(state) == "table" and state or { status = "unavailable", generation = 0 }
 
-    local revision = state.revision
-    local result = type(state.result) == "table" and state.result or nil
+    local revision = state.revision --[[@as table?]]
+    local result = (type(state.result) == "table" and state.result or nil) --[[@as table?]]
     local metrics = result and result.metrics or {}
     local occupied, empty, unknown = countRawStates(revision)
     local pendingCount = type(state.pendingItemCount) == "number"
@@ -1711,10 +1747,10 @@ local function collectDebugSnapshotLines(emit)
     -- counter starts live only once it has fired, so absent keys read 0.
     local rankSync = namespace.RankSync
     local syncState = nil
-    local counts = nil
+    local counts = nil ---@type table<string, integer>?
     if rankSync and type(rankSync.GetDebugState) == "function" then
         syncState = rankSync.GetDebugState()
-        counts = syncState.outcomes
+        counts = syncState.outcomes --[[@as table<string, integer>?]]
         emit("/ex debug rank sync")
         emit("channel=" .. tostring(syncState.channelState)
             .. "(" .. tostring(syncState.channelId) .. ")"
@@ -1910,7 +1946,7 @@ local function buildExtrasDiagnosticsReport()
         end
     end
 
-    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.5.5") .. ") ===")
+    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.5.6") .. ") ===")
 
     local adapter = namespace.TacoTipAdapter
     if type(adapter) == "table" and type(adapter.GetCapabilityReport) == "function" then
@@ -1954,6 +1990,8 @@ local function buildExtrasDiagnosticsReport()
     return table.concat(lines, "\n")
 end
 
+---@param tipStyle number|string?
+---@return boolean
 local function syncTooltipStyleFromMain(tipStyle)
     local styleNum = tonumber(tipStyle)
     if not styleNum then
@@ -2077,12 +2115,16 @@ end
 -- with that ONE surface off, prints the reason once, and every other surface
 -- still comes up -- which is the difference between a broken add-on and a
 -- degraded one.
+---@type string[]
 local initializeFailures = {}
+---@type string[]
 local initializeFailureDetails = {}
 
 -- Record one initialization failure: the label is kept for the existing
 -- Core.GetInitializeFailures() contract, the DETAIL (the reason) is kept
 -- beside it, and ONE chat line goes out so the failure is never silent.
+---@param label string
+---@param reason TacoTipExtrasValue?
 local function recordInitializeFailure(label, reason)
     initializeFailures[#initializeFailures + 1] = label
     initializeFailureDetails[#initializeFailureDetails + 1] =
@@ -2105,6 +2147,10 @@ end
 -- "raised" (recorded here) from "returned false" (not a raise, so not
 -- visible to a pcall -- the M-7 case, where an incompatible TacoTip is
 -- refused on purpose and the user is told nothing at all).
+---@param label string
+---@param fn function?
+---@param ... any
+---@return boolean, boolean
 local function guarded(label, fn, ...)
     if type(fn) ~= "function" then
         -- L-6: a module that is missing, or present but not callable, is an
@@ -2277,9 +2323,10 @@ end
 
 ---@param self Frame
 ---@param event string
+---@param ... TacoTipExtrasValue?
 local function onEvent(self, event, ...)
     if event == "ADDON_LOADED" then
-        local loadedAddon = ...
+        local loadedAddon = ... --[[@as string?]]
         if loadedAddon == addonName then
             self:UnregisterEvent("ADDON_LOADED")
             initialize(self)
@@ -2294,7 +2341,7 @@ local function onEvent(self, event, ...)
         -- logout, so the race with further gear updates is accepted: age
         -- under 7 days wins, nothing past half the normal capacity survives,
         -- and realm tables emptied by that shake-up are deleted.
-        local tooLargeAddon = ...
+        local tooLargeAddon = ... --[[@as string?]]
         if tooLargeAddon == addonName and namespace.RankDB
             and type(namespace.RankDB.PruneAggressive) == "function" then
             pcall(namespace.RankDB.PruneAggressive)
@@ -2366,7 +2413,7 @@ local function onEvent(self, event, ...)
             pcall(namespace.Scanner.RequestSelfProfileCapture, "derived")
         end
     elseif event == "UNIT_INVENTORY_CHANGED" then
-        local unit = ...
+        local unit = ... --[[@as string?]]
         if type(unit) == "string" and not Core.IsSecretValue(unit) and unit == "player" then
             scheduleLocalScan("inventory-changed")
         end
@@ -2375,7 +2422,7 @@ local function onEvent(self, event, ...)
         or event == "PLAYER_TALENT_UPDATE" then
         scheduleLocalScan("spec-or-level-changed")
     elseif event == "PLAYER_SPECIALIZATION_CHANGED" then
-        local unit = ...
+        local unit = ... --[[@as string?]]
         -- type() is safe to call on a secret; == nil is a comparison and raises
         -- on one. The nil arm means "no unit payload", which is the player's own.
         if type(unit) == "nil" or (type(unit) == "string" and not Core.IsSecretValue(unit) and unit == "player") then
@@ -2393,7 +2440,7 @@ local function onEvent(self, event, ...)
             pcall(namespace.Scanner.RequestSelfProfileCapture, "derived")
         end
     elseif event == "UNIT_STATS" then
-        local unit = ...
+        local unit = ... --[[@as string?]]
         -- Plain-guard the payload before comparing: a secret unit
         -- token must never reach the == test.
         if type(unit) == "string" and not Core.IsSecretValue(unit) and unit == "player"
@@ -2402,7 +2449,8 @@ local function onEvent(self, event, ...)
             pcall(namespace.Scanner.RequestSelfProfileCapture, "stats")
         end
     elseif (event == "ITEM_DATA_LOAD_RESULT" or event == "GET_ITEM_INFO_RECEIVED") and namespace.Scanner then
-        local itemID, succeeded = ...
+        local itemID = select(1, ...) --[[@as integer?]]
+        local succeeded = select(2, ...) --[[@as boolean?]]
         -- succeeded is a boolean payload: comparing it untested would raise on a
         -- secret boolean. Skip the dedupe when it cannot be proven plain; the
         -- handler just runs once more, which is the cost the dedupe exists to save.

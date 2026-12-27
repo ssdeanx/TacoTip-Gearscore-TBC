@@ -79,14 +79,32 @@ RankDB.GEAR_SLOTS = {
     11, 12, 13, 14, 15, 16, 17, 18,
 }
 
+---@class TacoTipExtrasSortedIndex
+---@field all TacoTipExtrasRankRecord[]
+---@field alliance TacoTipExtrasRankRecord[]
+---@field horde TacoTipExtrasRankRecord[]
+---@field byClass table<string, TacoTipExtrasRankRecord[]>
+---@field total integer
+
+---@class TacoTipExtrasRankLookups
+---@field overall table<string, integer>
+---@field faction table<string, integer>
+---@field class table<string, integer>
+
+---@type table<string, boolean>
 local dirtyFlags = {}
+---@type table<string, integer>
 local dirtyCount = {}
+---@type table<string, boolean>
 local dirtyRebuildScheduled = {}
+---@type table<string, TacoTipExtrasSortedIndex>
 local cachedIndices = {}
+---@type table<string, TacoTipExtrasRankLookups>
 local cachedLookups = {}
 local MAX_CACHED_INDEX_REALMS = 2
 local LARGE_REALM_THRESHOLD = 500
 local LAZY_REBUILD_DIRTY_BATCH = 64
+---@type string[]
 local realmIndexOrder = {}
 
 ---@class TacoTipExtrasMinHeap
@@ -265,6 +283,8 @@ local function ensureOldestHeap(realmKey, db)
     local tsArr, guidArr = {}, {}
     local n = 0
     for guid, entry in pairs(db) do
+        ---@cast guid string
+        ---@cast entry TacoTipExtrasRankRecord?
         n = n + 1
         tsArr[n] = (type(entry) == "table" and tonumber(entry.timestamp) or 0)
         guidArr[n] = guid
@@ -390,7 +410,7 @@ local function forgetGearBookkeeping(realmKey)
     gearOldestHeap[realmKey] = nil
 end
 
----@param v any
+---@param v TacoTipExtrasValue?
 ---@return number?
 local function validNonNegativeNumber(v)
     if type(v) == "number" and not Core.IsSecretValue(v) and v == v and v ~= math.huge and v ~= -math.huge and v >= 0 then
@@ -409,7 +429,7 @@ local function mergeLegacySubTable(baseTbl, extraTbl)
     if type(baseTbl) ~= "table" then
         return extraTbl
     end
-    for k, v in pairs(extraTbl) do
+    for k, v in pairs(extraTbl --[[@as table<string, TacoTipExtrasValue?>]]) do
         if baseTbl[k] == nil then
             baseTbl[k] = v
         end
@@ -538,7 +558,7 @@ local function mergeLegacyRow(section, destRow, legacyRow)
         return primary
     end
 
-    for field, val in pairs(secondary) do
+    for field, val in pairs(secondary --[[@as table<string, TacoTipExtrasValue?>]]) do
         if section == "ranks" and RANK_MAX_FIELDS[field] then
             local pNum = validNonNegativeNumber(primary[field])
             local sNum = validNonNegativeNumber(val)
@@ -568,13 +588,13 @@ local validatedSelfProfileGUIDs = {}
 -- Player-<shardID>-... GUID prefixes (so filtering by GUID serverID would strand
 -- 80-95% of players on the same server). Merging all entries also heals any
 -- SavedVariables previously split between "DefaultRealm" and "Realm-<id>".
----@param root table
+---@param root TacoTipExtrasSavedDB
 ---@param section string
 ---@param realmKey string
 ---@return boolean
 local function migrateLegacyRealmSection(root, section, realmKey)
-    local bucket = root[section]
-    if type(bucket) ~= "table" then
+    local bucket = root[section] --[[@as table<string, table<string, TacoTipExtrasValue>>?]]
+    if not bucket or type(bucket) ~= "table" then
         return false
     end
     local legacy = bucket["DefaultRealm"]
@@ -594,7 +614,7 @@ local function migrateLegacyRealmSection(root, section, realmKey)
             if dest[k] == nil then
                 dest[k] = v
             else
-                dest[k] = mergeLegacyRow(section, dest[k], v)
+                dest[k] = mergeLegacyRow(section, dest[k] --[[@as table?]], v --[[@as table?]])
             end
             if section == "selfProfile" then
                 validatedSelfProfileGUIDs[k] = nil
@@ -605,7 +625,7 @@ local function migrateLegacyRealmSection(root, section, realmKey)
     return true
 end
 
----@param root table?
+---@param root TacoTipExtrasSavedDB?
 ---@param realmKey string
 local function migrateLegacyDefaultRealm(root, realmKey)
     if type(root) ~= "table" or not realmKey:match("^Realm%-%d+$") then
@@ -641,21 +661,23 @@ local function getDB(realm)
     if type(g["TacoTipExtrasDB"]) ~= "table" then
         g["TacoTipExtrasDB"] = {}
     end
-    local root = g["TacoTipExtrasDB"]
-    if type(root["ranks"]) ~= "table" then
-        root["ranks"] = {}
+    local root = g["TacoTipExtrasDB"] --[[@as TacoTipExtrasSavedDB]]
+    if type(root.ranks) ~= "table" then
+        root.ranks = {}
     end
     -- Runs even if root["ranks"][realmKey] was already created while UnitGUID("player")
     -- was temporarily unavailable.
     migrateLegacyDefaultRealm(root, realmKey)
-    if type(root["ranks"][realmKey]) ~= "table" then
-        root["ranks"][realmKey] = {}
+    local ranks = root.ranks --[[@as table<string, table<string, TacoTipExtrasRankRecord>>]]
+    if type(ranks[realmKey]) ~= "table" then
+        ranks[realmKey] = {}
     end
-    return root["ranks"][realmKey], realmKey
+    return ranks[realmKey], realmKey
 end
 
 local metaTouchedThisSession = {}
 
+---@return integer?, string?, integer?, string?, string?
 local function safeClientMetaValues()
     local g = _G
     local region, regionName, iface, clientFamily, addonVersion
@@ -675,23 +697,26 @@ local function safeClientMetaValues()
     end
     local getBuild = rawget(g, "GetBuildInfo") --[[@as function?]]
     if type(getBuild) == "function" then
+        ---@type boolean, TacoTipExtrasValue?, TacoTipExtrasValue?, TacoTipExtrasValue?, number?
         local ok, _, _, _, buildIface = pcall(getBuild)
         if ok and not Core.IsSecretValue(buildIface) and type(buildIface) == "number" then
             iface = math.floor(buildIface)
         end
     end
     if type(Core.GetClientFamily) == "function" then
+        ---@type boolean, string?
         local ok, fam = pcall(Core.GetClientFamily)
         if ok and type(fam) == "string" and fam ~= "" then
-            clientFamily = fam
+            clientFamily = fam --[[@as string]]
         end
     elseif type(Core.IsForeverClient) == "function" and Core.IsForeverClient() then
         clientFamily = "forever"
     end
     if type(Core.GetVersion) == "function" then
+        ---@type boolean, string?
         local ok, ver = pcall(Core.GetVersion)
         if ok and type(ver) == "string" and ver ~= "" then
-            addonVersion = ver
+            addonVersion = ver --[[@as string]]
         end
     end
     return region, regionName, iface, clientFamily, addonVersion
@@ -759,11 +784,11 @@ function RankDB.TouchRealmMeta(realm)
     if type(g["TacoTipExtrasDB"]) ~= "table" then
         g["TacoTipExtrasDB"] = {}
     end
-    local root = g["TacoTipExtrasDB"]
+    local root = g["TacoTipExtrasDB"] --[[@as TacoTipExtrasSavedDB]]
     if type(root.meta) ~= "table" then
         root.meta = {}
     end
-    local meta = root.meta
+    local meta = root.meta --[[@as table<string, any>]]
     local nowFn = rawget(g, "GetServerTime") --[[@as function?]]
     local now = 0
     if type(nowFn) == "function" then
@@ -818,20 +843,20 @@ function RankDB.TouchRealmMeta(realm)
     return meta
 end
 
----@param val any
+---@param val TacoTipExtrasValue?
 ---@param maxLen integer?
 ---@return string?
 local function sanitizeString(val, maxLen)
     if type(val) ~= "string" then return nil end
     if Core.IsSecretValue(val) then return nil end
-    local s = val:gsub("[%c;]", ""):match("^%s*(.-)%s*$")
+    local s = val:gsub("[%c;]", ""):match("^%s*(.-)%s*$") --[[@as string?]]
     if not s or s == "" then return nil end
     if maxLen and #s > maxLen then
         s = s:sub(1, maxLen)
         -- Never cut inside a UTF-8 multibyte sequence; drop stray
         -- continuation bytes from the tail.
         while #s > 0 do
-            local b = s:byte(#s)
+            local b = s:byte(#s) --[[@as integer]]
             if b >= 0x80 and b < 0xC0 then
                 s = s:sub(1, #s - 1)
             else
@@ -842,7 +867,7 @@ local function sanitizeString(val, maxLen)
     return s
 end
 
----@param val any
+---@param val TacoTipExtrasValue?
 ---@param minVal number?
 ---@param maxVal number?
 ---@return number?
@@ -878,7 +903,7 @@ end
 --
 -- The GUID is deliberately NOT sanitised this way: it is a key, it has to
 -- round-trip byte for byte, and it is never rendered.
----@param val any
+---@param val TacoTipExtrasValue?
 ---@param maxLen integer?
 ---@return string?
 local function sanitizeDisplayString(val, maxLen)
@@ -905,7 +930,7 @@ local function sanitizeDisplayString(val, maxLen)
     return s
 end
 
----@param val any
+---@param val TacoTipExtrasValue?
 ---@return string?
 local function sanitizeRatioString(val)
     local s = sanitizeString(val, 11)
@@ -917,7 +942,7 @@ end
 
 -- Validates a strict 3-entry non-negative integer triple, nil otherwise.
 -- Returns a NEW table so callers can't mutate the caller's list.
----@param rawPoints any
+---@param rawPoints TacoTipExtrasValue?
 ---@return integer[]?
 local function nonNegativeTriple(rawPoints)
     -- Secrecy tested before ANY index or comparison: a secret table raises
@@ -928,7 +953,7 @@ local function nonNegativeTriple(rawPoints)
     end
     local points = {}
     for idx = 1, 3 do
-        local cell = rawPoints[idx]
+        local cell = rawPoints[idx] --[[@as TacoTipExtrasValue?]]
         if Core.IsSecretValue(cell) then
             return nil
         end
@@ -952,13 +977,13 @@ end
 -- entries survive, in incoming (lib) order; an entry with an invalid index or
 -- point cell is dropped, never zero-invented. icon arrives as a numeric
 -- fileID from the inspector lib and is stored as its decimal string.
----@param rawTrees any
+---@param rawTrees TacoTipExtrasValue?
 ---@return table?
 local function sanitizeForeverTrees(rawTrees)
     if type(rawTrees) ~= "table" or Core.IsSecretValue(rawTrees) then
         return nil
     end
-    local rawEntries = rawTrees.entries
+    local rawEntries = rawTrees.entries --[[@as table?]]
     if type(rawEntries) ~= "table" or Core.IsSecretValue(rawEntries) then
         return nil
     end
@@ -967,11 +992,11 @@ local function sanitizeForeverTrees(rawTrees)
         if #entries >= 2 then
             break
         end
-        local entry = rawEntries[idx]
+        local entry = rawEntries[idx] --[[@as table?]]
         if type(entry) == "table" and not Core.IsSecretValue(entry) then
             ---@type integer?, integer?, integer?, integer?
             local eIndex, p1, p2, p3 = entry.index, entry.p1, entry.p2, entry.p3
-            ---@param v any
+            ---@param v TacoTipExtrasValue?
             ---@return integer?
             local function plainPoints(v)
                 if type(v) ~= "number" or Core.IsSecretValue(v) then
@@ -1002,7 +1027,7 @@ local function sanitizeForeverTrees(rawTrees)
                 if cleanName then
                     cleanEntry.name = cleanName
                 end
-                local iconRaw = entry.icon
+                local iconRaw = entry.icon --[[@as TacoTipExtrasValue?]]
                 if type(iconRaw) == "number" and not Core.IsSecretValue(iconRaw)
                     and iconRaw >= 0 and iconRaw == iconRaw
                     and iconRaw ~= math.huge and iconRaw ~= -math.huge then
@@ -1019,7 +1044,7 @@ local function sanitizeForeverTrees(rawTrees)
     if #entries == 0 then
         return nil
     end
-    local rawActive = rawTrees.active
+    local rawActive = rawTrees.active --[[@as TacoTipExtrasValue?]]
     local active = nil
     if type(rawActive) == "number" and not Core.IsSecretValue(rawActive)
         and rawActive == rawActive and rawActive ~= math.huge and rawActive ~= -math.huge
@@ -1082,7 +1107,7 @@ function RankDB.ValidateRecord(record)
     -- identity derive from them at render). Stored as floor'd non-negative
     -- numbers, 0 when unknown; legacy rows without them read tolerant and
     -- fall back to the class/specName strings.
-    ---@param value any
+    ---@param value TacoTipExtrasValue?
     ---@param maxVal integer?
     ---@return integer
     local function sanitizeID(value, maxVal)
@@ -1170,7 +1195,7 @@ function RankDB.ValidateRecord(record)
     -- unknown, so minimal peer rows stay byte-cheap.
     local rawInspSpecID = sanitizeID(record.inspSpecID, 9999)
     local inspSpecID = (rawInspSpecID > 0) and rawInspSpecID or nil
-    local rawPoints = type(record.talentPoints) == "table" and record.talentPoints or nil
+    local rawPoints = (type(record.talentPoints) == "table" and record.talentPoints or nil) --[[@as table?]]
     local talentPoints = nonNegativeTriple(rawPoints)
 
     -- v1.4.4 Tier-1 local-only dataset extras (never on the R;2 wire, never
@@ -1184,11 +1209,11 @@ function RankDB.ValidateRecord(record)
     if achievements then
         achievements = math.floor(achievements)
     end
-    local rawPoints2 = type(record.talentPoints2) == "table" and record.talentPoints2 or nil
+    local rawPoints2 = (type(record.talentPoints2) == "table" and record.talentPoints2 or nil) --[[@as table?]]
     local talentPoints2 = nonNegativeTriple(rawPoints2)
     local activeGroup = nil
     if talentPoints ~= nil then
-        local agRaw = record.activeGroup
+        local agRaw = record.activeGroup --[[@as TacoTipExtrasValue?]]
         if type(agRaw) == "number" and not Core.IsSecretValue(agRaw)
             and agRaw == agRaw and agRaw ~= math.huge and agRaw ~= -math.huge
             and agRaw == math.floor(agRaw) then
@@ -1655,7 +1680,7 @@ local function wipeList(t)
 end
 
 ---@param realm string?
----@return table indices, table lookups
+---@return TacoTipExtrasSortedIndex indices, TacoTipExtrasRankLookups lookups
 function RankDB.BuildSortedIndices(realm)
     local db, realmKey = getDB(realm)
 
@@ -1743,6 +1768,7 @@ function RankDB.BuildSortedIndices(realm)
         classMap[guid] = #cList
     end
 
+    ---@type TacoTipExtrasSortedIndex
     local indices = type(prevIndices) == "table" and prevIndices or {}
     indices.all = allList
     indices.alliance = allianceList
@@ -2118,7 +2144,7 @@ local function getGearDB(realm)
     if type(root["gear"][realmKey]) ~= "table" then
         root["gear"][realmKey] = {}
     end
-    return root["gear"][realmKey], realmKey
+    return root["gear"][realmKey] --[[@as table<string, table>]], realmKey
 end
 
 -- Amortized capacity bookkeeping for the GEAR table, in the same shape as the
@@ -2150,6 +2176,7 @@ local function ensureGearOldestHeap(realmKey, db)
     local tsArr, guidArr = {}, {}
     local n = 0
     for guid, entry in pairs(db) do
+        ---@cast guid string
         n = n + 1
         tsArr[n] = (type(entry) == "table" and tonumber(entry.t) or 0)
         guidArr[n] = guid
@@ -2223,12 +2250,13 @@ function RankDB.GetGear(guid, realm)
     if type(g["TacoTipExtrasDB"]) ~= "table" then
         return nil
     end
-    local gear = g["TacoTipExtrasDB"].gear
+    local root = g["TacoTipExtrasDB"] --[[@as TacoTipExtrasSavedDB]]
+    local gear = root.gear
     if type(gear) ~= "table" then
         return nil
     end
     local resolvedRealm = getRealmKey(realm)
-    migrateLegacyDefaultRealm(g["TacoTipExtrasDB"], resolvedRealm)
+    migrateLegacyDefaultRealm(root, resolvedRealm)
     local db = gear[resolvedRealm]
     if type(db) ~= "table" then
         return nil
@@ -2296,7 +2324,7 @@ local SELF_DERIVED_FIELDS = {
     { name = "armorPen",          kind = "rating" },
 }
 
----@param t any
+---@param t TacoTipExtrasValue?
 ---@return boolean
 local function selfProfileTableReadable(t)
     if type(t) ~= "table" or Core.IsSecretValue(t) then
@@ -2316,7 +2344,7 @@ end
 -- reports type "string", and ==/arithmetic on a secret raises). Numeric
 -- strings normalise to their integer id, matching the scanner's
 -- GetStatistic id handling.
----@param key any
+---@param key TacoTipExtrasValue?
 ---@return integer?
 local function sanitizeSelfStatID(key)
     if Core.IsSecretValue(key) then
@@ -2335,9 +2363,10 @@ end
 
 -- Rebuild the three self-profile parts scalar-by-scalar. Returns nil
 -- parts when nothing survives, so minimal profiles pay no empty tables.
----@param profile any
+---@param profile TacoTipExtrasValue?
 ---@return table?, table?, table?
 local function rebuildSelfProfileFields(profile)
+    ---@type table<integer, integer>?, table<integer, string>?, table<string, number>?
     local cleanStats, cleanNames, cleanDerived
     if type(profile) ~= "table" or not selfProfileTableReadable(profile) then
         return nil, nil, nil
@@ -2346,7 +2375,7 @@ local function rebuildSelfProfileFields(profile)
     if selfProfileTableReadable(profile.stats) then
         local collected = {}
         local okIter = pcall(function()
-            for key, value in pairs(profile.stats) do
+            for key, value in pairs(profile.stats --[[@as table<TacoTipExtrasValue, TacoTipExtrasValue>]]) do
                 local id = sanitizeSelfStatID(key)
                 if id and collected[id] == nil then
                     local n = sanitizeNumber(value, 0, SELF_PROFILE_MAX_STAT_VALUE)
@@ -2370,7 +2399,7 @@ local function rebuildSelfProfileFields(profile)
     if selfProfileTableReadable(profile.statNames) then
         local collected = {}
         local okIter = pcall(function()
-            for key, value in pairs(profile.statNames) do
+            for key, value in pairs(profile.statNames --[[@as table<TacoTipExtrasValue, TacoTipExtrasValue>]]) do
                 local id = sanitizeSelfStatID(key)
                 if id and collected[id] == nil then
                     -- A bad name drops the NAME only, never the numeric
@@ -2397,7 +2426,7 @@ local function rebuildSelfProfileFields(profile)
     end
 
     if selfProfileTableReadable(profile.derived) then
-        local raw = profile.derived
+        local raw = profile.derived --[[@as table<string, TacoTipExtrasValue?>]]
         for _, field in ipairs(SELF_DERIVED_FIELDS) do
             local minVal, maxVal = -9999, 9999999
             if field.kind == "resistance" then
@@ -2437,7 +2466,7 @@ local function getSelfProfileDB(realm)
     if type(root["selfProfile"][realmKey]) ~= "table" then
         root["selfProfile"][realmKey] = {}
     end
-    return root["selfProfile"][realmKey], realmKey
+    return root["selfProfile"][realmKey] --[[@as table<string, table>]], realmKey
 end
 
 ---@param realmKey string?
@@ -2458,11 +2487,11 @@ function RankDB.StoreSelfProfile(realmKey, guid, profile)
     local cleanStats, cleanNames, cleanDerived = rebuildSelfProfileFields(profile)
     local db = getSelfProfileDB(realmKey)
     if profile.preserveExistingStats and not cleanStats and not cleanNames then
-        local prev = db[cleanGuid]
+        local prev = db[cleanGuid] --[[@as table?]]
         if type(prev) == "table" then
             if validatedSelfProfileGUIDs[cleanGuid] then
-                if type(prev.stats) == "table" then cleanStats = prev.stats end
-                if type(prev.statNames) == "table" then cleanNames = prev.statNames end
+                if type(prev.stats) == "table" then cleanStats = prev.stats --[[@as table<integer, number|string>]] end
+                if type(prev.statNames) == "table" then cleanNames = prev.statNames --[[@as table<integer, string>]] end
             else
                 local prevStats, prevNames = rebuildSelfProfileFields(prev)
                 cleanStats = prevStats
@@ -2509,17 +2538,17 @@ function RankDB.GetSelfProfile(realmKey, guid)
     if type(g["TacoTipExtrasDB"]) ~= "table" then
         return nil
     end
-    local selfProfile = g["TacoTipExtrasDB"].selfProfile
+    local selfProfile = g["TacoTipExtrasDB"].selfProfile --[[@as table?]]
     if type(selfProfile) ~= "table" then
         return nil
     end
     local resolvedRealm = getRealmKey(realmKey)
     migrateLegacyDefaultRealm(g["TacoTipExtrasDB"], resolvedRealm)
-    local db = selfProfile[resolvedRealm]
+    local db = selfProfile[resolvedRealm] --[[@as table?]]
     if type(db) ~= "table" then
         return nil
     end
-    local row = db[guid]
+    local row = db[guid] --[[@as table?]]
     if type(row) ~= "table" then
         return nil
     end
@@ -2577,7 +2606,7 @@ end
 -- delivery never loses data; staleness is bounded by the age prune). A
 -- missing t stamps 0, which never overwrites an existing row but still files
 -- when nothing is stored yet.
----@param raw any
+---@param raw TacoTipExtrasValue?
 ---@return string?
 local function sanitizeGearEnchants(raw)
     if type(raw) ~= "string" or raw == "" then return nil end
@@ -2600,7 +2629,7 @@ local function sanitizeGearEnchants(raw)
     return table.concat(out, ",")
 end
 
----@param raw any
+---@param raw TacoTipExtrasValue?
 ---@return string?
 local function sanitizeGearGems(raw)
     if type(raw) ~= "string" or raw == "" then return nil end
@@ -2636,6 +2665,8 @@ end
 -- per-pair discipline as sanitizeGearEnchants above: decimal slot a
 -- REQUIRED_SLOTS member, integer level 1..MAX_ILVL, first pair per slot wins,
 -- canonical ascending rebuild, nil when no pair survives. Never on the D wire.
+---@param raw TacoTipExtrasValue?
+---@return string?
 local function sanitizeGearIls(raw)
     if type(raw) ~= "string" or raw == "" then return nil end
     local allowed = gearSlotAllowed()
@@ -2894,7 +2925,7 @@ end
 ---@param cap integer
 ---@return integer
 local function pruneGearRealm(realmKey, gearRoot, maxAgeDays, cap)
-    local db = gearRoot[realmKey]
+    local db = gearRoot[realmKey] --[[@as table<string, TacoTipExtrasGearSnapshot>?]]
     if type(db) ~= "table" then
         return 0
     end
@@ -2971,7 +3002,7 @@ local function pruneAllGear(gearRoot, maxAgeDays, maxCapacity)
     end
     local removed = 0
     local realmKeys = {}
-    for key in pairs(gearRoot) do
+    for key in pairs(gearRoot --[[@as table<string, table>]]) do
         realmKeys[#realmKeys + 1] = key
     end
     for _, realmKey in ipairs(realmKeys) do
@@ -3020,7 +3051,7 @@ function RankDB.PruneAllRealms(maxAgeDays, maxCapacity)
     if type(root["ranks"]) == "table" then
         -- Snapshot the keys: this pass deletes some of them.
         local realmKeys = {}
-        for key in pairs(root["ranks"]) do
+        for key in pairs(root["ranks"] --[[@as table<string, table>]]) do
             realmKeys[#realmKeys + 1] = key
         end
 
@@ -3054,7 +3085,7 @@ function RankDB.PruneAllRealms(maxAgeDays, maxCapacity)
 
     if type(root["meta"]) == "table" and type(root["meta"]["realms"]) == "table" then
         local metaKeys = {}
-        for key in pairs(root["meta"]["realms"]) do
+        for key in pairs(root["meta"]["realms"] --[[@as table<string, table>]]) do
             metaKeys[#metaKeys + 1] = key
         end
         for _, realmKey in ipairs(metaKeys) do
@@ -3092,7 +3123,7 @@ function RankDB.PurgeDatabase(realm)
     end
     local root = rawget(_G, "TacoTipExtrasDB") --[[@as table?]]
     if type(root) == "table" and type(root.gear) == "table" and type(root.gear[realmKey]) == "table" then
-        for k in pairs(root.gear[realmKey]) do
+        for k in pairs(root.gear[realmKey] --[[@as table<string, table>]]) do
             root.gear[realmKey][k] = nil
         end
         forgetGearBookkeeping(realmKey)
@@ -3145,10 +3176,11 @@ function RankDB.GetMemoryStats()
     local totalRows = 0
     local root = rawget(_G, "TacoTipExtrasDB") --[[@as table?]]
     if type(root) == "table" and type(root.ranks) == "table" then
-        for _, db in pairs(root.ranks) do
+        for _, db in pairs(root.ranks --[[@as table<string, table>]]) do
             if type(db) == "table" then
                 trackedRealms = trackedRealms + 1
                 for _ in pairs(db) do
+                    ---@cast _ string
                     totalRows = totalRows + 1
                 end
             end
