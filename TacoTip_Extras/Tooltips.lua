@@ -428,13 +428,29 @@ local function tooltipUnit(target, data)
         return nil
     end
 
+    local unitDataType = (type(_G.Enum) == "table" and type(_G.Enum.TooltipDataType) == "table")
+        and _G.Enum.TooltipDataType.Unit or nil
     if tooltipDataReadable(data) and data then
+        if unitDataType ~= nil and data.type ~= nil and data.type ~= unitDataType then
+            return nil
+        end
         local dataGUID = data.guid --[[@as string?]]
         if type(dataGUID) == "string" and not Core.IsSecretValue(dataGUID) and dataGUID ~= "" then
             local resolvedFromData = resolveUnitFromGUID(dataGUID)
             if resolvedFromData then
                 return resolvedFromData
             end
+        end
+    end
+
+    local tooltipTypeConfirmedUnit = false
+    if unitDataType ~= nil and type(target.IsTooltipType) == "function" then
+        local okType, isUnitType = pcall(target.IsTooltipType, target, unitDataType)
+        if okType and not Core.IsSecretValue(isUnitType) then
+            if isUnitType ~= true then
+                return nil
+            end
+            tooltipTypeConfirmedUnit = true
         end
     end
 
@@ -505,12 +521,14 @@ local function tooltipUnit(target, data)
                         -- type() answers "is nil" without comparing: data can be
                         -- a secret-flagged tooltip payload table, and ~= on one
                         -- is harmless while the field reads below are gated.
-                        if type(data) ~= "nil" or type(target.IsUnit) ~= "function" then
+                        if type(data) ~= "nil" or tooltipTypeConfirmedUnit then
                             return ownerUnit
                         end
-                        local okIsU, isU = pcall(target.IsUnit, target, ownerUnit)
-                        if okIsU and not Core.IsSecretValue(isU) and isU == true then
-                            return ownerUnit
+                        if type(target.IsUnit) == "function" then
+                            local okIsU, isU = pcall(target.IsUnit, target, ownerUnit)
+                            if okIsU and not Core.IsSecretValue(isU) and isU == true then
+                                return ownerUnit
+                            end
                         end
                     end
                 end
@@ -842,7 +860,7 @@ local function isForeverClient()
     if libStub then
         local okLib, ci = pcall(libStub, "LibForeverInspector", true)
         if okLib and type(ci) == "table" and type(ci.IsForever) == "function" then
-            return ci:IsForever() and true or false
+            return (ci:IsForever() and true or false) --[[@as boolean]]
         end
     end
     if type(_G.GetBuildInfo) == "function" then
@@ -873,9 +891,9 @@ local function level70RestrictionEnabled()
             return policy.restrictEnhancementMetricsToLevel70
         end
     end
-    return (settings
+    return ((settings
         and settings.tooltip
-        and settings.tooltip.restrictEnhancementMetricsToLevel70 == true) and true or false
+        and settings.tooltip.restrictEnhancementMetricsToLevel70 == true) and true or false) --[[@as boolean]]
 end
 
 ---@param revision table?
@@ -948,7 +966,7 @@ local function metricReason(metric)
     end
     if type(metric.reason) == "string"
         and string.match(metric.reason, "^[a-z0-9%-]+$") then
-        return metric.reason
+        return metric.reason --[[@as string]]
     end
     return "unavailable"
 end
@@ -2544,6 +2562,7 @@ function Tooltips.Initialize(runtimeSettings)
     local SCRIPT_HANDLERS = {
         OnTooltipSetUnit = onTooltipSetUnit,
         OnTooltipSetItem = onTooltipCleared,
+        OnTooltipSetSpell = onTooltipCleared,
         OnTooltipCleared = onTooltipCleared,
         OnHide = onTooltipCleared,
     }
@@ -2598,7 +2617,7 @@ function Tooltips.Initialize(runtimeSettings)
 
     local unitHooked = false
     for _, script in ipairs({
-        "OnTooltipSetUnit", "OnTooltipSetItem", "OnTooltipCleared", "OnHide",
+        "OnTooltipSetUnit", "OnTooltipSetItem", "OnTooltipSetSpell", "OnTooltipCleared", "OnHide",
     }) do
         if declares[script] then
             local hooked = pcall(
@@ -2678,22 +2697,48 @@ function Tooltips.Initialize(runtimeSettings)
         and type(_G.Enum) == "table"
         and type(_G.Enum.TooltipDataType) == "table"
         and _G.Enum.TooltipDataType.Unit then
+        local unitDataType = _G.Enum.TooltipDataType.Unit
+        ---@param tip GameTooltip
+        ---@param data table?
+        local function onUnitPostCall(tip, data)
+            if initialized and tip == tooltip then
+                isFadingOut = false
+                postCallRenderedThisShow = true
+                pollArmed = false
+                renderPlayerTooltip(tip, data, true)
+            end
+        end
         local okPostCall = pcall(
             _G.TooltipDataProcessor.AddTooltipPostCall,
-            _G.Enum.TooltipDataType.Unit,
-            ---@param tip GameTooltip
-            ---@param data table?
-            function(tip, data)
-                if initialized and tip == tooltip then
-                    isFadingOut = false
-                    postCallRenderedThisShow = true
-                    pollArmed = false
-                    renderPlayerTooltip(tip, data, true)
-                end
-            end
+            unitDataType,
+            onUnitPostCall
         )
         if okPostCall then
             postCallHooked = true
+        end
+        if _G.TooltipDataProcessor.AllTypes ~= nil then
+            ---@param tip GameTooltip
+            ---@param data table?
+            local function onAllTypesPostCall(tip, data)
+                if not initialized or tip ~= tooltip then
+                    return
+                end
+                if tooltipDataReadable(data) and data and data.type ~= nil and data.type ~= unitDataType then
+                    clearBinding()
+                    return
+                end
+                if type(tip.IsTooltipType) == "function" then
+                    local okType, isUnitType = pcall(tip.IsTooltipType, tip, unitDataType)
+                    if okType and not Core.IsSecretValue(isUnitType) and isUnitType ~= true then
+                        clearBinding()
+                    end
+                end
+            end
+            pcall(
+                _G.TooltipDataProcessor.AddTooltipPostCall,
+                _G.TooltipDataProcessor.AllTypes,
+                onAllTypesPostCall
+            )
         end
     end
 

@@ -214,14 +214,14 @@ local function createDashboardScrollPage(parent, scrollName)
     scrollFrame:SetScript("OnScrollRangeChanged", function()
         updateThumb()
     end)
-    scrollFrame:SetScript("OnMouseWheel",
-        ---@param self ScrollFrame
-        ---@param delta number
-        function(self, delta)
+    ---@param self ScrollFrame
+    ---@param delta number
+    local function onScrollWheel(self, delta)
         local stepValue = 36
         local cur = (self.GetVerticalScroll and self:GetVerticalScroll()) or 0
         setScrollClamped(cur - (delta * stepValue))
-    end)
+    end
+    scrollFrame:SetScript("OnMouseWheel", onScrollWheel)
 
     ---@param self TacoTipFlatFrame
     thumb:SetScript("OnEnter", function(self)
@@ -365,7 +365,7 @@ TT.FOREVER_GS_SECTIONS = {
 ---@return table section, number ratio, integer index
 function TT:GetForeverProgressSection(score, dynamicCap)
     local s = tonumber(score) or 0
-    local list = self.FOREVER_GS_SECTIONS
+    local list = self.FOREVER_GS_SECTIONS --[[@as table<integer, { minGS: number, maxGS: number, minPct: number, maxPct: number }>]]
     for i = 1, #list do
         local sec = list[i]
         local topGS = (i == #list) and math.max(sec.maxGS, tonumber(dynamicCap) or sec.maxGS) or sec.maxGS
@@ -428,21 +428,23 @@ local function buildDashboardProfileCard(parent, frame, onSettingChanged, cardWi
     scroll:SetPoint("TOPLEFT", boxFrame, "TOPLEFT", 6, -5)
     scroll:SetPoint("BOTTOMRIGHT", boxFrame, "BOTTOMRIGHT", -8, 5)
     scroll:EnableMouseWheel(true)
-    scroll:SetScript("OnMouseWheel", ---@param self ScrollFrame
-        ---@param delta number
-        function(self, delta)
+    ---@param self ScrollFrame
+    ---@param delta number
+    local function onProfileScrollWheel(self, delta)
         local cur = self:GetVerticalScroll() or 0
         local maxV = self:GetVerticalScrollRange() or 0
         self:SetVerticalScroll(math.max(0, math.min(maxV, cur - delta * 24)))
-    end)
+    end
+    scroll:SetScript("OnMouseWheel", onProfileScrollWheel)
 
     local editBox = CreateFrame("EditBox", nil, scroll)
     editBox:SetMultiLine(true)
     editBox:SetAutoFocus(false)
     editBox:SetFontObject("GameFontHighlightSmall")
     editBox:SetWidth(w - 58)
-    editBox:SetScript("OnEscapePressed", ---@param self EditBox
-        function(self) self:ClearFocus() end)
+    ---@param self EditBox
+    local function onProfileEditEscape(self) self:ClearFocus() end
+    editBox:SetScript("OnEscapePressed", onProfileEditEscape)
     scroll:SetScrollChild(editBox)
 
     local statusText = card:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
@@ -669,7 +671,7 @@ local function lbClassTokenOf(entry)
         return DASH_LB_CLASS_BY_ID[id]
     end
     if (type(entry.class) == "string" and entry.class ~= "" and entry.class ~= "UNKNOWN") then
-        return entry.class
+        return entry.class --[[@as string]]
     end
     return "UNKNOWN"
 end
@@ -696,19 +698,19 @@ local function lbClassDisplay(classToken)
     end
     local exLoc = rawget(_G, "TACOEXTRAS_LOCALE") --[[@as table<string, string>?]]
     if (type(exLoc) == "table" and type(exLoc["CLASS_" .. classToken]) == "string" and exLoc["CLASS_" .. classToken] ~= "") then
-        return exLoc["CLASS_" .. classToken]
+        return exLoc["CLASS_" .. classToken] --[[@as string]]
     end
     local male = rawget(_G, "LOCALIZED_CLASS_NAMES_MALE") --[[@as table<string, string>?]]
     if (type(male) == "table" and type(male[classToken]) == "string" and male[classToken] ~= "") then
-        return male[classToken]
+        return male[classToken] --[[@as string]]
     end
     local female = rawget(_G, "LOCALIZED_CLASS_NAMES_FEMALE") --[[@as table<string, string>?]]
     if (type(female) == "table" and type(female[classToken]) == "string" and female[classToken] ~= "") then
-        return female[classToken]
+        return female[classToken] --[[@as string]]
     end
     for _, def in ipairs(DASH_LB_CLASSES) do
         if (def.token == classToken) then
-            return def.label
+            return def.label --[[@as string]]
         end
     end
     return classToken
@@ -9115,6 +9117,24 @@ end
 
 local whatsNewFrame
 local WHATS_NEW_RELEASES = {
+    {
+        version = "1.3.7",
+        date = "2026-12-26",
+        headline = "Preserved Notices, Smoother Tooltips & Extras v1.5.7",
+        summary = "Kept unrelated on-screen notices visible during nearby inspects, stopped player tooltips from rebuilding twice on GearScore load, expanded pre-release type safety, and shipped TacoTip Extras v1.5.7 (30-day leaderboard cache, full 7-tier GS Rank colors, buff tooltip isolation, and true sync opt-out).",
+        items = {
+            {
+                tag = "FIX",
+                title = "On-Screen Notices & Single-Pass Tooltip Refresh",
+                desc = "Preserved unrelated game notices during active inspect guards and prevented player tooltips from rebuilding twice when GearScore finishes loading.",
+            },
+            {
+                tag = "NEW",
+                title = "TacoTip Extras v1.5.7",
+                desc = "Set leaderboard and gear cache retention to 30 days, restored the full 7-tier GearScore color scale on GS Rank:, stopped player stats from bleeding onto buff tooltips, and made the Enable addon switch stop all background sync.",
+            },
+        },
+    },
     {
         version = "1.3.6",
         date = "2026-12-26",

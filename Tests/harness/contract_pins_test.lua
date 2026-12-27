@@ -2151,6 +2151,54 @@ do
     check("v1.3.2 LibForeverInspector stays within Lua 5.1 slot budget (<= 185/200)",
         maxSlots > 0 and maxSlots <= 185,
         "maxSlots=" .. describe(maxSlots))
+
+    -- v1.3.7 PR #20: UIErrorsFrame:AddMessage with 4 args (omitted messageType)
+    -- must not produce false or suppress unrelated notifications during a guard window.
+    if (CI and _G.UIErrorsFrame and type(_G.UIErrorsFrame.AddMessage) == "function") then
+        local savedGetGMInfo = _G.GetGameMessageInfo
+        local gmCalls = 0
+        _G.GetGameMessageInfo = function(id)
+            gmCalls = gmCalls + 1
+            return nil
+        end
+        local errFrame = _G.UIErrorsFrame
+        local beforeSuppressed = (CI.inspectStats and CI.inspectStats.suppressedErrors) or 0
+        -- Open an inspect guard window via NotifyInspect / CanInspect if available, or test direct AddMessage
+        errFrame:AddMessage("Notice", 1, 0, 0)
+        local afterSuppressed = (CI.inspectStats and CI.inspectStats.suppressedErrors) or 0
+        _G.GetGameMessageInfo = savedGetGMInfo
+        check("v1.3.7 inspectErrorSink preserves nil messageType when 5th arg is omitted",
+            gmCalls == 0 and afterSuppressed == beforeSuppressed,
+            "gmCalls=" .. describe(gmCalls) .. " suppressedDelta=" .. describe(afterSuppressed - beforeSuppressed))
+    end
+
+    -- v1.3.7 PR #20: refreshUnitTooltip returns after GameTooltip:UpdateTooltip()
+    -- without falling through to RefreshData() or SetUnit().
+    if (type(TT.schedulePendingUnitRefresh) == "function" and GT) then
+        local savedUnit = GT.GetUnit
+        local savedOwner = GT.GetOwner
+        local savedShown = GT.IsShown
+        local savedUpdate = GT.UpdateTooltip
+        local savedRefresh = GT.RefreshData
+        local savedSetUnit = GT.SetUnit
+        local updateCalls, refreshCalls, setUnitCalls = 0, 0, 0
+        GT.GetOwner = function() return nil end
+        GT.IsShown = function() return true end
+        GT.GetUnit = function() return "TargetPlayer", "target" end
+        GT.UpdateTooltip = function() updateCalls = updateCalls + 1 end
+        GT.RefreshData = function() refreshCalls = refreshCalls + 1 end
+        GT.SetUnit = function() setUnitCalls = setUnitCalls + 1 end
+        TT.schedulePendingUnitRefresh("target", "Player-1111-99990001", true, true)
+        GT.GetUnit = savedUnit
+        GT.GetOwner = savedOwner
+        GT.IsShown = savedShown
+        GT.UpdateTooltip = savedUpdate
+        GT.RefreshData = savedRefresh
+        GT.SetUnit = savedSetUnit
+        check("v1.3.7 refreshUnitTooltip returns after GameTooltip:UpdateTooltip() without double-refresh",
+            updateCalls == 1 and refreshCalls == 0 and setUnitCalls == 0,
+            ("update=%d refresh=%d setUnit=%d"):format(updateCalls, refreshCalls, setUnitCalls))
+    end
 end
 
 --------------------------------------------------------------------------

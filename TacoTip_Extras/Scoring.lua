@@ -255,7 +255,7 @@ local function readCell(cell, label, validator)
         return nil, makeBlocker("contradictory", label .. "-value")
     end
 
-    return cell.value, nil
+    return cell.value --[[@as TacoTipExtrasValue?]], nil
 end
 
 ---@param value TacoTipExtrasValue?
@@ -657,7 +657,7 @@ end
 ---@return integer?, table?
 local function calculateCurrentItem(baseItem, permanentEnchantID, permanentBlocker, gemIDs, gemBlocker)
     if baseItem.blocker then
-        return nil, baseItem.blocker
+        return nil, baseItem.blocker --[[@as table?]]
     end
     if baseItem.earlyReturn then
         return 0, nil
@@ -1196,7 +1196,7 @@ function Scoring.Evaluate(revision, policy)
                 local mainEffectiveLevelRaw, mainLevelBlocker = readCell(
                     mainHand.effectiveItemLevel,
                     "main-hand-effective-item-level",
-                    ---@param value unknown
+                    ---@param value TacoTipExtrasValue?
                     ---@return boolean
                     function(value) return isFiniteNumber(value) and value >= 0 end
                 )
@@ -1272,13 +1272,17 @@ end
 -- callers make one from either a score divided by the best score in the current
 -- view, or from a rank divided by the size of the pool.
 --
--- The bands follow item-quality colours because they are the vocabulary every
--- player already reads: purple is best, then blue, green, white, grey.
+-- The bands follow the full 7-tier GearScore quality palette (matching
+-- gearscore.lua's GS_Quality RGBs): Artifact, Legendary, Epic, Superior,
+-- Uncommon, Common, Trash.
 local QUALITY_BANDS = {
-    { threshold = 0.99, r = 0.64, g = 0.21, b = 0.93 }, -- top 1%   epic
-    { threshold = 0.95, r = 0.00, g = 0.44, b = 0.87 }, -- top 5%   rare
-    { threshold = 0.90, r = 0.12, g = 1.00, b = 0.00 }, -- top 10%  uncommon
-    { threshold = 0.75, r = 1.00, g = 1.00, b = 1.00 }, -- top 25%  common
+    { threshold = 0.99, r = 0.92, g = 0.10, b = 0.10 }, -- top 1%   Artifact
+    { threshold = 0.95, r = 1.00, g = 0.63, b = 0.00 }, -- top 5%   Legendary
+    { threshold = 0.85, r = 0.63, g = 0.20, b = 0.83 }, -- top 15%  Epic
+    { threshold = 0.65, r = 0.12, g = 0.40, b = 0.83 }, -- top 35%  Superior
+    { threshold = 0.40, r = 0.12, g = 0.81, b = 0.04 }, -- top 60%  Uncommon
+    { threshold = 0.15, r = 1.00, g = 1.00, b = 1.00 }, -- top 85%  Common
+    { threshold = 0.00, r = 0.50, g = 0.50, b = 0.50 }, -- bottom   Trash
 }
 
 -- Returns r, g, b. Grey when the fraction is unknown or below every band, so a
@@ -1362,15 +1366,10 @@ function Scoring.RankColor(rank, total)
     end
     local fraction = Scoring.RankFraction(place, count)
 
-    -- The podium keeps its medals even in a pool small enough that every place is
-    -- inside the top 5%; beyond the podium, a top-5% standing is what gold is for.
-    local medal
+    -- The podium keeps its medals; beyond the podium, the full 7-band
+    -- GearScore quality scale applies across all percentiles.
     if place >= 1 and place <= 3 then
-        medal = RANK_MEDALS[place]
-    elseif fraction ~= nil and fraction >= 0.95 then
-        medal = RANK_MEDALS[1]
-    end
-    if medal then
+        local medal = RANK_MEDALS[place]
         return medal.r, medal.g, medal.b
     end
 

@@ -769,7 +769,7 @@ local function positionValue(context)
     if type(saved) == "table" and validOffset(saved.x) and validOffset(saved.y) then
         return saved.x --[[@as number]], saved.y --[[@as number]]
     end
-    return context.defaultX, context.defaultY
+    return context.defaultX --[[@as number]], context.defaultY --[[@as number]]
 end
 
 ---@param frame Region?
@@ -1260,7 +1260,7 @@ renderRemote = function(snapshot)
     if not equipmentContextActive(context) and not acquireEquipmentContext(context) then
         return hideForEquipmentFailure(context, "equipment-compatibility-unsupported")
     end
-    snapshot = type(snapshot) == "table" and snapshot or (Cache.Peek or Cache.Get)(guid)
+    snapshot = (type(snapshot) == "table" and snapshot or (Cache.Peek or Cache.Get)(guid)) --[[@as table?]]
     -- Cache freshness limits whether a result may be reused for a later
     -- inspection. They must not erase an already-rendered, identity-matched
     -- snapshot while the same Inspect PaperDoll remains continuously open.

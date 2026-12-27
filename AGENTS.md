@@ -5,16 +5,19 @@ edit. this file is an index, not a second copy.
 
 ## what this repo is
 
-two addons, one repo: **TacoTip** (root, v1.3.6) and **TacoTip Extras**
-(`TacoTip_Extras/`, v1.5.6), for five client families (era 11509, tbc
+two addons, one repo: **TacoTip** (root, v1.3.7) and **TacoTip Extras**
+(`TacoTip_Extras/`, v1.5.7), for five client families (era 11509, tbc
 20506, titanforge 38002, forever 16001 / 16002 (1.60.2 PTR), retail
 120105 / 120107).
 both READMEs carry a pending in-game verification status on WoW Forever
-(`16001` / `16002` 1.60.2 PTR); the 2026-12-26 `v1.3.6` / `v1.5.6` tree builds
-on `v1.3.5` / `v1.5.5` with the `TacoTipPowerBar` event payload fix (`f6776ba`),
-an expanded `wowlua_ls` static-typing pass (`90.1% -> 98.1%`, `55 -> 69` classes,
-`2,834 -> 1,236` hidden hints, `88 -> 0` `incomplete-signature-doc`, `0` runtime `lua-language-server` warnings in first-party shipped files), and
-surfaced nil/type/bounds fixes recorded in `CHANGELOG.md`. the root doubles
+(`16001` / `16002` 1.60.2 PTR); the 2026-12-26 `v1.3.7` / `v1.5.7` tree builds
+on `v1.3.6` / `v1.5.6` with PR #20 fixes, Extras 30-day leaderboard cache,
+full 7-band `GS Rank:` colors, buff tooltip isolation, `RankSync` master-switch
+opt-out, removal of the last `---@diagnostic disable` directive in
+`LibForeverInspector.lua`, and an expanded `wowlua_ls` static-typing pass
+(`98.1% -> 98.3%`, `69` classes, `2,319/2,872` annotated functions, `1,202`
+hidden hints, `0` runtime `lua-language-server` warnings in first-party
+shipped files). the root doubles
 as the workshop — `desks/`, `bench/`, `Tools/`, `docs/`, `Tests/` are not
 shipped; `OLD/` was removed in 45ea3ca.
 
@@ -335,7 +338,7 @@ the pre-existing compiler-budget pin inside
 harness and must not be copied into ad-hoc commands or summaries. the gate is
 `wowlua_ls check .`:
 **0 errors, 0 non-`unused-function` warnings, and 28 `unused-function` warnings
-(98.1% type coverage, 69 classes, 2,303/2,854 annotated functions, 1,236 hidden hints;
+(98.3% type coverage, 69 classes, 2,319/2,872 annotated functions, 1,202 hidden hints;
 recorded in `README.md`'s `linter:` line)**. the command exits 1 whenever any diagnostic exists, so
 "green" means 0 errors plus the baseline held — not exit 0. update that
 baseline line when the count legitimately moves; never silence a diagnostic to

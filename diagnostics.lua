@@ -230,7 +230,7 @@ local function collectProblems()
         local value = cfg.tooltip_border_texture
         local matched = false
         ---@type boolean, table[]?
-        local ok, choices = pcall(function() return TT:GetTooltipBorderChoices() end)
+        local ok, choices = pcall(function() return TT:GetTooltipBorderChoices() --[[@as table[]?]] end)
         if (ok and choices) then
             for _, entry in ipairs(choices) do
                 if (entry.value == value or entry.text == value) then
@@ -1191,7 +1191,7 @@ local function diagEnsureSessionId()
     return diagSessionId
 end
 
----@param value any
+---@param value TacoTipValue?
 ---@return string?
 local function diagPlainString(value)
     if (isSecretValue(value) or type(value) ~= "string" or value == "") then

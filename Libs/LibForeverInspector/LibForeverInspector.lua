@@ -3382,8 +3382,8 @@ function lib:GetTalentInfoByClass(class, tabIndex, talentIndex)
     -- individual tabs hold fewer talents. Indexing past a tab's real count
     -- previously raised "attempt to index a nil value" (raw talent.name).
     local classTabs = talents_table[class]
-    local tab = type(classTabs) == "table" and classTabs[tabIndex] or nil
-    local talent = type(tab) == "table" and tab[talentIndex] or nil
+    local tab = (type(classTabs) == "table" and classTabs[tabIndex] or nil) --[[@as table<integer, table>?]]
+    local talent = (type(tab) == "table" and tab[talentIndex] or nil) --[[@as table?]]
     if (not talent) then
         return nil
     end
@@ -5235,7 +5235,6 @@ local pendingRefusal
 -- calls (several of them on continuation lines, where a per-line annotation
 -- cannot reach), and the arity of an engine API is not something this file can
 -- get wrong. Everything outside the handler is still checked normally.
----@diagnostic disable: redundant-parameter
 ---@param _ Frame
 ---@param event string
 ---@param ... any
@@ -5422,7 +5421,6 @@ frame:SetScript("OnEvent", function(_, event, ...)
         end
     end
 end)
----@diagnostic enable: redundant-parameter
 frame:RegisterEvent("INSPECT_READY")
 frame:RegisterEvent("PLAYER_TARGET_CHANGED")
 frame:RegisterEvent("PLAYER_FOCUS_CHANGED")
@@ -5549,11 +5547,11 @@ isCacheFresh = function(cached)
         return true
     end
     if (not cached.time) then
-        return (cached.incomplete and cached.retryPending) and true or false
+        return ((cached.incomplete and cached.retryPending) and true or false) --[[@as boolean]]
     end
-    return (not cached.stale
+    return ((not cached.stale
         and (not cached.incomplete or cached.retryPending)
-        and (uptimeSeconds() - cached.time < CACHE_REFRESH_DELAY)) and true or false
+        and (uptimeSeconds() - cached.time < CACHE_REFRESH_DELAY)) and true or false) --[[@as boolean]]
 end
 
 -- Public freshness queries for callers outside this file. IsCacheFresh answers
@@ -6508,12 +6506,16 @@ end
 ---@return LibForeverInspectorValue?
 local function inspectErrorSink(self, message, ...)
     local argc = select("#", ...)
-    local messageType = (argc >= 5) and select(5, ...) --[[@as integer?]]
+    ---@type integer?
+    local messageType = nil
+    if (argc >= 5) then
+        messageType = select(5, ...) --[[@as integer?]]
+    end
     if (errGuard.probeDepth > 0) then
         noteSuppressedRefusal(messageType, nil)
         return nil
     end
-    if (messageType ~= nil and guardWindowOpen() and not playerIsInspecting()) then
+    if (type(messageType) == "number" and guardWindowOpen() and not playerIsInspecting()) then
         local name = gameMessageInfo(messageType)
         if (isInspectRefusalName(name) or name == nil) then
             noteSuppressedRefusal(messageType, name)

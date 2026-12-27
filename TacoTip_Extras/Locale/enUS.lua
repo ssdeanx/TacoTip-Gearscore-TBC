@@ -291,7 +291,7 @@ local function pickLocale()
     if type(_G.TacoTipConfig) == "table"
         and type(_G.TacoTipConfig.locale_override) == "string"
         and _G.TacoTipConfig.locale_override ~= "" then
-        return _G.TacoTipConfig.locale_override
+        return _G.TacoTipConfig.locale_override --[[@as string]]
     end
     if type(_G.GetLocale) == "function" then
         return _G.GetLocale() --[[@as string]]

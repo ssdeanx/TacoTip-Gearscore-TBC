@@ -10,7 +10,7 @@
 
 local addOnName = ... ---@type string
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.3.6"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.3.7"
 
 
 
@@ -79,6 +79,23 @@ local L = _G.TACOTIP_LOCALE
 ---@field _gearWarmCount integer?
 ---@field unresolvedSamples table<integer, table>?
 ---@field unresolvedSampleCount integer?
+---@field FOREVER_GS_SECTIONS? table<integer, { minGS: number, maxGS: number, minPct: number, maxPct: number }>
+---@field diagIdentity? { name?: string, realm?: string }
+---@field DIAG_FORMAT_VERSION? integer
+---@field UpdateInstantFadeState? fun()
+---@field OpenOptionsPanel? fun()
+---@field _ui? table
+---@field _lastProfileBackup? table
+---@field bundledTooltipFonts? table
+---@field builtinTooltipFonts? table
+---@field builtinStatusBarTextures? table
+---@field builtinTooltipBackgrounds? table
+---@field builtinTooltipBorders? table
+---@field filterBuiltinTooltipFonts? fun(list: table, displayLocale?: string): table
+---@field PickScriptFont? fun(basePath: string, mask: integer?): string
+---@field GetScriptFontPath? fun(basePath: string?, text: TacoTipValue?): string?
+---@field DetectScripts? fun(text: TacoTipValue?): integer
+---@field SCRIPT_MASKS? table<string, integer>
 ---@field [string] any
 local TT = _G[addOnName] --[[@as TacoTipNamespace]]
 
@@ -1144,7 +1161,9 @@ end
 ---@param ... TacoTipValue?
 ---@return boolean, ...TacoTipValue?
 local function safeCall(fn, ...)
-    return xpcall(fn, handlePipelineError, ...) --[[@as boolean, ...TacoTipValue?]]
+    ---@type boolean, TacoTipValue?
+    local ok, r1, r2, r3, r4 = xpcall(fn, handlePipelineError, ...)
+    return ok, r1, r2, r3, r4
 end
 
 -- Calls a widget method and, if it raises, re-raises with the call site named.
@@ -1925,7 +1944,8 @@ end
 ---@return string, integer?
 local function lineTooltipFont(basePath, line, index, tooltip)
     if (type(basePath) ~= "string" or basePath == "" or not line
-            or type(line.GetText) ~= "function" or not TT.GetScriptFontPath) then
+            or type(line.GetText) ~= "function" or not TT.GetScriptFontPath
+            or not TT.PickScriptFont or not TT.DetectScripts) then
         return basePath, nil
     end
     local text = line:GetText()
@@ -2092,7 +2112,7 @@ do
             local maskOverride = rememberedMasks and (rememberedMasks[i] or 0) or nil
             -- The remembered face depends only on the index mask, so resolve it
             -- once and share it across both columns. This path reads no text.
-            local rememberedFont = (rememberedMasks and TT.PickScriptFont(fontPath, maskOverride)) --[[@as string?]]
+            local rememberedFont = (rememberedMasks and TT.PickScriptFont and TT.PickScriptFont(fontPath, maskOverride)) --[[@as string?]]
             if (left) then
                 local wantFont, readableMask
                 if (rememberedMasks) then
@@ -3923,6 +3943,7 @@ local function refreshUnitTooltip(ttUnit, useTooltipUpdater)
     end
     if (useTooltipUpdater and GameTooltip.UpdateTooltip) then
         GameTooltip:UpdateTooltip()
+        return nil
     end
     -- Modern data-pipeline clients (Forever, Retail): RefreshData() rebuilds
     -- from the tooltip's existing infoList (preserving GetWorldCursor and its
@@ -9346,7 +9367,7 @@ do
                     end
                     local clientTag = (CI and CI.GetClientLabel and CI:GetClientLabel()) or "WoW"
                     tooltip:AddLine(string.format("|cff59f0dcTacoTip|r |cffffb81cv%s|r",
-                        tostring(addOnVersion or "1.3.6")))
+                        tostring(addOnVersion or "1.3.7")))
                     tooltip:AddLine("|cff9ca3af" .. tostring(clientTag) .. "|r", 0.7, 0.72, 0.75)
                     if (TT.GetPlayerProgression) then
                         local okProg, rec = pcall(TT.GetPlayerProgression, TT)
