@@ -157,7 +157,7 @@ local remoteGeneration = 0
 ---@field source string?
 ---@field sourceTag string?
 ---@field meta table?
----@field capturedSlots table<integer, boolean>?
+---@field capturedSlots table<integer, { rawItemID?: integer, nativeLink?: string }>?
 ---@field [string] any
 
 ---@type table<string, TacoTipExtrasRemoteContext>

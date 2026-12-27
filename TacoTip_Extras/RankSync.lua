@@ -3147,8 +3147,14 @@ local lastSyncAt = 0
 ---@param token integer
 ---@param isManual boolean?
 local function joinThenQuery(retries, token, isManual)
+    if not isAddonEnabled() then
+        return
+    end
     retries = retries or 0
     token = token or syncSession.token
+    if token ~= syncSession.token or not syncSession.active then
+        return
+    end
     local g = _G
     local getChan = rawget(g, "GetChannelName") --[[@as function?]]
     local cTimer = rawget(g, "C_Timer") --[[@as table?]]
@@ -3568,6 +3574,10 @@ function RankSync.ApplySettings()
     local enabled = isAddonEnabled()
     if not enabled then
         for i = #sendQueue, 1, -1 do
+            local item = sendQueue[i]
+            if type(item) == "table" and item.gearQueryGuid then
+                releaseGearQuery(item.gearQueryGuid, false)
+            end
             sendQueue[i] = nil
         end
         for i = #pendingCombatQueries, 1, -1 do
@@ -3580,6 +3590,11 @@ function RankSync.ApplySettings()
             deferredInspectBroadcasts[i] = nil
         end
         disarmQueueDriver()
+        syncSession.token = (syncSession.token or 0) + 1
+        syncSession.active = false
+        syncSession.status = "idle"
+        syncSession.message = ""
+        notifySyncProgress(false)
     end
     return enabled
 end

@@ -16972,6 +16972,15 @@ end)()
         local s = Core.GetSettings()
         local savedEnabled = s.enabled
         local sentWhileDisabled = 0
+        s.enabled = true
+        if type(RankSync.ApplySettings) == "function" then
+            RankSync.ApplySettings()
+        end
+        REALG.C_ChatInfo.SendAddonMessage = function()
+            return 3 -- RESULT_THROTTLE: keep queued item in sendQueue
+        end
+        RankSync.Enqueue("Q;9998", "GUILD")
+        local qSeeded = RankSync.GetDebugState().queueDepth
         REALG.C_ChatInfo.SendAddonMessage = function()
             sentWhileDisabled = sentWhileDisabled + 1
             return 0
@@ -16980,15 +16989,17 @@ end)()
         if type(RankSync.ApplySettings) == "function" then
             RankSync.ApplySettings()
         end
+        local qCleared = RankSync.GetDebugState().queueDepth
         local enqOk = RankSync.Enqueue("Q;9999", "GUILD")
         local reqId = RankSync.RequestSync()
         local gearOk = RankSync.RequestGear(SELF_GUID)
         RankSync.HandlePayload("Q;8888", "GUILD", "OtherPlayer-Realm", "Player-1-8888")
-        local qAfter = RankSync.GetDebugState and RankSync.GetDebugState().queueSize or 0
-        check(enqOk == false and reqId == nil and gearOk == false and qAfter == 0 and sentWhileDisabled == 0,
-            "v1.5.7 RankSync: honors settings.enabled = false (blocks enqueue, RequestSync, RequestGear, and inbound Q replies)",
-            ("enq=%s req=%s gear=%s q=%d sent=%d"):format(
-                tostring(enqOk), tostring(reqId), tostring(gearOk), qAfter, sentWhileDisabled))
+        local qAfter = RankSync.GetDebugState().queueDepth
+        check(qSeeded > 0 and qCleared == 0 and enqOk == false and reqId == nil and gearOk == false
+            and qAfter == 0 and sentWhileDisabled == 0,
+            "v1.5.7 RankSync: honors settings.enabled = false (clears queue and blocks enqueue, RequestSync, RequestGear, and inbound Q replies)",
+            ("seeded=%d cleared=%d enq=%s req=%s gear=%s q=%d sent=%d"):format(
+                qSeeded, qCleared, tostring(enqOk), tostring(reqId), tostring(gearOk), qAfter, sentWhileDisabled))
         s.enabled = savedEnabled
         if type(RankSync.ApplySettings) == "function" then
             RankSync.ApplySettings()

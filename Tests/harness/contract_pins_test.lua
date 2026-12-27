@@ -2152,26 +2152,6 @@ do
         maxSlots > 0 and maxSlots <= 185,
         "maxSlots=" .. describe(maxSlots))
 
-    -- v1.3.7 PR #20: UIErrorsFrame:AddMessage with 4 args (omitted messageType)
-    -- must not produce false or suppress unrelated notifications during a guard window.
-    if (CI and _G.UIErrorsFrame and type(_G.UIErrorsFrame.AddMessage) == "function") then
-        local savedGetGMInfo = _G.GetGameMessageInfo
-        local gmCalls = 0
-        _G.GetGameMessageInfo = function(id)
-            gmCalls = gmCalls + 1
-            return nil
-        end
-        local errFrame = _G.UIErrorsFrame
-        local beforeSuppressed = (CI.inspectStats and CI.inspectStats.suppressedErrors) or 0
-        -- Open an inspect guard window via NotifyInspect / CanInspect if available, or test direct AddMessage
-        errFrame:AddMessage("Notice", 1, 0, 0)
-        local afterSuppressed = (CI.inspectStats and CI.inspectStats.suppressedErrors) or 0
-        _G.GetGameMessageInfo = savedGetGMInfo
-        check("v1.3.7 inspectErrorSink preserves nil messageType when 5th arg is omitted",
-            gmCalls == 0 and afterSuppressed == beforeSuppressed,
-            "gmCalls=" .. describe(gmCalls) .. " suppressedDelta=" .. describe(afterSuppressed - beforeSuppressed))
-    end
-
     -- v1.3.7 PR #20: refreshUnitTooltip returns after GameTooltip:UpdateTooltip()
     -- without falling through to RefreshData() or SetUnit().
     if (type(TT.schedulePendingUnitRefresh) == "function" and GT) then

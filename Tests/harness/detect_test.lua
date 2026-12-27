@@ -2236,6 +2236,19 @@ do
         probeB2:GetInspectStats().learnedRange == yards,
         "learned=" .. tostring(probeB2:GetInspectStats().learnedRange))
 
+    -- v1.3.7 PR #20: 4-arg AddMessage (omitted messageType) during an active guard
+    -- window must preserve nil and reach the original AddMessage without suppressing.
+    local probeUntyped = newEra()
+    probeUntyped:DoInspect("target")
+    _G.UIErrorsFrame:AddMessage("Notice", 1, 0, 0)
+    check("probe guard untyped: 4-arg AddMessage reaches original handler without suppression",
+        #shown == 1 and type(shown[1]) == "table" and shown[1].message == "Notice"
+            and shown[1].messageType == nil and (probeUntyped:GetInspectStats().suppressed or 0) == 0,
+        ("shown=%d msg=%s type=%s suppressed=%s"):format(
+            #shown, tostring(shown[1] and shown[1].message),
+            tostring(shown[1] and shown[1].messageType),
+            tostring(probeUntyped:GetInspectStats().suppressed)))
+
     -- 3. THE SOUND. The refusal's sound is muted AT THE POINT THE CLIENT ASKS
     --    FOR IT -- GetGameMessageInfo, where the client reads the sound kit id
     --    (origin/classic_era:Interface/AddOns/Blizzard_UIErrorsFrame/Classic/UIErrorsFrame.lua:140-149)
