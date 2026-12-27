@@ -3587,6 +3587,10 @@ function RankSync.ApplySettings()
             pendingCombatGears[i] = nil
         end
         for i = #deferredInspectBroadcasts, 1, -1 do
+            local item = deferredInspectBroadcasts[i]
+            if type(item) == "table" and item.guid and deferredInspectMap[item.guid] == item then
+                deferredInspectMap[item.guid] = nil
+            end
             deferredInspectBroadcasts[i] = nil
         end
         disarmQueueDriver()
