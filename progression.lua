@@ -232,6 +232,7 @@ end
 ---@field peakScore number
 ---@field peakDate number
 ---@field currentLevel integer
+---@field peakLevel integer?
 ---@field avgItemLevel number?
 ---@field snapshots table<integer, table>
 ---@field history table[]
@@ -727,6 +728,13 @@ function TT:EvaluatePlayerEquipment(isSilent, forceBaseline)
 
     local levelInfo = TT:GetGearLevelInfo(currentScore)
     local previousLevel = rec.currentLevel or 1
+    local previousPeakLevel = tonumber(rec.peakLevel) or 0
+    if (previousPeakLevel <= 0 and (tonumber(rec.peakScore) or 0) > 0) then
+        previousPeakLevel = TT:GetGearLevelInfo(rec.peakScore).level
+    end
+    if (previousPeakLevel <= 0) then
+        previousPeakLevel = previousLevel
+    end
     local now = (type(GetServerTime) == "function" and GetServerTime()) or time()
 
     local getLink = _G.GetInventoryItemLink
@@ -827,7 +835,7 @@ function TT:EvaluatePlayerEquipment(isSilent, forceBaseline)
                             score = currentScore,
                             level = levelInfo.level,
                         }
-                        if (TacoTipConfig.progression_chat ~= false and chat and chat.AddMessage) then
+                        if (TacoTipConfig.progression_chat == true and chat and chat.AddMessage) then
                             chat:AddMessage(string.format(
                                 "|cFFFFB81C[TacoTip]|r |cFFB4E634[Trophy] Achievement Unlocked:|r |cFFFFD100Giant Leap|r (+%d GearScore upgrade)!",
                                 deltaGS))
@@ -916,30 +924,35 @@ function TT:EvaluatePlayerEquipment(isSilent, forceBaseline)
         end
     end
 
-    -- Level-up detection
-    if (not isSilent and levelInfo.level > previousLevel and previousLevel > 0) then
-        rec.currentLevel = levelInfo.level
-        if (TacoTipConfig.progression_chat ~= false and chat and chat.AddMessage) then
-            chat:AddMessage(string.format(
-                "|cFFFFB81C[TacoTip]|r |cFFB4E634* LEVEL UP! *|r You reached |c%sGear Level %d: %s|r (|cFFFFD100%d GS|r)!",
-                levelInfo.tierColorHex or "FFFFD100",
-                levelInfo.level, levelInfo.title, currentScore))
-        end
-        if (TacoTipConfig.progression_sound ~= false and playSound) then
-            if (soundKit and soundKit.UI_EPICLOOT_TOAST) then
-                pcall(playSound, soundKit.UI_EPICLOOT_TOAST)
-            elseif (soundKit and soundKit.LEVEL_UP) then
-                pcall(playSound, soundKit.LEVEL_UP)
-            else
-                pcall(playSound, 888)
+    -- Level-up detection (high-water mark: only announce/play fanfare when reaching
+    -- a strictly higher Gear Level than the character's all-time peak, so temporary
+    -- gear swaps like Carrot on a Stick / riding sets never re-trigger LEVEL UP!)
+    rec.currentLevel = levelInfo.level
+    if (levelInfo.level > previousPeakLevel) then
+        rec.peakLevel = levelInfo.level
+        if (not isSilent and previousPeakLevel > 0) then
+            if (TacoTipConfig.progression_chat == true and chat and chat.AddMessage) then
+                chat:AddMessage(string.format(
+                    "|cFFFFB81C[TacoTip]|r |cFFB4E634* LEVEL UP! *|r You reached |c%sGear Level %d: %s|r (|cFFFFD100%d GS|r)!",
+                    levelInfo.tierColorHex or "FFFFD100",
+                    levelInfo.level, levelInfo.title, currentScore))
+            end
+            if (TacoTipConfig.progression_sound ~= false and playSound) then
+                if (soundKit and soundKit.UI_EPICLOOT_TOAST) then
+                    pcall(playSound, soundKit.UI_EPICLOOT_TOAST)
+                elseif (soundKit and soundKit.LEVEL_UP) then
+                    pcall(playSound, soundKit.LEVEL_UP)
+                else
+                    pcall(playSound, 888)
+                end
             end
         end
-    else
-        rec.currentLevel = levelInfo.level
+    elseif ((tonumber(rec.peakLevel) or 0) < previousPeakLevel) then
+        rec.peakLevel = previousPeakLevel
     end
 
     local newlyUnlocked = TT:CheckTrophies(rec, currentScore, levelInfo, isSilent)
-    if (not isSilent and #newlyUnlocked > 0 and TacoTipConfig.progression_chat ~= false) then
+    if (not isSilent and #newlyUnlocked > 0 and TacoTipConfig.progression_chat == true) then
         for _, trophy in ipairs(newlyUnlocked) do
             if (chat and chat.AddMessage) then
                 chat:AddMessage(string.format(
@@ -1045,6 +1058,7 @@ function TT:ClearPlayerProgression()
     rec.timeline = {}
     rec.trophies = {}
     rec.peakScore = rec.currentScore or 0
+    rec.peakLevel = rec.currentLevel or 0
     rec.peakDate = (type(GetServerTime) == "function" and GetServerTime()) or time()
     TT:EvaluatePlayerEquipment(true)
 end

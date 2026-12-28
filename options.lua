@@ -152,7 +152,7 @@ local DEFAULTS = {
     tooltip_delay = 0,
     tooltip_max_width = 0,
     custom_anchor = "TOPLEFT",
-    progression_chat = true,
+    progression_chat = false,
     progression_sound = true,
     show_minimap = true,
     show_whats_new = true,
@@ -3987,7 +3987,7 @@ local function buildCharacterInspectPage()
         controls.gearScoreCharacter:SetChecked(TacoTipConfig.show_gs_character)
         controls.averageItemLevel:SetChecked(TacoTipConfig.show_avg_ilvl)
         controls.unlockInfoPosition:SetChecked(TacoTipConfig.unlock_info_position)
-        if (controls.progressionChat) then controls.progressionChat:SetChecked(TacoTipConfig.progression_chat ~= false) end
+        if (controls.progressionChat) then controls.progressionChat:SetChecked(TacoTipConfig.progression_chat == true) end
         if (controls.progressionSound) then controls.progressionSound:SetChecked(TacoTipConfig.progression_sound ~= false) end
 
         setOffsetValue("character_gs_offset_x", TacoTipConfig.character_gs_offset_x or 0, true)

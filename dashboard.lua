@@ -7812,7 +7812,7 @@ local function createDashboard()
 
     syncControls.progression_chat = createGridPillToggle(progChild, "Chat Level-Up & Trophy Alerts",
         "Print a private notification to your chat window whenever your gear rank levels up or you unlock a trophy.",
-        TacoTipConfig.progression_chat ~= false, function(v)
+        TacoTipConfig.progression_chat == true, function(v)
             TacoTipConfig.progression_chat = v
             onSettingChanged()
         end)
@@ -9153,6 +9153,11 @@ local WHATS_NEW_RELEASES = {
                 tag = "NEW",
                 title = "Dashboard Home Sound Toggle & What's New Disable Button",
                 desc = "Added an Addon Sound Effects toggle to the General tab (synced with Progression fanfare) and a Disable What's New button directly in the What's New popup footer.",
+            },
+            {
+                tag = "FIX",
+                title = "Gear Level-Up High-Water Tracking & Default Quiet Alerts",
+                desc = "Gear Level-Up alerts now track your all-time peak level so temporary gear swaps (such as mount/Carrot sets) never re-trigger LEVEL UP! spam, and chat progression alerts are off by default.",
             },
         },
     },
