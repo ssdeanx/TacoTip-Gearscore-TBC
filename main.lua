@@ -3932,8 +3932,36 @@ end
 ---@param useTooltipUpdater boolean?
 ---@return TacoTipValue?
 local function refreshUnitTooltip(ttUnit, useTooltipUpdater)
-    if (not ttUnit or not TT.IsTooltipActiveForRefresh(GameTooltip)) then
+    if (not ttUnit or isSecretValue(ttUnit) or not TT.IsTooltipActiveForRefresh(GameTooltip)) then
         return nil
+    end
+    local getPrimaryInfoFn = (rawget(GameTooltip, "GetPrimaryTooltipInfo") or GameTooltip["GetPrimaryTooltipInfo"]) --[[@as function?]]
+    if (type(getPrimaryInfoFn) == "function") then
+        local okInfo, primaryInfo = pcall(getPrimaryInfoFn, GameTooltip)
+        if (not okInfo or type(primaryInfo) ~= "table") then
+            return nil
+        end
+        if (TT.tooltipDataReadable and not TT.tooltipDataReadable(primaryInfo)) then
+            return nil
+        end
+        local getterName = primaryInfo.getterName
+        if (isSecretValue(getterName) or (getterName ~= "GetUnit" and getterName ~= "GetWorldCursor")) then
+            return nil
+        end
+        local getterArgs = primaryInfo.getterArgs
+        if (type(getterArgs) ~= "nil") then
+            if (isSecretValue(getterArgs) or type(getterArgs) ~= "table") then
+                return nil
+            end
+            if (TT.tooltipDataReadable and not TT.tooltipDataReadable(getterArgs)) then
+                return nil
+            end
+            for i = 1, #getterArgs do
+                if (isSecretValue(getterArgs[i])) then
+                    return nil
+                end
+            end
+        end
     end
     local owner = (GameTooltip and type(GameTooltip.GetOwner) == "function") and GameTooltip:GetOwner() or nil
     local unitUpdater = _G.UnitFrame_UpdateTooltip
@@ -3952,17 +3980,7 @@ local function refreshUnitTooltip(ttUnit, useTooltipUpdater)
     -- with getterName="GetUnit", breaking SetWorldCursor's mouse-off FadeOut/Hide.
     local refreshDataFn = (rawget(GameTooltip, "RefreshData") or GameTooltip["RefreshData"]) --[[@as function?]]
     if (type(refreshDataFn) == "function") then
-        local getPrimaryInfoFn = (rawget(GameTooltip, "GetPrimaryTooltipInfo") or GameTooltip["GetPrimaryTooltipInfo"]) --[[@as function?]]
-        if (type(getPrimaryInfoFn) == "function") then
-            local okInfo, primaryInfo = pcall(getPrimaryInfoFn, GameTooltip)
-            if (okInfo and type(primaryInfo) == "table") then
-                return refreshDataFn(GameTooltip) --[[@as TacoTipValue?]]
-            elseif (okInfo and type(primaryInfo) == "nil") then
-                return nil
-            end
-        else
-            return refreshDataFn(GameTooltip) --[[@as TacoTipValue?]]
-        end
+        return refreshDataFn(GameTooltip) --[[@as TacoTipValue?]]
     end
     -- Fallthrough: no owner unit-frame updater and no engine updater. A full
     -- SetUnit is the re-drive that clears the client's own rows before the
@@ -7049,6 +7067,39 @@ scheduleItemTooltipRefresh = function(tooltip, itemLink)
         if (tooltip.UpdateTooltip) then
             pcall(tooltip.UpdateTooltip, tooltip)
         elseif (type(tooltip.RefreshData) == "function") then
+            local getPrimaryInfoFn = (rawget(tooltip, "GetPrimaryTooltipInfo") or tooltip["GetPrimaryTooltipInfo"]) --[[@as function?]]
+            if (type(getPrimaryInfoFn) == "function") then
+                local okInfo, primaryInfo = pcall(getPrimaryInfoFn, tooltip)
+                if (not okInfo or type(primaryInfo) ~= "table") then
+                    return
+                end
+                if (TT.tooltipDataReadable and not TT.tooltipDataReadable(primaryInfo)) then
+                    return
+                end
+                local getterName = primaryInfo.getterName
+                if (isSecretValue(getterName)) then
+                    return
+                end
+                if (type(getterName) == "string" and (string.find(getterName, "^GetUnitAura")
+                        or string.find(getterName, "^GetUnitBuff")
+                        or string.find(getterName, "^GetUnitDebuff"))) then
+                    return
+                end
+                local getterArgs = primaryInfo.getterArgs
+                if (type(getterArgs) ~= "nil") then
+                    if (isSecretValue(getterArgs) or type(getterArgs) ~= "table") then
+                        return
+                    end
+                    if (TT.tooltipDataReadable and not TT.tooltipDataReadable(getterArgs)) then
+                        return
+                    end
+                    for i = 1, #getterArgs do
+                        if (isSecretValue(getterArgs[i])) then
+                            return
+                        end
+                    end
+                end
+            end
             pcall(tooltip.RefreshData, tooltip)
         end
     end

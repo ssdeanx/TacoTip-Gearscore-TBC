@@ -4613,6 +4613,79 @@ do
             refreshCount == 1 and setUnitCount == 0 and primaryInfo.getterName == "GetWorldCursor",
             "refresh=" .. tostring(refreshCount) .. " setUnit=" .. tostring(setUnitCount))
 
+        -- Aura tooltips (GetUnitAuraByAuraInstanceID / GetUnitBuff) must never
+        -- be re-driven by refreshUnitTooltip, even when owner/unit resolves.
+        local function resetRefreshState()
+            if (GT._tacoTipState) then
+                GT._tacoTipState.isFadingOut = nil
+                GT._tacoTipState.inspectRenderGUID = nil
+                GT._tacoTipState.inspectRenderTime = nil
+                GT._tacoTipState.inspectRenderRev = nil
+                GT._tacoTipState.inspectRenderComplete = nil
+                GT._tacoTipState.lateRefreshAt = nil
+                GT._tacoTipState.lateRefreshTimer = nil
+            end
+        end
+
+        resetRefreshState()
+        primaryInfo = { getterName = "GetUnitAuraByAuraInstanceID", append = false }
+        CI.callbacks:Fire("INVENTORY_READY", fGuid, true, "mouseover")
+        check("Forever aura tooltip (GetUnitAuraByAuraInstanceID) skips RefreshData and SetUnit",
+            refreshCount == 1 and setUnitCount == 0,
+            "refresh=" .. tostring(refreshCount) .. " setUnit=" .. tostring(setUnitCount))
+
+        resetRefreshState()
+        primaryInfo = { getterName = "GetUnitBuff", append = false }
+        CI.callbacks:Fire("INVENTORY_READY", fGuid, true, "mouseover")
+        check("Forever aura tooltip (GetUnitBuff) skips RefreshData and SetUnit",
+            refreshCount == 1 and setUnitCount == 0,
+            "refresh=" .. tostring(refreshCount) .. " setUnit=" .. tostring(setUnitCount))
+
+        -- Secret getterArgs on GetUnit must skip RefreshData and SetUnit.
+        do
+            local savedIsSecret = REALG.issecretvalue
+            local savedCanAccessTable = REALG.canaccesstable
+            local secretToken = {}
+            REALG.issecretvalue = function(v)
+                if (v == secretToken) then return true end
+                if (type(savedIsSecret) == "function") then return savedIsSecret(v) end
+                return false
+            end
+            resetRefreshState()
+            primaryInfo = { getterName = "GetUnit", getterArgs = { secretToken } }
+            CI.callbacks:Fire("INVENTORY_READY", fGuid, true, "mouseover")
+            check("Forever unit tooltip with secret getterArgs skips RefreshData and SetUnit",
+                refreshCount == 1 and setUnitCount == 0,
+                "refresh=" .. tostring(refreshCount) .. " setUnit=" .. tostring(setUnitCount))
+
+            local blockedArgs = { "mouseover" }
+            REALG.canaccesstable = function(t)
+                if (t == blockedArgs) then return false end
+                if (type(savedCanAccessTable) == "function") then return savedCanAccessTable(t) end
+                return true
+            end
+            resetRefreshState()
+            primaryInfo = { getterName = "GetUnit", getterArgs = blockedArgs }
+            CI.callbacks:Fire("INVENTORY_READY", fGuid, true, "mouseover")
+            check("Forever unit tooltip with inaccessible getterArgs table skips RefreshData and SetUnit",
+                refreshCount == 1 and setUnitCount == 0,
+                "refresh=" .. tostring(refreshCount) .. " setUnit=" .. tostring(setUnitCount))
+
+            REALG.issecretvalue = savedIsSecret
+            REALG.canaccesstable = savedCanAccessTable
+        end
+
+        -- GetUnit primary info still uses RefreshData normally.
+        resetRefreshState()
+        primaryInfo = { getterName = "GetUnit", fadeOut = false }
+        CI.callbacks:Fire("INVENTORY_READY", fGuid, true, "mouseover")
+        check("Forever unit tooltip (GetUnit) still uses RefreshData",
+            refreshCount == 2 and setUnitCount == 0,
+            "refresh=" .. tostring(refreshCount) .. " setUnit=" .. tostring(setUnitCount))
+
+        refreshCount = 1
+        primaryInfo = { getterName = "GetWorldCursor", fadeOut = true }
+
         -- Delayed tooltip timer armed during hover is cancelled when FadeOut begins
         C.tooltip_delay = 0.5
         if (POSTCALLS.unit) then
