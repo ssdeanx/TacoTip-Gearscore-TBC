@@ -670,6 +670,89 @@ do
         .. " purple_reign=" .. tostring(pRetail and pRetail.trophies and pRetail.trophies.purple_reign))
 end
 
+-- 8. v1.3.9: High-water peakLevel prevents gear-swap LEVEL UP spam & progression_chat defaults false
+do
+    local env, TT = loadAddonIn(2, 11509, "era")
+    check("v1.3.9 progression_chat and progression_sound default to false (quiet by default)",
+        env.TacoTipConfig.progression_chat == false and env.TacoTipConfig.progression_sound == false,
+        "chat=" .. tostring(env.TacoTipConfig.progression_chat)
+        .. " sound=" .. tostring(env.TacoTipConfig.progression_sound))
+
+    local chatMsgs, soundCalls = 0, 0
+    local levelUpMsgs = 0
+    env.DEFAULT_CHAT_FRAME = {
+        AddMessage = function(_, msg)
+            chatMsgs = chatMsgs + 1
+            if (STD.type(msg) == "string" and msg:find("LEVEL UP!", 1, true)) then
+                levelUpMsgs = levelUpMsgs + 1
+            end
+        end,
+    }
+    env.PlaySound = function()
+        soundCalls = soundCalls + 1
+    end
+
+    local gs = 603 -- Level 25 on Classic Era (step = 25)
+    env.TT_GS.GetScore = function() return gs, 58 end
+    env.TT_GS.GetItemScore = function() return 40, 58 end
+
+    TT:ClearPlayerProgression()
+    -- Even when leveling up, default progression_chat=false suppresses chat
+    gs = 603
+    TT:EvaluatePlayerEquipment(true)
+    local rec = TT:GetPlayerProgression()
+    check("v1.3.9 silent baseline records peakLevel=25 at 603 GS",
+        rec.currentLevel == 25 and rec.peakLevel == 25,
+        "cur=" .. tostring(rec.currentLevel) .. " peak=" .. tostring(rec.peakLevel))
+
+    -- Enable chat + sound alerts and simulate mount/Carrot swap (603 -> 570 -> 603 -> 570 -> 603)
+    env.TacoTipConfig.progression_chat = true
+    env.TacoTipConfig.progression_sound = true
+    gs = 570 -- Level 23
+    TT:EvaluatePlayerEquipment(false)
+    gs = 603 -- Back to Level 25
+    TT:EvaluatePlayerEquipment(false)
+    gs = 570
+    TT:EvaluatePlayerEquipment(false)
+    gs = 603
+    TT:EvaluatePlayerEquipment(false)
+    check("v1.3.9 Carrot/mount gear swaps back to peak Level 25 emit 0 LEVEL UP! alerts and 0 sounds",
+        levelUpMsgs == 0 and soundCalls == 0 and rec.currentLevel == 25 and rec.peakLevel == 25,
+        "lvlUp=" .. tostring(levelUpMsgs) .. " sounds=" .. tostring(soundCalls)
+        .. " cur=" .. tostring(rec.currentLevel) .. " peak=" .. tostring(rec.peakLevel))
+
+    -- Legacy SavedVariables without peakLevel (only peakScore=603)
+    rec.peakLevel = nil
+    rec.peakScore = 603
+    gs = 570
+    TT:EvaluatePlayerEquipment(false)
+    gs = 603
+    TT:EvaluatePlayerEquipment(false)
+    check("v1.3.9 legacy record without peakLevel infers peak from peakScore=603 and emits 0 alerts",
+        levelUpMsgs == 0 and soundCalls == 0 and rec.peakLevel == 25,
+        "lvlUp=" .. tostring(levelUpMsgs) .. " peak=" .. tostring(rec.peakLevel))
+
+    -- Genuine new peak at 630 GS (Level 26) fires exactly 1 LEVEL UP! alert + 1 sound
+    gs = 630
+    TT:EvaluatePlayerEquipment(false)
+    check("v1.3.9 genuine upgrade to Level 26 fires 1 LEVEL UP! alert and 1 sound",
+        levelUpMsgs == 1 and soundCalls == 1 and rec.currentLevel == 26 and rec.peakLevel == 26,
+        "lvlUp=" .. tostring(levelUpMsgs) .. " sounds=" .. tostring(soundCalls)
+        .. " cur=" .. tostring(rec.currentLevel) .. " peak=" .. tostring(rec.peakLevel))
+
+    -- Default progression_chat=false and progression_sound=false suppress both on a genuine level-up
+    env.TacoTipConfig.progression_chat = false
+    env.TacoTipConfig.progression_sound = false
+    chatMsgs = 0
+    levelUpMsgs = 0
+    soundCalls = 0
+    gs = 655 -- Level 27
+    TT:EvaluatePlayerEquipment(false)
+    check("v1.3.9 progression_chat=false and progression_sound=false suppress alerts on Level 27 while updating peakLevel",
+        chatMsgs == 0 and levelUpMsgs == 0 and soundCalls == 0 and rec.peakLevel == 27,
+        "chatMsgs=" .. tostring(chatMsgs) .. " sounds=" .. tostring(soundCalls) .. " peak=" .. tostring(rec.peakLevel))
+end
+
 local fails = 0
 for _, c in STD.ipairs(checks) do
     if (not c[2]) then

@@ -20,7 +20,7 @@ local function scenario(clientLocale, override, family)
   else
     _G.LibStub = nil
   end
-  for _, f in ipairs{"deDE","esES","esMX","frFR","itIT","koKR","ptBR","ruRU","zhCN","zhTW","enUS"} do
+  for _, f in ipairs { "deDE", "esES", "esMX", "frFR", "itIT", "koKR", "ptBR", "ruRU", "zhCN", "zhTW", "enUS" } do
     local chunk = assert(loadfile(D .. f .. ".lua"))
     chunk()
   end
@@ -31,47 +31,81 @@ local function probe(name, clientLocale, override, expectKey, expectVal, family)
   local n = 0; for _ in pairs(L) do n = n + 1 end
   local got = L[expectKey]
   local ok = (got == expectVal)
-  results[#results+1] = string.format("%-34s active=%-6s keys=%-4d %s=%-22s %s",
-    name, tostring(active), n, expectKey, tostring(got), ok and "PASS" or ("FAIL exp="..tostring(expectVal)))
+  results[#results + 1] = string.format("%-34s active=%-6s keys=%-4d %s=%-22s %s",
+    name, tostring(active), n, expectKey, tostring(got), ok and "PASS" or ("FAIL exp=" .. tostring(expectVal)))
   return ok
 end
 local allok = true
-allok = probe("deDE client",        "deDE", nil,   "Player", "Spieler") and allok
-allok = probe("esES client",        "esES", nil,   "Player", "Jugador") and allok
-allok = probe("frFR client",        "frFR", nil,   "Player", "Joueur") and allok
-allok = probe("ruRU client",        "ruRU", nil,   "Player", "Игрок") and allok
-allok = probe("zhCN client",        "zhCN", nil,   "Player", "玩家") and allok
-allok = probe("zhTW client",        "zhTW", nil,   "Player", "玩家") and allok
-allok = probe("enUS client",        "enUS", nil,   "Player", "Player") and allok
-allok = probe("enGB -> enUS",       "enGB", nil,   "Player", "Player") and allok
-allok = probe("ptBR client",        "ptBR", nil,   "Player", "Jogador") and allok
-allok = probe("itIT client",        "itIT", nil,   "Player", "Giocatore") and allok
-allok = probe("koKR client",        "koKR", nil,   "Player", "플레이어") and allok
-allok = probe("esMX client",        "esMX", nil,   "Player", "Jugador") and allok
+allok = probe("deDE client", "deDE", nil, "Player", "Spieler") and allok
+allok = probe("esES client", "esES", nil, "Player", "Jugador") and allok
+allok = probe("frFR client", "frFR", nil, "Player", "Joueur") and allok
+allok = probe("ruRU client", "ruRU", nil, "Player", "Игрок") and allok
+allok = probe("zhCN client", "zhCN", nil, "Player", "玩家") and allok
+allok = probe("zhTW client", "zhTW", nil, "Player", "玩家") and allok
+allok = probe("enUS client", "enUS", nil, "Player", "Player") and allok
+allok = probe("enGB -> enUS", "enGB", nil, "Player", "Player") and allok
+allok = probe("ptBR client", "ptBR", nil, "Player", "Jogador") and allok
+allok = probe("itIT client", "itIT", nil, "Player", "Giocatore") and allok
+allok = probe("koKR client", "koKR", nil, "Player", "플레이어") and allok
+allok = probe("esMX client", "esMX", nil, "Player", "Jugador") and allok
 -- override wins over client locale
 allok = probe("deDE client, enUS override", "deDE", "enUS", "Player", "Player") and allok
 allok = probe("enUS client, deDE override", "enUS", "deDE", "Player", "Spieler") and allok
 allok = probe("enUS client, zhCN override", "enUS", "zhCN", "Player", "玩家") and allok
 -- unknown locale falls back to English
-allok = probe("unknown locale",     "xxXX", nil,   "Player", "Player") and allok
+allok = probe("unknown locale", "xxXX", nil, "Player", "Player") and allok
 -- Titanforge is pinned to Simplified Chinese regardless of what GetLocale()
 -- reports, because it is the Chinese build of WotLK.
-allok = probe("titanforge, enUS client",  "enUS", nil, "Player", "玩家", "titanforge") and allok
-allok = probe("titanforge, deDE client",  "deDE", nil, "Player", "玩家", "titanforge") and allok
-allok = probe("titanforge, zhTW client",  "zhTW", nil, "Player", "玩家", "titanforge") and allok
+allok = probe("titanforge, enUS client", "enUS", nil, "Player", "玩家", "titanforge") and allok
+allok = probe("titanforge, deDE client", "deDE", nil, "Player", "玩家", "titanforge") and allok
+allok = probe("titanforge, zhTW client", "zhTW", nil, "Player", "玩家", "titanforge") and allok
 -- ...but an explicit override still wins on Titanforge.
 allok = probe("titanforge, enUS override", "enUS", "enUS", "Player", "Player", "titanforge") and allok
 allok = probe("titanforge, deDE override", "enUS", "deDE", "Player", "Spieler", "titanforge") and allok
 -- The other four clients are NOT pinned: they follow the client language.
-allok = probe("classicEra, deDE client",   "deDE", nil, "Player", "Spieler", "classicEra") and allok
-allok = probe("tbc, enUS client",          "enUS", nil, "Player", "Player",  "tbc") and allok
-allok = probe("retail, ruRU client",       "ruRU", nil, "Player", "Игрок",   "retail") and allok
-allok = probe("forever, frFR client",      "frFR", nil, "Player", "Joueur",  "forever") and allok
+allok = probe("classicEra, deDE client", "deDE", nil, "Player", "Spieler", "classicEra") and allok
+allok = probe("tbc, enUS client", "enUS", nil, "Player", "Player", "tbc") and allok
+allok = probe("retail, ruRU client", "ruRU", nil, "Player", "Игрок", "retail") and allok
+allok = probe("forever, frFR client", "frFR", nil, "Player", "Joueur", "forever") and allok
 -- all 11 registered
 local _, _ = scenario("enUS", nil)
 local cnt = 0; for _ in pairs(_G.TACOTIP_LOCALES) do cnt = cnt + 1 end
-results[#results+1] = string.format("%-34s registered_locales=%d %s", "registry", cnt, cnt==11 and "PASS" or "FAIL")
+results[#results + 1] = string.format("%-34s registered_locales=%d %s", "registry", cnt, cnt == 11 and "PASS" or "FAIL")
 if cnt ~= 11 then allok = false end
+-- Non-Latin Character/Inspect frame fonts must use each script's client font
+-- (FRIZQT__.TTF lacks Cyrillic, Hangul, and CJK glyphs).
+local frameFontKeys = {
+  "CHARACTER_FRAME_GS_TITLE_FONT",
+  "CHARACTER_FRAME_GS_VALUE_FONT",
+  "CHARACTER_FRAME_ILVL_TITLE_FONT",
+  "CHARACTER_FRAME_ILVL_VALUE_FONT",
+  "INSPECT_FRAME_GS_TITLE_FONT",
+  "INSPECT_FRAME_GS_VALUE_FONT",
+  "INSPECT_FRAME_ILVL_TITLE_FONT",
+  "INSPECT_FRAME_ILVL_VALUE_FONT",
+}
+for _, case in ipairs({
+  { name = "koKR client frame fonts",    client = "koKR", override = nil,    expect = "Interface\\AddOns\\TacoTip\\Media\\Fonts\\NanumGothic-Regular.ttf" },
+  { name = "enUS + koKR override fonts", client = "enUS", override = "koKR", expect = "Interface\\AddOns\\TacoTip\\Media\\Fonts\\NanumGothic-Regular.ttf" },
+  { name = "ruRU client frame fonts",    client = "ruRU", override = nil,    expect = "Interface\\AddOns\\TacoTip\\Media\\Fonts\\NotoSans-Regular.ttf" },
+  { name = "enUS + ruRU override fonts", client = "enUS", override = "ruRU", expect = "Interface\\AddOns\\TacoTip\\Media\\Fonts\\NotoSans-Regular.ttf" },
+  { name = "zhCN client frame fonts",    client = "zhCN", override = nil,    expect = "Interface\\AddOns\\TacoTip\\Media\\Fonts\\WenQuanYiMicroHei.ttf" },
+  { name = "enUS + zhCN override fonts", client = "enUS", override = "zhCN", expect = "Interface\\AddOns\\TacoTip\\Media\\Fonts\\WenQuanYiMicroHei.ttf" },
+  { name = "zhTW client frame fonts",    client = "zhTW", override = nil,    expect = "Interface\\AddOns\\TacoTip\\Media\\Fonts\\WenQuanYiMicroHei.ttf" },
+  { name = "enUS + zhTW override fonts", client = "enUS", override = "zhTW", expect = "Interface\\AddOns\\TacoTip\\Media\\Fonts\\WenQuanYiMicroHei.ttf" },
+}) do
+  local L = scenario(case.client, case.override)
+  local badFonts = {}
+  for _, k in ipairs(frameFontKeys) do
+    if L[k] ~= case.expect then
+      badFonts[#badFonts + 1] = k .. "=" .. tostring(L[k])
+    end
+  end
+  local ok = (#badFonts == 0)
+  if not ok then allok = false end
+  results[#results + 1] = string.format("%-34s count=%d %s", case.name, #frameFontKeys,
+    ok and "PASS" or ("FAIL " .. table.concat(badFonts, ",")))
+end
 -- Structural parity. TacoTipApplyLocale backfills a missing key from English,
 -- so the runtime probe above cannot see a translation that silently lost one.
 -- Compare the keyed sets and the format placeholders of every table against
@@ -96,7 +130,7 @@ if (type(base) == "table") then
         if (t[k] == nil) then
           missing = missing + 1
         elseif (type(v) == "string" and type(t[k]) == "string"
-            and signature(v) ~= signature(t[k])) then
+              and signature(v) ~= signature(t[k])) then
           placeholder = placeholder + 1
         end
       end
@@ -106,7 +140,7 @@ if (type(base) == "table") then
     end
   end
 end
-results[#results+1] = string.format("%-34s missing=%d extra=%d placeholder=%d  %s",
+results[#results + 1] = string.format("%-34s missing=%d extra=%d placeholder=%d  %s",
   "structural parity", missing, extra, placeholder,
   (missing == 0 and extra == 0 and placeholder == 0) and "PASS" or "FAIL")
 if (missing + extra + placeholder) > 0 then allok = false end

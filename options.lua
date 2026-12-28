@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.3.8"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.3.9"
 local addOnTitle = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Title")) or
     (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Title")) or addOnName
 local LoadAddOn = _G.LoadAddOn
@@ -152,8 +152,8 @@ local DEFAULTS = {
     tooltip_delay = 0,
     tooltip_max_width = 0,
     custom_anchor = "TOPLEFT",
-    progression_chat = true,
-    progression_sound = true,
+    progression_chat = false,
+    progression_sound = false,
     show_minimap = true,
     show_whats_new = true,
 }
@@ -3987,8 +3987,8 @@ local function buildCharacterInspectPage()
         controls.gearScoreCharacter:SetChecked(TacoTipConfig.show_gs_character)
         controls.averageItemLevel:SetChecked(TacoTipConfig.show_avg_ilvl)
         controls.unlockInfoPosition:SetChecked(TacoTipConfig.unlock_info_position)
-        if (controls.progressionChat) then controls.progressionChat:SetChecked(TacoTipConfig.progression_chat ~= false) end
-        if (controls.progressionSound) then controls.progressionSound:SetChecked(TacoTipConfig.progression_sound ~= false) end
+        if (controls.progressionChat) then controls.progressionChat:SetChecked(TacoTipConfig.progression_chat == true) end
+        if (controls.progressionSound) then controls.progressionSound:SetChecked(TacoTipConfig.progression_sound == true) end
 
         setOffsetValue("character_gs_offset_x", TacoTipConfig.character_gs_offset_x or 0, true)
         setOffsetValue("character_gs_offset_y", TacoTipConfig.character_gs_offset_y or 0, true)

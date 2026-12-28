@@ -12,24 +12,24 @@ local projectId, iface, label = tonumber(arg[1]), tonumber(arg[2]), arg[3]
 -- (see the makeWidget note below), so the mock has to model the right one.
 local isModernClient = (projectId == 1)
 MOCKC.setFamily(MOCKC.normaliseFamily(label))
-local usePipeline  = (arg[4] == "pipeline")
+local usePipeline = (arg[4] == "pipeline")
 -- Flags are a SET scanned from arg[5..], not positions: a positional read
 -- silently misaligned once (the "no colour picker" matrix entry passed
 -- nocolor/nosharedmedia at arg[5]/arg[6] and tested neither).
-local flagSet = {}
+local flagSet     = {}
 for i = 5, 9 do
     if (arg[i]) then flagSet[arg[i]] = true end
 end
-local noSettings   = flagSet["nosettings"] == true
-local noColor      = flagSet["nocolor"] == true
+local noSettings    = flagSet["nosettings"] == true
+local noColor       = flagSet["nocolor"] == true
 local noSharedMedia = flagSet["nosharedmedia"] == true
 -- nofadeout: model a client with NO GameTooltip.FadeOut. GameTooltip.FadeOut
 -- is an engine method with no Lua definition on any branch, so a mock that
 -- gives every widget every method cannot model its absence -- and "this
 -- client cannot do an instant fade" is exactly the case the N2 pin needs.
-local noFadeOut    = (arg[8] == "nofadeout")
+local noFadeOut     = (arg[8] == "nofadeout")
 
-local REALG = _G
+local REALG         = _G
 -- `unpack` is a global in Lua 5.1 -- what WoW ships, and what this addon targets
 -- -- but 5.2 moved it to `table.unpack`, so the bare global is nil under lua5.4.
 -- Nothing in the addon calls it, so this file only needs it to keep the sandbox
@@ -37,12 +37,31 @@ local REALG = _G
 -- by unpacking the saved triple. Resolve it before the sandbox table is built so
 -- the entry is a real callable on both interpreters instead of a silently absent
 -- key, and so the getters work on either one.
-local unpack = unpack or table.unpack
+local unpack        = unpack or table.unpack
 
-local STD = { os=os, string=string, pairs=pairs, ipairs=ipairs, next=next, type=type, pcall=pcall,
-    tonumber=tonumber, tostring=tostring, select=select, rawget=rawget, rawset=rawset,
-    setmetatable=setmetatable, getmetatable=getmetatable, unpack=unpack, assert=assert,
-    error=error, math=math, table=table, loadfile=loadfile, print=print, io=io,
+local STD           = {
+    os = os,
+    string = string,
+    pairs = pairs,
+    ipairs = ipairs,
+    next = next,
+    type = type,
+    pcall = pcall,
+    tonumber = tonumber,
+    tostring = tostring,
+    select = select,
+    rawget = rawget,
+    rawset = rawset,
+    setmetatable = setmetatable,
+    getmetatable = getmetatable,
+    unpack = unpack,
+    assert = assert,
+    error = error,
+    math = math,
+    table = table,
+    loadfile = loadfile,
+    print = print,
+    io = io,
     xpcall = function(f, handler, ...)
         local args = { ... }
         local n = select("#", ...)
@@ -52,9 +71,10 @@ local STD = { os=os, string=string, pairs=pairs, ipairs=ipairs, next=next, type=
             pcall(handler, err)
         end
         return ok, err
-    end }
+    end
+}
 
-local errors = {}
+local errors        = {}
 local function recordErr(where, err)
     errors[#errors + 1] = where .. ": " .. tostring(err)
 end
@@ -68,47 +88,48 @@ end
 -- reading tooltip.TacoTipBackdropFrame before it exists, for example).
 local WIDGET_METHODS = {}
 for _, m in ipairs({
-    "AddLine","AddDoubleLine","ClearLines","ClearAllPoints","ClearPadding",
-    "CreateFontString","CreateTexture","CreateAnimation","Enable","Disable",
-    "EnableMouse","EnableMouseWheel","GetAlpha","GetBottom","GetCenter",
-    "GetChecked","GetClassAtlas","GetEffectiveScale","GetFrameLevel",
-    "GetFrameStrata","GetHeight","GetItem","GetLeft","GetLeftLine","GetMinimumWidth",
-    "GetName","GetNumLines","GetObjectType","GetParent","GetRight","GetRightLine",
-    "GetScrollChild","GetSize","GetStringHeight","GetText","GetUnit","GetVerticalScroll",
-    "GetVerticalScrollRange","GetWidth","Hide","HookScript","IsEnabled","IsObjectType",
-    "IsShown","IsUnit","NumLines","RegisterEvent","RegisterForClicks","RegisterForDrag",
-    "SetAlpha","SetAutoFocus","SetBackdrop","SetBackdropBorderColor","SetBackdropColor",
-    "SetChecked","SetClampedToScreen","SetClampRectInsets","SetColor","SetColorRGB",
-    "SetColorTexture","SetDesaturated","SetDisabled","SetDrawLayer","SetEnabled",
-    "SetFocus","SetFont","SetFontObject","SetFrameLevel","SetFrameStrata","SetHeight",
-    "SetHitRectInsets","SetJustifyH","SetJustifyV","SetMaxLetters","SetMinMaxValues",
-    "SetMinimumWidth","SetMovable","SetNonSpaceWrap","SetNormalTexture","SetObeyStepOnDrag",
-    "SetOwner","SetPadding","SetParent","SetPoint","SetPortraitTexture","SetPortraitZoom",
-    "SetScrollChild","SetScript","SetShadowColor","SetShadowOffset","SetShown","SetSize",
-    "SetTextColor","GetTextColor","SetFormattedText","SetTextHeight","GetStringWidth",
-    "SetMaxLetters","SetNonSpaceWrap","SetWordWrap","SetJustifyH","SetJustifyV",
-    "SetStatusBarColor","SetStatusBarTexture","SetTexCoord","SetText","SetTexture",
-    "SetUnit","SetUserPlaced","SetValue","SetValueStep","SetVerticalScroll","SetWidth",
-    "SetWordWrap","Show","StartMoving","StopMovingOrSizing","UnregisterEvent",
-    "UpdateScrollChildRect","UpdateTooltip","FadeOut","GetAnchorType","IsEquippedItem",
-    "IsOwned","GetOwner","GetSpell","SetItem","SetPlayer","ClearLines","SetModelScale",
-    "SetCamera","SetPosition","SetFacing","ClearModel","Refresh","GetDefaultAnchor",
-    "SetClampRectInsets","GetMinMaxValues","GetValue","GetValueStep","GetScale",
-    "SetChecked","RegisterUnitEvent","GetNumPoints","GetNumChildren","GetChildren",
-    "SetClampedToScreen","SetToplevel","SetID","GetID","IsForbidden","SetPassThroughButtons",
-    "SetMultiLine","HighlightText","ClearFocus","SetCursorPosition",
+    "AddLine", "AddDoubleLine", "ClearLines", "ClearAllPoints", "ClearPadding",
+    "CreateFontString", "CreateTexture", "CreateAnimation", "Enable", "Disable",
+    "EnableMouse", "EnableMouseWheel", "GetAlpha", "GetBottom", "GetCenter",
+    "GetChecked", "GetClassAtlas", "GetEffectiveScale", "GetFrameLevel",
+    "GetFrameStrata", "GetHeight", "GetItem", "GetLeft", "GetLeftLine", "GetMinimumWidth",
+    "GetName", "GetNumLines", "GetObjectType", "GetParent", "GetRight", "GetRightLine",
+    "GetScrollChild", "GetSize", "GetStringHeight", "GetText", "GetUnit", "GetVerticalScroll",
+    "GetVerticalScrollRange", "GetWidth", "Hide", "HookScript", "IsEnabled", "IsObjectType",
+    "IsShown", "IsUnit", "NumLines", "RegisterEvent", "RegisterForClicks", "RegisterForDrag",
+    "SetAlpha", "SetAutoFocus", "SetBackdrop", "SetBackdropBorderColor", "SetBackdropColor",
+    "SetChecked", "SetClampedToScreen", "SetClampRectInsets", "SetColor", "SetColorRGB",
+    "SetColorTexture", "SetDesaturated", "SetDisabled", "SetDrawLayer", "SetEnabled",
+    "SetFocus", "SetFont", "SetFontObject", "SetFrameLevel", "SetFrameStrata", "SetHeight",
+    "SetHitRectInsets", "SetJustifyH", "SetJustifyV", "SetMaxLetters", "SetMinMaxValues",
+    "SetMinimumWidth", "SetMovable", "SetNonSpaceWrap", "SetNormalTexture", "SetObeyStepOnDrag",
+    "SetOwner", "SetPadding", "SetParent", "SetPoint", "SetPortraitTexture", "SetPortraitZoom",
+    "SetScrollChild", "SetScript", "SetShadowColor", "SetShadowOffset", "SetShown", "SetSize",
+    "SetTextColor", "GetTextColor", "SetFormattedText", "SetTextHeight", "GetStringWidth",
+    "SetMaxLetters", "SetNonSpaceWrap", "SetWordWrap", "SetJustifyH", "SetJustifyV",
+    "SetStatusBarColor", "SetStatusBarTexture", "SetTexCoord", "SetText", "SetTexture",
+    "SetUnit", "SetUserPlaced", "SetValue", "SetValueStep", "SetVerticalScroll", "SetWidth",
+    "SetWordWrap", "Show", "StartMoving", "StopMovingOrSizing", "UnregisterEvent",
+    "UpdateScrollChildRect", "UpdateTooltip", "FadeOut", "GetAnchorType", "IsEquippedItem",
+    "IsOwned", "GetOwner", "GetSpell", "SetItem", "SetPlayer", "ClearLines", "SetModelScale",
+    "SetCamera", "SetPosition", "SetFacing", "ClearModel", "Refresh", "GetDefaultAnchor",
+    "SetClampRectInsets", "GetMinMaxValues", "GetValue", "GetValueStep", "GetScale",
+    "SetChecked", "RegisterUnitEvent", "GetNumPoints", "GetNumChildren", "GetChildren",
+    "SetClampedToScreen", "SetToplevel", "SetID", "GetID", "IsForbidden", "SetPassThroughButtons",
+    "SetMultiLine", "HighlightText", "ClearFocus", "SetCursorPosition",
 }) do WIDGET_METHODS[m] = true end
 
 local created = {}
 local function makeWidget(kind, name, parent, template, depth)
-    depth = depth or 0
-    local w = { __kind = kind, __name = name, __parent = parent, __template = template }
+    depth                                          = depth or 0
+    local w                                        = { __kind = kind, __name = name, __parent = parent, __template =
+    template }
     w.__scripts, w.__hooks, w.__events, w.__points = {}, {}, {}, {}
-    w.__text, w.__fontObject, w.__shown = nil, nil, true
-    created[#created + 1] = w
+    w.__text, w.__fontObject, w.__shown            = nil, nil, true
+    created[#created + 1]                          = w
 
-    local MT = {}
-    MT.__index = function(t, k)
+    local MT                                       = {}
+    MT.__index                                     = function(t, k)
         -- __absent is consulted FIRST, and via rawget: reading w.__absent
         -- through this same __index would recurse. A mock that gives every
         -- widget every method cannot model a client that does NOT have a
@@ -126,166 +147,166 @@ local function makeWidget(kind, name, parent, template, depth)
         return nil
     end
 
-    w.GetName        = function() return name end
-    w.GetParent      = function() return parent end
-    w.GetObjectType  = function() return kind end
-    w.IsObjectType   = function(_, t) return kind == t end
-    w.SetScript      = function(_, s, fn) w.__scripts[s] = fn end
-    w.GetScript      = function(_, s) return w.__scripts[s] end
-    w.HookScript     = function(_, s, fn) w.__hooks[s] = fn end
-    w.RegisterEvent  = function(_, e) w.__events[#w.__events + 1] = e end
-    w.UnregisterEvent = function() end
-    w.IsShown        = function() return w.__shown end
-    w.SetShown       = function(_, v) w.__shown = v and true or false end
-    w.Show           = function() w.__shown = true end
-    w.Hide           = function() w.__shown = false end
-    w.SetPoint       = function() end
-    w.ClearAllPoints = function() end
-    w.SetAllPoints   = function() end
-    w.SetSize        = function(_, ww, hh) w.__w, w.__h = ww, hh end
-    w.SetWidth       = function(_, ww) w.__w = ww end
-    w.SetHeight      = function(_, hh) w.__h = hh end
-    w.GetWidth       = function() return w.__w or 0 end
-    w.GetHeight      = function() return w.__h or 0 end
-    w.GetSize        = function() return w.__w or 0, w.__h or 0 end
-    w.GetCenter      = function() return 0, 0 end
-    w.GetLeft        = function() return 0 end
-    w.GetRight       = function() return 0 end
-    w.GetTop         = function() return 0 end
-    w.GetBottom      = function() return 0 end
-    w.GetFrameLevel  = function() return 1 end
-    w.GetFrameStrata = function() return "MEDIUM" end
-    w.SetFrameLevel  = function() end
-    w.SetFrameStrata = function() end
-    w.SetAlpha       = function() end
-    w.GetAlpha       = function() return 1 end
-    w.SetBackdrop    = function() end
-    w.SetBackdropColor = function() end
-    w.SetBackdropBorderColor = function() end
-    w.GetBackdropBorderColor = function() return 1, 1, 1, 1 end
-    w.SetClampedToScreen = function() end
-    w.SetClampRectInsets = function() end
-    w.SetHitRectInsets = function() end
-    w.SetClampRectInsets = function() end
-    w.EnableMouse    = function() end
-    w.EnableMouseWheel = function() end
-    w.SetMovable     = function() end
-    w.SetUserPlaced  = function() end
-    w.RegisterForClicks = function() end
-    w.RegisterForDrag = function() end
-    w.SetResizable   = function() end
-    w.SetMinMaxResize = function() end
-    w.StartMoving    = function() end
-    w.StopMovingOrSizing = function() end
-    w.SetNormalTexture = function() end
-    w.SetHighlightTexture = function() end
-    w.SetPushedTexture = function() end
-    w.SetText        = function(_, t) w.__text = t end
-    w.GetText        = function() return w.__text end
-    w.SetFontObject  = function(_, f) w.__fontObject = f end
-    w.GetFontObject  = function() return w.__fontObject end
+    w.GetName                                      = function() return name end
+    w.GetParent                                    = function() return parent end
+    w.GetObjectType                                = function() return kind end
+    w.IsObjectType                                 = function(_, t) return kind == t end
+    w.SetScript                                    = function(_, s, fn) w.__scripts[s] = fn end
+    w.GetScript                                    = function(_, s) return w.__scripts[s] end
+    w.HookScript                                   = function(_, s, fn) w.__hooks[s] = fn end
+    w.RegisterEvent                                = function(_, e) w.__events[#w.__events + 1] = e end
+    w.UnregisterEvent                              = function() end
+    w.IsShown                                      = function() return w.__shown end
+    w.SetShown                                     = function(_, v) w.__shown = v and true or false end
+    w.Show                                         = function() w.__shown = true end
+    w.Hide                                         = function() w.__shown = false end
+    w.SetPoint                                     = function() end
+    w.ClearAllPoints                               = function() end
+    w.SetAllPoints                                 = function() end
+    w.SetSize                                      = function(_, ww, hh) w.__w, w.__h = ww, hh end
+    w.SetWidth                                     = function(_, ww) w.__w = ww end
+    w.SetHeight                                    = function(_, hh) w.__h = hh end
+    w.GetWidth                                     = function() return w.__w or 0 end
+    w.GetHeight                                    = function() return w.__h or 0 end
+    w.GetSize                                      = function() return w.__w or 0, w.__h or 0 end
+    w.GetCenter                                    = function() return 0, 0 end
+    w.GetLeft                                      = function() return 0 end
+    w.GetRight                                     = function() return 0 end
+    w.GetTop                                       = function() return 0 end
+    w.GetBottom                                    = function() return 0 end
+    w.GetFrameLevel                                = function() return 1 end
+    w.GetFrameStrata                               = function() return "MEDIUM" end
+    w.SetFrameLevel                                = function() end
+    w.SetFrameStrata                               = function() end
+    w.SetAlpha                                     = function() end
+    w.GetAlpha                                     = function() return 1 end
+    w.SetBackdrop                                  = function() end
+    w.SetBackdropColor                             = function() end
+    w.SetBackdropBorderColor                       = function() end
+    w.GetBackdropBorderColor                       = function() return 1, 1, 1, 1 end
+    w.SetClampedToScreen                           = function() end
+    w.SetClampRectInsets                           = function() end
+    w.SetHitRectInsets                             = function() end
+    w.SetClampRectInsets                           = function() end
+    w.EnableMouse                                  = function() end
+    w.EnableMouseWheel                             = function() end
+    w.SetMovable                                   = function() end
+    w.SetUserPlaced                                = function() end
+    w.RegisterForClicks                            = function() end
+    w.RegisterForDrag                              = function() end
+    w.SetResizable                                 = function() end
+    w.SetMinMaxResize                              = function() end
+    w.StartMoving                                  = function() end
+    w.StopMovingOrSizing                           = function() end
+    w.SetNormalTexture                             = function() end
+    w.SetHighlightTexture                          = function() end
+    w.SetPushedTexture                             = function() end
+    w.SetText                                      = function(_, t) w.__text = t end
+    w.GetText                                      = function() return w.__text end
+    w.SetFontObject                                = function(_, f) w.__fontObject = f end
+    w.GetFontObject                                = function() return w.__fontObject end
     -- Record the actual font/texture, not just that the call happened: the
     -- 0.9.6 pins must tell a font preview from a texture painted with the
     -- font path (the client draws the latter as a solid green block).
-    w.SetFont        = function(_, font, size, flags)
+    w.SetFont                                      = function(_, font, size, flags)
         w.__font, w.__fontSize, w.__fontFlags = font, size, flags
     end
-    w.GetFont        = function() return w.__font, w.__fontSize, w.__fontFlags end
-    w.SetJustifyH    = function() end
-    w.SetJustifyV    = function() end
-    w.SetWordWrap    = function() end
-    w.SetNonSpaceWrap = function() end
-    w.SetMaxLetters  = function() end
-    w.SetShadowOffset = function() end
-    w.SetShadowColor = function() end
-    w.GetStringHeight = function() return 12 end
-    w.SetVertexColor = function() end
-    w.SetTexture     = function(_, texture) w.__texture = texture end
-    w.GetTexture     = function() return w.__texture end
-    w.SetColorTexture = function() end
-    w.SetTexCoord    = function() end
-    w.SetDesaturated = function() end
-    w.SetDrawLayer   = function() end
-    w.SetBlendMode   = function() end
-    w.SetStatusBarTexture = function() end
-    w.SetStatusBarColor   = function() end
-    w.SetMinMaxValues = function(_, mn, mx) w.__min, w.__max = mn, mx end
-    w.GetMinMaxValues = function() return w.__min or 0, w.__max or 0 end
-    w.SetValue       = function(_, v) w.__value = v end
-    w.GetValue       = function() return w.__value or 0 end
-    w.SetValueStep   = function() end
-    w.GetValueStep   = function() return 1 end
-    w.SetValueSilently = function() end
-    w.SetObeyStepOnDrag = function() end
-    w.SetOrientation = function() end
-    w.SetThumbTexture = function() end
-    w.SetStatusTexture = function() end
-    w.SetChecked     = function(_, v) w.__checked = v and true or false end
-    w.GetChecked     = function() return w.__checked end
-    w.SetEnabled     = function(_, v) w.__enabled = v ~= false end
-    w.IsEnabled      = function() return w.__enabled ~= false end
-    w.SetDisabled    = function(_, v) w.__enabled = not v end
-    w.Enable         = function() w.__enabled = true end
-    w.Disable        = function() w.__enabled = false end
-    w.SetAutoFocus   = function() end
-    w.ClearFocus     = function() end
-    w.SetFocus       = function() end
-    w.SetScrollChild = function(_, c) w.__scrollChild = c end
-    w.GetScrollChild = function() return w.__scrollChild end
-    w.SetVerticalScroll = function() end
-    w.GetVerticalScroll = function() return 0 end
-    w.GetVerticalScrollRange = function() return 100 end
-    w.UpdateScrollChildRect = function() end
-    w.SetColor       = function(_, r, g, b) w.__color = { r, g, b } end
-    w.GetColor       = function() return unpack(w.__color or { 1, 1, 1 }) end
-    w.SetColorRGB    = function(_, r, g, b) w.__color = { r, g, b } end
-    w.GetColorRGB    = function() return unpack(w.__color or { 1, 1, 1 }) end
-    w.SetAlphaChannel = function() end
-    w.SetMinMaxValues  = function(_, mn, mx) w.__min, w.__max = mn, mx end
-    w.SetPortraitTexture = function() end
-    w.SetPortraitZoom = function() end
-    w.SetModelScale = function() end
-    w.SetCamera     = function() end
-    w.SetPosition   = function() end
-    w.SetFacing     = function() end
-    w.SetUnit       = function() end
-    w.ClearModel    = function() end
+    w.GetFont                                      = function() return w.__font, w.__fontSize, w.__fontFlags end
+    w.SetJustifyH                                  = function() end
+    w.SetJustifyV                                  = function() end
+    w.SetWordWrap                                  = function() end
+    w.SetNonSpaceWrap                              = function() end
+    w.SetMaxLetters                                = function() end
+    w.SetShadowOffset                              = function() end
+    w.SetShadowColor                               = function() end
+    w.GetStringHeight                              = function() return 12 end
+    w.SetVertexColor                               = function() end
+    w.SetTexture                                   = function(_, texture) w.__texture = texture end
+    w.GetTexture                                   = function() return w.__texture end
+    w.SetColorTexture                              = function() end
+    w.SetTexCoord                                  = function() end
+    w.SetDesaturated                               = function() end
+    w.SetDrawLayer                                 = function() end
+    w.SetBlendMode                                 = function() end
+    w.SetStatusBarTexture                          = function() end
+    w.SetStatusBarColor                            = function() end
+    w.SetMinMaxValues                              = function(_, mn, mx) w.__min, w.__max = mn, mx end
+    w.GetMinMaxValues                              = function() return w.__min or 0, w.__max or 0 end
+    w.SetValue                                     = function(_, v) w.__value = v end
+    w.GetValue                                     = function() return w.__value or 0 end
+    w.SetValueStep                                 = function() end
+    w.GetValueStep                                 = function() return 1 end
+    w.SetValueSilently                             = function() end
+    w.SetObeyStepOnDrag                            = function() end
+    w.SetOrientation                               = function() end
+    w.SetThumbTexture                              = function() end
+    w.SetStatusTexture                             = function() end
+    w.SetChecked                                   = function(_, v) w.__checked = v and true or false end
+    w.GetChecked                                   = function() return w.__checked end
+    w.SetEnabled                                   = function(_, v) w.__enabled = v ~= false end
+    w.IsEnabled                                    = function() return w.__enabled ~= false end
+    w.SetDisabled                                  = function(_, v) w.__enabled = not v end
+    w.Enable                                       = function() w.__enabled = true end
+    w.Disable                                      = function() w.__enabled = false end
+    w.SetAutoFocus                                 = function() end
+    w.ClearFocus                                   = function() end
+    w.SetFocus                                     = function() end
+    w.SetScrollChild                               = function(_, c) w.__scrollChild = c end
+    w.GetScrollChild                               = function() return w.__scrollChild end
+    w.SetVerticalScroll                            = function() end
+    w.GetVerticalScroll                            = function() return 0 end
+    w.GetVerticalScrollRange                       = function() return 100 end
+    w.UpdateScrollChildRect                        = function() end
+    w.SetColor                                     = function(_, r, g, b) w.__color = { r, g, b } end
+    w.GetColor                                     = function() return unpack(w.__color or { 1, 1, 1 }) end
+    w.SetColorRGB                                  = function(_, r, g, b) w.__color = { r, g, b } end
+    w.GetColorRGB                                  = function() return unpack(w.__color or { 1, 1, 1 }) end
+    w.SetAlphaChannel                              = function() end
+    w.SetMinMaxValues                              = function(_, mn, mx) w.__min, w.__max = mn, mx end
+    w.SetPortraitTexture                           = function() end
+    w.SetPortraitZoom                              = function() end
+    w.SetModelScale                                = function() end
+    w.SetCamera                                    = function() end
+    w.SetPosition                                  = function() end
+    w.SetFacing                                    = function() end
+    w.SetUnit                                      = function() end
+    w.ClearModel                                   = function() end
     -- CreateFontString/CreateTexture register a GLOBAL of that name, exactly as
     -- the real API does. The addon relies on it: main.lua does
     -- CharacterModelFrame:CreateFontString("PersonalGearScore") and then reads
     -- the bare global PersonalGearScore.
-    w.CreateFontString = function(_, n, sub, tmpl)
+    w.CreateFontString                             = function(_, n, sub, tmpl)
         local c = makeWidget("FontString", n or (name and name .. "FS"), w, tmpl, (depth or 0) + 1)
         if (n) then rawset(REALG, n, c) end
         return c
     end
-    w.CreateTexture = function(_, n, sub, tmpl)
+    w.CreateTexture                                = function(_, n, sub, tmpl)
         local c = makeWidget("Texture", n or (name and name .. "T"), w, tmpl, (depth or 0) + 1)
         if (n) then rawset(REALG, n, c) end
         return c
     end
-    w.GetVertexColor = function() return 1, 1, 1, 1 end
-    w.SetFixedFrameStrata = function() end
-    w.SetFixedFrameLevel = function() end
-    w.LockHighlight = function() end
-    w.UnlockHighlight = function() end
-    w.CreateAnimationGroup = function()
+    w.GetVertexColor                               = function() return 1, 1, 1, 1 end
+    w.SetFixedFrameStrata                          = function() end
+    w.SetFixedFrameLevel                           = function() end
+    w.LockHighlight                                = function() end
+    w.UnlockHighlight                              = function() end
+    w.CreateAnimationGroup                         = function()
         local g = makeWidget("AnimationGroup", nil, w, nil, (depth or 0) + 1)
         g.SetToFinalAlpha = function() end
         g.Stop = function() end
         g.Play = function() end
         return g
     end
-    w.CreateAnimation = function() return { SetOrder = function() end, SetDuration = function() end, SetFromAlpha = function() end, SetToAlpha = function() end, SetStartDelay = function() end } end
-    w.Refresh        = function() end
-    w.SetBackdropBorderSize = function() end
-    w.GetObjectType_ = nil
+    w.CreateAnimation                              = function() return { SetOrder = function() end, SetDuration = function() end, SetFromAlpha = function() end, SetToAlpha = function() end, SetStartDelay = function() end } end
+    w.Refresh                                      = function() end
+    w.SetBackdropBorderSize                        = function() end
+    w.GetObjectType_                               = nil
     -- Simulate a widget whose named children exist (templates provide these).
     -- Depth-limited: a child must not itself spawn named children, or this
     -- recurses forever.
     if (name and depth < 1) then
         for _, suffix in ipairs({ "Text", "Low", "High", "TextLeft1", "TextRight1",
-                                  "Middle", "Left", "Right", "Background" }) do
+            "Middle", "Left", "Right", "Background" }) do
             if (not rawget(REALG, name .. suffix)) then
                 rawset(REALG, name .. suffix, makeWidget("FontString", name .. suffix, w, nil, depth + 1))
             end
@@ -370,10 +391,14 @@ REALG.WOW_PROJECT_CATACLYSM_CLASSIC = 14
 REALG.WOW_PROJECT_MISTS_CLASSIC = 19
 REALG.WOW_PROJECT_ID = projectId
 
-REALG.C_AddOns = { GetAddOnMetadata = function(_, k)
-    if k == "Version" then return "0.7.8" end
-    if k == "Title" then return "TacoTip Forever" end
-    return nil end, IsAddOnLoaded = function() return false end }
+REALG.C_AddOns = {
+    GetAddOnMetadata = function(_, k)
+        if k == "Version" then return "0.7.8" end
+        if k == "Title" then return "TacoTip Forever" end
+        return nil
+    end,
+    IsAddOnLoaded = function() return false end
+}
 
 for _, f in ipairs({ "GameFontNormal", "GameFontHighlight", "GameFontNormalSmall",
     "GameFontHighlightSmall", "GameFontDisable", "GameFontDisableSmall",
@@ -460,23 +485,35 @@ REALG.GetComparisonAchievementPoints = function() return 0 end
 REALG.GetTotalAchievementPoints = function() return 0 end
 REALG.GetQuestDifficultyColor = function() return { r = 1, g = 1, b = 1 } end
 
-REALG.C_Timer = { After = function() end,
+REALG.C_Timer = {
+    After = function() end,
     NewTimer = function(_, _, fn) return { Cancel = function() end, func = fn } end,
-    NewTicker = function() return { Cancel = function() end } end }
-REALG.C_Item = { GetItemInfo = function() return nil end, IsEquippableItem = function() return true end,
-    RequestLoadItemDataByID = function() end, ContinueWithCancelOnItemLoad = function() end,
-    GetInventoryItemLink = function() return nil end, GetItemLinkByID = function() return nil end }
+    NewTicker = function() return { Cancel = function() end } end
+}
+REALG.C_Item = {
+    GetItemInfo = function() return nil end,
+    IsEquippableItem = function() return true end,
+    RequestLoadItemDataByID = function() end,
+    ContinueWithCancelOnItemLoad = function() end,
+    GetInventoryItemLink = function() return nil end,
+    GetItemLinkByID = function() return nil end
+}
 REALG.C_PlayerInfo = { GUIDIsPlayer = function() return false end }
 REALG.C_Map = { GetBestMapForUnit = function() return nil end }
-REALG.C_SpecializationInfo = { GetSpecializationInfo = function() return nil end,
-    GetInspectSpecialization = function() return nil end, GetActiveSpecGroup = function() return 1 end }
+REALG.C_SpecializationInfo = {
+    GetSpecializationInfo = function() return nil end,
+    GetInspectSpecialization = function() return nil end,
+    GetActiveSpecGroup = function() return 1 end
+}
 REALG.Enum = { TooltipDataType = { Item = 0, Unit = 2 } }
 
 -- Client capability switches
 if (usePipeline) then
     REALG.TooltipDataProcessor = { AddTooltipPostCall = function() end }
-    REALG.TooltipUtil = { GetDisplayedUnit = function() return "n", nil, nil end,
-                         GetDisplayedItem = function() return "n", nil end }
+    REALG.TooltipUtil = {
+        GetDisplayedUnit = function() return "n", nil, nil end,
+        GetDisplayedItem = function() return "n", nil end
+    }
     local gt = REALG.GameTooltip
     gt.IsTooltipType = function() return true end
     gt.GetPrimaryTooltipData = function() return nil end
@@ -526,7 +563,7 @@ else
         end,
         RegisterCanvasLayoutSubcategory = function(parentCategory, frame, name)
             settingsLog.subcategories[#settingsLog.subcategories + 1] =
-                { parent = parentCategory, frame = frame, name = name }
+            { parent = parentCategory, frame = frame, name = name }
             return { ID = name, name = name, parent = parentCategory, frame = frame }
         end,
         RegisterAddOnCategory = function(category)
@@ -534,7 +571,7 @@ else
         end,
         OpenToCategory = function(categoryID, scrollToElementName)
             settingsLog.opened[#settingsLog.opened + 1] =
-                { id = categoryID, scrollTo = scrollToElementName }
+            { id = categoryID, scrollTo = scrollToElementName }
         end,
     }
 end
@@ -556,11 +593,13 @@ local function installSharedMedia()
     local stub = REALG.LibStub
     if (not stub) then return end
     local registry = { ["Blizzard - Friz Quadrata TT"] = "Fonts\\FRIZQT__.TTF", none = "Interface\\None" }
-    local lsm = { MediaType = { FONT = "font", STATUSBAR = "statusbar", BACKGROUND = "background", BORDER = "border" },
+    local lsm = {
+        MediaType = { FONT = "font", STATUSBAR = "statusbar", BACKGROUND = "background", BORDER = "border" },
         HashTable = function() return registry end,
         List = function() return { "Blizzard - Friz Quadrata TT", "none" } end,
         Fetch = function(_, key) return registry[key] or "Interface\\None" end,
-        Register = function() end }
+        Register = function() end
+    }
     stub.libs["LibSharedMedia-3.0"] = lsm
     stub.minors["LibSharedMedia-3.0"] = 3
     REALG.LibSharedMedia = lsm
@@ -599,7 +638,8 @@ local orderPost = {
     "Locale/deDE.lua", "Locale/esES.lua", "Locale/esMX.lua", "Locale/frFR.lua",
     "Locale/itIT.lua", "Locale/koKR.lua", "Locale/ptBR.lua", "Locale/ruRU.lua",
     "Locale/zhCN.lua", "Locale/zhTW.lua", "Locale/enUS.lua",
-    "gearscore.lua", "pawn.lua", "textures.lua", "options.lua", "main.lua", "diagnostics.lua", "progression.lua", "profiles.lua", "dashboard.lua",
+    "gearscore.lua", "pawn.lua", "textures.lua", "options.lua", "main.lua", "diagnostics.lua", "progression.lua",
+    "profiles.lua", "dashboard.lua",
 }
 
 local loadFail
@@ -679,7 +719,8 @@ step("ApplyTooltipAppearance(GameTooltip)", function() TT:ApplyTooltipAppearance
 step("RefreshCharacterFrame", function() TT:RefreshCharacterFrame() end)
 step("SyncTooltipMover", function() TT:SyncTooltipMover() end)
 step("GetFormattedSpecializationText", function()
-    TT:GetFormattedSpecializationText("WARRIOR", 1, 31, 0, 0, false) end)
+    TT:GetFormattedSpecializationText("WARRIOR", 1, 31, 0, 0, false)
+end)
 step("GetClassIconMarkup", function() TT:GetClassIconMarkup("WARRIOR") end)
 step("GetClassColor", function() return TT.GetClassColor("WARRIOR") end)
 
@@ -705,7 +746,7 @@ if (not noSettings) then
         cat and ("frame=" .. type(cat.frame) .. " name=" .. tostring(cat.name)) or "none")
     check("...and the frame is the add-on's own options frame",
         cat ~= nil and type(cat.frame) == "table"
-            and cat.frame.GetName ~= nil and cat.frame:GetName() == "TacoTipOptions",
+        and cat.frame.GetName ~= nil and cat.frame:GetName() == "TacoTipOptions",
         cat and type(cat.frame) == "table" and tostring(cat.frame.GetName and cat.frame:GetName()) or "none")
     check("...and the name is the options frame's own name",
         cat ~= nil and cat.name == cat.frame.name,
@@ -767,7 +808,9 @@ do
     local realChoices = TT.GetTooltipBorderChoices
     TT.GetTooltipBorderChoices = function(...)
         local r = realChoices(...)
-        if (not seen[r]) then seen[r] = true; built = built + 1 end
+        if (not seen[r]) then
+            seen[r] = true; built = built + 1
+        end
         return r
     end
 
@@ -903,7 +946,9 @@ do
     local target = rawget(REALG, "PersonalGearScoreText")
     local calls = 0
     local realRefresh = target.RefreshPosition
-    target.RefreshPosition = function(self, ...) calls = calls + 1; return realRefresh(self, ...) end
+    target.RefreshPosition = function(self, ...)
+        calls = calls + 1; return realRefresh(self, ...)
+    end
     TT:RefreshOptionsUI()
     target.RefreshPosition = realRefresh
     check("one options refresh repositions the overlays once, not once per offset",
@@ -917,10 +962,10 @@ end
 --------------------------------------------------------------------------
 do
     local KINDS = {
-        { key = "font", fn = "GetTooltipFontChoices" },
-        { key = "bar", fn = "GetTooltipStatusBarTextureChoices" },
+        { key = "font",       fn = "GetTooltipFontChoices" },
+        { key = "bar",        fn = "GetTooltipStatusBarTextureChoices" },
         { key = "background", fn = "GetTooltipBackgroundChoices" },
-        { key = "border", fn = "GetTooltipBorderChoices" },
+        { key = "border",     fn = "GetTooltipBorderChoices" },
     }
     -- Distinct tables produced == builds. A memo hands back the same instance, so
     -- a call counter would report 200 either way and could not fail.
@@ -933,7 +978,9 @@ do
         TT[spec.fn] = function(...)
             local r = reals[k](...)
             local b = builds[k]
-            if (not b.seen[r]) then b.seen[r] = true; b.n = b.n + 1 end
+            if (not b.seen[r]) then
+                b.seen[r] = true; b.n = b.n + 1
+            end
             return r
         end
     end
@@ -1064,7 +1111,10 @@ do
         if (targetValue) then
             local targetIndex
             for i, opt in ipairs(barDrop.values) do
-                if (opt == targetValue) then targetIndex = i break end
+                if (opt == targetValue) then
+                    targetIndex = i
+                    break
+                end
             end
             picker:Hide()
             local open = barDrop:GetScript("OnMouseDown")
@@ -1109,7 +1159,10 @@ do
     for _, w in ipairs(created) do
         if (w.__kind == "Slider") then
             local lo, hi = w:GetMinMaxValues()
-            if (lo == 4 and hi == 48) then slider = w break end
+            if (lo == 4 and hi == 48) then
+                slider = w
+                break
+            end
         end
     end
     check("the thickness slider is reachable for inspection", slider ~= nil)
@@ -1193,7 +1246,10 @@ do
     for _, w in ipairs(created) do
         if (w.__kind == "Slider") then
             local lo, hi = w:GetMinMaxValues()
-            if (lo == 30 and hi == 100) then zoomSlider = w break end
+            if (lo == 30 and hi == 100) then
+                zoomSlider = w
+                break
+            end
         end
     end
     check("the zoom slider is reachable for inspection", zoomSlider ~= nil)
@@ -1223,9 +1279,9 @@ do
     -- unit), so the portrait half of the pair lives in tooltip_test.lua, where
     -- the real pipeline drives it.
     local cases = {
-        { name = "no saved zoom", saved = nil, sanitise = false, expected = 70 },
-        { name = "a saved zoom", saved = 0.5, sanitise = false, expected = 50 },
-        { name = "an out-of-range saved zoom", saved = 1.5, sanitise = true, expected = 75 },
+        { name = "no saved zoom",              saved = nil, sanitise = false, expected = 70 },
+        { name = "a saved zoom",               saved = 0.5, sanitise = false, expected = 50 },
+        { name = "an out-of-range saved zoom", saved = 1.5, sanitise = true,  expected = 75 },
     }
     for _, case in ipairs(cases) do
         REALG.TacoTipConfig.tooltip_portrait_zoom = case.saved
@@ -1238,7 +1294,7 @@ do
         end
         TT:RefreshOptionsUI()
         check("the zoom slider shows the zoom the portrait is rendered with ("
-                .. case.name .. ")",
+            .. case.name .. ")",
             displayed() == case.expected,
             "slider=" .. tostring(displayed()) .. " expected=" .. tostring(case.expected))
     end
@@ -1362,7 +1418,7 @@ do
     check("...and the corrupt settings really were reset to the defaults",
         cfg.class_icon_size == 20 and cfg.show_titles == true,
         "class_icon_size=" .. tostring(cfg.class_icon_size)
-            .. " show_titles=" .. tostring(cfg.show_titles))
+        .. " show_titles=" .. tostring(cfg.show_titles))
 
     -- Restore, so the rest of the suite sees the same profile it started with.
     cfg.class_icon_size = 20
@@ -1397,8 +1453,17 @@ do
     rec.peakScore = 510
     rec.timeline = {
         { time = 1000, totalGS = 120, level = 2, title = "Initiate", tierColorHex = "FF1EFF00", avgILvl = 12 },
-        { time = 2000, totalGS = 420, level = 4, title = "Defender", tierColorHex = "FF0070DD", avgILvl = 24,
-          slotName = "Main Hand", newLink = "[Staff]", deltaGS = 45 },
+        {
+            time = 2000,
+            totalGS = 420,
+            level = 4,
+            title = "Defender",
+            tierColorHex = "FF0070DD",
+            avgILvl = 24,
+            slotName = "Main Hand",
+            newLink = "[Staff]",
+            deltaGS = 45
+        },
         { time = 2500, totalGS = 510, level = 5, title = "Vanguard", tierColorHex = "FFA335EE", avgILvl = 30 },
     }
     local snaps = TT:GetProgressionBarSnapshots(18)
@@ -1566,7 +1631,8 @@ do
             rawset(REALG, "issecretvalue", origIsSecret)
             check("embedded leaderboard My Rank survives secret UnitGUID('player')",
                 okMyRank and #errors == beforeErrs,
-                "ok=" .. tostring(okMyRank) .. " errs=" .. tostring(#errors - beforeErrs) .. " err=" .. tostring(errMyRank))
+                "ok=" ..
+                tostring(okMyRank) .. " errs=" .. tostring(#errors - beforeErrs) .. " err=" .. tostring(errMyRank))
 
             -- Verify upgraded v1.1.4/v1.3.8 leaderboard controls: class filter & column sorts
             local okSort, errSort = pcall(function()
@@ -1670,6 +1736,49 @@ do
             firstShow == true and wnFrame ~= nil and secondShow == false and forcedShow == true
             and REALG.TacoTipConfig.last_seen_changelog ~= nil,
             "first=" .. tostring(firstShow) .. " second=" .. tostring(secondShow) .. " forced=" .. tostring(forcedShow))
+
+        do
+            local disableBtn = wnFrame and wnFrame._disableWhatsNewBtn
+            local onDown = disableBtn and disableBtn.GetScript and disableBtn:GetScript("OnMouseDown")
+            local txtBefore = disableBtn and disableBtn.text and disableBtn.text:GetText()
+            if (onDown) then onDown(disableBtn) end
+            local afterDisable = REALG.TacoTipConfig.show_whats_new
+            local txtAfter = disableBtn and disableBtn.text and disableBtn.text:GetText()
+            REALG.TacoTipConfig.last_seen_changelog = nil
+            local skippedAuto = TT.ShowWhatsNewPopup and TT:ShowWhatsNewPopup(false)
+            if (onDown) then onDown(disableBtn) end
+            local afterReenable = REALG.TacoTipConfig.show_whats_new
+            check("v1.3.9 What's New popup Disable/Enable button toggles show_whats_new and blocks auto-show",
+                disableBtn ~= nil and txtBefore == "Disable What's New"
+                and afterDisable == false
+                and type(txtAfter) == "string" and txtAfter:find("Enable What's New", 1, true) ~= nil
+                and skippedAuto == false and afterReenable == true,
+                "afterDisable=" ..
+                tostring(afterDisable) ..
+                " skipped=" .. tostring(skippedAuto) .. " afterReenable=" .. tostring(afterReenable))
+        end
+
+        do
+            local soundRow
+            for _, w in ipairs(created) do
+                if (type(w.searchText) == "string" and w.searchText:find("addon sound effects", 1, true) ~= nil) then
+                    soundRow = w
+                    break
+                end
+            end
+            REALG.TacoTipConfig.progression_sound = false
+            if (dash and dash.RefreshAll) then dash:RefreshAll() end
+            local checkedWhenOff = soundRow and soundRow.GetChecked and soundRow:GetChecked()
+            local onDown = soundRow and soundRow.GetScript and soundRow:GetScript("OnMouseDown")
+            local hasHandler = (type(onDown) == "function")
+            if (hasHandler) then
+                onDown(soundRow)
+            end
+            check("v1.3.9 Dashboard General tab Addon Sound Effects toggle syncs with progression_sound",
+                soundRow ~= nil and hasHandler and checkedWhenOff == false and REALG.TacoTipConfig.progression_sound == true,
+                "found=" .. tostring(soundRow ~= nil) .. " handler=" .. tostring(hasHandler)
+                .. " off=" .. tostring(checkedWhenOff) .. " cfg=" .. tostring(REALG.TacoTipConfig.progression_sound))
+        end
 
         -- v1.1.9 — two-column toggle grids + section headers on every scroll tab
         local okGrid, errGrid = pcall(function()
@@ -1812,9 +1921,11 @@ do
     rawset(_G, "GetNumGuildMembers", function() return 2, 1 end)
     rawset(_G, "GetGuildRosterInfo", function(idx)
         if (idx == 1) then
-            return "OnlineHero", "Officer", 1, 70, "Warrior", "Shattrath", "Main", "", true, 0, "WARRIOR", 0, 0, false, false, 0, "Player-1-ONL"
+            return "OnlineHero", "Officer", 1, 70, "Warrior", "Shattrath", "Main", "", true, 0, "WARRIOR", 0, 0, false,
+                false, 0, "Player-1-ONL"
         elseif (idx == 2) then
-            return "OfflineAlt", "Initiate", 4, 12, "Mage", "Stormwind", "", "", false, 0, "MAGE", 0, 0, false, false, 0, "Player-1-OFF"
+            return "OfflineAlt", "Initiate", 4, 12, "Mage", "Stormwind", "", "", false, 0, "MAGE", 0, 0, false, false, 0,
+                "Player-1-OFF"
         end
         return nil
     end)
@@ -1869,8 +1980,8 @@ check("pin-count floor", #results >= (noSettings and 94 or 109),
 -- The character/inspect overlays are created by the one-shot initialisers the
 -- refresh path triggers. Assert their effect rather than calling them directly.
 for _, g in ipairs({ "PersonalGearScore", "PersonalGearScoreText", "PersonalAvgItemLvl",
-                     "PersonalAvgItemLvlText", "InspectGearScore", "InspectGearScoreText",
-                     "InspectAvgItemLvl", "InspectAvgItemLvlText" }) do
+    "PersonalAvgItemLvlText", "InspectGearScore", "InspectGearScoreText",
+    "InspectAvgItemLvl", "InspectAvgItemLvlText" }) do
     if (not rawget(REALG, g)) then
         fails = fails + 1
         STD.io.write(string.format("    FAIL character/inspect overlay global missing: %s\n", g))

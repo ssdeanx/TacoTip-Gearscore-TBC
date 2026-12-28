@@ -5005,7 +5005,7 @@ local function createDashboard()
                 knob:SetPoint("LEFT", pill, "LEFT", 3, 0)
                 knob:SetVertexColor(0.58, 0.62, 0.66, 1)
             end
-            if (animate and slideGroup and slideTrans) then
+            if (animate and slideGroup and slideTrans and slideTrans.SetOffset) then
                 slideTrans:SetOffset(isChecked and -14 or 14, 0)
                 slideGroup:Stop()
                 slideGroup:Play()
@@ -6171,6 +6171,18 @@ local function createDashboard()
                 onSettingChanged()
             end)
         gy = registerRow(generalChild, syncControls.show_whats_new, "general", gy)
+
+        syncControls.general_sound = createGridPillToggle(generalChild, "Addon Sound Effects",
+            "Play sound effects for TacoTip notifications (such as Gear Level-Up fanfare). Turn off to mute all addon sounds.",
+            TacoTipConfig.progression_sound == true, ---@param v boolean
+            function(v)
+                TacoTipConfig.progression_sound = v
+                if (syncControls.progression_sound and syncControls.progression_sound.SetChecked) then
+                    syncControls.progression_sound:SetChecked(v)
+                end
+                onSettingChanged()
+            end)
+        gy = registerRow(generalChild, syncControls.general_sound, "general", gy)
 
         syncControls.tooltip_scale = createDashboardSlider(generalChild, "Tooltip Scale",
             "Adjust the overall scale of tooltips (50% to 200%).", 0.5, 2.0, 0.05,
@@ -7800,7 +7812,7 @@ local function createDashboard()
 
     syncControls.progression_chat = createGridPillToggle(progChild, "Chat Level-Up & Trophy Alerts",
         "Print a private notification to your chat window whenever your gear rank levels up or you unlock a trophy.",
-        TacoTipConfig.progression_chat ~= false, function(v)
+        TacoTipConfig.progression_chat == true, function(v)
             TacoTipConfig.progression_chat = v
             onSettingChanged()
         end)
@@ -7808,8 +7820,11 @@ local function createDashboard()
 
     syncControls.progression_sound = createGridPillToggle(progChild, "Level-Up Sound Fanfare",
         "Play a triumphant fanfare sound effect upon gaining a gear level.",
-        TacoTipConfig.progression_sound ~= false, function(v)
+        TacoTipConfig.progression_sound == true, function(v)
             TacoTipConfig.progression_sound = v
+            if (syncControls.general_sound and syncControls.general_sound.SetChecked) then
+                syncControls.general_sound:SetChecked(v)
+            end
             onSettingChanged()
         end)
     progy = registerRow(progChild, syncControls.progression_sound, "progression", progy)
@@ -8792,6 +8807,9 @@ local function createDashboard()
                 ctl:SetChecked(TacoTipConfig[k])
             end
         end
+        if (syncControls.general_sound and syncControls.general_sound.SetChecked) then
+            syncControls.general_sound:SetChecked(TacoTipConfig.progression_sound == true)
+        end
         if (syncControls.show_gs_player and syncControls.show_gs_player.SetStatusBadge) then
             if (isExtrasManagingPlayerGS()) then
                 syncControls.show_gs_player:SetStatusBadge("MANAGED BY EXTRAS",
@@ -9120,6 +9138,29 @@ end
 
 local whatsNewFrame
 local WHATS_NEW_RELEASES = {
+    {
+        version = "1.3.9",
+        date = "2026-12-28",
+        headline = "Non-Latin Frame Fonts, Dashboard Sound Toggle & What's New Button",
+        summary = "Pointed Character and Inspect frame GearScore/iLvl overlay fonts directly to TacoTip's bundled Media/Fonts/ (NanumGothic-Regular.ttf for koKR, NotoSans-Regular.ttf for ruRU, WenQuanYiMicroHei.ttf for zhCN/zhTW), added an Addon Sound Effects toggle to the Dashboard General page, and replaced the What's New popup footer toggle with a Disable/Enable What's New button.",
+        items = {
+            {
+                tag = "FIX",
+                title = "Bundled Media/Fonts for Non-Latin Character & Inspect Frames",
+                desc = "Updated all eight CHARACTER_FRAME_*_FONT and INSPECT_FRAME_*_FONT keys across koKR, ruRU, zhCN, and zhTW to use TacoTip's bundled Media/Fonts/ faces directly so non-Latin labels never render as boxes.",
+            },
+            {
+                tag = "NEW",
+                title = "Dashboard Home Sound Toggle & What's New Disable Button",
+                desc = "Added an Addon Sound Effects toggle to the General tab (synced with Progression fanfare) and a Disable What's New button directly in the What's New popup footer.",
+            },
+            {
+                tag = "FIX",
+                title = "Gear Level-Up High-Water Tracking & Default Quiet Alerts",
+                desc = "Gear Level-Up alerts now track your all-time peak level so temporary gear swaps (such as mount/Carrot sets) never re-trigger LEVEL UP! spam, and both chat progression alerts and sound fanfare are off by default.",
+            },
+        },
+    },
     {
         version = "1.3.8",
         date = "2026-12-28",
@@ -9887,23 +9928,22 @@ local function createWhatsNewPopup()
     footer:SetHeight(40)
     paintFlatBox(footer, DASH_THEME.headerBg)
 
-    local autoToggle = CreateFrame("Frame", nil, footer) --[[@as TacoTipFlatFrame]]
-    autoToggle:SetSize(210, 22)
-    autoToggle:SetPoint("LEFT", footer, "LEFT", 14, 0)
-    autoToggle:EnableMouse(true)
-    local autoText = autoToggle:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    autoText:SetPoint("LEFT", autoToggle, "LEFT", 0, 0)
-
+    local autoToggleBtn
     local function refreshAutoToggle()
+        if (not autoToggleBtn or not autoToggleBtn.text) then return end
         local enabled = (not TacoTipConfig) or (TacoTipConfig.show_whats_new ~= false)
-        autoText:SetText((enabled and "|cffa8ff28[X]|r " or "|cff9ba3ae[ ]|r ") .. "Show on version updates")
+        autoToggleBtn.text:SetText(enabled and "Disable What's New" or "|cffffb81cEnable What's New|r")
     end
-    autoToggle:SetScript("OnMouseDown", function()
+
+    autoToggleBtn = createFlatActionCard(footer, 176, 24, "Disable What's New", "plain", function()
         if (TacoTipConfig) then
             TacoTipConfig.show_whats_new = (TacoTipConfig.show_whats_new == false)
             refreshAutoToggle()
+            if (dashboard and dashboard.RefreshAll) then dashboard:RefreshAll() end
+            if (TT and TT.RefreshOptionsUI) then TT:RefreshOptionsUI() end
         end
-    end)
+    end, "What's New Popup", "Toggle whether the What's New dialog opens automatically when a new TacoTip version is installed.")
+    autoToggleBtn:SetPoint("LEFT", footer, "LEFT", 14, 0)
 
     closePopup = function()
         if (not f:IsShown()) then return end
@@ -9937,6 +9977,7 @@ local function createWhatsNewPopup()
 
     f._renderRelease = renderRelease
     f._refreshAutoToggle = refreshAutoToggle
+    f._disableWhatsNewBtn = autoToggleBtn
     f._verBtns = verBtns
     f._selectedVerIdx = function() return selectedVerIdx end
     renderRelease(1)

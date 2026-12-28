@@ -10,7 +10,7 @@
 
 local addOnName = ... ---@type string
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.3.8"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.3.9"
 
 
 
@@ -8308,6 +8308,27 @@ do
     TT.AttachStatHoverFrame = attachStatHoverFrame
 end
 
+---@param fs FontString?
+---@param fontPath string?
+---@param size number?
+---@param flags string?
+function TT.SetFrameLocaleFont(fs, fontPath, size, flags)
+    if (not fs or type(fs.SetFont) ~= "function" or type(fontPath) ~= "string") then
+        return
+    end
+    local ok, applied = pcall(fs.SetFont, fs, fontPath, size or 10, flags)
+    if (not ok or applied == false) then
+        local activeLoc = rawget(_G, "TACOTIP_ACTIVE_LOCALE") --[[@as string?]]
+        if (not activeLoc and type(GetLocale) == "function") then
+            activeLoc = GetLocale()
+        end
+        local bundled = (TT.bundledTooltipFonts and activeLoc) and TT.bundledTooltipFonts[activeLoc] --[[@as string?]]
+        if (type(bundled) == "string" and bundled ~= "" and bundled ~= fontPath) then
+            pcall(fs.SetFont, fs, bundled, size or 10, flags)
+        end
+    end
+end
+
 ---@param myGearScore number?
 ---@param myAverageScore number?
 ---@param r number?
@@ -8365,18 +8386,10 @@ function TT:RefreshForeverCharacterStatsFooter(myGearScore, myAverageScore, r, g
             header.ilvlValue = header:CreateFontString(nil, "ARTWORK", "GameFontHighlightLarge")
             header.gsLabel = header:CreateFontString(nil, "ARTWORK", "GameFontNormal")
             header.gsValue = header:CreateFontString(nil, "ARTWORK", "GameFontHighlightLarge")
-            if (header.ilvlLabel and header.ilvlLabel.SetFont) then
-                pcall(header.ilvlLabel.SetFont, header.ilvlLabel, L["CHARACTER_FRAME_ILVL_TITLE_FONT"], 13, "OUTLINE")
-            end
-            if (header.ilvlValue and header.ilvlValue.SetFont) then
-                pcall(header.ilvlValue.SetFont, header.ilvlValue, L["CHARACTER_FRAME_ILVL_VALUE_FONT"], 15, "OUTLINE")
-            end
-            if (header.gsLabel and header.gsLabel.SetFont) then
-                pcall(header.gsLabel.SetFont, header.gsLabel, L["CHARACTER_FRAME_GS_TITLE_FONT"], 13, "OUTLINE")
-            end
-            if (header.gsValue and header.gsValue.SetFont) then
-                pcall(header.gsValue.SetFont, header.gsValue, L["CHARACTER_FRAME_GS_VALUE_FONT"], 15, "OUTLINE")
-            end
+            TT.SetFrameLocaleFont(header.ilvlLabel, L["CHARACTER_FRAME_ILVL_TITLE_FONT"], 13, "OUTLINE")
+            TT.SetFrameLocaleFont(header.ilvlValue, L["CHARACTER_FRAME_ILVL_VALUE_FONT"], 15, "OUTLINE")
+            TT.SetFrameLocaleFont(header.gsLabel, L["CHARACTER_FRAME_GS_TITLE_FONT"], 13, "OUTLINE")
+            TT.SetFrameLocaleFont(header.gsValue, L["CHARACTER_FRAME_GS_VALUE_FONT"], 15, "OUTLINE")
             if (header.ilvlLabel and header.ilvlLabel.SetText) then
                 header.ilvlLabel:SetText(_G.STAT_AVERAGE_ITEM_LEVEL or "Item Level")
             end
@@ -8503,7 +8516,7 @@ function TT:InitCharacterFrame()
 
     local textParent = characterFrameHost
     textParent:CreateFontString("PersonalGearScore")
-    PersonalGearScore:SetFont(L["CHARACTER_FRAME_GS_VALUE_FONT"], L["CHARACTER_FRAME_GS_VALUE_FONT_SIZE"])
+    TT.SetFrameLocaleFont(PersonalGearScore, L["CHARACTER_FRAME_GS_VALUE_FONT"], L["CHARACTER_FRAME_GS_VALUE_FONT_SIZE"])
     PersonalGearScore:SetText("0")
     rawset(PersonalGearScore, "RefreshPosition", function()
         if (isForever) then
@@ -8516,7 +8529,7 @@ function TT:InitCharacterFrame()
     end)
 
     textParent:CreateFontString("PersonalGearScoreText")
-    PersonalGearScoreText:SetFont(L["CHARACTER_FRAME_GS_TITLE_FONT"], L["CHARACTER_FRAME_GS_TITLE_FONT_SIZE"])
+    TT.SetFrameLocaleFont(PersonalGearScoreText, L["CHARACTER_FRAME_GS_TITLE_FONT"], L["CHARACTER_FRAME_GS_TITLE_FONT_SIZE"])
     PersonalGearScoreText:SetText("GearScore")
     rawset(PersonalGearScoreText, "RefreshPosition", function()
         if (isForever) then
@@ -8529,7 +8542,7 @@ function TT:InitCharacterFrame()
     end)
 
     textParent:CreateFontString("PersonalAvgItemLvl")
-    PersonalAvgItemLvl:SetFont(L["CHARACTER_FRAME_ILVL_VALUE_FONT"], L["CHARACTER_FRAME_ILVL_VALUE_FONT_SIZE"])
+    TT.SetFrameLocaleFont(PersonalAvgItemLvl, L["CHARACTER_FRAME_ILVL_VALUE_FONT"], L["CHARACTER_FRAME_ILVL_VALUE_FONT_SIZE"])
     PersonalAvgItemLvl:SetText("0")
     rawset(PersonalAvgItemLvl, "RefreshPosition", function()
         if (isForever) then
@@ -8542,7 +8555,7 @@ function TT:InitCharacterFrame()
     end)
 
     textParent:CreateFontString("PersonalAvgItemLvlText")
-    PersonalAvgItemLvlText:SetFont(L["CHARACTER_FRAME_ILVL_TITLE_FONT"], L["CHARACTER_FRAME_ILVL_TITLE_FONT_SIZE"])
+    TT.SetFrameLocaleFont(PersonalAvgItemLvlText, L["CHARACTER_FRAME_ILVL_TITLE_FONT"], L["CHARACTER_FRAME_ILVL_TITLE_FONT_SIZE"])
     PersonalAvgItemLvlText:SetText("iLvl")
     rawset(PersonalAvgItemLvlText, "RefreshPosition", function()
         if (isForever) then
@@ -8738,7 +8751,7 @@ end
 function TT:InitInspectFrame()
     guardBlizzardInspectGuildFrame()
     InspectModelFrame:CreateFontString("InspectGearScore")
-    InspectGearScore:SetFont(L["INSPECT_FRAME_GS_VALUE_FONT"], L["INSPECT_FRAME_GS_VALUE_FONT_SIZE"])
+    TT.SetFrameLocaleFont(InspectGearScore, L["INSPECT_FRAME_GS_VALUE_FONT"], L["INSPECT_FRAME_GS_VALUE_FONT_SIZE"])
     InspectGearScore:SetText("0")
     rawset(InspectGearScore, "RefreshPosition", function()
         InspectGearScore:SetPoint("BOTTOMLEFT", InspectPaperDollFrame, "BOTTOMLEFT",
@@ -8748,7 +8761,7 @@ function TT:InitInspectFrame()
     InspectGearScore:RefreshPosition()
 
     InspectModelFrame:CreateFontString("InspectGearScoreText")
-    InspectGearScoreText:SetFont(L["INSPECT_FRAME_GS_TITLE_FONT"], L["INSPECT_FRAME_GS_TITLE_FONT_SIZE"])
+    TT.SetFrameLocaleFont(InspectGearScoreText, L["INSPECT_FRAME_GS_TITLE_FONT"], L["INSPECT_FRAME_GS_TITLE_FONT_SIZE"])
     InspectGearScoreText:SetText("GearScore")
     rawset(InspectGearScoreText, "RefreshPosition", function()
         InspectGearScoreText:SetPoint("BOTTOMLEFT", InspectPaperDollFrame, "BOTTOMLEFT",
@@ -8758,7 +8771,7 @@ function TT:InitInspectFrame()
     InspectGearScoreText:RefreshPosition()
 
     InspectModelFrame:CreateFontString("InspectAvgItemLvl")
-    InspectAvgItemLvl:SetFont(L["INSPECT_FRAME_ILVL_VALUE_FONT"], L["INSPECT_FRAME_ILVL_VALUE_FONT_SIZE"])
+    TT.SetFrameLocaleFont(InspectAvgItemLvl, L["INSPECT_FRAME_ILVL_VALUE_FONT"], L["INSPECT_FRAME_ILVL_VALUE_FONT_SIZE"])
     InspectAvgItemLvl:SetText("0")
     rawset(InspectAvgItemLvl, "RefreshPosition", function()
         InspectAvgItemLvl:SetPoint("BOTTOMLEFT", InspectPaperDollFrame, "BOTTOMLEFT",
@@ -8768,7 +8781,7 @@ function TT:InitInspectFrame()
     InspectAvgItemLvl:RefreshPosition()
 
     InspectModelFrame:CreateFontString("InspectAvgItemLvlText")
-    InspectAvgItemLvlText:SetFont(L["INSPECT_FRAME_ILVL_TITLE_FONT"], L["INSPECT_FRAME_ILVL_TITLE_FONT_SIZE"])
+    TT.SetFrameLocaleFont(InspectAvgItemLvlText, L["INSPECT_FRAME_ILVL_TITLE_FONT"], L["INSPECT_FRAME_ILVL_TITLE_FONT_SIZE"])
     InspectAvgItemLvlText:SetText("iLvl")
     rawset(InspectAvgItemLvlText, "RefreshPosition", function()
         InspectAvgItemLvlText:SetPoint("BOTTOMLEFT", InspectPaperDollFrame, "BOTTOMLEFT",
@@ -9367,7 +9380,7 @@ do
                     end
                     local clientTag = (CI and CI.GetClientLabel and CI:GetClientLabel()) or "WoW"
                     tooltip:AddLine(string.format("|cff59f0dcTacoTip|r |cffffb81cv%s|r",
-                        tostring(addOnVersion or "1.3.8")))
+                        tostring(addOnVersion or "1.3.9")))
                     tooltip:AddLine("|cff9ca3af" .. tostring(clientTag) .. "|r", 0.7, 0.72, 0.75)
                     if (TT.GetPlayerProgression) then
                         local okProg, rec = pcall(TT.GetPlayerProgression, TT)
