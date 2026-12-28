@@ -9142,7 +9142,7 @@ local WHATS_NEW_RELEASES = {
         version = "1.3.9",
         date = "2026-12-28",
         headline = "Non-Latin Frame Fonts, Dashboard Sound Toggle & What's New Button",
-        summary = "Pointed Character and Inspect frame GearScore/iLvl overlay fonts directly to TacoTip's bundled Media/Fonts/ (NanumGothic-Regular.ttf for koKR, NotoSans-Regular.ttf for ruRU, WenQuanYiMicroHei.ttf for zhCN/zhTW), added an Addon Sound Effects toggle to the Dashboard General page, and replaced the What's New popup footer toggle with a Disable/Enable What's New button.",
+        summary = "Pointed Character and Inspect frame GearScore/iLvl overlay fonts directly to TacoTip's bundled Media/Fonts/ (NanumGothic-Regular.ttf for koKR, NotoSans-Regular.ttf for ruRU, WenQuanYiMicroHei.ttf for zhCN/zhTW), added an Addon Sound Effects toggle to the Dashboard General page, replaced the What's New popup footer toggle with a Disable/Enable What's New button, tracked all-time peakLevel for quiet default progression alerts, and guarded Forever/Retail RefreshData() against aura tooltips and secret getterArgs.",
         items = {
             {
                 tag = "FIX",
@@ -9158,6 +9158,11 @@ local WHATS_NEW_RELEASES = {
                 tag = "FIX",
                 title = "Gear Level-Up High-Water Tracking & Default Quiet Alerts",
                 desc = "Gear Level-Up alerts now track your all-time peak level so temporary gear swaps (such as mount/Carrot sets) never re-trigger LEVEL UP! spam, and both chat progression alerts and sound fanfare are off by default.",
+            },
+            {
+                tag = "FIX",
+                title = "Forever/Retail Aura-Tooltip RefreshData Secret Guard",
+                desc = "Guarded refreshUnitTooltip and item-load RefreshData callbacks with canaccesstable/issecretvalue checks on GetPrimaryTooltipInfo(), getterName, and getterArgs, eliminating GetUnitAuraByAuraInstanceID combat taint errors.",
             },
         },
     },

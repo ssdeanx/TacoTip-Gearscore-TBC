@@ -19,14 +19,18 @@ with a later outcome signal.
 - **current tree is TacoTip `v1.3.9` / Extras `v1.5.8` (uncommitted working
   tree).** Adds bundled `Media/Fonts/` Character/Inspect frame fonts for
   `koKR`/`ruRU`/`zhCN`/`zhTW`, an Addon Sound Effects toggle on the Dashboard
-  General page, and a Disable/Enable What's New button on the What's New popup,
-  building on `v1.3.8` / `v1.5.8`'s interactive Gear Inspector
-  popup (hover tooltips, item icons, itemID-first resolution, Shift-click
-  linking, Sync Gear button, `ITEM_DATA_LOAD_RESULT` async refresh), broader
-  Scanner gear persistence + live popup refresh, `RankSync` `RankDB.GetGear`
-  peer fallback, and a 2026-12-28 `wowlua_ls` type-precision pass
-  (`98.3% -> 98.9%` coverage, `70` classes, `2,356/2,911` annotated functions,
-  `1,034` hidden hints, `0` errors / `0` non-`unused-function` warnings).
+  General page, a Disable/Enable What's New button on the What's New popup,
+  high-water `peakLevel` quiet progression defaults (`progression_chat = false`,
+  `progression_sound = false`), and `canaccesstable`/`issecretvalue` guards on
+  `RefreshData()` (`refreshUnitTooltip` and item-load callbacks) for aura
+  tooltips and secret `getterArgs`, building on `v1.3.8` / `v1.5.8`'s
+  interactive Gear Inspector popup (hover tooltips, item icons, itemID-first
+  resolution, Shift-click linking, Sync Gear button, `ITEM_DATA_LOAD_RESULT`
+  async refresh), broader Scanner gear persistence + live popup refresh,
+  `RankSync` `RankDB.GetGear` peer fallback, and a 2026-12-28 `wowlua_ls`
+  type-precision pass (`98.3% -> 98.8%` coverage, `70` classes, `2,356/2,911`
+  annotated functions, `1,039` hidden hints, `0` errors / `0`
+  non-`unused-function` warnings).
   Offline gates on 2026-12-28: main `82/82` (`lua5.1`), Extras `14/14`
   (`LUA=lua5.1`), `wowlua_ls check .` `0 errors / 0 non-unused-function warnings`
   (`28` `unused-function` warnings), both `--worktree` verifiers PASS. **Remaining before release:** in-game
