@@ -1,22 +1,25 @@
-# spap AGENTS.md
+# spaxp AGENTS.md
 
 start here. the detail lives in the linked files — read them before your first
 edit. this file is an index, not a second copy.
 
 ## what this repo is
 
-two addons, one repo: **TacoTip** (root, v1.3.8) and **TacoTip Extras**
+two addons, one repo: **TacoTip** (root, v1.3.9) and **TacoTip Extras**
 (`TacoTip_Extras/`, v1.5.8), for five client families (era 11509, tbc
 20506, titanforge 38002, forever 16001 / 16002 (1.60.2 PTR), retail
 120105 / 120107).
 both READMEs carry a pending in-game verification status on WoW Forever
-(`16001` / `16002` 1.60.2 PTR); the 2026-12-28 `v1.3.8` / `v1.5.8` tree builds
-on `v1.3.7` / `v1.5.7` with an upgraded interactive Gear Inspector popup
+(`16001` / `16002` 1.60.2 PTR); the 2026-12-28 `v1.3.9` / `v1.5.8` tree adds
+bundled `Media/Fonts/` Character/Inspect frame fonts for `koKR`/`ruRU`/`zhCN`/`zhTW`,
+an Addon Sound Effects toggle on the Dashboard General page, and a Disable/Enable
+What's New button on the What's New popup, building on `v1.3.8` / `v1.5.8`'s
+upgraded interactive Gear Inspector popup
 (hover tooltips, item icons, itemID-first resolution, Shift-click linking,
 Sync Gear button, `ITEM_DATA_LOAD_RESULT` async refresh), broader Scanner gear
 persistence + live popup refresh, `RankSync` `RankDB.GetGear` peer fallback,
 and a `wowlua_ls` type-coverage pass (`98.3% -> 98.9%`, `70` classes,
-`2,354/2,909` annotated functions, `1,032` hidden hints, `0` errors, `0`
+`2,356/2,911` annotated functions, `1,034` hidden hints, `0` errors, `0`
 non-`unused-function` warnings). the root doubles
 as the workshop — `desks/`, `bench/`, `Tools/`, `docs/`, `Tests/` are not
 shipped; `OLD/` was removed in 45ea3ca.

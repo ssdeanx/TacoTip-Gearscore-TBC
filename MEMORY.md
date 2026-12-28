@@ -1,10 +1,10 @@
 # TacoTip — Project Memory
 
-> **Version:** `1.3.8` | **CurseForge ID:** `1555962` | **License:** MIT (`AcidBomb` & `kebabstorm`)  
+> **Version:** `1.3.9` | **CurseForge ID:** `1555962` | **License:** MIT (`AcidBomb` & `kebabstorm`)  
 > **Upstream Lineage:** Based on original TacoTip by `kebabstorm` (`https://www.curseforge.com/wow/addons/tacotip-gearscore-talents`) and `GearScoreLite` (`Mirrikat45 & others`)  
 > **Supported Interfaces:** `11509` (Classic Era / SoD), `20506` (TBC Anniversary), `38002` (WotLK Titanforge), `16001` & `16002` (WoW Forever / Camelot, 1.60.2 PTR), `120105` & `120107` (Retail)  
 > **Companion Addon:** `TacoTip_Extras/` (`v1.5.8`, separate package & CurseForge project — see [TacoTip_Extras/MEMORY.md](file:///home/sam/TacoTip-Gearscore-TBC/TacoTip_Extras/MEMORY.md))  
-> **2026-12-28 Status:** `v1.3.8` / `v1.5.8` pushes `wowlua_ls` type coverage to `98.9%` (`70` classes, `2,354/2,909` annotated functions, `1,032` hidden hints, `0` errors / `0` non-`unused-function` warnings) and upgrades Extras gear scanning, `RankDB` peer gear sync fallback, and the interactive Gear Inspector popup. Offline gates: 82/82 + 14/14, `wowlua_ls check .` 0 errors / 28 `unused-function` warnings, both `--worktree` verifiers PASS. Remaining: in-game verification on WoW Forever (`16001` / `16002` 1.60.2 PTR). See `workshop.md` & `hands-up.md`.
+> **2026-12-28 Status:** `v1.3.9` / `v1.5.8` points `koKR`/`ruRU`/`zhCN`/`zhTW` Character/Inspect frame fonts directly to TacoTip's bundled `Media/Fonts/` (`NanumGothic-Regular.ttf`, `NotoSans-Regular.ttf`, `WenQuanYiMicroHei.ttf`), adds an **Addon Sound Effects** toggle to the Dashboard General home page, and adds a **Disable What's New** button to the What's New popup, building on `v1.3.8`'s `wowlua_ls` `98.9%` type coverage and Extras `v1.5.8` Gear Inspector. Offline gates: 82/82 + 14/14, `wowlua_ls check .` 0 errors / 28 `unused-function` warnings, both `--worktree` verifiers PASS. Remaining: in-game verification on WoW Forever (`16001` / `16002` 1.60.2 PTR). See `workshop.md` & `hands-up.md`.
 
 ---
 

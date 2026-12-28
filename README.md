@@ -2,7 +2,7 @@
 
 <p style="text-align:center;">![tbc-ss1](https://media.forgecdn.net/attachments/2178/795/1-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-1M+!-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.3.8-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-1M+!-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.3.9-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
 <p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01 | 16.0.02-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![wowlua_ls Clean](<https://img.shields.io/badge/Quality-0 Errors-success?style=flat-square&logo=checkmarx&logoColor=white>) ![Automated harness 82/82 (offline pins, not in-game verification)](<https://img.shields.io/badge/Verification-82/82 Automated Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
@@ -96,7 +96,17 @@
 
 ---
 
+## <span style="color:#a8ff28">What's New in v1.3.9</span>
+
+⚡ **<span style="color:#a8ff28">Non-Latin Frame Fonts, Dashboard Home Sound Toggle &amp; What's New Button:</span>**
+
+* **Non-Latin Character &amp; Inspect Frame Fonts (`koKR`, `ruRU`, `zhCN`, `zhTW`):** Updated all eight `CHARACTER_FRAME_*_FONT` and `INSPECT_FRAME_*_FONT` entries to use TacoTip's bundled `Media/Fonts/` directly (`NanumGothic-Regular.ttf` in `Locale/koKR.lua`, `NotoSans-Regular.ttf` in `Locale/ruRU.lua`, `WenQuanYiMicroHei.ttf` in `Locale/zhCN.lua` and `Locale/zhTW.lua`) so non-Latin labels never render as missing-glyph squares.
+* **Dashboard Home Sound &amp; What's New Controls:** Added an **Addon Sound Effects** toggle on the Dashboard **General** home page (synced with Progression fanfare) alongside **Show What's New on Updates**, and added a **Disable What's New** / **Enable What's New** button directly in the What's New popup footer.
+* **Companion Addon:** Pairs with **TacoTip Extras v1.5.8** (unchanged in this release).
+
 ## <span style="color:#a8ff28">What's New in v1.3.8</span>
+
+_Historical build status at its release (2026-12-28): offline verification gates passed (`lua5.1` harness 82/82, `wowlua_ls` 0 errors / 98.9% workspace type coverage across 70 classes); in-game verification on WoW Forever 1.60.2 PTR remained pending. Superseded by v1.3.9 above._
 
 ⚡ **<span style="color:#a8ff28">98.9% Static Type Coverage &amp; Companion Extras v1.5.8 Gear Inspector + Sync Upgrade:</span>**
 
@@ -332,6 +342,6 @@ Full attribution and license notices are available in [THIRD\_PARTY\_NOTICES.md]
 
 <!--
 release-metadata (verified by Tools/verify_release.sh --worktree)
-version: 1.3.8
-linter: wowlua_ls check . — 0 errors, 28 unused-function warnings (0 non-unused-function warnings), 98.9% type coverage (70 classes, 2,354/2,909 functions annotated, 1,032 hidden hints)
+version: 1.3.9
+linter: wowlua_ls check . — 0 errors, 28 unused-function warnings (0 non-unused-function warnings), 98.9% type coverage (70 classes, 2,356/2,911 functions annotated, 1,034 hidden hints)
 -->
