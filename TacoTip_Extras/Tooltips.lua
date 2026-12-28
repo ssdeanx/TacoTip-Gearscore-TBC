@@ -52,6 +52,7 @@ local hookedFadeTooltip = nil
 -- truth; the C_Timer handle is best-effort cancellation only, because a
 -- returned handle's shape is not part of the contract used here.
 local REFRESH_DEBOUNCE_SECONDS = 0.25
+---@type table?
 local refreshTimerHandle = nil
 local refreshTimerPending = false
 local refreshTimerGeneration = 0
@@ -510,6 +511,7 @@ local function tooltipUnit(target, data)
             if not forbidden then
                 local ownerUnit = (owner.unit or owner.displayedUnit) --[[@as string?]]
                 if not ownerUnit and type(owner.GetAttribute) == "function" then
+                    ---@type boolean, string?
                     local okAttr, attrUnit = pcall(owner.GetAttribute, owner, "unit")
                     if okAttr then
                         ownerUnit = attrUnit --[[@as string?]]
@@ -2262,6 +2264,7 @@ local function bindingRefreshClock()
     return now
 end
 
+---@type string?
 local lastBindingRefreshGUID = nil
 
 ---@param guid string?
@@ -2270,7 +2273,7 @@ local function stampBindingRefresh(guid)
     if now ~= nil then
         lastBindingRefreshAt = now
     end
-    lastBindingRefreshGUID = guid or (binding and binding.guid) or nil
+    lastBindingRefreshGUID = guid or (binding and (binding.guid --[[@as string?]])) or nil
 end
 
 -- Funnel for every arrival-driven binding refresh (v1.4.4): local and
@@ -2326,6 +2329,7 @@ local function scheduleBindingRefresh()
             delay = math.max(0.05, REFRESH_DEBOUNCE_SECONDS - elapsed)
         end
     end
+    ---@type boolean, table?
     local ok, handle = pcall(timers.After, delay, function()
         if generation ~= refreshTimerGeneration or not refreshTimerPending then
             return

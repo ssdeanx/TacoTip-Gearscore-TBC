@@ -1,10 +1,10 @@
 # TacoTip — Project Memory
 
-> **Version:** `1.3.3` | **CurseForge ID:** `1555962` | **License:** MIT (`AcidBomb` & `kebabstorm`)  
+> **Version:** `1.3.8` | **CurseForge ID:** `1555962` | **License:** MIT (`AcidBomb` & `kebabstorm`)  
 > **Upstream Lineage:** Based on original TacoTip by `kebabstorm` (`https://www.curseforge.com/wow/addons/tacotip-gearscore-talents`) and `GearScoreLite` (`Mirrikat45 & others`)  
 > **Supported Interfaces:** `11509` (Classic Era / SoD), `20506` (TBC Anniversary), `38002` (WotLK Titanforge), `16001` & `16002` (WoW Forever / Camelot, 1.60.2 PTR), `120105` & `120107` (Retail)  
-> **Companion Addon:** `TacoTip_Extras/` (`v1.5.3`, separate package & CurseForge project — see [TacoTip_Extras/MEMORY.md](file:///home/sam/TacoTip-Gearscore-TBC/TacoTip_Extras/MEMORY.md))  
-> **2026-12-22 Status:** `v1.3.3` / `v1.5.3` adds WoW Forever 1.60.2 PTR interface `16002` and town load optimizations (first scan on zone-in, Extras warm-seed slice 4, RankDB realm-key memo, RetryUnavailableRemote cooldown-first, Cache clock without pcall, Extras poll 0.2s throttle, per-render guarded-read dedupe in `onTooltipSetUnit`). Offline gates: 82/82 + 14/14, `wowlua_ls` 0 errors / 6 baseline warnings, both `--worktree` verifiers PASS. Remaining: in-game verification on WoW Forever (`16001` / `16002` 1.60.2 PTR). See `workshop.md` & `hands-up.md`.
+> **Companion Addon:** `TacoTip_Extras/` (`v1.5.8`, separate package & CurseForge project — see [TacoTip_Extras/MEMORY.md](file:///home/sam/TacoTip-Gearscore-TBC/TacoTip_Extras/MEMORY.md))  
+> **2026-12-28 Status:** `v1.3.8` / `v1.5.8` pushes `wowlua_ls` type coverage to `98.9%` (`70` classes, `2,355/2,910` annotated functions, `1,030` hidden hints, `0` errors / `0` non-`unused-function` warnings) and upgrades Extras gear scanning, `RankDB` peer gear sync fallback, and the interactive Gear Inspector popup. Offline gates: 82/82 + 14/14, `wowlua_ls check .` 0 errors / 28 `unused-function` warnings, both `--worktree` verifiers PASS. Remaining: in-game verification on WoW Forever (`16001` / `16002` 1.60.2 PTR). See `workshop.md` & `hands-up.md`.
 
 ---
 

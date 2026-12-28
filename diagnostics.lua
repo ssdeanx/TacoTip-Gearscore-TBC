@@ -527,16 +527,16 @@ local function collectActiveUnitSection()
             if (okVis) then isVisible = vis end
         end
         local isVisibleStr = isSecretValue(isVisible) and "<secret>" or tostring(isVisible)
-        local isConnected = false ---@type TacoTipValue?
+        local isConnected = false ---@type boolean|TacoTipValue?
         if (type(fnUnitIsConnected) == "function" and activeUnit and not isSecretValue(activeUnit)) then
             local okConn, conn = pcall(fnUnitIsConnected, activeUnit)
-            if (okConn) then isConnected = conn end
+            if (okConn) then isConnected = conn --[[@as boolean?]] end
         end
         local isConnectedStr = isSecretValue(isConnected) and "<secret>" or tostring(isConnected)
-        local canAttack = false ---@type TacoTipValue?
+        local canAttack = false ---@type boolean|TacoTipValue?
         if (type(fnUnitCanAttack) == "function" and activeUnit and not isSecretValue(activeUnit)) then
             local okAtk, atk = pcall(fnUnitCanAttack, "player", activeUnit)
-            if (okAtk) then canAttack = atk end
+            if (okAtk) then canAttack = atk --[[@as boolean?]] end
         end
         local canAttackStr = isSecretValue(canAttack) and "<secret>" or tostring(canAttack)
         diagRow(s, "inspectable",
@@ -639,8 +639,7 @@ local function collectActiveUnitSection()
                     ---@type string?, string?
                     local _, classToken
                     if (type(fnUnitClass) == "function") then
-                        ---@type string?, string?
-                        _, classToken = fnUnitClass(activeUnit)
+                        _, classToken = fnUnitClass(activeUnit) --[[@as string?, string?]]
                     end
                     if (specIndex and classToken and not isSecretValue(classToken) and CI.GetSpecializationName) then
                         spec = CI:GetSpecializationName(classToken, specIndex)
@@ -1459,7 +1458,7 @@ local CONFIG_BEHAVIOR_KEYS = {
 local function diagConfigPart(key)
     local cfg = _G.TacoTipConfig
     if (type(cfg) ~= "table") then return nil end
-    local value = cfg[key]
+    local value = cfg[key] --[[@as TacoTipValue?]]
     if (value == nil) then return key .. "=nil" end
     local kind = type(value)
     if (kind == "string") then
@@ -1516,8 +1515,7 @@ end
 local function diagCountKeys(tbl)
     if (type(tbl) ~= "table") then return "absent" end
     local n = 0
-    for _ in pairs(tbl) do
-        ---@cast _ TacoTipValue
+    for _ in pairs(tbl --[[@as table<TacoTipValue, TacoTipValue>]]) do
         n = n + 1
     end
     return n
@@ -1567,9 +1565,7 @@ local function collectSavedVariablesSection()
     local prog = cfg.progression
     if (type(prog) == "table") then
         local records, entries = 0, 0
-        for _, rec in pairs(prog) do
-            ---@cast _ string
-            ---@cast rec table
+        for _, rec in pairs(prog --[[@as table<string, table>]]) do
             records = records + 1
             if (type(rec) == "table" and type(rec.history) == "table") then
                 entries = entries + #rec.history
@@ -1586,12 +1582,9 @@ local function collectSavedVariablesSection()
     if (type(extrasDB) == "table") then
         local ranks = 0
         if (type(extrasDB.ranks) == "table") then
-            for _, realmTbl in pairs(extrasDB.ranks) do
-                ---@cast _ string
+            for _, realmTbl in pairs(extrasDB.ranks --[[@as table<string, table>]]) do
                 if (type(realmTbl) == "table") then
-                    ---@cast realmTbl table
-                    for _ in pairs(realmTbl) do
-                        ---@cast _ string
+                    for _ in pairs(realmTbl --[[@as table<string, table>]]) do
                         ranks = ranks + 1
                     end
                 end
@@ -1601,13 +1594,10 @@ local function collectSavedVariablesSection()
         -- the outer table reports realm buckets as if they were gear rows.
         local gearRows, gearRealms = 0, 0
         if (type(extrasDB.gear) == "table") then
-            for _, realmTbl in pairs(extrasDB.gear) do
-                ---@cast _ string
+            for _, realmTbl in pairs(extrasDB.gear --[[@as table<string, table>]]) do
                 gearRealms = gearRealms + 1
                 if (type(realmTbl) == "table") then
-                    ---@cast realmTbl table
-                    for _ in pairs(realmTbl) do
-                        ---@cast _ string
+                    for _ in pairs(realmTbl --[[@as table<string, table>]]) do
                         gearRows = gearRows + 1
                     end
                 end
@@ -1988,12 +1978,10 @@ function TT:FormatDiagnosticExport(opts)
         local verdict = diag.verdict or {}
         lines[#lines + 1] = string.format("## System Health: %s", tostring(verdict.text or "UNKNOWN"))
         lines[#lines + 1] = ""
-        for _, sec in ipairs(diag.sections or {}) do
-            ---@cast sec table
+        for _, sec in ipairs((diag.sections or {}) --[[@as table[] ]]) do
             if (type(sec) == "table") then
                 lines[#lines + 1] = string.format("### %s", tostring(sec.title or sec.id or "Section"))
-                for _, r in ipairs(sec.rows or {}) do
-                    ---@cast r table
+                for _, r in ipairs((sec.rows or {}) --[[@as table[] ]]) do
                     if (type(r) == "table") then
                         lines[#lines + 1] = string.format("- **%s**: %s", tostring(r.label or ""),
                             tostring(r.value or ""))
@@ -2056,7 +2044,7 @@ function TT:FormatDiagnosticExport(opts)
     if (type(opts) == "table" and opts.redact == true) then
         text = diagRedact(text)
     end
-    return text
+    return text --[[@as string]]
 end
 
 -- ============================================================================

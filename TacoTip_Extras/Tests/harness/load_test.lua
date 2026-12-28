@@ -1947,8 +1947,8 @@ end
 check(REALG.io.open(ROOT .. "/" .. ADDON_NAME .. ".toc", "r") ~= nil,
     "TOC filename equals add-on folder name",
     "WoW requires it; a mismatch means the add-on never loads at all")
-check(tocMeta.Version == "1.5.7",
-    "TOC ## Version is 1.5.7", "got " .. tostring(tocMeta.Version))
+check(tocMeta.Version == "1.5.8",
+    "TOC ## Version is 1.5.8", "got " .. tostring(tocMeta.Version))
 check(tocMeta.Dependencies == "TacoTip",
     "TOC ## Dependencies is TacoTip", "got " .. tostring(tocMeta.Dependencies))
 check(tocMeta.SavedVariables == "TacoTipExtrasDB",
@@ -6733,6 +6733,28 @@ do
         check(#noDataSends == 0 and (gearOutcomes().gearNoData or 0) == noDataBefore + 1,
             "G for unknown guid sends nothing, counts gearNoData",
             "sends=" .. #noDataSends)
+
+        -- 5b. v1.5.8: respondToGear falls back to persisted RankDB.GetGear when
+        -- Scanner.GetFreshRemote has no live entry, preserving row.t on the wire.
+        do
+            isolationSweep()
+            local persistedGuid = "Player-9-158SYNC"
+            local persistedT = 1700050123
+            RankDB.StoreGear(persistedGuid, persistedT, "1=29011,5=29012")
+            RankSync.HandlePayload("G;2;v158g;" .. persistedGuid, "GUILD", "Peer-V158")
+            local fallbackSends = dTagged(drainSends())
+            local matchedD = false
+            for _, send in ipairs(fallbackSends) do
+                if type(send.msg) == "string"
+                    and send.msg:find("D;2;v158g;" .. persistedGuid .. ";" .. tostring(persistedT) .. ";1/1;1=29011,5=29012", 1, true) ~= nil then
+                    matchedD = true
+                    break
+                end
+            end
+            check(matchedD == true,
+                "v1.5.8 respondToGear falls back to persisted RankDB.GetGear with original timestamp",
+                "d=" .. #fallbackSends)
+        end
         local badGuidBefore = gearOutcomes().gearBadGuid or 0
         RankSync.HandlePayload("G;2;badguid;", "GUILD", "Peer-NoData")
         local badGuidSends = drainSends()
@@ -10599,37 +10621,6 @@ end
 
 -- ---------------------------------------------------------------------------
 -- Summary
--- ---------------------------------------------------------------------------
-
-out(("\n-- summary --\n"))
-out(("   fingerprint : %s\n"):format(tostring(fingerprint)))
-
-local distinctEvents, eventSeen = 0, {}
-for _, event in ipairs(EVENT_REGISTRY) do
-    if not eventSeen[event] then
-        eventSeen[event] = true
-        distinctEvents = distinctEvents + 1
-    end
-end
-out(("   frames created          : %d\n"):format(FRAMES_CREATED))
-out(("   distinct events hooked  : %d\n"):format(distinctEvents))
-out(("   chat lines emitted      : %d\n"):format(#CHAT))
-for index = 1, math.min(#CHAT, 3) do
-    out(("     %s\n"):format(tostring(CHAT[index])))
-end
-
-local missKeys = sortedKeys(METHOD_MISSES)
-out(("   widget-method misses    : %d distinct\n"):format(#missKeys))
-if #missKeys > 0 then
-    local parts = {}
-    for _, key in ipairs(missKeys) do
-        parts[#parts + 1] = ("%s(x%d)"):format(tostring(key), METHOD_MISSES[key])
-    end
-    out(("     %s\n"):format(table.concat(parts, ", ")))
-end
-
--- ---------------------------------------------------------------------------
--- The scan crash: the shared inspect engine, the Extras' consumer, and the
 -- "Scan now" control.
 --
 -- Three defects, three pins:

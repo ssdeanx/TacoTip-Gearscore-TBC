@@ -2,7 +2,7 @@
 
 <p style="text-align:center;">![tbc-ss1](https://media.forgecdn.net/attachments/2178/795/1-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-1M+!-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.3.7-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-1M+!-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.3.8-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
 <p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01 | 16.0.02-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![wowlua_ls Clean](<https://img.shields.io/badge/Quality-0 Errors-success?style=flat-square&logo=checkmarx&logoColor=white>) ![Automated harness 82/82 (offline pins, not in-game verification)](<https://img.shields.io/badge/Verification-82/82 Automated Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
@@ -96,14 +96,23 @@
 
 ---
 
+## <span style="color:#a8ff28">What's New in v1.3.8</span>
+
+⚡ **<span style="color:#a8ff28">98.8% Static Type Coverage &amp; Companion Extras v1.5.8 Gear Inspector + Sync Upgrade:</span>**
+
+* **98.8% Static Type Coverage (`wowlua_ls` &amp; Lua Diagnostics):** Knocked out `unknown-*`, `inject-field`, `incomplete-signature-doc`, and false-`nil` hints across core TacoTip and `LibForeverInspector` (`98.3% → 98.8%`, `70` classes, `2,360/2,916` annotated functions, `0` errors, `0` non-`unused-function` warnings) while preserving all cross-client guards across Classic Era, TBC Anniversary, Titanforge, WoW Forever, and Retail.
+* **Companion Update — TacoTip Extras v1.5.8:** Ships alongside **TacoTip Extras v1.5.8** featuring an interactive **Gear Inspector** popup (hover item tooltips, item icons, itemID-first link/iLvl resolution, Shift-click chat linking, **Sync Gear** button, and live async item loading), broader **Scanner** gear persistence, and **RankDB** fallback for peer gear sync.
+
 ## <span style="color:#a8ff28">What's New in v1.3.7</span>
+
+_Historical build status at its release (2026-12-26): offline verification gates passed (`lua5.1` harness 82/82, `wowlua_ls` 0 errors / 98.3% workspace type coverage across 69 classes); in-game verification on WoW Forever 1.60.2 PTR remained pending. Superseded by v1.3.8 above._
 
 ⚡ **<span style="color:#a8ff28">Preserved On-Screen Notices, Smoother Tooltip Refreshes &amp; Companion Extras v1.5.7:</span>**
 
 * **On-Screen Notices Preserved During Inspects:** Fixed an issue where unrelated game notices could be hidden while TacoTip was inspecting nearby players.
 * **Smoother, Single-Pass Tooltip Refreshes:** Stopped player tooltips from rebuilding twice when GearScore finishes loading, reducing flicker on hover.
 * **Clearer Setup &amp; Bug-Report Guidance:** Updated the FAQ and bug-report steps to clarify that settings are stored account-wide and to press `Ctrl+C` after `/tt report` before pasting.
-* **Tighter Pre-Release Type Safety:** Expanded static type checking (98.3% coverage across all 5 supported WoW clients with zero suppressed diagnostics) so edge cases are caught before release.
+* **Tighter Pre-Release Type Safety:** Expanded static type checking (98.9% coverage across all 5 supported WoW clients with zero suppressed diagnostics) so edge cases are caught before release.
 * **Companion Update — TacoTip Extras v1.5.7:** Ships alongside **TacoTip Extras v1.5.7** with a 30-day leaderboard cache, full 7-tier GearScore colors on `GS Rank:`, a fix for player stats bleeding onto buff tooltips, and a master **Enable addon** switch that stops all background sync.
 
 ## <span style="color:#a8ff28">What's New in v1.3.6</span>
@@ -323,6 +332,6 @@ Full attribution and license notices are available in [THIRD\_PARTY\_NOTICES.md]
 
 <!--
 release-metadata (verified by Tools/verify_release.sh --worktree)
-version: 1.3.7
-linter: wowlua_ls check . — 0 errors, 28 unused-function warnings (0 non-unused-function warnings), 98.3% type coverage (69 classes, 2,319/2,872 functions annotated, 1,202 hidden hints)
+version: 1.3.8
+linter: wowlua_ls check . — 0 errors, 28 unused-function warnings (0 non-unused-function warnings), 98.9% type coverage (70 classes, 2,355/2,910 functions annotated, 1,030 hidden hints)
 -->

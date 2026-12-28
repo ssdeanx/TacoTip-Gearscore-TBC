@@ -157,6 +157,7 @@ local remoteGeneration = 0
 ---@field source string?
 ---@field sourceTag string?
 ---@field meta table?
+---@field itemsRev number?
 ---@field capturedSlots table<integer, { rawItemID?: integer, nativeLink?: string }>?
 ---@field [string] any
 
@@ -1232,7 +1233,7 @@ local function queueRankSync(guid, unit, classToken, result, sourceTag, levelCel
         and type(meta.savedAt) == "number"
         and meta.savedAt > 0
         and (ts <= 0 or meta.savedAt <= ts) then
-        ts = meta.savedAt
+        ts = meta.savedAt --[[@as number]]
     end
 
     -- Stage-3 cheap-field capture (all feature-detected, all pcall-guarded;
@@ -1340,7 +1341,7 @@ local function queueRankSync(guid, unit, classToken, result, sourceTag, levelCel
                 and type(compMetric.value) == "table"
                 and not isSecretValue(compMetric.value.displayPercent)
                 and type(compMetric.value.displayPercent) == "number" then
-            comp = compMetric.value.displayPercent
+            comp = compMetric.value.displayPercent --[[@as number]]
         end
         local baseMetric = result.metrics.baseGS
         if type(baseMetric) == "table" and baseMetric.status == "complete"
@@ -1739,12 +1740,12 @@ local function cleanSelfStatName(val)
     if isSecretValue(val) or type(val) ~= "string" then
         return nil
     end
-    local s = val:gsub("[%c;]", ""):gsub("|", ""):gsub("%%", "") --[[@as string]]
+    local s = (val:gsub("[%c;]", ""):gsub("|", ""):gsub("%%", "")) --[[@as string]]
     local trimmed = s:match("^%s*(.-)%s*$") --[[@as string?]]
     if not trimmed or trimmed == "" then
         return nil
     end
-    s = trimmed
+    s = trimmed --[[@as string]]
     if #s > 64 then
         s = s:sub(1, 64)
         while #s > 0 do
@@ -1784,9 +1785,7 @@ local function captureSelfStatistics()
     -- instead of raising, then walk in index order like Blizzard does.
     local ordered = {}
     local okCollect = pcall(function()
-        for index, categoryID in pairs(categoryList --[[@as table]]) do
-            ---@cast index integer
-            ---@cast categoryID integer
+        for index, categoryID in pairs(categoryList --[[@as table<integer, integer>]]) do
             if type(index) == "number" and not isSecretValue(index)
                     and type(categoryID) == "number" and not isSecretValue(categoryID)
                     and categoryID == math.floor(categoryID) then
@@ -2916,8 +2915,7 @@ local function buildGearExtras(revision)
                 if type(sk) == "table" and sk.status == "complete"
                         and type(sk.value) == "table" and type(sk.value.gemIDs) == "table" then
                     local gList = {}
-                    for _, gid in ipairs(sk.value.gemIDs) do
-                        ---@cast gid integer
+                    for _, gid in ipairs(sk.value.gemIDs --[[@as integer[] ]]) do
                         if type(gid) == "number" and gid > 0 then
                             gList[#gList + 1] = tostring(math.floor(gid))
                         end
@@ -3044,9 +3042,7 @@ local function capture(targetGeneration)
                 if next(pendingItems) == nil then
                     return
                 end
-                for itemID, itemGen in pairs(pendingItems) do
-                    ---@cast itemID integer
-                    ---@cast itemGen integer
+                for itemID, itemGen in pairs(pendingItems --[[@as table<integer, integer>]]) do
                     if type(itemID) == "number" and itemGen == retryGen then
                         requestLoadItemDataThrottled(itemID)
                     end
@@ -3111,9 +3107,13 @@ local function capture(targetGeneration)
                     and lastLocalGearWrite.blob == blob
                     and lastLocalGearWrite.t == gearT) then
                     local gearExtras = buildGearExtras(revision)
-                    local okGear = pcall(namespace.RankDB.StoreGear, playerGUID, gearT, blob, nil, gearExtras)
+                    local okGear, gearStored = pcall(namespace.RankDB.StoreGear, playerGUID, gearT, blob, nil, gearExtras)
                     if okGear then
                         lastLocalGearWrite = { guid = playerGUID, blob = blob, t = gearT }
+                        if gearStored == true and namespace.RankBrowser
+                            and type(namespace.RankBrowser.RefreshGearForGUID) == "function" then
+                            pcall(namespace.RankBrowser.RefreshGearForGUID, playerGUID)
+                        end
                     end
                 end
             end
@@ -3274,7 +3274,13 @@ local function persistRemoteGear(guid, revision, stamp)
     end
     local okStore, stored = pcall(namespace.RankDB.StoreGear, guid, stamp, blob, nil,
         buildGearExtras(revision))
-    return okStore and stored == true
+    if okStore and stored == true then
+        if namespace.RankBrowser and type(namespace.RankBrowser.RefreshGearForGUID) == "function" then
+            pcall(namespace.RankBrowser.RefreshGearForGUID, guid)
+        end
+        return true
+    end
+    return false
 end
 
 -- Stamp for a remote gear write: a recent-restore seed carries the
@@ -3616,7 +3622,7 @@ local function isInteractiveGUID(guid)
             return true
         end
     end
-    local inspectFrame = rawget(_G, "InspectFrame") --[[@as Frame?]]
+    local inspectFrame = rawget(_G, "InspectFrame") --[[@as (Frame|{ unit?: string })?]]
     local inspectUnitToken = type(inspectFrame) == "table" and inspectFrame.unit or nil
     if type(inspectUnitToken) == "string"
         and not isSecretValue(inspectUnitToken)
@@ -3801,6 +3807,9 @@ function Scanner.HandleInventoryReady(event, guid, isInspect, unit)
                 local specPending = existingRec ~= nil and existingRec.inspSpecID == nil
                     and cachedForGate ~= nil and not isSecretValue(cachedForGate.specID)
                     and type(cachedForGate.specID) == "number" and cachedForGate.specID > 0
+                local missingGear = namespace.RankDB ~= nil
+                    and type(namespace.RankDB.GetGear) == "function"
+                    and namespace.RankDB.GetGear(guid) == nil
                 local needsUpgrade = (existingRec == nil)
                     or (seededRecordGUIDs[guid] == true)
                     or ((tonumber(existingRec.ilvl) or 0) <= 0)
@@ -3811,6 +3820,7 @@ function Scanner.HandleInventoryReady(event, guid, isInspect, unit)
                     or (type(skipMeta.arena) == "number" and skipMeta.arena > 0 and (tonumber(existingRec.arena) or 0) == 0)
                     or talentPending
                     or specPending
+                    or missingGear
                 if needsUpgrade then
                     clearSeededGUID(guid)
                     skipMeta.deferTooltipRefresh = true
@@ -3939,10 +3949,15 @@ function Scanner.HandleTalentsReady(...)
         clearSeededGUID(guid)
         meta.deferTooltipRefresh = true
         queueRankSync(guid, resolved, revision.classToken, result, "inspect", revision.level, meta, revision)
+        if type(db) == "table" and type(db.GetGear) == "function" and db.GetGear(guid) == nil then
+            persistRemoteGear(guid, revision, remoteGearStamp(nil))
+        end
         if namespace.Tooltips and type(namespace.Tooltips.RefreshIfBound) == "function" then
             pcall(namespace.Tooltips.RefreshIfBound, guid)
         end
         return true
+    elseif type(db) == "table" and type(db.GetGear) == "function" and db.GetGear(guid) == nil then
+        persistRemoteGear(guid, revision, remoteGearStamp(nil))
     end
     return false
 end
@@ -4410,6 +4425,11 @@ function Scanner.SeedFromInspectorCache(maxSlice)
                     meta,
                     freshEntry.revision
                 )
+                if namespace.RankDB and type(namespace.RankDB.GetGear) == "function"
+                    and namespace.RankDB.GetGear(entry.guid) == nil then
+                    persistRemoteGear(entry.guid, freshEntry.revision,
+                        remoteGearStamp({ sourceTag = "recent-restore", meta = meta }))
+                end
                 seeded = seeded + 1
                 remoteSeededCount = remoteSeededCount + 1
             else

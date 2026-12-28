@@ -296,7 +296,7 @@ local function createDashboardScrollPage(parent, scrollName)
 
     ---@param ... any
     local function proxyWheel(...)
-        local delta = select(2, ...) --[[@as number]]
+        local delta = (select(2, ...)) --[[@as number]] --[[@as number]]
         local fn = scrollFrame:GetScript("OnMouseWheel")
         if (fn) then fn(scrollFrame, delta) end
     end
@@ -855,22 +855,22 @@ local function buildDashboardLeaderboard(parent, frame, cardWidth, helpers)
                 lbSearchWrap:SetFlatColors(DASH_THEME.inputBg, DASH_THEME.borderAccent)
             end
         end)
-        lbSearch:SetScript("OnEditFocusLost",
-            ---@param self EditBox
-            function(self)
+        ---@param self EditBox
+        local function onLbSearchFocusLost(self)
             if (lbSearchWrap.SetFlatColors) then
                 lbSearchWrap:SetFlatColors(DASH_THEME.inputBg, DASH_THEME.borderSubtle)
             end
             if ((self:GetText() or "") == "") then
                 lbSearchPlaceholder:Show()
             end
-        end)
-        lbSearch:SetScript("OnEscapePressed",
-            ---@param self EditBox
-            function(self)
+        end
+        lbSearch:SetScript("OnEditFocusLost", onLbSearchFocusLost)
+        ---@param self EditBox
+        local function onLbSearchEscape(self)
             self:SetText("")
             self:ClearFocus()
-        end)
+        end
+        lbSearch:SetScript("OnEscapePressed", onLbSearchEscape)
     end
 
     local syncQuickBtn = createFlatActionCard(lbContainer, 80, 24, "Sync Now", "emerald")
@@ -1451,7 +1451,7 @@ local function buildDashboardLeaderboard(parent, frame, cardWidth, helpers)
 
     lbContainer:EnableMouseWheel(true)
     lbContainer:SetScript("OnMouseWheel", function(...)
-        local delta = select(2, ...) --[[@as number]]
+        local delta = (select(2, ...)) --[[@as number]] --[[@as number]]
         local minV, maxV = scrollBar:GetMinMaxValues()
         local curV = scrollBar:GetValue()
         local nextV = math.max(minV, math.min(maxV, curV - delta * 2))
@@ -1685,6 +1685,7 @@ local function buildDashboardLeaderboard(parent, frame, cardWidth, helpers)
             kpiLeaderVal:SetText("|cff888888No leader recorded|r")
         end
 
+        ---@type integer?, integer?, integer
         local ovRank, classRank, classRankTotal = nil, nil, totalAll
         if (myGUID and type(rankDB.GetPlayerRank) == "function") then
             ---@type boolean, integer?, integer?, integer?, integer?
@@ -1771,11 +1772,11 @@ local function buildDashboardLeaderboard(parent, frame, cardWidth, helpers)
                 text = "|cff" .. lbHexColor(cr, cg, cb) .. lbClassDisplay(def.token) .. "|r",
             }
         end
-        openFlatPickerMenu(self, choices, currentClassFilter,
-            ---@param val TacoTipValue?
-            function(val)
+        ---@param val TacoTipValue?
+        local function onClassFilterSelect(val)
             setClassFilter(val --[[@as string?]])
-        end)
+        end
+        openFlatPickerMenu(self, choices, currentClassFilter, onClassFilterSelect)
     end)
 
     allBtn:SetScript("OnMouseDown", function() setTab("all") end)
@@ -1785,9 +1786,8 @@ local function buildDashboardLeaderboard(parent, frame, cardWidth, helpers)
 
     do
         local lbSearchSeq = 0
-        lbSearch:SetScript("OnTextChanged",
-            ---@param self EditBox
-            function(self)
+        ---@param self EditBox
+        local function onLbSearchChanged(self)
             local q = self:GetText() or ""
             if (q == "") then
                 lbSearchPlaceholder:Show()
@@ -1811,7 +1811,8 @@ local function buildDashboardLeaderboard(parent, frame, cardWidth, helpers)
                     end
                 end)
             end
-        end)
+        end
+        lbSearch:SetScript("OnTextChanged", onLbSearchChanged)
     end
 
     syncQuickBtn:SetScript("OnMouseDown", function()
@@ -2081,18 +2082,18 @@ local function dashGetLocalizedWellFedName()
         return cachedWellFedName
     end
     ---@type string?
-    local name = nil
+    local name = nil ---@type string?
     local cSpell = rawget(_G, "C_Spell") --[[@as table?]]
     local getSpell = rawget(_G, "GetSpellInfo") --[[@as function?]]
     if (type(cSpell) == "table" and type(cSpell.GetSpellInfo) == "function") then
         local okS, info = pcall(cSpell.GetSpellInfo, 19705)
         if (okS and type(info) == "table" and not isSecretValue(info.name) and type(info.name) == "string") then
-            name = info.name
+            name = info.name --[[@as string]]
         end
     elseif (type(getSpell) == "function") then
         local okS, sName = pcall(getSpell, 19705)
         if (okS and not isSecretValue(sName) and type(sName) == "string") then
-            name = sName
+            name = sName --[[@as string]]
         end
     end
     if (name ~= nil and name ~= "") then
@@ -2135,17 +2136,17 @@ local function dashScanUnitConsumables(unit)
             end
             if (readable) then
                 if (not isSecretValue(aura.name) and type(aura.name) == "string") then
-                    auraName = aura.name
+                    auraName = aura.name --[[@as string]]
                 end
             if (not isSecretValue(aura.icon) and type(aura.icon) == "number") then
-                auraIcon = aura.icon
+                auraIcon = aura.icon --[[@as number]]
             end
             if (not isSecretValue(aura.spellId) and type(aura.spellId) == "number") then
-                auraSpellId = aura.spellId
+                auraSpellId = aura.spellId --[[@as number]]
             end
             end
         elseif (type(legacyBuff) == "function") then
-            ---@type boolean, string?, number|string?, any, any, any, any, any, any, any, integer?
+            ---@type boolean, string?, number|string?, integer?, integer?, number?, number?, boolean?, boolean?, boolean?, integer?
             local okB, name, icon, _, _, _, _, _, _, _, spellId = pcall(legacyBuff, unit, idx)
             if (not okB or type(name) ~= "string") then
                 break
@@ -2314,8 +2315,8 @@ local function dashHydrateGuidScore(guid, items)
             if (rPot and rPot > 0) then potGs = math.floor(rPot + 0.5) end
             local rComp = tonumber(rec.comp)
             if (rComp) then comp = math.floor(rComp + 0.5) end
-            if (type(rec.ench) == "string") then ench = rec.ench end
-            if (type(rec.gems) == "string") then gems = rec.gems end
+            if (type(rec.ench) == "string") then ench = rec.ench --[[@as string]] end
+            if (type(rec.gems) == "string") then gems = rec.gems --[[@as string]] end
         end
     end
     return gs, ilvl, peakGs, comp, ench, gems, potGs
@@ -2405,14 +2406,14 @@ local function dashShowCopySummaryModal(frame, popupRef, titleText, summaryLines
         eb:SetScript("OnEscapePressed", function() p:Hide() end)
         sf:SetScrollChild(eb)
         sf:EnableMouseWheel(true)
-        sf:SetScript("OnMouseWheel",
-            ---@param self ScrollFrame
-            ---@param delta number
-            function(self, delta)
+        ---@param self ScrollFrame
+        ---@param delta number
+        local function onCopyModalWheel(self, delta)
             local cur = self:GetVerticalScroll() or 0
             local maxV = self:GetVerticalScrollRange() or 0
             self:SetVerticalScroll(math.max(0, math.min(maxV, cur - delta * 24)))
-        end)
+        end
+        sf:SetScript("OnMouseWheel", onCopyModalWheel)
         if (frame and type(frame.HookScript) == "function") then
             pcall(frame.HookScript, frame, "OnHide", function()
                 if (p and p.Hide) then p:Hide() end
@@ -2771,7 +2772,7 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
         if (not guid or isSecretValue(guid)) then return nil end
 
         ---@type string?
-        local name = nil
+        local name = nil ---@type string?
         ---@type string?
         local realmPart = nil
         local isForeverNames = dashIsForeverRegionalNames()
@@ -2843,16 +2844,16 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
         if (CI and type(CI.GetUnitData) == "function") then
             local okD, uData = pcall(CI.GetUnitData, CI, guid)
             if (okD and uData and type(uData) == "table" and not uData.incomplete) then
-                items = uData.items
+                items = uData.items --[[@as table?]]
             end
         end
         if (type(items) ~= "table" and type(TacoTipConfig) == "table" and type(TacoTipConfig.recentCache) == "table") then
             local rc = TacoTipConfig.recentCache[guid] --[[@as table?]]
             if (type(rc) == "table") then
                 if (type(rc.i) == "table") then
-                    items = rc.i
+                    items = rc.i --[[@as table?]]
                 elseif (type(rc.items) == "table") then
-                    items = rc.items
+                    items = rc.items --[[@as table?]]
                 end
             end
         end
@@ -2922,7 +2923,7 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
                 end
             end
         elseif (CI) then
-            local spName = nil
+            local spName = nil ---@type string?
             if (type(CI.GetLocalizedSpecName) == "function") then
                 local okLoc, locName = pcall(CI.GetLocalizedSpecName, CI, unit)
                 if (okLoc and type(locName) == "string" and not isSecretValue(locName) and locName ~= "") then
@@ -3161,8 +3162,8 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
             end
         end
 
-        ---@param a TacoTipRaidAuditRow|table
-        ---@param b TacoTipRaidAuditRow|table
+        ---@param a { role: string, subgroup?: integer, name: string, specText: string, ilvl?: number, gs?: number, statusRank?: number }
+        ---@param b { role: string, subgroup?: integer, name: string, specText: string, ilvl?: number, gs?: number, statusRank?: number }
         ---@return boolean
         table.sort(st.roster, function(a, b)
             local cmp = 0 ---@type number
@@ -3183,8 +3184,8 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
                 cmp = (a.statusRank or 9) - (b.statusRank or 9)
             end
             if (cmp == 0) then
-                if (a.gs ~= b.gs) then
-                    return a.gs > b.gs
+                if ((a.gs or 0) ~= (b.gs or 0)) then
+                    return (a.gs or 0) > (b.gs or 0)
                 end
                 return a.name < b.name
             end
@@ -3331,7 +3332,7 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
     end)
     listFrame:EnableMouseWheel(true)
     listFrame:SetScript("OnMouseWheel", function(...)
-        local delta = select(2, ...) --[[@as number]]
+        local delta = (select(2, ...)) --[[@as number]] --[[@as number]]
         local maxScroll = math.max(0, #st.roster - st.visible)
         st.offset = math.max(0, math.min(maxScroll, st.offset - delta))
         scrollBar:SetValue(st.offset)
@@ -3947,8 +3948,8 @@ local function buildGuildRosterPanel(parent, frame, cardWidth)
                 cmp = (a.statusPlain < b.statusPlain) and -1 or ((a.statusPlain > b.statusPlain) and 1 or 0)
             end
             if (cmp == 0) then
-                if (a.gs ~= b.gs) then
-                    return a.gs > b.gs
+                if ((a.gs or 0) ~= (b.gs or 0)) then
+                    return (a.gs or 0) > (b.gs or 0)
                 end
                 return a.name < b.name
             end
@@ -4016,9 +4017,8 @@ local function buildGuildRosterPanel(parent, frame, cardWidth)
 
     do
         local guildSearchSeq = 0
-        searchBox:SetScript("OnTextChanged",
-            ---@param self EditBox
-            function(self)
+        ---@param self EditBox
+        local function onGuildSearchChanged(self)
             local txt = self:GetText() or ""
             searchHint:SetShown(txt == "")
             searchClearBtn:SetShown(txt ~= "")
@@ -4039,29 +4039,30 @@ local function buildGuildRosterPanel(parent, frame, cardWidth)
                     end)
                 end
             end
-        end)
+        end
+        searchBox:SetScript("OnTextChanged", onGuildSearchChanged)
     end
     searchBox:SetScript("OnEditFocusGained", function()
         searchHint:Hide()
         searchWrap:SetFlatColors(DASH_THEME.inputBg or { 0.05, 0.06, 0.08, 0.98 }, DASH_THEME.borderAccent)
     end)
-    searchBox:SetScript("OnEditFocusLost",
-        ---@param self EditBox
-        function(self)
+    ---@param self EditBox
+    local function onGuildSearchFocusLost(self)
         searchWrap:SetFlatColors(DASH_THEME.inputBg or { 0.05, 0.06, 0.08, 0.98 }, DASH_THEME.borderSubtle)
         if ((self:GetText() or "") == "") then searchHint:Show() end
-    end)
-    searchBox:SetScript("OnEnterPressed",
-        ---@param self EditBox
-        function(self)
+    end
+    searchBox:SetScript("OnEditFocusLost", onGuildSearchFocusLost)
+    ---@param self EditBox
+    local function onGuildSearchEnter(self)
         self:ClearFocus()
-    end)
-    searchBox:SetScript("OnEscapePressed",
-        ---@param self EditBox
-        function(self)
+    end
+    searchBox:SetScript("OnEnterPressed", onGuildSearchEnter)
+    ---@param self EditBox
+    local function onGuildSearchEscape(self)
         self:SetText("")
         self:ClearFocus()
-    end)
+    end
+    searchBox:SetScript("OnEscapePressed", onGuildSearchEscape)
 
     for _, h in ipairs(sortHeaders) do
         h:SetScript("OnClick", ---@param self Frame|{ sortKey: string }
@@ -4113,7 +4114,7 @@ local function buildGuildRosterPanel(parent, frame, cardWidth)
     end)
     listFrame:EnableMouseWheel(true)
     listFrame:SetScript("OnMouseWheel", function(...)
-        local delta = select(2, ...) --[[@as number]]
+        local delta = (select(2, ...)) --[[@as number]] --[[@as number]]
         local maxScroll = math.max(0, #st.roster - st.visible)
         st.offset = math.max(0, math.min(maxScroll, st.offset - delta))
         scrollBar:SetValue(st.offset)
@@ -4405,11 +4406,12 @@ local function createDashboard()
             local rec = (TT and TT.GetPlayerProgression and TT:GetPlayerProgression() or {}) --[[@as TacoTipProgressionRecord]]
             local curGS = rec.currentScore or 0
             local peakGS = math.max(curGS, rec.peakScore or 0)
-            local cap, bracketSize = 1400, 200
-            if (TT and TT.GetGearScoreProgressCap) then
+            ---@type number, number
+        local cap, bracketSize = 1400, 200
+            if (TT.GetGearScoreProgressCap) then
                 cap, bracketSize = TT:GetGearScoreProgressCap(curGS, peakGS)
             end
-            local lvl = ((TT and TT.GetGearLevelInfo) and TT:GetGearLevelInfo(curGS) or { level = 1, title = "Novice" }) --[[@as table]]
+            local lvl = (TT.GetGearLevelInfo and TT:GetGearLevelInfo(curGS) or { level = 1, title = "Novice" }) --[[@as table]]
             local pct = (cap > 0) and math.min(100, math.floor((curGS / cap) * 100 + 0.5)) or 0
             local gsGlobal = rawget(_G, "TT_GS") --[[@as TacoTipGearScore?]]
             local tierLabel = "Starter"
@@ -4486,7 +4488,7 @@ local function createDashboard()
         if (refreshingHeaderProgress) then
             return
         end
-        if (not (TT and TT.GetPlayerProgression and TT.GetGearLevelInfo)) then
+        if (not (TT.GetPlayerProgression and TT.GetGearLevelInfo)) then
             return
         end
         refreshingHeaderProgress = true
@@ -4504,14 +4506,14 @@ local function createDashboard()
             if (curGS <= 0 or (liveGS and liveGS ~= curGS)) then
                 local hasBaseline = (type(rec.snapshots) == "table" and next(rec.snapshots) ~= nil)
                 pcall(TT.EvaluatePlayerEquipment, TT, not hasBaseline)
-                ---@type TacoTipProgressionRecord
-                rec = TT:GetPlayerProgression()
+                rec = TT:GetPlayerProgression() --[[@as TacoTipProgressionRecord]]
                 curGS = tonumber(rec.currentScore) or 0
             end
         end
         refreshingHeaderProgress = false
         local peakGS = math.max(curGS, tonumber(rec.peakScore) or 0)
-        local cap, bracketSize = 1400, 200 ---@type number, number
+        ---@type number, number
+        local cap, bracketSize = 1400, 200
         if (TT.GetGearScoreProgressCap) then
             cap, bracketSize = TT:GetGearScoreProgressCap(curGS, peakGS)
         end
@@ -4890,7 +4892,7 @@ local function createDashboard()
         end
     end
     pickerPopup:SetScript("OnMouseWheel", function(...)
-        local delta = select(2, ...)
+        local delta = (select(2, ...)) --[[@as number]]
         pickerPopupOffset = pickerPopupOffset - delta * 2
         renderPickerPopup()
     end)
@@ -5176,7 +5178,7 @@ local function createDashboard()
         cap:SetVertexColor(0.92, 1.0, 0.72, 1.0)
 
         local stepSize = step or 1
-        local currentVal = initialVal or minVal
+        local currentVal = (initialVal or minVal) --[[@as number]]
         local isDisabled = false
         local isDragging = false
         local disabledReason = nil
@@ -5303,7 +5305,7 @@ local function createDashboard()
             end
         end)
         track:SetScript("OnMouseWheel", function(...)
-            local delta = select(2, ...)
+            local delta = (select(2, ...)) --[[@as number]]
             if (isDisabled) then return end
             local mult = (type(_G.IsShiftKeyDown) == "function" and _G.IsShiftKeyDown()) and 5 or 1
             commitValue(currentVal + delta * stepSize * mult, true)
@@ -5435,7 +5437,7 @@ local function createDashboard()
         local choiceBtns = {}
         local isDisabled = false
         local disabledReason = nil
-        local currentVal = initialVal
+        local currentVal = initialVal --[[@as TacoTipValue?]]
 
         local function refreshBtns()
             card:SetAlpha(isDisabled and 0.48 or 1.0)
@@ -6176,7 +6178,7 @@ local function createDashboard()
             ---@param v number
             function(v)
                 TacoTipConfig.tooltip_scale = math.floor(v * 100 + 0.5) / 100
-                if (TT and TT.ApplyTooltipScale) then TT:ApplyTooltipScale() end
+                if (TT.ApplyTooltipScale) then TT:ApplyTooltipScale() end
                 onSettingChanged()
             end,
             ---@param v number
@@ -6727,9 +6729,9 @@ local function createDashboard()
         syncControls.tooltip_bar_texture = createFlatPickerRow(appChild, "Health & Power Bar Texture",
             "Choose the bar fill texture (includes SharedMedia packs when available).",
             ---@return table
-            function() return TT:GetTooltipStatusBarTextureChoices() end,
+            function() return TT:GetTooltipStatusBarTextureChoices() --[[@as table]] end,
             ---@return string
-            function() return TT:GetResolvedTooltipStatusBarTexture() end,
+            function() return TT:GetResolvedTooltipStatusBarTexture() --[[@as string]] end,
             ---@param val TacoTipValue?
             function(val)
                 TacoTipConfig.tooltip_bar_texture = val --[[@as string]]
@@ -6766,9 +6768,9 @@ local function createDashboard()
         syncControls.tooltip_border_texture = createFlatPickerRow(appChild, "Tooltip Border Texture",
             "Pick the border artwork used around unit and item tooltips.",
             ---@return table
-            function() return TT:GetTooltipBorderChoices() end,
+            function() return TT:GetTooltipBorderChoices() --[[@as table]] end,
             ---@return string
-            function() return TT:GetResolvedTooltipBorder() end,
+            function() return TT:GetResolvedTooltipBorder() --[[@as string]] end,
             ---@param val TacoTipValue?
             function(val)
                 TacoTipConfig.tooltip_border_texture = val --[[@as string]]
@@ -6780,9 +6782,9 @@ local function createDashboard()
         syncControls.tooltip_background_texture = createFlatPickerRow(appChild, "Tooltip Background Texture",
             "Pick the backdrop texture rendered behind tooltips.",
             ---@return table
-            function() return TT:GetTooltipBackgroundChoices() end,
+            function() return TT:GetTooltipBackgroundChoices() --[[@as table]] end,
             ---@return string
-            function() return TT:GetResolvedTooltipBackground() end,
+            function() return TT:GetResolvedTooltipBackground() --[[@as string]] end,
             ---@param val TacoTipValue?
             function(val)
                 TacoTipConfig.tooltip_background_texture = val --[[@as string]]
@@ -6902,9 +6904,9 @@ local function createDashboard()
         syncControls.tooltip_font = createFlatPickerRow(appChild, "Tooltip Font",
             "Choose the primary tooltip font face (automatic script fallback stays active).",
             ---@return table
-            function() return TT:GetTooltipFontChoices() end,
+            function() return TT:GetTooltipFontChoices() --[[@as table]] end,
             ---@return string
-            function() return TT:GetResolvedTooltipFont() end,
+            function() return TT:GetResolvedTooltipFont() --[[@as string]] end,
             ---@param val string
             function(val)
                 TacoTipConfig.tooltip_font = val
@@ -6983,7 +6985,7 @@ local function createDashboard()
             ---@param v number
             function(v)
                 TacoTipConfig.tooltip_portrait_scale = math.floor(v * 100 + 0.5) / 100
-                if (TT and TT.ApplyTooltipScale) then TT:ApplyTooltipScale() end
+                if (TT.ApplyTooltipScale) then TT:ApplyTooltipScale() end
                 onSettingChanged()
             end,
             ---@param v number
@@ -7517,7 +7519,7 @@ local function createDashboard()
     end
 
     local trophyBtnW = math.floor((DASH_CARD_W - 24 - 4 * 8) / 5)
-    for i, def in ipairs(trophyDefs) do
+    for i, def in ipairs(trophyDefs --[[@as TacoTipTrophyDefinition[] ]]) do
         local col = ((i - 1) % 5)
         local row = math.floor((i - 1) / 5)
         local x = 12 + col * (trophyBtnW + 8)
@@ -7781,7 +7783,7 @@ local function createDashboard()
 
     chronicleContainer:EnableMouseWheel(true)
     chronicleContainer:SetScript("OnMouseWheel", function(...)
-        local delta = select(2, ...) --[[@as number]]
+        local delta = (select(2, ...)) --[[@as number]] --[[@as number]]
         local cur = cScrollBar:GetValue()
         local minVal, maxVal = cScrollBar:GetMinMaxValues()
         if (delta > 0) then
@@ -7819,7 +7821,7 @@ local function createDashboard()
     progActionCard.searchText = "snapshot export reset clear progression gear history"
 
     local snapBtn = createFlatActionCard(progActionCard, 150, 26, "Snapshot Current Gear", "emerald", function()
-        if (TT and TT.EvaluatePlayerEquipment) then
+        if (TT.EvaluatePlayerEquipment) then
             TT:EvaluatePlayerEquipment(false, true)
             if (frame.RefreshProgression) then frame:RefreshProgression() end
             local rec = (TT.GetPlayerProgression and TT:GetPlayerProgression()) --[[@as TacoTipProgressionRecord?]]
@@ -8072,7 +8074,8 @@ local function createDashboard()
                 qr, qg, qb = cr or 1, cg or 1, cb or 1
                 if (qDesc and qDesc ~= "") then tierLabel = qDesc end
             end
-            local capVal, bSize ---@type number?, number?
+            ---@type number?, number?
+            local capVal, bSize = nil, nil
             if (TT.GetGearScoreProgressCap) then
                 capVal, bSize = TT:GetGearScoreProgressCap(currentScore, peakScore)
             end
@@ -8384,13 +8387,13 @@ local function createDashboard()
         diagBox:SetWidth(DASH_CARD_W - 38)
         diagBox:EnableMouseWheel(true)
         diagBox:SetScript("OnMouseWheel", function(...)
-            local delta = select(2, ...) --[[@as number]]
+            local delta = (select(2, ...)) --[[@as number]] --[[@as number]]
             local fn = diagScroll:GetScript("OnMouseWheel")
             if (fn) then fn(diagScroll, delta) end
         end)
-        diagBox:SetScript("OnEscapePressed",
-            ---@param self EditBox
-            function(self) self:ClearFocus() end)
+        ---@param self EditBox
+        local function onDiagBoxEscape(self) self:ClearFocus() end
+        diagBox:SetScript("OnEscapePressed", onDiagBoxEscape)
         diagScroll:SetScrollChild(diagBox)
 
         local diagView = "summary" -- "summary" | "traces" | "extras"
@@ -8481,7 +8484,7 @@ local function createDashboard()
             verdictText:SetText("Status: " .. statusLabel)
 
             if (diagView == "traces") then
-                local traces = (TT and TT.FormatDiagnosticTraces) and TT:FormatDiagnosticTraces() or
+                local traces = TT.FormatDiagnosticTraces and TT:FormatDiagnosticTraces() or
                     "No detailed traces available."
                 diagBox:SetText(traces)
             else
@@ -8494,7 +8497,7 @@ local function createDashboard()
             -- layout: a fifth button did not fit the row and a hidden modifier
             -- costs nothing for the people who never press it.
             local wantsJSON = (type(IsShiftKeyDown) == "function") and IsShiftKeyDown() == true
-            if (wantsJSON and TT and TT.FormatDiagnosticJSON) then
+            if (wantsJSON and TT.FormatDiagnosticJSON) then
                 local okJSON, json = pcall(TT.FormatDiagnosticJSON, TT)
                 if (okJSON and type(json) == "string") then
                     diagBox:SetText(json)
@@ -8507,7 +8510,7 @@ local function createDashboard()
                 end
                 print("|cff59f0dcTacoTip:|r JSON export failed: " .. tostring(json))
             end
-            if (TT and TT.FormatDiagnosticExport) then
+            if (TT.FormatDiagnosticExport) then
                 local exp = TT:FormatDiagnosticExport() --[[@as string]]
                 diagBox:SetText(exp)
                 diagBox:SetFocus()
@@ -8582,7 +8585,7 @@ local function createDashboard()
         end)
 
         local clearCard = createFlatActionCard(diag, 74, 26, "Clear Logs", "danger", function()
-            if (TT and TT.ClearDiagnosticLogs) then
+            if (TT.ClearDiagnosticLogs) then
                 TT:ClearDiagnosticLogs()
             end
             frame:RefreshDiagnostics()
@@ -8628,15 +8631,15 @@ local function createDashboard()
             edit:SetPoint("TOPLEFT", lbl, "BOTTOMLEFT", 4, -4)
             edit:SetText(url)
             edit:SetFontObject("GameFontHighlightSmall")
-            edit:SetScript("OnEditFocusGained",
-                ---@param self EditBox
-                function(self) self:HighlightText() end)
-            edit:SetScript("OnTextChanged",
-                ---@param self EditBox
-                function(self) if (self:GetText() ~= url) then self:SetText(url) end end)
-            edit:SetScript("OnEscapePressed",
-                ---@param self EditBox
-                function(self) self:ClearFocus() end)
+            ---@param self EditBox
+            local function onCommFocusGained(self) self:HighlightText() end
+            edit:SetScript("OnEditFocusGained", onCommFocusGained)
+            ---@param self EditBox
+            local function onCommTextChanged(self) if (self:GetText() ~= url) then self:SetText(url) end end
+            edit:SetScript("OnTextChanged", onCommTextChanged)
+            ---@param self EditBox
+            local function onCommEscape(self) self:ClearFocus() end
+            edit:SetScript("OnEscapePressed", onCommEscape)
 
             local selBtn = createFlatActionCard(card, 90, 22, "Select (Ctrl+C)", "gold", function()
                 edit:SetFocus()
@@ -9091,7 +9094,7 @@ local function createDashboard()
 
     ---@param self Frame
     frame:SetScript("OnShow", function(self)
-        if (TT and TT.EvaluatePlayerEquipment) then
+        if (TT.EvaluatePlayerEquipment) then
             local rec = (TT.GetPlayerProgression and TT:GetPlayerProgression()) --[[@as TacoTipProgressionRecord?]]
             local hasBaseline = (type(rec) == "table" and type(rec.snapshots) == "table" and next(rec.snapshots) ~= nil)
             pcall(TT.EvaluatePlayerEquipment, TT, not hasBaseline)
@@ -9117,6 +9120,24 @@ end
 
 local whatsNewFrame
 local WHATS_NEW_RELEASES = {
+    {
+        version = "1.3.8",
+        date = "2026-12-28",
+        headline = "98.9% Static Type Safety & Companion Extras v1.5.8 Gear Inspector",
+        summary = "Pushed wowlua_ls workspace type coverage to 98.9% with zero first-party LuaLS warnings across all 5 WoW client families, and shipped TacoTip Extras v1.5.8 with an interactive hoverable Gear Inspector popup, itemID-first link resolution, broader Scanner gear persistence, and RankDB peer gear sync fallback.",
+        items = {
+            {
+                tag = "NEW",
+                title = "TacoTip Extras v1.5.8 Interactive Gear Inspector",
+                desc = "Hover gear slots for full item tooltips, view item icons and itemID-resolved links, Shift-click items into chat, click Sync Gear to pull from peers, and enjoy live ITEM_DATA_LOAD_RESULT updates.",
+            },
+            {
+                tag = "OPT",
+                title = "98.9% Type Coverage & Zero First-Party LuaLS Warnings",
+                desc = "Resolved remaining unknown-type, inject-field, and false-nil hints across core TacoTip and LibForeverInspector while preserving every cross-client guard.",
+            },
+        },
+    },
     {
         version = "1.3.7",
         date = "2026-12-26",

@@ -3993,6 +3993,107 @@ do
             tostring(clearOK), tostring(afterClearText)))
 end
 
+-- v1.5.8: Interactive gear popup (hover tooltips, itemID resolution, local persisted dots, Sync Gear button)
+do
+    ensureBrowserOpen()
+    stage5Reset()
+    local savedCItem = _G.C_Item
+    local savedTip = _G.GameTooltip
+    local savedSync = namespace.RankSync
+    local reqCalls = {}
+    namespace.RankSync = {
+        RequestGear = function(guid)
+            reqCalls[#reqCalls + 1] = guid
+            return true
+        end,
+    }
+    local requestedLoadIDs = {}
+    _G.C_Item = {
+        GetItemInfoInstant = function(id)
+            if id == 45678 then
+                return 45678, "Armor", "Plate", "INVTYPE_HEAD", "Interface\\Icons\\INV_Helmet_01", 4, 1
+            end
+            return nil
+        end,
+        GetItemInfo = function(id)
+            if id == 45678 then
+                return "Helm of Valor", "|cffa335ee|Hitem:45678::::::::80:::::|h[Helm of Valor]|h|r", 4, 226,
+                    80, "Armor", "Plate", 1, "INVTYPE_HEAD", "Interface\\Icons\\INV_Helmet_01", 0, 4, 1
+            end
+            return nil
+        end,
+        RequestLoadItemDataByID = function(id)
+            requestedLoadIDs[#requestedLoadIDs + 1] = id
+        end,
+    }
+    local tipCalls = { owner = nil, hyperlink = nil, itemID = nil, shown = false, hidden = false }
+    _G.GameTooltip = {
+        SetOwner = function(_, owner) tipCalls.owner = owner end,
+        ClearLines = function() end,
+        SetHyperlink = function(_, link) tipCalls.hyperlink = link; return true end,
+        SetItemByID = function(_, id) tipCalls.itemID = id; return true end,
+        AddLine = function() end,
+        Show = function() tipCalls.shown = true end,
+        Hide = function() tipCalls.hidden = true end,
+    }
+
+    RankDB.StoreGear("Player-9-158A", _G.time() - 60, "1=45678,5=99887", nil, {
+        ench = "1=3817",
+        gems = "1=41285",
+        ils = "1=226",
+    })
+    check(RankBrowser.ShowGear({ guid = "Player-9-158A", name = "GearPopupV158", class = "WARRIOR", gs = 4200, ilvl = 226 }) == true,
+        "v1.5.8 ShowGear opens with local persisted gear and extras")
+
+    local panel = findGearPanel()
+    local btns = panel and panel.rowButtons or {}
+    local row1Text = panel and panel.rows and panel.rows[1] and panel.rows[1]:GetText() or ""
+    check(type(btns[1]) == "table"
+        and row1Text:find("Helm of Valor", 1, true) ~= nil
+        and row1Text:find("(226)", 1, true) ~= nil,
+        "v1.5.8 persisted itemID resolves item link and iLvl when C_Item.GetItemInfo is ready",
+        tostring(row1Text))
+    check(#requestedLoadIDs > 0 and requestedLoadIDs[1] == 99887,
+        "v1.5.8 uncached persisted itemID requests async item data load")
+    check(panel ~= nil and panel.dotEnchant[1]:IsShown() and panel.dotSocket[1]:IsShown(),
+        "v1.5.8 persisted local gear with ench/gems extras lights up enchant and socket dots")
+    check(panel ~= nil and panel.dotEnchant[4] ~= nil and not panel.dotEnchant[4]:IsShown(),
+        "v1.5.8 slot without extras keeps dots hidden")
+
+    if btns[1] and type(btns[1]:GetScript("OnEnter")) == "function" then
+        btns[1]:GetScript("OnEnter")(btns[1])
+    end
+    check(tipCalls.owner == btns[1] and tipCalls.hyperlink ~= nil and tipCalls.shown == true,
+        "v1.5.8 hovering a gear row opens GameTooltip with hyperlink",
+        "link=" .. tostring(tipCalls.hyperlink))
+
+    if btns[5] and type(btns[5]:GetScript("OnEnter")) == "function" then
+        tipCalls.itemID = nil
+        tipCalls.hyperlink = nil
+        btns[5]:GetScript("OnEnter")(btns[5])
+    end
+    check(tipCalls.itemID == 99887,
+        "v1.5.8 hovering an uncached persisted row falls back to SetItemByID",
+        "itemID=" .. tostring(tipCalls.itemID))
+
+    if btns[1] and type(btns[1]:GetScript("OnLeave")) == "function" then
+        btns[1]:GetScript("OnLeave")(btns[1])
+    end
+    check(tipCalls.hidden == true,
+        "v1.5.8 leaving a gear row hides GameTooltip")
+
+    if panel and panel.syncButton and type(panel.syncButton:GetScript("OnClick")) == "function" then
+        panel.syncButton:GetScript("OnClick")(panel.syncButton)
+    end
+    check(#reqCalls == 1 and reqCalls[1] == "Player-9-158A",
+        "v1.5.8 Sync Gear button requests gear for the displayed player",
+        "calls=" .. #reqCalls)
+
+    _G.C_Item = savedCItem
+    _G.GameTooltip = savedTip
+    namespace.RankSync = savedSync
+end
+
 out(("%d checks, %d failed"):format(PASS + FAIL, FAIL))
 for _, f in ipairs(failures) do
     out("  failed: " .. f)

@@ -37,7 +37,7 @@ namespace.Core = Core
 -- A `hooksecurefunc` post-hook does not replace the hooked function, but its
 -- BODY still runs as addon code inside the caller's script chain, so the
 -- post-hooks need this as much as the raw HookScript handlers do.
-local secureCallFn = nil
+local secureCallFn = nil ---@type function?
 if (type(securecall) == "function") then
     -- Probed once at load, for the same reason as main.lua's copy: the probe
     -- proves the engine actually runs a function through `securecall` from
@@ -365,7 +365,7 @@ local function copyTable(value, seen)
     end
     local result = {}
     seen[value] = result
-    for key, entry in pairs(value) do
+    for key, entry in pairs(value --[[@as table<string|number, TacoTipExtrasValue?>]]) do
         result[copyTable(key, seen) --[[@as string|number]]] = copyTable(entry, seen)
     end
     return result
@@ -1947,7 +1947,7 @@ local function buildExtrasDiagnosticsReport()
         end
     end
 
-    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.5.7") .. ") ===")
+    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.5.8") .. ") ===")
 
     local adapter = namespace.TacoTipAdapter
     if type(adapter) == "table" and type(adapter.GetCapabilityReport) == "function" then
@@ -2450,8 +2450,8 @@ local function onEvent(self, event, ...)
             pcall(namespace.Scanner.RequestSelfProfileCapture, "stats")
         end
     elseif (event == "ITEM_DATA_LOAD_RESULT" or event == "GET_ITEM_INFO_RECEIVED") and namespace.Scanner then
-        local itemID = select(1, ...) --[[@as integer?]]
-        local succeeded = select(2, ...) --[[@as boolean?]]
+        ---@type integer?, boolean?
+        local itemID, succeeded = select(1, ...), select(2, ...)
         -- succeeded is a boolean payload: comparing it untested would raise on a
         -- secret boolean. Skip the dedupe when it cannot be proven plain; the
         -- handler just runs once more, which is the cost the dedupe exists to save.

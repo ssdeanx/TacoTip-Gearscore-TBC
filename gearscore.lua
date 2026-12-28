@@ -568,8 +568,7 @@ local function queueItemLoad(cb_table, item, itemID, useCallback)
         -- duplicates) must only register one ContinueOnItemLoad closure per cb_table so
         -- the first completion does not orphan a duplicate callback closure.
         local alreadyPending = false
-        for _, pendingID in ipairs(cb_table.items) do
-            ---@cast pendingID integer
+        for _, pendingID in ipairs(cb_table.items --[[@as integer[] ]]) do
             if (pendingID == itemID) then
                 alreadyPending = true
                 break

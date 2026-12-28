@@ -791,7 +791,7 @@ local function adoptReturnedSettings(value)
     if type(value.tooltip) == "table" then
         settings = value
     elseif type(value.settings) == "table" then
-        settings = value.settings
+        settings = value.settings --[[@as table]]
     end
 end
 
@@ -1013,7 +1013,7 @@ local function refreshCheckboxLabel(check)
         return
     end
     local text = (check.optionHelpKey and helpHeading(check.optionHelpKey) or nil) --[[@as string?]]
-    text = text or check.optionText
+    text = text or (check.optionText --[[@as string?]])
     if type(label.SetText) == "function" then
         label:SetText(text)
     end
@@ -1895,6 +1895,7 @@ local function createPanel()
         addonName .. "OpenLeaderboardButton",
         "Open Server Leaderboard",
         376,
+        ---@return boolean
         function()
             local browser = namespace.RankBrowser
             if type(browser) == "table" and type(browser.Toggle) == "function" then
@@ -1937,6 +1938,7 @@ local function createPanel()
         addonName .. "ScanNowButton",
         "Sync Now",
         16,
+        ---@return boolean
         function()
             local sync = namespace.RankSync
             if type(sync) == "table" and type(sync.SyncNow) == "function" then
@@ -2142,9 +2144,8 @@ local function registerSlashCommand()
         return false
     end
     if not slashHandler then
-        slashHandler =
-            ---@param message string?
-            function(message)
+        ---@param message string?
+        local function onSlash(message)
             local word = slashWord(message)
             if word == "" or word == "options" or word == "config"
                 or word == "settings" then
@@ -2183,6 +2184,7 @@ local function registerSlashCommand()
             end
             printSlashHelp()
         end
+        slashHandler = onSlash
     end
     _G.SLASH_TACOTIPEXTRAS1 = "/ex"
     _G.SLASH_TACOTIPEXTRAS2 = "/extras"

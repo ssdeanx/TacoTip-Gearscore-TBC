@@ -2,7 +2,7 @@
 
 <p style="text-align:center;">![TacoTip Extras](https://media.forgecdn.net/attachments/2065/485/2-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-30,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Version](https://img.shields.io/badge/Release-v1.5.7-d4a84b?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Dependency](https://img.shields.io/badge/Requires-TacoTip-2ecc71?style=for-the-badge&logo=curseforge&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-30,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Version](https://img.shields.io/badge/Release-v1.5.8-d4a84b?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Dependency](https://img.shields.io/badge/Requires-TacoTip-2ecc71?style=for-the-badge&logo=curseforge&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
 <p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01 | 16.0.02-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![Harness 14/14 Lua 5.1](<https://img.shields.io/badge/Verification-14/14 Lua-5.1 Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
@@ -66,7 +66,19 @@
 
 ---
 
+## 🆕 <span style="color:#d4a84b">What's New in v1.5.8</span>
+
+⚡ **<span style="color:#b4e634">Interactive Gear Inspector, ItemID Link Resolution, Easier Gear Sync &amp; 98.8% Type Coverage:</span>**
+
+* **Interactive Hoverable Gear Popup:** Hovering any slot in the Gear Inspector now shows the full Blizzard item tooltip (`SetHyperlink` / `SetItemByID`), displays item icons, supports **Shift-click** to link items into chat, shows a class/GS/iLvl/guild subtitle, and automatically resolves uncached `item:<id>` rows via `ITEM_DATA_LOAD_RESULT`.
+* **ItemID-First Resolution &amp; Local Enhancement Dots:** Persisted gear rows now resolve full quality-colored item links, icons, and item levels whenever the client has item data cached, and locally scanned persisted rows retain their Enchant and Gem indicator dots.
+* **Easier Peer Gear Sync (`RankDB` Fallback + Sync Button):** `RankSync` now answers `G;` gear queries from your 30-day `RankDB` gear cache when a player is no longer in the 5-minute in-memory `Scanner` window, and the Gear Inspector adds a one-click **Sync Gear** button (plus automatic background refresh for >24h stale gear).
+* **Broader Scanner Gear Persistence &amp; Live Refresh:** `Scanner` now persists missing `RankDB` gear across same-revision inspect skips, `TALENTS_READY`, and warm-seed restores, and refreshes an open Gear Inspector live as soon as new gear lands.
+* **98.9% Static Type Coverage &amp; TacoTip v1.3.8 Compatibility:** Expanded `wowlua_ls` type coverage across all Extras modules (`0` errors, `0` non-`unused-function` warnings, `0` first-party LuaLS warnings) while staying 100% compatible with **TacoTip v1.3.8** and existing `R;2` / `G` / `D` wire peers.
+
 ## 🆕 <span style="color:#d4a84b">What's New in v1.5.7</span>
+
+_Historical build status at its release (2026-12-26): offline verification gates passed (Lua 5.1 harness 14/14, `wowlua_ls` 0 errors / 98.3% workspace type coverage); in-game verification on WoW Forever 1.60.2 PTR remained pending. Superseded by v1.5.8 above._
 
 ⚡ **<span style="color:#b4e634">30-Day Cache, Full GearScore Color Band, Buff Tooltip Isolation &amp; Sync Opt-Out:</span>**
 
@@ -126,7 +138,7 @@ _Historical build status at its release (2026-12-22): offline verification gates
 
 ## 📋 <span style="color:#d4a84b">Requirements &amp; Installation</span>
 
-* **Required Dependency:** **[TacoTip](https://www.curseforge.com/wow/addons/tacotip-gearscore)** (`>= 0.8.0`; the current v1.3.7 is recommended). `TacoTip_Extras.toc` declares `## Dependencies: TacoTip`, so TacoTip loads first and supplies base GearScore (`TT_GS`) and inspection data via `LibForeverInspector`. If TacoTip is missing or too old, Extras stays inert and reports it in Options / `/ex debug` instead of erroring.
+* **Required Dependency:** **[TacoTip](https://www.curseforge.com/wow/addons/tacotip-gearscore)** (`>= 0.8.0`; the current v1.3.8 is recommended). `TacoTip_Extras.toc` declares `## Dependencies: TacoTip`, so TacoTip loads first and supplies base GearScore (`TT_GS`) and inspection data via `LibForeverInspector`. If TacoTip is missing or too old, Extras stays inert and reports it in Options / `/ex debug` instead of erroring.
 * **Install Steps:**
   1. Ensure **TacoTip** is installed in `Interface/AddOns/TacoTip/`.
   2. Drop **TacoTip Extras** into `Interface/AddOns/TacoTip_Extras/`.
@@ -240,7 +252,7 @@ Character and Inspect windows share one summary mode (`Disabled`, `Basic`, `Deta
 
 ## ⚠️ <span style="color:#d4a84b">Known Limitations &amp; Technical Contracts</span>
 
-* **Release Status:** **v1.5.7** is the current repository build (offline verification passed; in-game verification pending).
+* **Release Status:** **v1.5.8** is the current repository build (offline verification passed; in-game verification pending).
 * **Partial English Status Lines:** While all core UI, columns, tooltips, class names, options controls, and 11 locales are translated, the three Options diagnostic status strings (`TacoTip integration: …`, `Remote enhancement analysis: …`, `Remote enhancement blocker: …`), `Reset summary positions`, `How these scores work`, the `Drag` handle label, and gear panel `Last synced …` notes remain English-only.
 * **`GetItemStats` & Socket Contract:** Classic Era, TBC Anniversary, and Titanforge lack `GetItemStats`, so gem bonuses still score from item links while empty sockets / Potential GS / Completion stay omitted rather than guessed. On Retail & WoW Forever, `C_Item.GetItemNumSockets` is cross-checked in both directions against parsed link gems; contradictory items withhold socket-based metrics instead of guessing.
 * **Capability Gating (`TacoTipAdapter`):** Enforces TacoTip `>= 0.8.0` and probes required `LibForeverInspector` capabilities rather than hardcoding inspector versions (`Adapter.GetCapabilityReport()` exposes every probe).
@@ -294,5 +306,5 @@ TacoTip Extras is released under the **MIT License** — see [LICENSE](LICENSE) 
 
 <!--
 release-metadata (verified by Tools/verify_release_extras.sh --worktree)
-version: 1.5.7
+version: 1.5.8
 -->

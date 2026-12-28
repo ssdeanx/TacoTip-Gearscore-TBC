@@ -374,7 +374,7 @@ local function tableHasAnyEntry(t)
     if (type(t) ~= "table") then
         return false
     end
-    for _ in pairs(t) do
+    for _ in pairs(t --[[@as table<TacoTipValue, TacoTipValue>]]) do
         return true
     end
     return false
@@ -647,7 +647,7 @@ function TT:CheckTrophies(rec, currentScore, levelInfo, isSilent)
     if (mainHandSnap and type(mainHandSnap.link) == "string" and mainHandSnap.link ~= "") then
         local getInst = (_G.C_Item and _G.C_Item.GetItemInfoInstant) or _G.GetItemInfoInstant
         if (type(getInst) == "function") then
-            ---@type boolean, any, any, any, string?
+            ---@type boolean, integer?, string?, string?, string?
             local okInst, _, _, _, equipLoc = pcall(getInst, mainHandSnap.link)
             if (okInst and not isSecretValue(equipLoc)
                     and (equipLoc == "INVTYPE_2HWEAPON" or equipLoc == "INVTYPE_RANGED"
@@ -717,6 +717,7 @@ function TT:EvaluatePlayerEquipment(isSilent, forceBaseline)
     if (not charKey) then
         return false
     end
+    ---@type number?, number?
     local rawScore, rawILvl = TT_GS:GetScore("player")
     local currentScore = tonumber(rawScore) or 0
     local avgILvl = tonumber(rawILvl) or 0
@@ -750,7 +751,7 @@ function TT:EvaluatePlayerEquipment(isSilent, forceBaseline)
     local hadUncachedSlot = false
 
     for _, slotID in ipairs(GEAR_SLOTS_ORDERED) do
-        local link = nil
+        local link = nil ---@type string?
         if (type(getLink) == "function") then
             local okLink, rawLink = pcall(getLink, "player", slotID)
             if (okLink and not isSecretValue(rawLink)) then
@@ -785,7 +786,7 @@ function TT:EvaluatePlayerEquipment(isSilent, forceBaseline)
                 hadUncachedSlot = true
             else
                 if (getItemInfoFn and type(link) == "string" and not isSecretValue(link)) then
-                    ---@type boolean, any, any, integer?
+                    ---@type boolean, string?, string?, integer?
                     local okInfo, _, _, r = pcall(getItemInfoFn, link)
                     if (okInfo and not isSecretValue(r) and type(r) == "number") then
                         itemRarity = r

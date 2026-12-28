@@ -101,7 +101,7 @@ local function base64Encode(data)
         out[#out + 1] = b3 and string.sub(B64_ALPHABET, c4 + 1, c4 + 1) or "="
         i = i + 3
     end
-    return table.concat(out)
+    return table.concat(out) --[[@as string]]
 end
 
 ---@param b64 string?
@@ -152,7 +152,7 @@ local function base64Decode(b64)
         end
         i = i + 4
     end
-    return table.concat(out)
+    return table.concat(out) --[[@as string]]
 end
 
 ---@param s string
@@ -302,7 +302,7 @@ function TT:ExportProfileString(opts)
     if (type(self.GetDefaults) ~= "function") then
         return nil, "Configuration defaults unavailable."
     end
-    local defaults = self:GetDefaults() --[[@as TacoTipConfig]] --[[@as table<string, TacoTipValue>]]
+    local defaults = self:GetDefaults() --[[@as table<string, string|number|boolean>]]
     local cfg = ((type(TacoTipConfig) == "table") and TacoTipConfig or {}) --[[@as table<string, TacoTipValue>]]
     local includePos = (type(opts) == "table" and opts.includePosition == true) and true or false
 
@@ -477,9 +477,7 @@ local function buildSanitizedCandidate(parsed, opts)
     local defaults = TT:GetDefaults() --[[@as TacoTipConfig]]
     local current = (type(TacoTipConfig) == "table") and TacoTipConfig or {}
     local candidate = {}
-    for k, defVal in pairs(defaults) do
-        ---@cast k string
-        ---@cast defVal TacoTipValue?
+    for k, defVal in pairs(defaults --[[@as table<string, string|number|boolean>]]) do
         if (current[k] ~= nil and not isSecretValue(current[k])) then
             candidate[k] = current[k]
         else
@@ -554,7 +552,7 @@ function TT:PreviewProfileImport(raw, opts)
     end
     meta = meta or {}
 
-    local defaults = self:GetDefaults() --[[@as TacoTipConfig]] --[[@as table<string, TacoTipValue>]]
+    local defaults = self:GetDefaults() --[[@as table<string, string|number|boolean>]]
     local current = ((type(TacoTipConfig) == "table") and TacoTipConfig or {}) --[[@as table<string, TacoTipValue>]]
     local candidate = buildSanitizedCandidate(parsedOrErr, opts) --[[@as table<string, TacoTipValue>]]
 
@@ -602,7 +600,7 @@ function TT:ImportProfileString(raw, opts)
         TacoTipConfig = self:GetDefaults()
     end
 
-    local defaults = self:GetDefaults() --[[@as TacoTipConfig]] --[[@as table<string, TacoTipValue>]]
+    local defaults = self:GetDefaults() --[[@as table<string, string|number|boolean>]]
     local backup = {
         values = {},
         hadCustomPos = TacoTipConfig.custom_pos ~= nil,
@@ -647,19 +645,20 @@ function TT:UndoProfileImport()
     if (type(TacoTipConfig) ~= "table") then
         TacoTipConfig = self:GetDefaults()
     end
+    local liveCfg = TacoTipConfig --[[@as TacoTipConfig]]
 
-    local prevCustomPos = TacoTipConfig.custom_pos
-    local defaults = self:GetDefaults() --[[@as TacoTipConfig]] --[[@as table<string, TacoTipValue>]]
+    local prevCustomPos = liveCfg.custom_pos
+    local defaults = self:GetDefaults() --[[@as table<string, string|number|boolean>]]
     for k, _ in pairs(defaults) do
         if (not EXCLUDED_KEYS[k]) then
             if (backup.values[k] ~= nil) then
-                (TacoTipConfig --[[@as table<string, TacoTipValue>]])[k] = backup.values[k]
+                (liveCfg --[[@as table<string, TacoTipValue>]])[k] = backup.values[k]
             else
-                (TacoTipConfig --[[@as table<string, TacoTipValue>]])[k] = defaults[k]
+                (liveCfg --[[@as table<string, TacoTipValue>]])[k] = defaults[k]
             end
         end
     end
-    TacoTipConfig.custom_pos = backup.hadCustomPos and copyCustomPos(backup.custom_pos) or nil
+    liveCfg.custom_pos = backup.hadCustomPos and copyCustomPos(backup.custom_pos) or nil
     self._lastProfileBackup = nil
 
     if (type(self.SafeSanitizeConfig) == "function") then

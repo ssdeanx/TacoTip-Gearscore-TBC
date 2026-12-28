@@ -543,7 +543,7 @@ local SCRIPT_FONTS = {
 ---@param displayLocale string?
 ---@return table[]
 local function ttFilterFontList(list, displayLocale)
-    if (type(list) ~= "table") then return list end
+    if (type(list) ~= "table") then return list --[[@as table[] ]] end
     local locale = ((type(displayLocale) == "string" and displayLocale)
         or ((type(GetLocale) == "function") and GetLocale() or "enUS")) --[[@as string]]
     local isCJK = (locale == "zhCN" or locale == "zhTW")

@@ -227,7 +227,9 @@
         "rankDB",
         "isSecretValue",
         "gemIDs",
-        "permanentEnchantID"
+        "permanentEnchantID",
+        "C_UIFileAsset",
+        "load"
     ],
     "Lua.runtime.builtin": {
         "basic": "disable",
