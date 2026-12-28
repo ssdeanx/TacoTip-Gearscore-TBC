@@ -6174,7 +6174,7 @@ local function createDashboard()
 
         syncControls.general_sound = createGridPillToggle(generalChild, "Addon Sound Effects",
             "Play sound effects for TacoTip notifications (such as Gear Level-Up fanfare). Turn off to mute all addon sounds.",
-            TacoTipConfig.progression_sound ~= false, ---@param v boolean
+            TacoTipConfig.progression_sound == true, ---@param v boolean
             function(v)
                 TacoTipConfig.progression_sound = v
                 if (syncControls.progression_sound and syncControls.progression_sound.SetChecked) then
@@ -7820,7 +7820,7 @@ local function createDashboard()
 
     syncControls.progression_sound = createGridPillToggle(progChild, "Level-Up Sound Fanfare",
         "Play a triumphant fanfare sound effect upon gaining a gear level.",
-        TacoTipConfig.progression_sound ~= false, function(v)
+        TacoTipConfig.progression_sound == true, function(v)
             TacoTipConfig.progression_sound = v
             if (syncControls.general_sound and syncControls.general_sound.SetChecked) then
                 syncControls.general_sound:SetChecked(v)
@@ -8808,7 +8808,7 @@ local function createDashboard()
             end
         end
         if (syncControls.general_sound and syncControls.general_sound.SetChecked) then
-            syncControls.general_sound:SetChecked(TacoTipConfig.progression_sound ~= false)
+            syncControls.general_sound:SetChecked(TacoTipConfig.progression_sound == true)
         end
         if (syncControls.show_gs_player and syncControls.show_gs_player.SetStatusBadge) then
             if (isExtrasManagingPlayerGS()) then
@@ -9157,7 +9157,7 @@ local WHATS_NEW_RELEASES = {
             {
                 tag = "FIX",
                 title = "Gear Level-Up High-Water Tracking & Default Quiet Alerts",
-                desc = "Gear Level-Up alerts now track your all-time peak level so temporary gear swaps (such as mount/Carrot sets) never re-trigger LEVEL UP! spam, and chat progression alerts are off by default.",
+                desc = "Gear Level-Up alerts now track your all-time peak level so temporary gear swaps (such as mount/Carrot sets) never re-trigger LEVEL UP! spam, and both chat progression alerts and sound fanfare are off by default.",
             },
         },
     },

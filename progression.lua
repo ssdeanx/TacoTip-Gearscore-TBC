@@ -937,7 +937,7 @@ function TT:EvaluatePlayerEquipment(isSilent, forceBaseline)
                     levelInfo.tierColorHex or "FFFFD100",
                     levelInfo.level, levelInfo.title, currentScore))
             end
-            if (TacoTipConfig.progression_sound ~= false and playSound) then
+            if (TacoTipConfig.progression_sound == true and playSound) then
                 if (soundKit and soundKit.UI_EPICLOOT_TOAST) then
                     pcall(playSound, soundKit.UI_EPICLOOT_TOAST)
                 elseif (soundKit and soundKit.LEVEL_UP) then

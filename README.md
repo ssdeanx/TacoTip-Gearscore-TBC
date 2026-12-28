@@ -102,7 +102,7 @@
 
 * **Non-Latin Character &amp; Inspect Frame Fonts (`koKR`, `ruRU`, `zhCN`, `zhTW`):** Updated all eight `CHARACTER_FRAME_*_FONT` and `INSPECT_FRAME_*_FONT` entries to use TacoTip's bundled `Media/Fonts/` directly (`NanumGothic-Regular.ttf` in `Locale/koKR.lua`, `NotoSans-Regular.ttf` in `Locale/ruRU.lua`, `WenQuanYiMicroHei.ttf` in `Locale/zhCN.lua` and `Locale/zhTW.lua`) so non-Latin labels never render as missing-glyph squares.
 * **Dashboard Home Sound &amp; What's New Controls:** Added an **Addon Sound Effects** toggle on the Dashboard **General** home page (synced with Progression fanfare) alongside **Show What's New on Updates**, and added a **Disable What's New** / **Enable What's New** button directly in the What's New popup footer.
-* **Gear Level-Up High-Water Tracking &amp; Quiet Default Alerts:** Progression level-up announcements and fanfare now track your character's all-time `peakLevel` so temporary gear swaps (such as mount/Carrot sets) never re-trigger `LEVEL UP!` spam, and chat progression alerts (`progression_chat`) are now off by default.
+* **Gear Level-Up High-Water Tracking &amp; Quiet Default Alerts:** Progression level-up announcements and fanfare now track your character's all-time `peakLevel` so temporary gear swaps (such as mount/Carrot sets) never re-trigger `LEVEL UP!` spam, and both chat progression alerts (`progression_chat`) and sound fanfare (`progression_sound`) are now off by default.
 * **Companion Addon:** Pairs with **TacoTip Extras v1.5.8** (unchanged in this release).
 
 ## <span style="color:#a8ff28">What's New in v1.3.8</span>

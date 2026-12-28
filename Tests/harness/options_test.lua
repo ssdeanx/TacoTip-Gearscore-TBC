@@ -1770,15 +1770,14 @@ do
             if (dash and dash.RefreshAll) then dash:RefreshAll() end
             local checkedWhenOff = soundRow and soundRow.GetChecked and soundRow:GetChecked()
             local onDown = soundRow and soundRow.GetScript and soundRow:GetScript("OnMouseDown")
-            if (onDown) then
+            local hasHandler = (type(onDown) == "function")
+            if (hasHandler) then
                 onDown(soundRow)
-            else
-                REALG.TacoTipConfig.progression_sound = true
             end
             check("v1.3.9 Dashboard General tab Addon Sound Effects toggle syncs with progression_sound",
-                soundRow ~= nil and checkedWhenOff == false and REALG.TacoTipConfig.progression_sound == true,
-                "found=" .. tostring(soundRow ~= nil) .. " off=" .. tostring(checkedWhenOff)
-                .. " cfg=" .. tostring(REALG.TacoTipConfig.progression_sound))
+                soundRow ~= nil and hasHandler and checkedWhenOff == false and REALG.TacoTipConfig.progression_sound == true,
+                "found=" .. tostring(soundRow ~= nil) .. " handler=" .. tostring(hasHandler)
+                .. " off=" .. tostring(checkedWhenOff) .. " cfg=" .. tostring(REALG.TacoTipConfig.progression_sound))
         end
 
         -- v1.1.9 — two-column toggle grids + section headers on every scroll tab

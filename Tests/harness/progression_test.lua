@@ -673,9 +673,10 @@ end
 -- 8. v1.3.9: High-water peakLevel prevents gear-swap LEVEL UP spam & progression_chat defaults false
 do
     local env, TT = loadAddonIn(2, 11509, "era")
-    check("v1.3.9 progression_chat defaults to false (quiet by default)",
-        env.TacoTipConfig.progression_chat == false,
-        "got=" .. tostring(env.TacoTipConfig.progression_chat))
+    check("v1.3.9 progression_chat and progression_sound default to false (quiet by default)",
+        env.TacoTipConfig.progression_chat == false and env.TacoTipConfig.progression_sound == false,
+        "chat=" .. tostring(env.TacoTipConfig.progression_chat)
+        .. " sound=" .. tostring(env.TacoTipConfig.progression_sound))
 
     local chatMsgs, soundCalls = 0, 0
     local levelUpMsgs = 0
@@ -704,8 +705,9 @@ do
         rec.currentLevel == 25 and rec.peakLevel == 25,
         "cur=" .. tostring(rec.currentLevel) .. " peak=" .. tostring(rec.peakLevel))
 
-    -- Enable chat alerts and simulate mount/Carrot swap (603 -> 570 -> 603 -> 570 -> 603)
+    -- Enable chat + sound alerts and simulate mount/Carrot swap (603 -> 570 -> 603 -> 570 -> 603)
     env.TacoTipConfig.progression_chat = true
+    env.TacoTipConfig.progression_sound = true
     gs = 570 -- Level 23
     TT:EvaluatePlayerEquipment(false)
     gs = 603 -- Back to Level 25
@@ -738,15 +740,17 @@ do
         "lvlUp=" .. tostring(levelUpMsgs) .. " sounds=" .. tostring(soundCalls)
         .. " cur=" .. tostring(rec.currentLevel) .. " peak=" .. tostring(rec.peakLevel))
 
-    -- Default progression_chat=false suppresses chat even on a genuine level-up
+    -- Default progression_chat=false and progression_sound=false suppress both on a genuine level-up
     env.TacoTipConfig.progression_chat = false
+    env.TacoTipConfig.progression_sound = false
     chatMsgs = 0
     levelUpMsgs = 0
+    soundCalls = 0
     gs = 655 -- Level 27
     TT:EvaluatePlayerEquipment(false)
-    check("v1.3.9 progression_chat=false suppresses chat alert on Level 27 while updating peakLevel",
-        chatMsgs == 0 and levelUpMsgs == 0 and rec.peakLevel == 27,
-        "chatMsgs=" .. tostring(chatMsgs) .. " peak=" .. tostring(rec.peakLevel))
+    check("v1.3.9 progression_chat=false and progression_sound=false suppress alerts on Level 27 while updating peakLevel",
+        chatMsgs == 0 and levelUpMsgs == 0 and soundCalls == 0 and rec.peakLevel == 27,
+        "chatMsgs=" .. tostring(chatMsgs) .. " sounds=" .. tostring(soundCalls) .. " peak=" .. tostring(rec.peakLevel))
 end
 
 local fails = 0

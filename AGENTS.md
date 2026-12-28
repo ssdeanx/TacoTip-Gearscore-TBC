@@ -341,7 +341,7 @@ the pre-existing compiler-budget pin inside
 harness and must not be copied into ad-hoc commands or summaries. the gate is
 `wowlua_ls check .`:
 **0 errors, 0 non-`unused-function` warnings, and 28 `unused-function` warnings
-(98.9% type coverage, 70 classes, 2,355/2,910 annotated functions, 1,030 hidden hints;
+(98.9% type coverage, 70 classes, 2,356/2,911 annotated functions, 1,035 hidden hints;
 recorded in `README.md`'s `linter:` line)**. the command exits 1 whenever any diagnostic exists, so
 "green" means 0 errors plus the baseline held — not exit 0. update that
 baseline line when the count legitimately moves; never silence a diagnostic to
