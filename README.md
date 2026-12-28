@@ -103,6 +103,7 @@
 * **Non-Latin Character &amp; Inspect Frame Fonts (`koKR`, `ruRU`, `zhCN`, `zhTW`):** Updated all eight `CHARACTER_FRAME_*_FONT` and `INSPECT_FRAME_*_FONT` entries to use TacoTip's bundled `Media/Fonts/` directly (`NanumGothic-Regular.ttf` in `Locale/koKR.lua`, `NotoSans-Regular.ttf` in `Locale/ruRU.lua`, `WenQuanYiMicroHei.ttf` in `Locale/zhCN.lua` and `Locale/zhTW.lua`) so non-Latin labels never render as missing-glyph squares.
 * **Dashboard Home Sound &amp; What's New Controls:** Added an **Addon Sound Effects** toggle on the Dashboard **General** home page (synced with Progression fanfare) alongside **Show What's New on Updates**, and added a **Disable What's New** / **Enable What's New** button directly in the What's New popup footer.
 * **Gear Level-Up High-Water Tracking &amp; Quiet Default Alerts:** Progression level-up announcements and fanfare now track your character's all-time `peakLevel` so temporary gear swaps (such as mount/Carrot sets) never re-trigger `LEVEL UP!` spam, and both chat progression alerts (`progression_chat`) and sound fanfare (`progression_sound`) are now off by default.
+* **Forever/Retail Aura-Tooltip `RefreshData` Secret Guard:** `refreshUnitTooltip` and item-load `RefreshData` callbacks now validate `GetPrimaryTooltipInfo()`, `getterName`, and `getterArgs` with `canaccesstable`/`issecretvalue` before refreshing, preventing `GetUnitAuraByAuraInstanceID` combat taint errors.
 * **Companion Addon:** Pairs with **TacoTip Extras v1.5.8** (unchanged in this release).
 
 ## <span style="color:#a8ff28">What's New in v1.3.8</span>
@@ -344,5 +345,5 @@ Full attribution and license notices are available in [THIRD\_PARTY\_NOTICES.md]
 <!--
 release-metadata (verified by Tools/verify_release.sh --worktree)
 version: 1.3.9
-linter: wowlua_ls check . — 0 errors, 28 unused-function warnings (0 non-unused-function warnings), 98.9% type coverage (70 classes, 2,356/2,911 functions annotated, 1,034 hidden hints)
+linter: wowlua_ls check . — 0 errors, 28 unused-function warnings (0 non-unused-function warnings), 98.8% type coverage (70 classes, 2,356/2,911 functions annotated, 1,039 hidden hints)
 -->
