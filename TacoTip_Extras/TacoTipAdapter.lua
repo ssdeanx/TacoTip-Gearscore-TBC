@@ -378,9 +378,7 @@ local function scanForTacoTipTable()
     local found = nil
     ---@type string?
     local foundName = nil
-    for key, value in pairs(_G) do
-        ---@cast key string
-        ---@cast value TacoTipExtrasValue?
+    for key, value in pairs(_G --[[@as table<string, TacoTipExtrasValue?>]]) do
         if type(key) == "string"
             and key ~= OWN_ADDON_NAME
             and looksLikeTacoTipTable(value) then
@@ -1063,13 +1061,13 @@ local function captureEquipmentSnapshot(contextKey)
         if not validateVisibilityObject(object, "FontString", expectedParent) then
             if contextKey == "character" and paperDollItems ~= nil and validateVisibilityObject(object, "FontString", paperDollItems) then
                 expectedParent = paperDollItems
-                fontParent = expectedParent
+                fontParent = expectedParent --[[@as Frame?]]
             elseif contextKey == "character" and parents["PaperDollFrame"] and validateVisibilityObject(object, "FontString", parents["PaperDollFrame"]) then
-                expectedParent = parents["PaperDollFrame"]
-                fontParent = expectedParent
+                expectedParent = parents["PaperDollFrame"] --[[@as Frame?]]
+                fontParent = expectedParent --[[@as Frame?]]
             elseif contextKey == "character" and foreverBadge ~= nil and validateVisibilityObject(object, "FontString", foreverBadge) then
                 expectedParent = foreverBadge
-                fontParent = expectedParent
+                fontParent = expectedParent --[[@as Frame?]]
             else
                 return nil, contextKey .. "-fontstring-ownership-invalid", false
             end
@@ -1300,9 +1298,7 @@ local function validateLeasedObjects(contextKey, allowNewMovers)
             if not validateVisibilityObject(mover, "Button", moverParent) then
                 return false, contextKey .. "-mover-ownership-invalid", nil
             end
-            for capturedOwner, capturedMover in pairs(currentLease.movers) do
-                ---@cast capturedOwner string
-                ---@cast capturedMover Frame|boolean
+            for capturedOwner, capturedMover in pairs(currentLease.movers --[[@as table<string, Frame|boolean>]]) do
                 if capturedMover ~= false
                     and capturedMover == mover
                     and capturedOwner ~= ownerName then

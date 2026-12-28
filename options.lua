@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.3.7"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.3.8"
 local addOnTitle = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Title")) or
     (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Title")) or addOnName
 local LoadAddOn = _G.LoadAddOn
@@ -41,7 +41,7 @@ end
 ---@param ... TacoTipValue?
 ---@return boolean, TacoTipValue?
 local function safeCall(fn, ...)
-    return xpcall(fn, geterrorhandler(), ...)
+    return xpcall(fn, geterrorhandler(), ...) --[[@as boolean, TacoTipValue?]]
 end
 
 -- The player's GUID, as a value a comparison is allowed to consume.
@@ -161,8 +161,8 @@ local DEFAULTS = {
 ---@return TacoTipConfig
 function TT:GetDefaults()
     local copy = {}
-    for k, v in pairs(DEFAULTS) do
-        copy[k] = v --[[@as TacoTipValue?]]
+    for k, v in pairs(DEFAULTS --[[@as table<string, string|number|boolean>]]) do
+        copy[k] = v
     end
     return copy
 end
@@ -172,9 +172,9 @@ function TT:ApplyConfigDefaults(config)
     if (not config or type(config) ~= "table") then
         return
     end
-    for k, v in pairs(self:GetDefaults()) do
+    for k, v in pairs(self:GetDefaults() --[[@as table<string, string|number|boolean>]]) do
         if (config[k] == nil) then
-            config[k] = v --[[@as TacoTipValue?]]
+            config[k] = v
         end
     end
     self:SafeSanitizeConfig(config)
@@ -215,7 +215,7 @@ function TT:SafeSanitizeConfig(config)
         "progression_chat", "progression_sound", "show_minimap", "show_whats_new"
     }
     for _, key in ipairs(booleanKeys) do
-        local val = config[key]
+        local val = config[key] --[[@as TacoTipValue?]]
         if (val ~= nil and type(val) ~= "boolean") then
             config[key] = defaults[key]
         end
@@ -329,7 +329,7 @@ function TT:SafeSanitizeConfig(config)
         "inspect_gs_offset_x", "inspect_gs_offset_y",
         "inspect_ilvl_offset_x", "inspect_ilvl_offset_y",
     } do
-        local val = config[key] --[[@as TacoTipValue?]]
+        local val = config[key] --[[@as TacoTipValue?]] --[[@as TacoTipValue?]]
         if (badNum(val, -300, 300)) then
             config[key] = defaults[key] or 0
         end
@@ -341,7 +341,7 @@ function TT:SafeSanitizeConfig(config)
         "tooltip_border_color_r", "tooltip_border_color_g", "tooltip_border_color_b",
         "tooltip_background_color_r", "tooltip_background_color_g", "tooltip_background_color_b",
     } do
-        local val = config[key] --[[@as TacoTipValue?]]
+        local val = config[key] --[[@as TacoTipValue?]] --[[@as TacoTipValue?]]
         if (badNum(val, 0, 1)) then
             config[key] = defaults[key]
         end
@@ -706,11 +706,13 @@ optionsPages.tooltips.parent = optionsFrame.name
 optionsPages.positioning.parent = optionsFrame.name
 optionsPages.characterInspect.parent = optionsFrame.name
 
+---@type table?
 local addOnOptionsCategory
 local modernSubcategories = {}
 local legacyCategoryRegistered = false
 local legacyChildCategoriesRegistered = false
 local settingsCategoryRegistered = false
+---@type boolean
 local settingsSubcategoriesRegistered = false
 
 local function ensureSettingsUI()
@@ -748,8 +750,8 @@ local function registerSettingsSubcategories()
                 optionsPages.characterInspect.name)
     end)
 
-    settingsSubcategoriesRegistered = (ok and modernSubcategories.tooltips and modernSubcategories.positioning and
-        modernSubcategories.characterInspect and true or settingsSubcategoriesRegistered) and true or false
+    settingsSubcategoriesRegistered = (ok and modernSubcategories.tooltips ~= nil and modernSubcategories.positioning ~= nil and
+        modernSubcategories.characterInspect ~= nil and true or settingsSubcategoriesRegistered) and true or false
     return settingsSubcategoriesRegistered
 end
 
@@ -774,8 +776,8 @@ local function registerOptionsCategory()
 
     local ok = pcall(function()
         if (not settingsCategoryRegistered and ensureSettingsUI()) then
-            addOnOptionsCategory = addOnOptionsCategory or
-                _G.Settings.RegisterCanvasLayoutCategory(optionsFrame, optionsFrame.name)
+            addOnOptionsCategory = (addOnOptionsCategory or
+                _G.Settings.RegisterCanvasLayoutCategory(optionsFrame, optionsFrame.name)) --[[@as table?]]
             if (addOnOptionsCategory) then
                 _G.Settings.RegisterAddOnCategory(addOnOptionsCategory)
                 settingsCategoryRegistered = true
@@ -904,7 +906,7 @@ end
 ---@return string?
 local function getSavedLocaleOverride()
     if (TacoTipConfig and TacoTipConfig.locale_override and TacoTipConfig.locale_override ~= "") then
-        return TacoTipConfig.locale_override
+        return TacoTipConfig.locale_override --[[@as string]]
     end
     return nil
 end
@@ -1023,7 +1025,7 @@ function TT:GetTooltipFontChoices()
         ---@type string[]
         local fontList = media:List("font") or {}
         for _, handle in ipairs(fontList) do
-            local path = media:Fetch("font", handle, true)
+            local path = media:Fetch("font", handle, true) --[[@as string?]]
             if (path and not seen[path]) then
                 seen[path] = true
                 table.insert(choices, { value = path, text = handle })
@@ -1144,7 +1146,7 @@ local function resolveConfiguredMediaValue(choices, configuredValue, fallbackVal
     if (configuredValue ~= nil) then
         for _, entry in ipairs(choices) do
             if (entry.value == configuredValue or entry.text == configuredValue) then
-                return entry.value
+                return entry.value --[[@as string?]]
             end
         end
     end
@@ -1161,6 +1163,7 @@ local cachedResolvedBorder = nil ---@type string?
 -- resolver is called from the backdrop signature check on every mouseover, and
 -- an uncached lookup rebuilt and re-sorted the whole border list each time --
 -- ~110 allocations per hover, on the frame the player is waiting for.
+---@type integer?, string?
 local cachedDeclaredEdgeSize, cachedDeclaredEdgeSizeFor = nil, nil
 
 -- The resolved values depend on TacoTipConfig, so they are cleared by every
@@ -1314,7 +1317,7 @@ function TT:GetResolvedTooltipBorderEdgeSize()
                 return cachedDeclaredEdgeSize
             end
         else
-            ---@type boolean, table[]?
+            ---@type boolean, { value: string, edgeSize?: integer }[]?
             local ok, choices = pcall(function() return TT:GetTooltipBorderChoices() end)
             if (ok and choices) then
                 for _, entry in ipairs(choices) do

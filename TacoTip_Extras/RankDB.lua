@@ -284,9 +284,7 @@ local function ensureOldestHeap(realmKey, db)
     end
     local tsArr, guidArr = {}, {}
     local n = 0
-    for guid, entry in pairs(db) do
-        ---@cast guid string
-        ---@cast entry TacoTipExtrasRankRecord?
+    for guid, entry in pairs(db --[[@as table<string, TacoTipExtrasRankRecord?>]]) do
         n = n + 1
         tsArr[n] = (type(entry) == "table" and tonumber(entry.timestamp) or 0)
         guidArr[n] = guid
@@ -682,6 +680,7 @@ local metaTouchedThisSession = {}
 ---@return integer?, string?, integer?, string?, string?
 local function safeClientMetaValues()
     local g = _G
+    ---@type integer?, string?, integer?, string?, string?
     local region, regionName, iface, clientFamily, addonVersion
     local getRegion = rawget(g, "GetCurrentRegion") --[[@as function?]]
     if type(getRegion) == "function" then
@@ -718,10 +717,10 @@ local function safeClientMetaValues()
         ---@type boolean, string?
         local ok, ver = pcall(Core.GetVersion)
         if ok and type(ver) == "string" and ver ~= "" then
-            addonVersion = ver --[[@as string]]
+            addonVersion = ver
         end
     end
-    return region, regionName, iface, clientFamily, addonVersion --[[@as string?]]
+    return region, regionName, iface, clientFamily, addonVersion
 end
 
 ---@class TacoTipExtrasRankRecord
@@ -800,7 +799,8 @@ function RankDB.TouchRealmMeta(realm)
         end
     end
     if not metaTouchedThisSession[realmKey] then
-        local region, regionName, iface, clientFamily, addonVersion = safeClientMetaValues()
+        ---@type integer?, string?, integer?, string?, string?
+    local region, regionName, iface, clientFamily, addonVersion = safeClientMetaValues()
         meta.schemaVersion = 2
         if addonVersion then meta.addonVersion = addonVersion end
         if clientFamily then meta.clientFamily = clientFamily end
@@ -854,13 +854,13 @@ local function sanitizeString(val, maxLen)
     local s = val:gsub("[%c;]", ""):match("^%s*(.-)%s*$") --[[@as string?]]
     if not s or s == "" then return nil end
     if maxLen and #s > maxLen then
-        s = s:sub(1, maxLen)
+        s = s:sub(1, maxLen) --[[@as string]]
         -- Never cut inside a UTF-8 multibyte sequence; drop stray
         -- continuation bytes from the tail.
         while #s > 0 do
             local b = s:byte(#s) --[[@as integer]]
             if b >= 0x80 and b < 0xC0 then
-                s = s:sub(1, #s - 1)
+                s = s:sub(1, #s - 1) --[[@as string]]
             else
                 break
             end
@@ -3181,8 +3181,7 @@ function RankDB.GetMemoryStats()
         for _, db in pairs(root.ranks --[[@as table<string, table>]]) do
             if type(db) == "table" then
                 trackedRealms = trackedRealms + 1
-                for _ in pairs(db) do
-                    ---@cast _ string
+                for _ in pairs(db --[[@as table<string, any>]]) do
                     totalRows = totalRows + 1
                 end
             end

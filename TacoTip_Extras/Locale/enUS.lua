@@ -320,8 +320,7 @@ function _G.TacoExtrasApplyLocale()
         target = {}
         _G.TACOEXTRAS_LOCALE = target
     end
-    for key in pairs(target) do
-        ---@cast key string
+    for key in pairs(target --[[@as table<string, string?>]]) do
         target[key] = nil
     end
     for key, value in pairs(base) do

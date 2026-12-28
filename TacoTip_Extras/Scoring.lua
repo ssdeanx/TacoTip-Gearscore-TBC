@@ -427,8 +427,7 @@ local function validateThreeIDs(values)
             return false
         end
     end
-    for key in pairs(values) do
-        ---@cast key integer
+    for key in pairs(values --[[@as table<integer, any>]]) do
         if not isInteger(key) or key < 1 or key > 3 then
             return false
         end
@@ -453,8 +452,7 @@ local function validateSockets(value)
             return false
         end
     end
-    for key in pairs(value.gemIDs) do
-        ---@cast key integer
+    for key in pairs(value.gemIDs --[[@as table<integer, any>]]) do
         if not isInteger(key) or key < 1 or key > (value.capacity --[[@as integer]]) then
             return false
         end
@@ -956,7 +954,7 @@ local function enhancementPolicy(revision, policy)
     ---@type boolean
     local restrictLevel = true
     if policy.restrictEnhancementMetricsToLevel70 ~= nil then
-        restrictLevel = policy.restrictEnhancementMetricsToLevel70
+        restrictLevel = policy.restrictEnhancementMetricsToLevel70 --[[@as boolean]]
     end
 
     if not restrictLevel then

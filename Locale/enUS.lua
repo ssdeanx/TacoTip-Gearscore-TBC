@@ -352,13 +352,10 @@ function _G.TacoTipApplyLocale()
         target = {}
         _G.TACOTIP_LOCALE = target
     end
-    for key in pairs(target) do
-        ---@cast key string
+    for key in pairs(target --[[@as table<string, string?>]]) do
         target[key] = nil
     end
-    for key, value in pairs(base) do
-        ---@cast key string
-        ---@cast value string
+    for key, value in pairs(base --[[@as table<string, string>]]) do
         target[key] = value
     end
     for key, value in pairs(defaults) do

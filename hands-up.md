@@ -16,15 +16,15 @@ with a later outcome signal.
   secure aura pipeline. it is not a generic filter for every addon. the
   UnitFrame mover text and the UnitAura secret taint are separate problems;
   the block is not a lever for either.
-- **current tree is TacoTip `v1.3.7` / Extras `v1.5.7` (uncommitted working
-  tree).** Builds on `v1.3.6` / `v1.5.6` with PR #20 fixes, Extras 30-day
-  leaderboard cache, full 7-band `GS Rank:` colors, buff tooltip isolation,
-  `RankSync` master-switch opt-out, removal of the last `---@diagnostic disable`
-  directive in `LibForeverInspector.lua`, and a 2026-12-26 `wowlua_ls`
-  type-precision pass (`98.1% -> 98.3%` coverage, `69` classes, `2,319/2,872`
-  annotated functions, `1,202` hidden hints, `0` runtime `lua-language-server`
-  warnings in first-party shipped files).
-  Offline gates on 2026-12-26: main `82/82` (`lua5.1`), Extras `14/14`
+- **current tree is TacoTip `v1.3.8` / Extras `v1.5.8` (uncommitted working
+  tree).** Builds on `v1.3.7` / `v1.5.7` with interactive Gear Inspector
+  popup (hover tooltips, item icons, itemID-first resolution, Shift-click
+  linking, Sync Gear button, `ITEM_DATA_LOAD_RESULT` async refresh), broader
+  Scanner gear persistence + live popup refresh, `RankSync` `RankDB.GetGear`
+  peer fallback, and a 2026-12-28 `wowlua_ls` type-precision pass
+  (`98.3% -> 98.9%` coverage, `70` classes, `2,354/2,909` annotated functions,
+  `1,032` hidden hints, `0` errors / `0` non-`unused-function` warnings).
+  Offline gates on 2026-12-28: main `82/82` (`lua5.1`), Extras `14/14`
   (`LUA=lua5.1`), `wowlua_ls check .` `0 errors / 0 non-unused-function warnings`
   (`28` `unused-function` warnings), both `--worktree` verifiers PASS. **Remaining before release:** in-game
   verification on WoW Forever (`16001` / `16002` 1.60.2 PTR) — specifically

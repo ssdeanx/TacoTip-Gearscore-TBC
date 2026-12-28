@@ -658,9 +658,9 @@ else
 end
 
 ---@type string?
-local inspectPendingUnit = nil
+local inspectPendingUnit = nil ---@type string?
 ---@type string?
-local inspectPendingGUID = nil
+local inspectPendingGUID = nil ---@type string?
 local inspectPendingSince = 0
 local inspectBufferHoldUntil = 0
 ---@type (LibForeverInspectorQueueItem|string)[]
@@ -3383,7 +3383,7 @@ function lib:GetTalentInfoByClass(class, tabIndex, talentIndex)
     -- previously raised "attempt to index a nil value" (raw talent.name).
     local classTabs = talents_table[class]
     local tab = (type(classTabs) == "table" and classTabs[tabIndex] or nil) --[[@as table<integer, table>?]]
-    local talent = (type(tab) == "table" and tab[talentIndex] or nil) --[[@as table?]]
+    local talent = (type(tab) == "table" and tab[talentIndex] or nil) --[[@as { name?: string, texture?: number, tier?: integer, column?: integer, maxRank?: integer, isExceptional?: number, available?: number, id?: integer }?]]
     if (not talent) then
         return nil
     end
@@ -4121,7 +4121,7 @@ local function readForeverInspectTalentData()
         local t = trees[i] --[[@as table?]]
         if (type(t) == "table") then
             local name = t.name --[[@as string?]]
-            if (name == nil and type(t.displayName) == "string") then name = t.displayName end
+            if (name == nil and type(t.displayName) == "string") then name = t.displayName --[[@as string]] end
             local spent = t.points --[[@as number?]]
             if (type(spent) ~= "number") then
                 spent = tonumber(t.spent) or tonumber(t.spentInTree) or 0
@@ -4237,7 +4237,7 @@ local function queryTalentIcon(specIndex, groupIndex, isInspect, target)
         end
         -- Signature/exceptional talent is the most recognisable stand-in for a
         -- specialization, so it wins outright; otherwise prefer the deepest tier.
-        local exceptional = info.isExceptional
+        local exceptional = info.isExceptional --[[@as boolean?]]
         local tierN = tonumber(info.tier)
         if (type(exceptional) == "boolean" and not isSecretValue(exceptional) and exceptional) then
             bestIcon, bestTier = info.icon --[[@as (number|string)?]], math.huge
@@ -5260,7 +5260,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
         if (not safeUnitExists(unit) or not safeEquals(safeUnitGUID(unit), guid)) then
             local insFrame = rawget(_G, "InspectFrame") --[[@as table?]]
             if (insFrame and safeUnitExists(insFrame.unit) and safeEquals(safeUnitGUID(insFrame.unit), guid)) then
-                unit = insFrame.unit
+                unit = insFrame.unit --[[@as string?]]
             elseif (safeUnitExists("mouseover") and safeEquals(safeUnitGUID("mouseover"), guid)) then
                 unit = "mouseover"
             elseif (safeUnitExists("target") and safeEquals(safeUnitGUID("target"), guid)) then

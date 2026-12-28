@@ -963,7 +963,7 @@ end
 local function setInteractiveState(context)
     local equipment = equipmentSettings()
     local unlocked = equipment and equipment.locked == false
-    local active = (unlocked and context.block and frameVisible(context.block) == true) and true or false
+    local active = (unlocked and context.block ~= nil and frameVisible(context.block) == true) and true or false
     if context.block and type(context.block.EnableMouse) == "function" then
         context.block:EnableMouse(false)
     end

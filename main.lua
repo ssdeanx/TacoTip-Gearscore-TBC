@@ -10,7 +10,7 @@
 
 local addOnName = ... ---@type string
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.3.7"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.3.8"
 
 
 
@@ -175,8 +175,7 @@ stage("core")
 ---@return T
 local safeWipe = _G.wipe or table.wipe or function(t)
     if (type(t) ~= "table") then return t end
-    for k in pairs(t) do
-        ---@cast k TacoTipValue
+    for k in pairs(t --[[@as table<TacoTipValue, TacoTipValue>]]) do
         t[k] = nil
     end
     return t
@@ -215,7 +214,7 @@ function TT.GetTooltipLeftLine(tooltip, index)
     else
         local name = tooltip.GetName and tooltip:GetName()
         if (name) then
-            line = _G[name .. "TextLeft" .. index]
+            line = _G[name .. "TextLeft" .. index] --[[@as TacoTipLineFontString?]]
         end
     end
     if (line) then
@@ -243,7 +242,7 @@ function TT.GetTooltipRightLine(tooltip, index)
     else
         local name = tooltip.GetName and tooltip:GetName()
         if (name) then
-            line = _G[name .. "TextRight" .. index]
+            line = _G[name .. "TextRight" .. index] --[[@as TacoTipLineFontString?]]
         end
     end
     if (line) then
@@ -724,7 +723,8 @@ function TT.tooltipIsMouseoverUnit(tooltip)
     if (type(getUnitFn) ~= "function") then
         return false
     end
-    local okGet, _, tooltipUnit = pcall(getUnitFn, tooltip) --[[@as boolean, TacoTipValue?, string?]]
+    ---@type boolean, TacoTipValue?, string?
+    local okGet, _, tooltipUnit = pcall(getUnitFn, tooltip)
     if (not okGet or type(tooltipUnit) == "nil" or isSecretValue(tooltipUnit)) then
         return false
     end
@@ -1161,7 +1161,7 @@ end
 ---@param ... TacoTipValue?
 ---@return boolean, ...TacoTipValue?
 local function safeCall(fn, ...)
-    ---@type boolean, TacoTipValue?
+    ---@type boolean, TacoTipValue?, TacoTipValue?, TacoTipValue?, TacoTipValue?
     local ok, r1, r2, r3, r4 = xpcall(fn, handlePipelineError, ...)
     return ok, r1, r2, r3, r4
 end
@@ -1183,7 +1183,8 @@ local function callLabeled(label, obj, method, ...)
     if (type(fn) ~= "function") then
         return nil
     end
-    local ok, err = pcall(fn, obj, ...) --[[@as boolean, TacoTipValue?]]
+    ---@type boolean, TacoTipValue?
+    local ok, err = pcall(fn, obj, ...)
     if (not ok) then
         error(label .. "/" .. method .. ": " .. tostring(err), 0)
     end
@@ -2274,7 +2275,7 @@ local function isForeverLootTooltip(tooltip)
         return false
     end
     ---@type boolean, table?
-    local okOwner, owner = pcall(function() return tooltip.GetOwner and tooltip:GetOwner() end)
+    local okOwner, owner = pcall(function() return (tooltip.GetOwner and tooltip:GetOwner()) --[[@as table?]] end)
     if (not okOwner or not owner or type(owner) ~= "table") then
         return false
     end
@@ -2291,7 +2292,7 @@ local function isForeverLootTooltip(tooltip)
         return true
     end
     ---@type boolean, table?
-    local okP, parent = pcall(function() return type(owner.GetParent) == "function" and owner:GetParent() or nil end)
+    local okP, parent = pcall(function() return (type(owner.GetParent) == "function" and owner:GetParent() or nil) --[[@as table?]] end)
     if (okP and parent and type(parent) == "table") then
         if (type(parent.IsForbidden) == "function") then
             local okPF, pForb = pcall(parent.IsForbidden, parent)
@@ -2306,7 +2307,7 @@ local function isForeverLootTooltip(tooltip)
         parent = nil
     end
     ---@type boolean, string?
-    local okON, ownerName = pcall(function() return type(owner.GetName) == "function" and owner:GetName() or nil end)
+    local okON, ownerName = pcall(function() return (type(owner.GetName) == "function" and owner:GetName() or nil) --[[@as string?]] end)
     if (okON and ownerName and type(ownerName) == "string" and not isSecretValue(ownerName)) then
         if (string.find(ownerName, "GroupLoot") or string.find(ownerName, "LootFrame")
                 or string.find(ownerName, "BonusRoll") or string.find(ownerName, "LootHistory")
@@ -2316,8 +2317,7 @@ local function isForeverLootTooltip(tooltip)
     end
     ---@type boolean, string?
     local okPN, parentName = pcall(function()
-        return parent and type(parent.GetName) == "function" and parent:GetName() or
-            nil
+        return (parent and type(parent.GetName) == "function" and parent:GetName() or nil) --[[@as string?]]
     end)
     if (okPN and parentName and type(parentName) == "string" and not isSecretValue(parentName)) then
         if (string.find(parentName, "GroupLoot") or string.find(parentName, "LootFrame")
@@ -6819,7 +6819,7 @@ local function itemToolTipHook(self, data)
             TT:NoteSecretRefusal("IsEquippableItem")
         end
     end
-    local itemQuality = nil
+    local itemQuality = nil ---@type integer?
     local linkIsSecret = false
     if (isEquippable) then
         local getItemInfoFn = (_G.C_Item and _G.C_Item.GetItemInfo) or _G.GetItemInfo
@@ -6844,7 +6844,7 @@ local function itemToolTipHook(self, data)
             end
         end
         if (type(itemInfo[3]) == "number" and not isSecretValue(itemInfo[3])) then
-            itemQuality = itemInfo[3]
+            itemQuality = itemInfo[3] --[[@as integer]]
         end
         if (not itemInfo[2] or not itemInfo[4]) then
             scheduleItemTooltipRefresh(self, itemLink)
@@ -6888,7 +6888,7 @@ local function itemToolTipHook(self, data)
         if (qualityLookupKey ~= nil) then
             local getItemInfoFn = (_G.C_Item and _G.C_Item.GetItemInfo) or _G.GetItemInfo
             if (type(getItemInfoFn) == "function") then
-                ---@type boolean, unknown, unknown, integer?
+                ---@type boolean, string?, string?, integer?
                 local okQ, _, _, q = pcall(getItemInfoFn, qualityLookupKey)
                 if (okQ and type(q) == "number" and not isSecretValue(q)) then
                     itemQuality = q
@@ -7014,7 +7014,7 @@ scheduleItemTooltipRefresh = function(tooltip, itemLink)
         -- Blizzard_ObjectAPI on classic_era/anniversary/titanforge/forever/live).
         -- The file-scope local at the top of this file already resolves the
         -- namespaced form; reading a bare global here made this branch no-op.
-        local itemID = nil
+        local itemID = nil ---@type integer?
         local getInst = (_G.C_Item and _G.C_Item.GetItemInfoInstant) or _G.GetItemInfoInstant
         if (type(getInst) == "function") then
             local okInst, instId = pcall(getInst, itemLink)
@@ -7641,8 +7641,8 @@ do
         if (not friendsSetLineHooked and type(rawget(_G, "FriendsFrameTooltip_SetLine")) == "function"
                 and type(hooksecurefunc) == "function") then
             hooksecurefunc("FriendsFrameTooltip_SetLine", function(...)
-                local line = select(1, ...) --[[@as TacoTipLineFontString?]]
-                local text = select(3, ...) --[[@as string?]]
+                local line = (select(1, ...)) --[[@as TacoTipLineFontString?]]
+                local text = (select(3, ...)) --[[@as string?]]
                 return safeCall(applyFriendsTooltipLineFont, line, text)
             end)
             friendsSetLineHooked = true
@@ -7861,7 +7861,7 @@ local function isUnitHoverTarget(tooltip, parent)
         end
     end
     ---@type boolean, table?
-    local okO, owner = pcall(function() return tooltip and tooltip.GetOwner and tooltip:GetOwner() end)
+    local okO, owner = pcall(function() return (tooltip and tooltip.GetOwner and tooltip:GetOwner()) --[[@as table?]] end)
     if (okO and owner and type(owner) == "table" and not isFrameForbidden(owner)) then
         if (owner.unit) then return true end
         if (type(owner.GetAttribute) == "function") then
@@ -9142,7 +9142,7 @@ local function onEvent(self, event, ...)
             pcall(TT.InitInspectFrame, TT)
             TT.InitInspectFrame = nil
         end
-        local guid = ...
+        local guid = (...) --[[@as string?]]
         if (guid and not TT.isSecretValue(guid)) then
             local invData = (CI and type(CI.GetUnitData) == "function") and CI:GetUnitData(guid) or nil
             local rev = invData and invData._itemsRev
@@ -9367,7 +9367,7 @@ do
                     end
                     local clientTag = (CI and CI.GetClientLabel and CI:GetClientLabel()) or "WoW"
                     tooltip:AddLine(string.format("|cff59f0dcTacoTip|r |cffffb81cv%s|r",
-                        tostring(addOnVersion or "1.3.7")))
+                        tostring(addOnVersion or "1.3.8")))
                     tooltip:AddLine("|cff9ca3af" .. tostring(clientTag) .. "|r", 0.7, 0.72, 0.75)
                     if (TT.GetPlayerProgression) then
                         local okProg, rec = pcall(TT.GetPlayerProgression, TT)

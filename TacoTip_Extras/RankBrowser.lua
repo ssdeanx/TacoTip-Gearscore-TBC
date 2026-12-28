@@ -141,6 +141,7 @@ local GEAR_ROW_LEFT = 18
 local GEAR_ROW_TOP = 46
 local GEAR_ROW_STEP = 22
 local GEAR_ROW_WIDTH = 318
+local GEAR_ICON_SIZE = 16
 
 -- The two enhancement dots on each row (enchant, then sockets): their x
 -- offsets from the panel's left edge, their size, and how far they hang
@@ -159,6 +160,8 @@ local GEAR_NOTE_BOTTOM = 16
 --
 -- ONE function for the rows and the dots, so the two can never disagree about
 -- where a row is.
+---@param index integer
+---@return integer
 local function gearRowTop(index)
     return -(GEAR_ROW_TOP + (index - 1) * GEAR_ROW_STEP)
 end
@@ -313,7 +316,7 @@ local function widgetMethod(obj, name)
     local okRaw, method = pcall(rawget, obj, name)
     if okRaw then
         if type(method) == "function" then
-            return method
+            return method --[[@as function]]
         end
         return nil
     end
@@ -483,6 +486,7 @@ local function tableBottom()
     return BAND_PADDING + BAND_FOOTER + BAND_PROGRESS
 end
 
+--- Mark session start for leaderboard metrics.
 local function markSessionStart()
     local clock = rawget(_G, "GetServerTime") --[[@as function?]]
     if type(clock) == "function" then
@@ -610,7 +614,7 @@ local function classDisplayOf(entry)
     end
     local female = rawget(_G, "LOCALIZED_CLASS_NAMES_FEMALE") --[[@as table<string, string>?]]
     if type(female) == "table" and type(female[token]) == "string" and female[token] ~= "" then
-        return female[token]
+        return female[token] --[[@as string]]
     end
     return token
 end
@@ -1053,6 +1057,7 @@ local function showRowTooltip(row, entry)
     add(L["LB_TIP_CLICK_GEAR"] or "Click to view gear", MUTED_R, MUTED_G, MUTED_B)
 end
 
+--- Hide the row detail tooltip.
 local function hideRowTooltip()
     local tip = _G.GameTooltip
     if type(tip) == "table" and type(tip.Hide) == "function" then
@@ -1064,6 +1069,7 @@ end
 -- Row rendering
 -- ---------------------------------------------------------------------------
 
+---@param row TacoTipExtrasRankRow
 local function applyRowOverlay(row)
     if not row then return end
     -- W9 focus ring reuses the player-row treatment (brand overlay at the
@@ -1216,6 +1222,7 @@ end
 -- never a row index: after a re-sort the same row position is a different
 -- player, so index-based focus would open the wrong gear panel -- the classic
 -- bug the click handler avoids by keeping its own entry.
+--- Refresh focus flags across visible rows.
 local function refreshFocusFlags()
     for i = 1, NUM_ROWS do
         local row = rowFrames[i]
@@ -1326,9 +1333,8 @@ function RankBrowser.StyleScanButton(button, explain)
     if type(button.SetScript) ~= "function" then
         return true
     end
-    pcall(button.SetScript, button, "OnClick",
-        ---@param self Button
-        function(self)
+    ---@param self Button
+    local function onScanClick(self)
         local sync = namespace.RankSync
         if type(sync) ~= "table" or type(sync.SyncNow) ~= "function" then
             local f = rankFrame
@@ -1406,11 +1412,11 @@ function RankBrowser.StyleScanButton(button, explain)
             end
             return false
         end
-    end)
+    end
+    pcall(button.SetScript, button, "OnClick", onScanClick)
     if explain then
-        pcall(button.SetScript, button, "OnEnter",
-            ---@param self Button
-            function(self)
+        ---@param self Button
+        local function onScanEnter(self)
             local tip = _G.GameTooltip
             if type(tip) ~= "table"
                 or type(tip.SetOwner) ~= "function"
@@ -1425,7 +1431,8 @@ function RankBrowser.StyleScanButton(button, explain)
             if type(tip.Show) == "function" then
                 pcall(tip.Show, tip)
             end
-        end)
+        end
+        pcall(button.SetScript, button, "OnEnter", onScanEnter)
         pcall(button.SetScript, button, "OnLeave", function()
             local tip = _G.GameTooltip
             if type(tip) == "table" and type(tip.Hide) == "function" then
@@ -1453,6 +1460,7 @@ local SCAN_STATUS_SECONDS = 5
 -- defensive: the sound sits behind a PlaySound/SOUNDKIT guard, and the status
 -- line renders through LB_SCAN_COMPLETE (eleven-locale key) with an English
 -- fallback, so a missing translation degrades to English, never to silence.
+--- Announce scan completion in the leaderboard footer.
 local function announceScanComplete()
     local f = rankFrame
     if not f then
@@ -1730,6 +1738,7 @@ local SLOT_ROWS = {
     { slot = 18, global = "INVTYPE_RANGED",          fallback = "Ranged" },
 }
 
+---@type TacoTipExtrasGearFrame?
 local gearFrame
 
 -- The entry the gear panel is currently showing.
@@ -1739,7 +1748,20 @@ local gearFrame
 -- frame. Re-rendering the same entry re-reads the Scanner cache and the RankDB
 -- gear table, so what the panel shows afterwards is current rather than a copy
 -- of what the discarded frame carried.
+---@type (TacoTipExtrasRankRecord|table)?
 local gearEntry = nil
+
+---@type table<integer, boolean>
+local pendingGearItemIDs = {}
+local gearItemRefreshPending = false
+
+---@class TacoTipExtrasGearRowButton : Button
+---@field slotID integer
+---@field itemID integer?
+---@field itemLink string?
+---@field icon Texture
+---@field hoverTex Texture
+---@field stripe Texture?
 
 -- Debug accessor for the slot-label table above (Batch 7). Read-only, no
 -- display or behaviour change.
@@ -1770,20 +1792,9 @@ local function slotLabel(row)
     return row.fallback --[[@as string]]
 end
 
--- The item link is rendered AS A LINK rather than as a name, so the client
--- supplies the quality colour and the hover tooltip for free. Re-implementing
--- either would be a second source of truth that drifts from the game's.
---
--- W8 session-data richness: when the panel renders from the SESSION cache,
--- each row appends the slot's item level plus two completeness dots (enchant
--- present, sockets filled). The iLvl resolves at display through
--- C_Item.GetItemInfo -- never persisted, never synced -- and an uncached ID
--- keeps today's literal with no suffix, no spinner, no blocking. A numeric-ID
--- call form the client rejects degrades the same way (suffix path stays
--- dark, literal carries the panel).
 ---@param itemID number?
----@return integer?
-local function sessionItemLevel(itemID)
+---@return string?
+local function resolveItemIcon(itemID)
     if type(itemID) ~= "number" then
         return nil
     end
@@ -1791,38 +1802,101 @@ local function sessionItemLevel(itemID)
         return nil
     end
     local itemAPI = rawget(_G, "C_Item") --[[@as table?]]
-    if not itemAPI or type(itemAPI) ~= "table" or type(itemAPI.GetItemInfo) ~= "function" then
+    local instantFn = (type(itemAPI) == "table" and type(itemAPI.GetItemInfoInstant) == "function")
+        and itemAPI.GetItemInfoInstant
+        or (rawget(_G, "GetItemInfoInstant") --[[@as function?]])
+    if type(instantFn) ~= "function" then
         return nil
     end
-    ---@type boolean, any, any, any, number?
-    local ok, _, _, _, itemLevel = pcall(itemAPI.GetItemInfo, itemID)
-    local levelOk = false
-    if ok and type(itemLevel) == "number" and not isSecretValue(itemLevel) then
-        local cmpOk, isPositive = pcall(function() return itemLevel > 0 end)
-        levelOk = cmpOk and isPositive == true
-    end
-    if levelOk then
-        local floorOk, floored = pcall(math.floor, itemLevel --[[@as number]])
-        if floorOk and type(floored) == "number" then
-            return floored --[[@as integer]]
-        end
-    end
-    -- Prime the cache for the next open; this open renders the literal.
-    if type(itemAPI.RequestLoadItemDataByID) == "function" then
-        pcall(itemAPI.RequestLoadItemDataByID, itemID)
+    ---@type boolean, integer?, integer?, integer?, integer?, (string|number)?
+    local ok, _, _, _, _, icon = pcall(instantFn, itemID)
+    if ok and not isSecretValue(icon) and (type(icon) == "string" or type(icon) == "number") then
+        return tostring(icon)
     end
     return nil
 end
 
+---@param itemID number?
+---@return string?, number?, string?
+local function queryItemInfoByID(itemID)
+    if type(itemID) ~= "number" then
+        return nil, nil, nil
+    end
+    if itemID <= 0 or itemID ~= math.floor(itemID) then
+        return nil, nil, nil
+    end
+    local itemAPI = rawget(_G, "C_Item") --[[@as table?]]
+    local getInfoFn = (type(itemAPI) == "table" and type(itemAPI.GetItemInfo) == "function")
+        and itemAPI.GetItemInfo
+        or (rawget(_G, "GetItemInfo") --[[@as function?]])
+    if type(getInfoFn) ~= "function" then
+        return nil, nil, nil
+    end
+    ---@type boolean, string?, string?, integer?, number?, string?, string?, integer?, integer?, string?, (string|number)?
+    local ok, itemName, itemLink, _, itemLevel, _, _, _, _, _, itemTexture = pcall(getInfoFn, itemID)
+    if not ok or isSecretValue(itemName) or type(itemName) ~= "string" or itemName == "" then
+        if type(itemAPI) == "table" and type(itemAPI.RequestLoadItemDataByID) == "function" then
+            pcall(itemAPI.RequestLoadItemDataByID, itemID)
+        end
+        pendingGearItemIDs[math.floor(itemID)] = true
+        return nil, nil, nil
+    end
+    local cleanLink = (not isSecretValue(itemLink) and type(itemLink) == "string" and itemLink ~= "")
+        and itemLink or nil
+    ---@type integer?
+    local cleanLevel = nil
+    if not isSecretValue(itemLevel) and type(itemLevel) == "number" then
+        local cmpOk, isPositive = pcall(function() return itemLevel > 0 end)
+        if cmpOk and isPositive == true then
+            local floorOk, floored = pcall(math.floor, itemLevel)
+            if floorOk and type(floored) == "number" then
+                cleanLevel = floored --[[@as integer]]
+            end
+        end
+    end
+    local cleanTex = (not isSecretValue(itemTexture) and (type(itemTexture) == "string" or type(itemTexture) == "number"))
+        and tostring(itemTexture) or nil
+    return cleanLink, cleanLevel, cleanTex
+end
+
+---@param itemID integer?
+---@param nativeLink string?
+---@param withILvl boolean?
+---@param fallbackILvl integer?
+---@return string?, string?, string?
+local function resolveGearItemDisplay(itemID, nativeLink, withILvl, fallbackILvl)
+    if not itemID or itemID <= 0 then
+        if type(nativeLink) == "string" and nativeLink ~= "" then
+            return nativeLink, nativeLink, nil
+        end
+        return nil, nil, nil
+    end
+    local infoLink, infoLevel, infoTex = queryItemInfoByID(itemID)
+    local icon = infoTex or resolveItemIcon(itemID)
+    local link = (type(nativeLink) == "string" and nativeLink ~= "") and nativeLink or infoLink
+    local ilvl = fallbackILvl or infoLevel
+    if link then
+        if withILvl and ilvl and ilvl > 0 then
+            return link .. "  |cff9e9e9e(" .. tostring(ilvl) .. ")|r", link, icon
+        end
+        return link, link, icon
+    end
+    local literal = "|cffffffffitem:" .. tostring(itemID) .. "|r"
+    if withILvl and ilvl and ilvl > 0 then
+        return literal .. "  |cff9e9e9e(" .. tostring(ilvl) .. ")|r", nil, icon
+    end
+    return literal, nil, icon
+end
+
 ---@param slot table?
 ---@param withILvl boolean?
----@return string?
+---@return string?, integer?, string?, string?
 local function slotValueText(slot, withILvl)
     if type(slot) ~= "table" then
-        return nil
+        return nil, nil, nil, nil
     end
     if slot.state == "confirmed-empty" then
-        return nil
+        return nil, nil, nil, nil
     end
     ---@type integer?
     local itemIDValue = nil
@@ -1831,30 +1905,35 @@ local function slotValueText(slot, withILvl)
     -- empty-state note, never render as "item:0".
     if type(cell) == "table" and type(cell.value) == "number"
         and cell.value > 0 then
-        itemIDValue = cell.value --[[@as integer]]
+        itemIDValue = math.floor(cell.value) --[[@as integer]]
     end
-    local link = slot.nativeLink --[[@as table?]]
-    if type(link) == "table" and type(link.value) == "string" and link.value ~= "" then
-        local linkVal = link.value --[[@as string]]
-        if withILvl and itemIDValue then
-            local ilvl = sessionItemLevel(itemIDValue)
-            if ilvl then
-                return linkVal .. "  |cff9e9e9e(" .. tostring(ilvl) .. ")|r"
-            end
+    local linkCell = slot.nativeLink --[[@as table?]]
+    local nativeLink = (type(linkCell) == "table" and type(linkCell.value) == "string" and linkCell.value ~= "")
+        and linkCell.value or nil --[[@as string?]]
+    if not itemIDValue and not nativeLink then
+        return nil, nil, nil, nil
+    end
+    local displayText, resolvedLink, resolvedIcon = resolveGearItemDisplay(itemIDValue, nativeLink, withILvl, nil)
+    return displayText, itemIDValue, resolvedLink, resolvedIcon
+end
+
+---@param raw string?
+---@return table<integer, string>?
+local function parseSlotExtrasMap(raw)
+    if type(raw) ~= "string" or raw == "" then
+        return nil
+    end
+    local map = {} ---@type table<integer, string>
+    local any = false
+    for pair in raw:gmatch("[^,]+") do
+        local sText, vText = pair:match("^(%d+)=([^,]+)$")
+        local slotID = tonumber(sText)
+        if slotID and slotID > 0 and vText and vText ~= "" then
+            map[math.floor(slotID)] = vText
+            any = true
         end
-        return linkVal
     end
-    if itemIDValue then
-        local text = "|cffffffffitem:" .. tostring(itemIDValue) .. "|r"
-        if withILvl then
-            local ilvl = sessionItemLevel(itemIDValue)
-            if ilvl then
-                return text .. "  |cff9e9e9e(" .. tostring(ilvl) .. ")|r"
-            end
-        end
-        return text
-    end
-    return nil
+    return any and map or nil
 end
 
 -- W8 enhancement dots from the session revision cells: enchant present
@@ -1896,6 +1975,7 @@ end
 -- the browser frame; a panel left parented to the discarded frame hides with
 -- it even though it is still "shown". Guarded: without the methods the panel
 -- keeps whatever parent it has, exactly as before.
+--- Re-adopt the live browser frame as the gear panel's parent.
 local function adoptGearParent()
     if not gearFrame then
         return
@@ -1938,6 +2018,7 @@ end
 --
 -- Closing it also forgets WHICH entry it was showing, so a panel the player
 -- has dismissed is never resurrected by a later rebuild.
+--- Close the gear panel and clear its active entry.
 function RankBrowser.CloseGear()
     gearEntry = nil
     if gearFrame then
@@ -1981,10 +2062,13 @@ end
 -- if the template was unavailable for any reason, mix the API in by hand.
 ---@class TacoTipExtrasGearFrame : Frame, BackdropTemplate
 ---@field title FontString
+---@field subtitle FontString
 ---@field close Button
----@field rows table[]
----@field dotEnchant Texture
----@field dotSocket Texture
+---@field syncButton Button
+---@field rows FontString[]
+---@field rowButtons TacoTipExtrasGearRowButton[]
+---@field dotEnchant Texture[]
+---@field dotSocket Texture[]
 ---@field note FontString
 
 ---@param name string?
@@ -2071,8 +2155,14 @@ function RankBrowser.ShowGear(entry)
         end
 
         local title = f:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-        title:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -16)
+        title:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -12)
         f.title = title
+
+        local subtitle = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        subtitle:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -30)
+        subtitle:SetWidth(GEAR_PANEL_WIDTH - 120)
+        subtitle:SetJustifyH("LEFT")
+        f.subtitle = subtitle
 
         local close = g.CreateFrame("Button", nil, f, "UIPanelCloseButton")
         close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -6, -6)
@@ -2083,31 +2173,172 @@ function RankBrowser.ShowGear(entry)
         end
         f.close = close
 
-        f.rows = {}
-        for index = 1, #SLOT_ROWS do
-            local row = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-            row:SetPoint("TOPLEFT", f, "TOPLEFT", GEAR_ROW_LEFT, gearRowTop(index))
-            row:SetWidth(GEAR_ROW_WIDTH)
-            row:SetJustifyH("LEFT")
-            f.rows[index] = row
+        local syncBtn = g.CreateFrame("Button", nil, f, "UIPanelButtonTemplate") --[[@as Button]]
+        syncBtn:SetSize(74, 20)
+        syncBtn:SetPoint("TOPRIGHT", close, "TOPLEFT", -4, -5)
+        syncBtn:SetText(L["GEAR_SYNC_BTN"] or "Sync Gear")
+        if type(syncBtn.SetScript) == "function" then
+            syncBtn:SetScript("OnClick", function()
+                if not gearEntry or type(gearEntry) ~= "table" or not gearEntry.guid then
+                    return
+                end
+                local sync = namespace.RankSync
+                if type(sync) == "table" and type(sync.RequestGear) == "function" then
+                    local okReq, sent = pcall(sync.RequestGear, gearEntry.guid)
+                    if okReq and sent == true then
+                        f.note:SetText(L["GEAR_SYNC_SENT"] or "Requested gear from online peers...")
+                    else
+                        f.note:SetText(L["GEAR_SYNC_WAIT"] or "Sync request cooling down — try again shortly.")
+                    end
+                end
+            end)
+            syncBtn:SetScript("OnEnter", ---@param self Button
+                function(self)
+                    local tip = rawget(g, "GameTooltip") --[[@as GameTooltip?]]
+                    if not tip or type(tip) ~= "table" then return end
+                    if type(tip.SetOwner) ~= "function" then return end
+                    tip:SetOwner(self, "ANCHOR_TOP")
+                    if type(tip.ClearLines) == "function" then tip:ClearLines() end
+                    tip:AddLine("Sync Gear from Peers", 1, 0.82, 0)
+                    tip:AddLine("Ask guild, party, raid, and sync peers for this player's equipped gear.", 0.85, 0.88, 0.92, true)
+                    if type(tip.Show) == "function" then tip:Show() end
+                end)
+            syncBtn:SetScript("OnLeave", function()
+                local tip = rawget(g, "GameTooltip") --[[@as GameTooltip?]]
+                if type(tip) == "table" and type(tip.Hide) == "function" then tip:Hide() end
+            end)
+        end
+        f.syncButton = syncBtn
+
+        if type(f.CreateTexture) == "function" then
+            local headerDiv = f:CreateTexture(nil, "ARTWORK") --[[@as Texture]]
+            headerDiv:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -42)
+            headerDiv:SetPoint("TOPRIGHT", f, "TOPRIGHT", -14, -42)
+            headerDiv:SetHeight(1)
+            headerDiv:SetColorTexture(1, 1, 1, 0.14)
         end
 
-        -- W8 enhancement dots: two 8px textures per slot row (enchant, then
-        -- sockets), reusing the class-bar creation shape. Session-only: they
-        -- hide whenever the row does not render from a live revision.
-        --
-        -- The dots hang off the SAME gearRowTop the row above uses, so a row
-        -- and its dots can never end up on different lines.
+        f.rows = {}
+        f.rowButtons = {}
         f.dotEnchant = {}
         f.dotSocket = {}
         for index = 1, #SLOT_ROWS do
-            local dotY = gearRowTop(index) - GEAR_DOT_DROP
+            local rowY = gearRowTop(index)
+            local btn = g.CreateFrame("Button", nil, f) --[[@as TacoTipExtrasGearRowButton]]
+            btn:SetSize(GEAR_PANEL_WIDTH - 28, GEAR_ROW_STEP - 2)
+            btn:SetPoint("TOPLEFT", f, "TOPLEFT", GEAR_ROW_LEFT - 4, rowY + 3)
+            btn.slotID = SLOT_ROWS[index].slot
+            if type(btn.EnableMouse) == "function" then
+                btn:EnableMouse(true)
+            end
+            if type(btn.CreateTexture) == "function" then
+                if index % 2 == 0 then
+                    local stripe = btn:CreateTexture(nil, "BACKGROUND") --[[@as Texture]]
+                    stripe:SetAllPoints(btn)
+                    stripe:SetColorTexture(0.08, 0.09, 0.13, 0.35)
+                    btn.stripe = stripe
+                end
+                local hoverTex = btn:CreateTexture(nil, "HIGHLIGHT") --[[@as Texture]]
+                hoverTex:SetAllPoints(btn)
+                hoverTex:SetColorTexture(0.24, 0.32, 0.48, 0.38)
+                hoverTex:Hide()
+                btn.hoverTex = hoverTex
+
+                local icon = btn:CreateTexture(nil, "ARTWORK") --[[@as Texture]]
+                icon:SetSize(GEAR_ICON_SIZE, GEAR_ICON_SIZE)
+                icon:SetPoint("TOPLEFT", f, "TOPLEFT", 322, rowY + 2)
+                if type(icon.SetTexCoord) == "function" then
+                    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+                end
+                icon:Hide()
+                btn.icon = icon
+            end
+            if type(btn.SetScript) == "function" then
+                btn:SetScript("OnEnter", ---@param self TacoTipExtrasGearRowButton
+                    function(self)
+                        if self.hoverTex and type(self.hoverTex.Show) == "function" then
+                            self.hoverTex:Show()
+                        end
+                        if not self.itemID and not self.itemLink then
+                            return
+                        end
+                        local tip = rawget(g, "GameTooltip") --[[@as GameTooltip?]]
+                        if not tip or type(tip) ~= "table" then
+                            return
+                        end
+                        if type(tip.SetOwner) ~= "function" then
+                            return
+                        end
+                        tip:SetOwner(self, "ANCHOR_RIGHT")
+                        if type(tip.ClearLines) == "function" then
+                            tip:ClearLines()
+                        end
+                        local shown = false
+                        if type(self.itemLink) == "string" and self.itemLink:find("|Hitem:", 1, true) ~= nil
+                            and type(tip.SetHyperlink) == "function" then
+                            local okLink = pcall(tip.SetHyperlink, tip, self.itemLink)
+                            shown = okLink == true
+                        end
+                        if not shown and type(self.itemID) == "number" and self.itemID > 0 then
+                            if type(tip.SetItemByID) == "function" then
+                                local okID = pcall(tip.SetItemByID, tip, self.itemID)
+                                shown = okID == true
+                            elseif type(tip.SetHyperlink) == "function" then
+                                local okHL = pcall(tip.SetHyperlink, tip, "item:" .. tostring(self.itemID))
+                                shown = okHL == true
+                            end
+                        end
+                        if shown and type(tip.Show) == "function" then
+                            tip:Show()
+                        end
+                    end)
+                btn:SetScript("OnLeave", ---@param self TacoTipExtrasGearRowButton
+                    function(self)
+                        if self.hoverTex and type(self.hoverTex.Hide) == "function" then
+                            self.hoverTex:Hide()
+                        end
+                        local tip = rawget(g, "GameTooltip") --[[@as GameTooltip?]]
+                        if type(tip) == "table" and type(tip.Hide) == "function" then
+                            tip:Hide()
+                        end
+                    end)
+                btn:SetScript("OnClick", ---@param self TacoTipExtrasGearRowButton
+                    function(self)
+                        local isShift = rawget(g, "IsShiftKeyDown") --[[@as function?]]
+                        if type(isShift) ~= "function" then
+                            return
+                        end
+                        if isShift() ~= true then
+                            return
+                        end
+                        local linkToInsert = self.itemLink
+                        if (type(linkToInsert) ~= "string" or linkToInsert == "") and type(self.itemID) == "number" then
+                            linkToInsert = queryItemInfoByID(self.itemID)
+                        end
+                        if type(linkToInsert) == "string" and linkToInsert ~= "" then
+                            local insertFn = rawget(g, "ChatEdit_InsertLink") --[[@as function?]]
+                            if type(insertFn) == "function" then
+                                pcall(insertFn, linkToInsert)
+                            end
+                        end
+                    end)
+            end
+            f.rowButtons[index] = btn
+
+            local row = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+            row:SetPoint("TOPLEFT", f, "TOPLEFT", GEAR_ROW_LEFT, rowY)
+            row:SetWidth(GEAR_ROW_WIDTH)
+            row:SetJustifyH("LEFT")
+            f.rows[index] = row
+
+            local dotY = rowY - GEAR_DOT_DROP
             local de = f:CreateTexture(nil, "ARTWORK")
             de:SetPoint("TOPLEFT", f, "TOPLEFT", GEAR_DOT_ENCHANT_X, dotY)
             de:SetSize(GEAR_DOT_SIZE, GEAR_DOT_SIZE)
             de:SetColorTexture(0.83, 0.66, 0.29, 1)
             de:Hide()
             f.dotEnchant[index] = de
+
             local ds = f:CreateTexture(nil, "ARTWORK")
             ds:SetPoint("TOPLEFT", f, "TOPLEFT", GEAR_DOT_SOCKET_X, dotY)
             ds:SetSize(GEAR_DOT_SIZE, GEAR_DOT_SIZE)
@@ -2116,11 +2347,81 @@ function RankBrowser.ShowGear(entry)
             f.dotSocket[index] = ds
         end
 
+        if type(f.CreateTexture) == "function" then
+            local footerDiv = f:CreateTexture(nil, "ARTWORK") --[[@as Texture]]
+            footerDiv:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 14, 34)
+            footerDiv:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -14, 34)
+            footerDiv:SetHeight(1)
+            footerDiv:SetColorTexture(1, 1, 1, 0.14)
+
+            local core = namespace.Core
+            local hasSockets = not (type(core) == "table" and type(core.ClientHasSockets) == "function"
+                and core.ClientHasSockets() == false)
+
+            local legEnch = f:CreateTexture(nil, "ARTWORK") --[[@as Texture]]
+            legEnch:SetSize(8, 8)
+            legEnch:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", hasSockets and -118 or -64, 38)
+            legEnch:SetColorTexture(0.83, 0.66, 0.29, 1)
+            local legEnchLbl = f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+            legEnchLbl:SetPoint("LEFT", legEnch, "RIGHT", 4, 0)
+            legEnchLbl:SetText("Enchant")
+
+            if hasSockets then
+                local legSock = f:CreateTexture(nil, "ARTWORK") --[[@as Texture]]
+                legSock:SetSize(8, 8)
+                legSock:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -54, 38)
+                legSock:SetColorTexture(0.35, 0.82, 0.48, 1)
+                local legSockLbl = f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+                legSockLbl:SetPoint("LEFT", legSock, "RIGHT", 4, 0)
+                legSockLbl:SetText("Gems")
+            end
+        end
+
         local note = f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
         note:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", GEAR_NOTE_LEFT, GEAR_NOTE_BOTTOM)
         note:SetWidth(GEAR_NOTE_WIDTH)
         note:SetJustifyH("LEFT")
         f.note = note
+
+        if type(f.RegisterEvent) == "function" and type(f.SetScript) == "function" then
+            pcall(f.RegisterEvent, f, "ITEM_DATA_LOAD_RESULT")
+            ---@param _ Frame
+            ---@param event string
+            ---@param loadedItemID integer?
+            ---@param success boolean?
+            local function onGearFrameEvent(_, event, loadedItemID, success)
+                if event ~= "ITEM_DATA_LOAD_RESULT" or not success then
+                    return
+                end
+                if type(loadedItemID) ~= "number" then
+                    return
+                end
+                if not pendingGearItemIDs[loadedItemID] then
+                    return
+                end
+                pendingGearItemIDs[loadedItemID] = nil
+                if gearFrame == nil or gearFrame:IsShown() ~= true or type(gearEntry) ~= "table" then
+                    return
+                end
+                if gearItemRefreshPending then
+                    return
+                end
+                gearItemRefreshPending = true
+                local timer = rawget(g, "C_Timer") --[[@as table?]]
+                if type(timer) == "table" and type(timer.After) == "function" then
+                    pcall(timer.After, 0.05, function()
+                        gearItemRefreshPending = false
+                        if gearFrame and gearFrame:IsShown() == true and type(gearEntry) == "table" then
+                            RankBrowser.ShowGear(gearEntry)
+                        end
+                    end)
+                else
+                    gearItemRefreshPending = false
+                    RankBrowser.ShowGear(gearEntry)
+                end
+            end
+            f:SetScript("OnEvent", onGearFrameEvent)
+        end
 
         -- Escape closes this panel -- through the BROWSER's escape handler,
         -- not through a registration of its own.
@@ -2145,8 +2446,61 @@ function RankBrowser.ShowGear(entry)
         adoptGearParent()
     end
 
-    local name = (entry.name or L["LB_TIP_UNKNOWN"] or "Unknown") --[[@as string]]
-    gearFrame.title:SetText(string.format(L["GEAR_TITLE"] or "%s's Gear", name))
+    local dbRec = nil
+    local entryRankDB = namespace.RankDB
+    if entryRankDB and type(entryRankDB.GetRecord) == "function" and entry.guid then
+        local okRec, rec = pcall(entryRankDB.GetRecord, entry.guid)
+        if okRec then
+            dbRec = rec
+        end
+    end
+
+    local entryTs = tonumber(entry.timestamp) or 0
+    local dbTs = (dbRec and tonumber(dbRec.timestamp)) or 0
+    local preferDB = dbRec ~= nil and (dbTs > entryTs or (entryTs == 0 and dbTs > 0))
+    local primaryRec = (preferDB and dbRec or entry) --[[@as table]]
+    local fallbackRec = (preferDB and entry or dbRec) --[[@as table?]]
+
+    local name = (primaryRec.name or (fallbackRec and fallbackRec.name) or L["LB_TIP_UNKNOWN"] or "Unknown") --[[@as string]]
+    local classToken = (primaryRec.class or (fallbackRec and fallbackRec.class)
+        or (type(primaryRec.classID) == "number" and CLASS_FILE_BY_ID[primaryRec.classID])
+        or (fallbackRec and type(fallbackRec.classID) == "number" and CLASS_FILE_BY_ID[fallbackRec.classID])) --[[@as string?]]
+    local titleStr = string.format(L["GEAR_TITLE"] or "%s's Gear", name)
+    gearFrame.title:SetText(titleStr)
+
+    if gearFrame.subtitle then
+        local gsVal = tonumber(primaryRec.gs) or (fallbackRec and tonumber(fallbackRec.gs)) or 0
+        local ilvlVal = tonumber(primaryRec.ilvl) or (fallbackRec and tonumber(fallbackRec.ilvl)) or 0
+        local guildVal = (type(primaryRec.guild) == "string" and primaryRec.guild ~= "" and primaryRec.guild)
+            or (fallbackRec and type(fallbackRec.guild) == "string" and fallbackRec.guild ~= "" and fallbackRec.guild)
+            or nil
+        local subParts = {} ---@type string[]
+        if classToken then
+            local cc = getClassColor(classToken)
+            if type(cc) == "table" and cc[1] and cc[2] and cc[3] then
+                local hex = string.format("%02x%02x%02x",
+                    math.floor(cc[1] * 255 + 0.5),
+                    math.floor(cc[2] * 255 + 0.5),
+                    math.floor(cc[3] * 255 + 0.5))
+                subParts[#subParts + 1] = "|cff" .. hex .. (L["CLASS_" .. classToken] or classToken) .. "|r"
+            end
+        end
+        if gsVal > 0 then
+            local gr, gg, gb = getGSQualityColor(gsVal, gsVal)
+            local gHex = string.format("%02x%02x%02x",
+                math.floor(gr * 255 + 0.5),
+                math.floor(gg * 255 + 0.5),
+                math.floor(gb * 255 + 0.5))
+            subParts[#subParts + 1] = string.format("|cff%sGS %d|r", gHex, math.floor(gsVal + 0.5))
+        end
+        if ilvlVal > 0 then
+            subParts[#subParts + 1] = string.format("|cffcbd5e1iLvl %.1f|r", ilvlVal)
+        end
+        if guildVal then
+            subParts[#subParts + 1] = "|cff40ff40<" .. guildVal .. ">|r"
+        end
+        gearFrame.subtitle:SetText(table.concat(subParts, "  |cff64748b•|r  "))
+    end
 
     -- The Scanner cache is in-memory only, so a player scanned in a previous
     -- session has no gear to show. That is stated rather than shown as empty
@@ -2187,6 +2541,22 @@ function RankBrowser.ShowGear(entry)
     -- session-missing path uses, never a spinner. Synced IDs feed the panel
     -- only: no GS is ever recomputed from them.
     local persistedMap, persistedT = nil, 0
+    local persistedEnchMap, persistedIlsMap = nil, nil
+    local myGUID = getPlayerGUID()
+    local core = namespace.Core
+    local isSelfEntry = (type(core) == "table" and type(core.SafeEquals) == "function")
+        and core.SafeEquals(entry.guid, myGUID)
+        or (not isSecretValue(entry.guid) and not isSecretValue(myGUID)
+            and myGUID ~= nil and entry.guid == myGUID)
+
+    if gearFrame.syncButton then
+        if isSelfEntry then
+            gearFrame.syncButton:Hide()
+        else
+            gearFrame.syncButton:Show()
+        end
+    end
+
     local sessionShown = (function()
         if type(slots) ~= "table" then
             return false
@@ -2219,30 +2589,32 @@ function RankBrowser.ShowGear(entry)
                         end
                     end
                     persistedT = tonumber(row.t) or 0
+                    persistedEnchMap = parseSlotExtrasMap(row.ench)
+                    persistedIlsMap = parseSlotExtrasMap(row.ils)
                 end
             end
         end
     end
 
-    -- Nothing renderable for this player: ask peers for their gear once. A
-    -- parsed-but-empty persisted row (no positive slot/item IDs) is still
-    -- nothing renderable -- an empty map would otherwise suppress the ask and
-    -- leave the panel blank forever. The G; query is throttled per guid inside
+    -- Nothing renderable for this player, or persisted gear is older than 24h:
+    -- ask peers for their gear once. The G; query is throttled per guid inside
     -- RankSync (20 s ring), so opening the panel again or re-rendering after a
     -- D; cannot spam the wire. Never ask for ourselves -- the owner's gear
     -- comes from the live scan.
     local hasPersisted = persistedMap ~= nil and next(persistedMap) ~= nil
-    if not sessionShown and not hasPersisted then
+    local stalePersisted = false
+    if hasPersisted and persistedT > 0 then
+        local serverClockFn = rawget(_G, "GetServerTime") --[[@as function?]]
+        if type(serverClockFn) == "function" then
+            local okNow, nowTs = pcall(serverClockFn)
+            if okNow and type(nowTs) == "number" and (nowTs - persistedT) > 86400 then
+                stalePersisted = true
+            end
+        end
+    end
+    if (not sessionShown and not hasPersisted) or (not sessionShown and stalePersisted) then
         local sync = namespace.RankSync
-        local myGUID = getPlayerGUID()
-        local core = namespace.Core
-        -- Secret tests BEFORE the nil test: `myGUID ~= nil` on a secret value
-        -- is a comparison and raises.
-        local guidMatch = (type(core) == "table" and type(core.SafeEquals) == "function")
-            and core.SafeEquals(entry.guid, myGUID)
-            or (not isSecretValue(entry.guid) and not isSecretValue(myGUID)
-                and myGUID ~= nil and entry.guid == myGUID)
-        if not guidMatch and type(sync) == "table"
+        if not isSelfEntry and type(sync) == "table"
             and type(sync.RequestGear) == "function" then
             pcall(sync.RequestGear, entry.guid)
         end
@@ -2270,26 +2642,79 @@ function RankBrowser.ShowGear(entry)
     end
 
     local anyItem, anyPersisted = false, false
+    local anyPersistedResolved = false
     for index = 1, #SLOT_ROWS do
         local spec = SLOT_ROWS[index]
         local slot = (type(slots) == "table" and slots[spec.slot] or nil) --[[@as table?]]
-        local value = slot and slotValueText(slot, true) or nil
+        local btn = gearFrame.rowButtons and gearFrame.rowButtons[index] or nil
+        local value, itemIDValue, resolvedLink, resolvedIcon = nil, nil, nil, nil
+        if slot then
+            value, itemIDValue, resolvedLink, resolvedIcon = slotValueText(slot, true)
+        end
         if value then
             anyItem = true
             gearFrame.rows[index]:SetText(slotLabel(spec) .. ":  " .. value)
-            -- W8: suffix + dots render only from a live revision, never from
-            -- persisted IDs (which carry no iLvl, enchant or gem data).
+            if btn then
+                btn.itemID = itemIDValue
+                btn.itemLink = resolvedLink
+                if btn.icon then
+                    if resolvedIcon and type(btn.icon.SetTexture) == "function" then
+                        btn.icon:SetTexture(resolvedIcon)
+                        btn.icon:Show()
+                    else
+                        btn.icon:Hide()
+                    end
+                end
+            end
             local enchanted, socketed = slotDots(slot)
             setDot(gearFrame.dotEnchant[index], enchanted, 0.83, 0.66, 0.29)
             setDot(gearFrame.dotSocket[index], socketed, 0.35, 0.82, 0.48)
         elseif persistedMap and persistedMap[spec.slot] then
             anyPersisted = true
-            gearFrame.rows[index]:SetText("|cff808080" .. slotLabel(spec)
-                .. ":  item:" .. (persistedMap[spec.slot] or "") .. "|r")
-            setDot(gearFrame.dotEnchant[index], false)
+            local pItemID = tonumber(persistedMap[spec.slot])
+            local pIlvl = persistedIlsMap and tonumber(persistedIlsMap[spec.slot]) or nil
+            local pDisplay, pLink, pIcon = resolveGearItemDisplay(
+                pItemID and math.floor(pItemID) or nil,
+                nil,
+                pIlvl ~= nil,
+                pIlvl and math.floor(pIlvl) or nil
+            )
+            if pLink then
+                anyPersistedResolved = true
+                gearFrame.rows[index]:SetText(slotLabel(spec) .. ":  " .. (pDisplay or ""))
+            else
+                local fallbackText = "|cff808080" .. slotLabel(spec)
+                    .. ":  item:" .. (persistedMap[spec.slot] or "") .. "|r"
+                if pIlvl and pIlvl > 0 then
+                    fallbackText = fallbackText .. "  |cff9e9e9e(" .. tostring(math.floor(pIlvl)) .. ")|r"
+                end
+                gearFrame.rows[index]:SetText(fallbackText)
+            end
+            if btn then
+                btn.itemID = pItemID and math.floor(pItemID) or nil
+                btn.itemLink = pLink
+                if btn.icon then
+                    if pIcon and type(btn.icon.SetTexture) == "function" then
+                        btn.icon:SetTexture(pIcon)
+                        btn.icon:Show()
+                    else
+                        btn.icon:Hide()
+                    end
+                end
+            end
+            local pEnch = persistedEnchMap and tonumber(persistedEnchMap[spec.slot]) or 0
+            setDot(gearFrame.dotEnchant[index], pEnch > 0, 0.83, 0.66, 0.29)
+            -- Persisted gems strip empty sockets and capacity, so completeness cannot be established.
             setDot(gearFrame.dotSocket[index], false)
         else
             gearFrame.rows[index]:SetText("|cff808080" .. slotLabel(spec) .. "|r")
+            if btn then
+                btn.itemID = nil
+                btn.itemLink = nil
+                if btn.icon then
+                    btn.icon:Hide()
+                end
+            end
             setDot(gearFrame.dotEnchant[index], false)
             setDot(gearFrame.dotSocket[index], false)
         end
@@ -2298,16 +2723,20 @@ function RankBrowser.ShowGear(entry)
     ---@type string
     local noteText = ""
     if anyItem then
-        noteText = ""
+        noteText = "Hover an item for tooltip  •  Shift-click to link"
     elseif anyPersisted then
-        -- English literal with the existing relative-time fallback: Stage 4
-        -- adds zero locale keys, and slot labels already localize through
-        -- the client globals.
         if persistedT > 0 then
-            noteText = "Last synced "
-                .. formatRelativeTime(persistedT) .. " (item IDs only)"
+            if anyPersistedResolved then
+                noteText = "Last seen " .. formatRelativeTime(persistedT)
+            else
+                noteText = "Last synced " .. formatRelativeTime(persistedT) .. " (item IDs only)"
+            end
         else
-            noteText = "Synced gear (item IDs only)"
+            if anyPersistedResolved then
+                noteText = "Cached gear  •  Hover an item for tooltip"
+            else
+                noteText = "Synced gear (item IDs only)"
+            end
         end
     elseif cached ~= nil then
         -- The session saw this player but yielded no renderable gear (scan in
@@ -2321,18 +2750,10 @@ function RankBrowser.ShowGear(entry)
             or "This player has not been scanned yet, so no gear is available."
     end
 
-    local dbRec = nil
-    local entryRankDB = namespace.RankDB
-    if entryRankDB and type(entryRankDB.GetRecord) == "function" and entry.guid then
-        local okRec, rec = pcall(entryRankDB.GetRecord, entry.guid)
-        if okRec then
-            dbRec = rec
-        end
-    end
     local peakGs = tonumber(entry.peakGs) or (dbRec and tonumber(dbRec.peakGs)) or 0
     local peakIlvl = tonumber(entry.peakIlvl) or (dbRec and tonumber(dbRec.peakIlvl)) or 0
     if peakGs > 0 then
-        local peakPart = string.format("All-Time Peak: %d GS", math.floor(peakGs + 0.5))
+        local peakPart = string.format("Peak: %d GS", math.floor(peakGs + 0.5))
         if peakIlvl > 0 then
             peakPart = peakPart .. string.format(" (%.1f iLvl)", peakIlvl)
         end
@@ -2366,6 +2787,7 @@ function RankBrowser.RefreshGearForGUID(guid)
     return RankBrowser.ShowGear(gearEntry)
 end
 
+--- Scroll the leaderboard to the top row.
 function RankBrowser.ScrollToTop()
     local f = rankFrame
     if not f then
@@ -2381,6 +2803,7 @@ function RankBrowser.ScrollToTop()
     RankBrowser.UpdateUI()
 end
 
+--- Scroll the leaderboard to the player's own rank.
 function RankBrowser.TrackToPlayer()
     jumpToPlayerPending = true
     if rankFrame and rankFrame:IsShown() then
@@ -2449,6 +2872,7 @@ function RankBrowser.IsShown()
     return (rankFrame and type(rankFrame.IsShown) == "function" and rankFrame:IsShown()) == true
 end
 
+--- Render only the visible slice of rows.
 local function renderVisibleRows()
     if not rankFrame or not rankFrame:IsShown() then return end
     if type(lastView) ~= "table" then
@@ -2491,6 +2915,7 @@ end
 
 RankBrowser.RenderVisibleRows = renderVisibleRows
 
+--- Refresh leaderboard data and UI.
 function RankBrowser.UpdateUI()
     if not rankFrame or not rankFrame:IsShown() then return end
 
@@ -2836,6 +3261,7 @@ end
 -- Sort indicator: a brand underline beneath whichever column is active, plus a
 -- one-line readout so the active order is never guesswork. Declared at module
 -- scope (not inside CreateUI) so it is a local, not a stray global.
+--- Refresh column sort highlight indicators.
 local function refreshSortHeaders()
     for _, col in ipairs(COLUMNS) do
         local header = col.header --[[@as table?]]
@@ -2860,6 +3286,7 @@ local function refreshSortHeaders()
     end
 end
 
+--- Refresh class filter dropdown label.
 local function refreshClassFilterLabel()
     if not classFilterButton then return end
     if type(_G.UIDropDownMenu_SetText) == "function" then
@@ -2869,11 +3296,13 @@ end
 
 local guildSearchFlushPending = false
 
+--- Flush debounced player name search.
 local function flushSearch()
     searchFlushPending = false
     RankBrowser.UpdateUI()
 end
 
+--- Flush debounced guild search.
 local function flushGuildSearch()
     guildSearchFlushPending = false
     RankBrowser.UpdateUI()
@@ -2943,7 +3372,7 @@ local function buildBrowserFilters(f, g, searchLabel)
         local tip = rawget(g, "GameTooltip") --[[@as GameTooltip?]]
         if not tip or type(tip) ~= "table" or type(tip.SetOwner) ~= "function" then return end
         local apiGuild = rawget(g, "GetGuildInfo") --[[@as function?]]
-        local pGuild = nil
+        local pGuild = nil ---@type string?
         if type(apiGuild) == "function" then
             local okG, gn = pcall(apiGuild, "player")
             if okG and type(gn) == "string" and not isSecretValue(gn) and gn ~= "" then
@@ -3480,7 +3909,8 @@ function RankBrowser.RegisterEscapeClose(frame)
     -- Closes the TOPMOST window first. The gear panel opens over the browser, so
     -- Escape must dismiss it and leave the leaderboard up -- closing both at
     -- once would throw away the scroll position the player was reading.
-    local function closeIfShown()
+    ---@return boolean
+local function closeIfShown()
         local panel = gearFrame
         if panel and panel:IsShown() then
             -- Closed through the ONE close route, so the panel's tracked entry
@@ -3541,6 +3971,7 @@ function RankBrowser.RegisterEscapeClose(frame)
     end
 end
 
+--- Toggle the leaderboard window.
 function RankBrowser.Toggle()
     local f = RankBrowser.CreateUI()
     if not f then return end
@@ -3646,11 +4077,13 @@ end
 -- internals. The lookup of RankBrowser.Toggle happens at CALL time, so a later
 -- replacement of the module function is still honoured.
 local g = _G
+--- Global toggle wrapper for TacoTipExtrasToggleLeaderboard.
 local function toggleLeaderboard()
     return RankBrowser.Toggle()
 end
 rawset(g, "TacoTipExtrasToggleLeaderboard", toggleLeaderboard)
 ---@param entry table?
+---@return boolean
 local function showGearGlobal(entry)
     return RankBrowser.ShowGear(entry)
 end

@@ -77,9 +77,7 @@ local function clone(value, seen)
 
     local copy = {}
     seen[value] = copy
-    for key, child in pairs(value) do
-        ---@cast key TacoTipExtrasValue
-        ---@cast child TacoTipExtrasValue
+    for key, child in pairs(value --[[@as table<TacoTipExtrasValue, TacoTipExtrasValue>]]) do
         copy[key] = clone(child, seen)
     end
     return copy

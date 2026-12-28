@@ -10,4 +10,5 @@
 - Focus testing on WoW Forever, but must not break other clients (Classic Era, TBC Anniversary, Titanforge, Retail): never add Classic Era-specific verification/checklist items, but every change must remain compatible with and not regress all five clients. Confidence: 0.95
 - Wants a plan presented for approval before implementation work begins, rather than jumping straight into coding. Confidence: 0.75
 - Keep README.md user-facing and complete for end users (all useful user info), while keeping CHANGELOG.md developer-focused; do not mix the two audiences. Confidence: 0.85
-- Verify touched APIs/contracts against the wow-ui-source directory before committing; only if verification passes, write a professional commit, push, and return the PR link. Confidence: 0.8
+- Verify touched APIs/contracts against the local `wow-ui-source` checkout/docs (e.g. `/home/sam/wow-ui-source`, including `classic_anniversary`) before committing — not via the MCP wow tool, which lacks `classic_anniversary`; only if verification passes, write a professional commit, push, and return the PR link. Confidence: 0.8
+- Convert addon logo assets at the highest quality possible, with the shipped `.tga` at 64x64 so it works at small resolutions. Confidence: 0.7

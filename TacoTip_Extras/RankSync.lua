@@ -305,21 +305,21 @@ end
 
 if type(_G.ChannelListMixin) == "table" and type(_G.ChannelListMixin.AddChatSystemButton) == "function" then
     local origAddBtn = _G.ChannelListMixin.AddChatSystemButton
-    rawset(_G.ChannelListMixin, "AddChatSystemButton",
-        ---@param self table
-        ---@param channelID integer|string?
-        ---@return TacoTipExtrasValue?
-        function(self, channelID)
+    ---@param self table
+    ---@param channelID integer|string?
+    ---@return TacoTipExtrasValue?
+    local function guardedAddChatSystemButton(self, channelID)
         local getInfo = _G.GetChannelDisplayInfo
         if type(getInfo) == "function" and type(channelID) == "number" then
             local name = getInfo(channelID)
             if name and not Core.IsSecretValue(name) and type(name) == "string"
                 and name:lower() == CHANNEL_NAME:lower() then
-                return
+                return nil
             end
         end
         return origAddBtn(self, channelID) --[[@as TacoTipExtrasValue?]]
-    end)
+    end
+    rawset(_G.ChannelListMixin, "AddChatSystemButton", guardedAddChatSystemButton)
 end
 
 if type(_G.SlashCmdList) == "table" then
@@ -1483,7 +1483,7 @@ local function recordIsSameRealm(record)
             end
         end
         if not targetName and type(record.name) == "string" and record.name ~= "" and record.name ~= "Unknown" then
-            targetName = record.name
+            targetName = record.name --[[@as string]]
         end
 
         local sameServer = rawget(_G, "UnitIsSameServer") --[[@as function?]]
@@ -2368,7 +2368,7 @@ function RankSync.BuildGearBlob(slots)
     end
     local order = gearSlotOrder()
     local allowed = {}
-    for _, slotID in ipairs(order) do
+    for _, slotID in ipairs(order --[[@as integer[] ]]) do
         allowed[slotID] = true
     end
     local bySlot = {} ---@type table<integer, integer>
@@ -2386,8 +2386,7 @@ function RankSync.BuildGearBlob(slots)
         end
     end
     local out = {}
-    for _, slotID in ipairs(order) do
-        ---@cast slotID integer
+    for _, slotID in ipairs(order --[[@as integer[] ]]) do
         if bySlot[slotID] then
             out[#out + 1] = slotID .. "=" .. bySlot[slotID]
         end
@@ -2771,6 +2770,26 @@ local function respondToGear(requestId, chatType, sender, guid)
         end
     end
     local blob = RankSync.BuildGearBlob(slots)
+    local gearStamp = serverClock()
+    if not blob then
+        local db = namespace.RankDB
+        if type(db) == "table" and type(db.GetGear) == "function"
+            and type(db.ParseGearIDs) == "function" then
+            local okRow, row = pcall(db.GetGear, cleanGuid)
+            if okRow and row and type(row) == "table" and type(row.ids) == "string" and row.ids ~= "" then
+                local ordered, canonical = db.ParseGearIDs(row.ids)
+                if ordered and type(canonical) == "string" and canonical ~= "" then
+                    blob = canonical
+                    local rowT = math.floor(tonumber(row.t) or 0)
+                    if rowT > 0 and rowT < math.huge then
+                        gearStamp = rowT
+                    else
+                        gearStamp = 0
+                    end
+                end
+            end
+        end
+    end
     if not blob then
         -- Missing, pending, unavailable, or freshness-expired: silence with
         -- a counter, exactly like the harness-era unknown-GUID rule.
@@ -2794,7 +2813,7 @@ local function respondToGear(requestId, chatType, sender, guid)
     end
     -- seq/of is always three characters ("1/1".."4/4": of never exceeds the
     -- cap), so the head length is exact before the chunk count is known.
-    local stampText = tostring(serverClock())
+    local stampText = tostring(gearStamp)
     local headLen = 4 + (#requestId + 1) + (#cleanGuid + 1) + (#stampText + 1) + 4
     local chunks = chunkGearRun(headLen, pairStrings)
     if not chunks then
