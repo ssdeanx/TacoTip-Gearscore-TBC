@@ -16,7 +16,7 @@ on `v1.3.7` / `v1.5.7` with an upgraded interactive Gear Inspector popup
 Sync Gear button, `ITEM_DATA_LOAD_RESULT` async refresh), broader Scanner gear
 persistence + live popup refresh, `RankSync` `RankDB.GetGear` peer fallback,
 and a `wowlua_ls` type-coverage pass (`98.3% -> 98.9%`, `70` classes,
-`2,355/2,910` annotated functions, `1,030` hidden hints, `0` errors, `0`
+`2,354/2,909` annotated functions, `1,032` hidden hints, `0` errors, `0`
 non-`unused-function` warnings). the root doubles
 as the workshop — `desks/`, `bench/`, `Tools/`, `docs/`, `Tests/` are not
 shipped; `OLD/` was removed in 45ea3ca.

@@ -68,10 +68,10 @@
 
 ## 🆕 <span style="color:#d4a84b">What's New in v1.5.8</span>
 
-⚡ **<span style="color:#b4e634">Interactive Gear Inspector, ItemID Link Resolution, Easier Gear Sync &amp; 98.8% Type Coverage:</span>**
+⚡ **<span style="color:#b4e634">Interactive Gear Inspector, ItemID Link Resolution, Easier Gear Sync &amp; 98.9% Type Coverage:</span>**
 
 * **Interactive Hoverable Gear Popup:** Hovering any slot in the Gear Inspector now shows the full Blizzard item tooltip (`SetHyperlink` / `SetItemByID`), displays item icons, supports **Shift-click** to link items into chat, shows a class/GS/iLvl/guild subtitle, and automatically resolves uncached `item:<id>` rows via `ITEM_DATA_LOAD_RESULT`.
-* **ItemID-First Resolution &amp; Local Enhancement Dots:** Persisted gear rows now resolve full quality-colored item links, icons, and item levels whenever the client has item data cached, and locally scanned persisted rows retain their Enchant and Gem indicator dots.
+* **ItemID-First Resolution &amp; Local Enchant Indicator:** Persisted gear rows now resolve full quality-colored item links, icons, and stored effective item levels whenever available, and locally scanned persisted rows retain their Enchant indicator dot (socket completeness remains session-only).
 * **Easier Peer Gear Sync (`RankDB` Fallback + Sync Button):** `RankSync` now answers `G;` gear queries from your 30-day `RankDB` gear cache when a player is no longer in the 5-minute in-memory `Scanner` window, and the Gear Inspector adds a one-click **Sync Gear** button (plus automatic background refresh for >24h stale gear).
 * **Broader Scanner Gear Persistence &amp; Live Refresh:** `Scanner` now persists missing `RankDB` gear across same-revision inspect skips, `TALENTS_READY`, and warm-seed restores, and refreshes an open Gear Inspector live as soon as new gear lands.
 * **98.9% Static Type Coverage &amp; TacoTip v1.3.8 Compatibility:** Expanded `wowlua_ls` type coverage across all Extras modules (`0` errors, `0` non-`unused-function` warnings, `0` first-party LuaLS warnings) while staying 100% compatible with **TacoTip v1.3.8** and existing `R;2` / `G` / `D` wire peers.

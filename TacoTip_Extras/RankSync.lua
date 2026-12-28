@@ -2783,6 +2783,8 @@ local function respondToGear(requestId, chatType, sender, guid)
                     local rowT = math.floor(tonumber(row.t) or 0)
                     if rowT > 0 and rowT < math.huge then
                         gearStamp = rowT
+                    else
+                        gearStamp = 0
                     end
                 end
             end

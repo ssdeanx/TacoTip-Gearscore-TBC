@@ -3254,8 +3254,9 @@ end
 ---@param guid string
 ---@param revision table
 ---@param stamp number
+---@param deferRefresh boolean?
 ---@return boolean
-local function persistRemoteGear(guid, revision, stamp)
+local function persistRemoteGear(guid, revision, stamp, deferRefresh)
     if type(stamp) ~= "number" or isSecretValue(stamp) or stamp <= 0 then
         return false
     end
@@ -3275,7 +3276,8 @@ local function persistRemoteGear(guid, revision, stamp)
     local okStore, stored = pcall(namespace.RankDB.StoreGear, guid, stamp, blob, nil,
         buildGearExtras(revision))
     if okStore and stored == true then
-        if namespace.RankBrowser and type(namespace.RankBrowser.RefreshGearForGUID) == "function" then
+        if not deferRefresh and namespace.RankBrowser
+            and type(namespace.RankBrowser.RefreshGearForGUID) == "function" then
             pcall(namespace.RankBrowser.RefreshGearForGUID, guid)
         end
         return true
@@ -3505,7 +3507,7 @@ captureRemoteBody = function(context)
     -- over D ingest. Recent-restore seeds stamp at the snapshot's original
     -- savedAt (remoteGearStamp) so restored gear persists across the next
     -- /reload without being re-stamped as freshly seen.
-    persistRemoteGear(context.guid, revision, remoteGearStamp(context))
+    local gearStored = persistRemoteGear(context.guid, revision, remoteGearStamp(context), true)
 
     local published = Cache.PublishComplete(
         context.guid,
@@ -3520,6 +3522,10 @@ captureRemoteBody = function(context)
         end
         if type(context.itemsRev) == "number" and context.itemsRev > 0 then
             remoteItemRevs[context.guid] = context.itemsRev
+        end
+        if gearStored and namespace.RankBrowser
+            and type(namespace.RankBrowser.RefreshGearForGUID) == "function" then
+            pcall(namespace.RankBrowser.RefreshGearForGUID, context.guid)
         end
     end
     return published

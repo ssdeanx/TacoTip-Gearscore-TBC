@@ -22,8 +22,8 @@ with a later outcome signal.
   linking, Sync Gear button, `ITEM_DATA_LOAD_RESULT` async refresh), broader
   Scanner gear persistence + live popup refresh, `RankSync` `RankDB.GetGear`
   peer fallback, and a 2026-12-28 `wowlua_ls` type-precision pass
-  (`98.3% -> 98.9%` coverage, `70` classes, `2,355/2,910` annotated functions,
-  `1,030` hidden hints, `0` errors / `0` non-`unused-function` warnings).
+  (`98.3% -> 98.9%` coverage, `70` classes, `2,354/2,909` annotated functions,
+  `1,032` hidden hints, `0` errors / `0` non-`unused-function` warnings).
   Offline gates on 2026-12-28: main `82/82` (`lua5.1`), Extras `14/14`
   (`LUA=lua5.1`), `wowlua_ls check .` `0 errors / 0 non-unused-function warnings`
   (`28` `unused-function` warnings), both `--worktree` verifiers PASS. **Remaining before release:** in-game

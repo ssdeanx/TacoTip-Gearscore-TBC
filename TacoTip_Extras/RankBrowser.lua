@@ -1874,7 +1874,7 @@ local function resolveGearItemDisplay(itemID, nativeLink, withILvl, fallbackILvl
     local infoLink, infoLevel, infoTex = queryItemInfoByID(itemID)
     local icon = infoTex or resolveItemIcon(itemID)
     local link = (type(nativeLink) == "string" and nativeLink ~= "") and nativeLink or infoLink
-    local ilvl = infoLevel or fallbackILvl
+    local ilvl = fallbackILvl or infoLevel
     if link then
         if withILvl and ilvl and ilvl > 0 then
             return link .. "  |cff9e9e9e(" .. tostring(ilvl) .. ")|r", link, icon
@@ -2354,21 +2354,27 @@ function RankBrowser.ShowGear(entry)
             footerDiv:SetHeight(1)
             footerDiv:SetColorTexture(1, 1, 1, 0.14)
 
+            local core = namespace.Core
+            local hasSockets = not (type(core) == "table" and type(core.ClientHasSockets) == "function"
+                and core.ClientHasSockets() == false)
+
             local legEnch = f:CreateTexture(nil, "ARTWORK") --[[@as Texture]]
             legEnch:SetSize(8, 8)
-            legEnch:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -118, 38)
+            legEnch:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", hasSockets and -118 or -64, 38)
             legEnch:SetColorTexture(0.83, 0.66, 0.29, 1)
             local legEnchLbl = f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
             legEnchLbl:SetPoint("LEFT", legEnch, "RIGHT", 4, 0)
             legEnchLbl:SetText("Enchant")
 
-            local legSock = f:CreateTexture(nil, "ARTWORK") --[[@as Texture]]
-            legSock:SetSize(8, 8)
-            legSock:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -54, 38)
-            legSock:SetColorTexture(0.35, 0.82, 0.48, 1)
-            local legSockLbl = f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-            legSockLbl:SetPoint("LEFT", legSock, "RIGHT", 4, 0)
-            legSockLbl:SetText("Gems")
+            if hasSockets then
+                local legSock = f:CreateTexture(nil, "ARTWORK") --[[@as Texture]]
+                legSock:SetSize(8, 8)
+                legSock:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -54, 38)
+                legSock:SetColorTexture(0.35, 0.82, 0.48, 1)
+                local legSockLbl = f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+                legSockLbl:SetPoint("LEFT", legSock, "RIGHT", 4, 0)
+                legSockLbl:SetText("Gems")
+            end
         end
 
         local note = f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
@@ -2449,16 +2455,24 @@ function RankBrowser.ShowGear(entry)
         end
     end
 
-    local name = (entry.name or (dbRec and dbRec.name) or L["LB_TIP_UNKNOWN"] or "Unknown") --[[@as string]]
-    local classToken = (entry.class or (dbRec and dbRec.class) or (type(entry.classID) == "number" and CLASS_FILE_BY_ID[entry.classID])) --[[@as string?]]
+    local entryTs = tonumber(entry.timestamp) or 0
+    local dbTs = (dbRec and tonumber(dbRec.timestamp)) or 0
+    local preferDB = dbRec ~= nil and (dbTs > entryTs or (entryTs == 0 and dbTs > 0))
+    local primaryRec = (preferDB and dbRec or entry) --[[@as table]]
+    local fallbackRec = (preferDB and entry or dbRec) --[[@as table?]]
+
+    local name = (primaryRec.name or (fallbackRec and fallbackRec.name) or L["LB_TIP_UNKNOWN"] or "Unknown") --[[@as string]]
+    local classToken = (primaryRec.class or (fallbackRec and fallbackRec.class)
+        or (type(primaryRec.classID) == "number" and CLASS_FILE_BY_ID[primaryRec.classID])
+        or (fallbackRec and type(fallbackRec.classID) == "number" and CLASS_FILE_BY_ID[fallbackRec.classID])) --[[@as string?]]
     local titleStr = string.format(L["GEAR_TITLE"] or "%s's Gear", name)
     gearFrame.title:SetText(titleStr)
 
     if gearFrame.subtitle then
-        local gsVal = tonumber(entry.gs) or (dbRec and tonumber(dbRec.gs)) or 0
-        local ilvlVal = tonumber(entry.ilvl) or (dbRec and tonumber(dbRec.ilvl)) or 0
-        local guildVal = (type(entry.guild) == "string" and entry.guild ~= "" and entry.guild)
-            or (dbRec and type(dbRec.guild) == "string" and dbRec.guild ~= "" and dbRec.guild)
+        local gsVal = tonumber(primaryRec.gs) or (fallbackRec and tonumber(fallbackRec.gs)) or 0
+        local ilvlVal = tonumber(primaryRec.ilvl) or (fallbackRec and tonumber(fallbackRec.ilvl)) or 0
+        local guildVal = (type(primaryRec.guild) == "string" and primaryRec.guild ~= "" and primaryRec.guild)
+            or (fallbackRec and type(fallbackRec.guild) == "string" and fallbackRec.guild ~= "" and fallbackRec.guild)
             or nil
         local subParts = {} ---@type string[]
         if classToken then
@@ -2527,7 +2541,7 @@ function RankBrowser.ShowGear(entry)
     -- session-missing path uses, never a spinner. Synced IDs feed the panel
     -- only: no GS is ever recomputed from them.
     local persistedMap, persistedT = nil, 0
-    local persistedEnchMap, persistedGemsMap, persistedIlsMap = nil, nil, nil
+    local persistedEnchMap, persistedIlsMap = nil, nil
     local myGUID = getPlayerGUID()
     local core = namespace.Core
     local isSelfEntry = (type(core) == "table" and type(core.SafeEquals) == "function")
@@ -2576,7 +2590,6 @@ function RankBrowser.ShowGear(entry)
                     end
                     persistedT = tonumber(row.t) or 0
                     persistedEnchMap = parseSlotExtrasMap(row.ench)
-                    persistedGemsMap = parseSlotExtrasMap(row.gems)
                     persistedIlsMap = parseSlotExtrasMap(row.ils)
                 end
             end
@@ -2670,8 +2683,12 @@ function RankBrowser.ShowGear(entry)
                 anyPersistedResolved = true
                 gearFrame.rows[index]:SetText(slotLabel(spec) .. ":  " .. (pDisplay or ""))
             else
-                gearFrame.rows[index]:SetText("|cff808080" .. slotLabel(spec)
-                    .. ":  item:" .. (persistedMap[spec.slot] or "") .. "|r")
+                local fallbackText = "|cff808080" .. slotLabel(spec)
+                    .. ":  item:" .. (persistedMap[spec.slot] or "") .. "|r"
+                if pIlvl and pIlvl > 0 then
+                    fallbackText = fallbackText .. "  |cff9e9e9e(" .. tostring(math.floor(pIlvl)) .. ")|r"
+                end
+                gearFrame.rows[index]:SetText(fallbackText)
             end
             if btn then
                 btn.itemID = pItemID and math.floor(pItemID) or nil
@@ -2686,18 +2703,9 @@ function RankBrowser.ShowGear(entry)
                 end
             end
             local pEnch = persistedEnchMap and tonumber(persistedEnchMap[spec.slot]) or 0
-            local pGemRaw = persistedGemsMap and persistedGemsMap[spec.slot] or nil
-            local pSock = false
-            if type(pGemRaw) == "string" and pGemRaw ~= "" then
-                for gIdText in pGemRaw:gmatch("(%d+)") do
-                    if (tonumber(gIdText) or 0) > 0 then
-                        pSock = true
-                        break
-                    end
-                end
-            end
             setDot(gearFrame.dotEnchant[index], pEnch > 0, 0.83, 0.66, 0.29)
-            setDot(gearFrame.dotSocket[index], pSock, 0.35, 0.82, 0.48)
+            -- Persisted gems strip empty sockets and capacity, so completeness cannot be established.
+            setDot(gearFrame.dotSocket[index], false)
         else
             gearFrame.rows[index]:SetText("|cff808080" .. slotLabel(spec) .. "|r")
             if btn then

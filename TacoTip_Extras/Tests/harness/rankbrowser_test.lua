@@ -4040,23 +4040,50 @@ do
     RankDB.StoreGear("Player-9-158A", _G.time() - 60, "1=45678,5=99887", nil, {
         ench = "1=3817",
         gems = "1=41285",
-        ils = "1=226",
+        ils = "1=279,5=251",
     })
-    check(RankBrowser.ShowGear({ guid = "Player-9-158A", name = "GearPopupV158", class = "WARRIOR", gs = 4200, ilvl = 226 }) == true,
+    RankDB.StoreRecord({
+        guid = "Player-9-158A",
+        name = "GearPopupV158",
+        class = "WARRIOR",
+        gs = 5100,
+        ilvl = 251,
+        timestamp = _G.time() - 10,
+        guild = "FreshGuild",
+    })
+    check(RankBrowser.ShowGear({
+        guid = "Player-9-158A",
+        name = "GearPopupV158",
+        class = "WARRIOR",
+        gs = 4200,
+        ilvl = 226,
+        timestamp = _G.time() - 3600,
+        guild = "StaleGuild",
+    }) == true,
         "v1.5.8 ShowGear opens with local persisted gear and extras")
 
     local panel = findGearPanel()
     local btns = panel and panel.rowButtons or {}
     local row1Text = panel and panel.rows and panel.rows[1] and panel.rows[1]:GetText() or ""
+    local row5Text = panel and panel.rows and panel.rows[5] and panel.rows[5]:GetText() or ""
+    local subText = panel and panel.subtitle and panel.subtitle:GetText() or ""
     check(type(btns[1]) == "table"
         and row1Text:find("Helm of Valor", 1, true) ~= nil
-        and row1Text:find("(226)", 1, true) ~= nil,
-        "v1.5.8 persisted itemID resolves item link and iLvl when C_Item.GetItemInfo is ready",
+        and row1Text:find("(279)", 1, true) ~= nil,
+        "v1.5.8 persisted itemID resolves item link and prefers stored effective iLvl over ID-only iLvl",
         tostring(row1Text))
+    check(row5Text:find("item:99887", 1, true) ~= nil and row5Text:find("(251)", 1, true) ~= nil,
+        "v1.5.8 uncached persisted slot preserves stored iLvl suffix on dimmed fallback text",
+        tostring(row5Text))
+    check(subText:find("GS 5100", 1, true) ~= nil
+        and subText:find("iLvl 251.0", 1, true) ~= nil
+        and subText:find("FreshGuild", 1, true) ~= nil,
+        "v1.5.8 subtitle refreshes from newer RankDB record instead of stale opening entry",
+        tostring(subText))
     check(#requestedLoadIDs > 0 and requestedLoadIDs[1] == 99887,
         "v1.5.8 uncached persisted itemID requests async item data load")
-    check(panel ~= nil and panel.dotEnchant[1]:IsShown() and panel.dotSocket[1]:IsShown(),
-        "v1.5.8 persisted local gear with ench/gems extras lights up enchant and socket dots")
+    check(panel ~= nil and panel.dotEnchant[1]:IsShown() and not panel.dotSocket[1]:IsShown(),
+        "v1.5.8 persisted local gear shows enchant dot and keeps socket completeness dot hidden")
     check(panel ~= nil and panel.dotEnchant[4] ~= nil and not panel.dotEnchant[4]:IsShown(),
         "v1.5.8 slot without extras keeps dots hidden")
 

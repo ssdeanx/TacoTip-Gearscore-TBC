@@ -1211,7 +1211,7 @@ local function baseEnv()
         AddMessage = function(_, line) CHAT[#CHAT + 1] = tostring(line) end,
     }
     REALG.SlashCmdList = {}
-    REALG.C_Timer = {
+    REALG.C_Timer = of {
         -- Record dropped callbacks so a later block that needs the timer
         -- queue drained (the Forever async-capture slices) can fire them
         -- the way the real client eventually would. Blocks that install
@@ -6754,6 +6754,25 @@ do
             check(matchedD == true,
                 "v1.5.8 respondToGear falls back to persisted RankDB.GetGear with original timestamp",
                 "d=" .. #fallbackSends)
+
+            -- Unknown-age persisted gear (t = 0) must keep t = 0 on the wire rather than
+            -- substituting serverClock() and overwriting newer gear on receivers.
+            isolationSweep()
+            local unknownAgeGuid = "Player-9-158ZERO"
+            RankDB.StoreGear(unknownAgeGuid, 0, "1=29011")
+            RankSync.HandlePayload("G;2;v158z;" .. unknownAgeGuid, "GUILD", "Peer-V158Z")
+            local zeroSends = dTagged(drainSends())
+            local matchedZeroD = false
+            for _, send in ipairs(zeroSends) do
+                if type(send.msg) == "string"
+                    and send.msg:find("D;2;v158z;" .. unknownAgeGuid .. ";0;1/1;1=29011", 1, true) ~= nil then
+                    matchedZeroD = true
+                    break
+                end
+            end
+            check(matchedZeroD == true,
+                "v1.5.8 respondToGear preserves unknown-age t=0 instead of substituting server time",
+                "d=" .. #zeroSends)
         end
         local badGuidBefore = gearOutcomes().gearBadGuid or 0
         RankSync.HandlePayload("G;2;badguid;", "GUILD", "Peer-NoData")
