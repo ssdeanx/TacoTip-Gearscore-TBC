@@ -7182,12 +7182,12 @@ local function createDashboard()
             ---@return table
             function()
                 return {
-                    { value = "TOOLTIP", label = "Tooltip (Topmost - Default)" },
-                    { value = "FULLSCREEN_DIALOG", label = "Fullscreen Dialog" },
-                    { value = "FULLSCREEN", label = "Fullscreen" },
-                    { value = "DIALOG", label = "Dialog" },
-                    { value = "HIGH", label = "High" },
-                    { value = "DEFAULT", label = "Blizzard Default (No Override)" },
+                    { value = "TOOLTIP", text = "Tooltip (Topmost - Default)" },
+                    { value = "FULLSCREEN_DIALOG", text = "Fullscreen Dialog" },
+                    { value = "FULLSCREEN", text = "Fullscreen" },
+                    { value = "DIALOG", text = "Dialog" },
+                    { value = "HIGH", text = "High" },
+                    { value = "DEFAULT", text = "Blizzard Default (No Override)" },
                 }
             end,
             ---@return string
@@ -9163,7 +9163,7 @@ local function createDashboard()
                     tabCounts[item.tabId] = (tabCounts[item.tabId] or 0) + 1
                 end
             end
-            if ((tabCounts[frame.activeTab] or 0) == 0) then
+            if (frame.activeTab ~= "changelog" and (tabCounts[frame.activeTab] or 0) == 0) then
                 for _, tabId in ipairs(orderedCategoryIds) do
                     if ((tabCounts[tabId] or 0) > 0) then
                         selectTab(tabId)
@@ -9323,7 +9323,7 @@ WHATS_NEW_RELEASES = {
         version = "1.4.0",
         date = "2026-12-29",
         headline = "Dashboard Changelog Tab, Tooltip Strata & Forever Secret Guards",
-        summary = "Moved What's New into an embedded Changelog tab at the bottom of the Dashboard sidebar (no more login popups), added a Tooltip Strata setting (default TOOLTIP at level 999) so tooltips stay above raised action bars, guarded Forever/Retail RefreshData() against restricted unit-identity tokens, hardened recordHoverSample owner:GetName(), and migrated pre-1.4.0 installs to quiet progression defaults.",
+        summary = "Moved What's New into an embedded Changelog tab at the bottom of the Dashboard sidebar (no more login popups), added a Tooltip Strata setting (default TOOLTIP at level 999) so tooltips stay above raised action bars, guarded Forever/Retail RefreshData() against restricted unit-identity tokens, hardened TT:SampleUnresolvedUnit owner:GetName(), and migrated pre-1.4.0 installs to quiet progression defaults.",
         items = {
             {
                 tag = "UI/UX",
@@ -9343,7 +9343,7 @@ WHATS_NEW_RELEASES = {
             {
                 tag = "FIX",
                 title = "Hardened Hover Sample Owner Name Lookup",
-                desc = "Wrapped owner:GetName() in recordHoverSample with pcall and secret-value checks, preventing Blizzard_SpellBookItem:GetName() nil-index errors during tooltip diagnostics.",
+                desc = "Wrapped owner:GetName() in TT:SampleUnresolvedUnit with pcall and secret-value checks, preventing Blizzard_SpellBookItem:GetName() nil-index errors during tooltip diagnostics.",
             },
             {
                 tag = "FIX",

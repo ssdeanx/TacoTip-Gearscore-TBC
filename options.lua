@@ -411,6 +411,7 @@ local function resetCfg()
         TacoTipPowerBar:Hide()
     end
     TacoTipConfig = TT:GetDefaults()
+    TacoTipConfig.progression_quiet_migrated = true
     if (hadConfig) then
         TacoTipConfig.conf_version = addOnVersion
     end
@@ -3779,12 +3780,12 @@ local function buildPositioningPage()
         "Tooltip strata",
         "Keep tooltips above raised action bars when dragging spells (Tooltip = topmost).",
         {
-            { value = "TOOLTIP", label = "Tooltip (Topmost - Default)" },
-            { value = "FULLSCREEN_DIALOG", label = "Fullscreen Dialog" },
-            { value = "FULLSCREEN", label = "Fullscreen" },
-            { value = "DIALOG", label = "Dialog" },
-            { value = "HIGH", label = "High" },
-            { value = "DEFAULT", label = "Blizzard Default (No Override)" },
+            { value = "TOOLTIP", text = "Tooltip (Topmost - Default)" },
+            { value = "FULLSCREEN_DIALOG", text = "Fullscreen Dialog" },
+            { value = "FULLSCREEN", text = "Fullscreen" },
+            { value = "DIALOG", text = "Dialog" },
+            { value = "HIGH", text = "High" },
+            { value = "DEFAULT", text = "Blizzard Default (No Override)" },
         },
         ---@param value string
         function(value)

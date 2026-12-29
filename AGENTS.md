@@ -14,7 +14,7 @@ both READMEs carry a pending in-game verification status on WoW Forever
 `C_Secrets.ShouldUnitIdentityBeSecret`, `primaryInfo.tooltipData.guid`, and
 `lines[i].unitToken` guards in `refreshUnitTooltip` (preventing
 `GameTooltip_UnitColor` -> `UnitPlayerControlled` secret-argument taint errors),
-hardens `recordHoverSample` `owner:GetName()` with `pcall` + `isSecretValue`,
+hardens `TT:SampleUnresolvedUnit` `owner:GetName()` with `pcall` + `isSecretValue`,
 and adds a one-time `ADDON_LOADED` upgrade migration (`progression_quiet_migrated`)
 so pre-`1.4.0` SavedVariables also receive `progression_chat = false` and
 `progression_sound = false` once on upgrade, plus a `tooltip_strata` setting
@@ -30,7 +30,7 @@ Dashboard General sound toggle, What's New disable button, high-water
 Sync Gear button, `ITEM_DATA_LOAD_RESULT` async refresh), broader Scanner gear
 persistence + live popup refresh, `RankSync` `RankDB.GetGear` peer fallback,
 and a `wowlua_ls` type-coverage pass (`98.3% -> 98.8%`, `70` classes,
-`2,356/2,901` annotated functions, `1,037` hidden hints, `0` errors, `0`
+`2,356/2,901` annotated functions, `1,039` hidden hints, `0` errors, `0`
 non-`unused-function` warnings). the root doubles
 as the workshop — `desks/`, `bench/`, `Tools/`, `docs/`, `Tests/` are not
 shipped; `OLD/` was removed in 45ea3ca.

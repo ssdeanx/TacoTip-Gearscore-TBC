@@ -7963,11 +7963,7 @@ function TT:ApplyTooltipStrata(tooltip)
         return
     end
     local strata = TacoTipConfig and TacoTipConfig.tooltip_strata
-    if (strata == nil or strata == "DEFAULT" or isSecretValue(strata)) then
-        return
-    end
-    if (strata ~= "HIGH" and strata ~= "DIALOG" and strata ~= "FULLSCREEN"
-            and strata ~= "FULLSCREEN_DIALOG" and strata ~= "TOOLTIP") then
+    if (strata == nil or isSecretValue(strata)) then
         return
     end
     if (InCombatLockdown and InCombatLockdown() and type(tip.IsProtected) == "function") then
@@ -7976,26 +7972,73 @@ function TT:ApplyTooltipStrata(tooltip)
             return
         end
     end
-    if (type(tip.SetFrameStrata) == "function") then
-        local curStrata
-        if (type(tip.GetFrameStrata) == "function") then
-            local okS, s = pcall(tip.GetFrameStrata, tip)
-            if (okS and type(s) == "string" and not isSecretValue(s)) then
-                curStrata = s
+    local tipTbl = tip --[[@as table]]
+    if (strata == "DEFAULT") then
+        if (tipTbl._tacoTipStrataOverridden ~= true) then
+            return
+        end
+        local origStrata = tipTbl._tacoTipOrigStrata
+        if (type(origStrata) == "string" and not isSecretValue(origStrata)
+                and type(tip.SetFrameStrata) == "function") then
+            local curStrata
+            if (type(tip.GetFrameStrata) == "function") then
+                local okS, s = pcall(tip.GetFrameStrata, tip)
+                if (okS and type(s) == "string" and not isSecretValue(s)) then
+                    curStrata = s
+                end
+            end
+            if (curStrata ~= origStrata) then
+                pcall(tip.SetFrameStrata, tip, origStrata)
             end
         end
-        if (curStrata ~= strata) then
-            pcall(tip.SetFrameStrata, tip, strata)
+        local origLvl = tipTbl._tacoTipOrigLevel
+        if (type(origLvl) == "number" and not isSecretValue(origLvl)
+                and type(tip.SetFrameLevel) == "function") then
+            local curLvl
+            if (type(tip.GetFrameLevel) == "function") then
+                local okL, l = pcall(tip.GetFrameLevel, tip)
+                if (okL and type(l) == "number" and not isSecretValue(l)) then
+                    curLvl = l
+                end
+            end
+            if (curLvl ~= origLvl) then
+                pcall(tip.SetFrameLevel, tip, origLvl)
+            end
+        end
+        tipTbl._tacoTipStrataOverridden = nil
+        return
+    end
+    if (strata ~= "HIGH" and strata ~= "DIALOG" and strata ~= "FULLSCREEN"
+            and strata ~= "FULLSCREEN_DIALOG" and strata ~= "TOOLTIP") then
+        return
+    end
+    local curStrata
+    if (type(tip.GetFrameStrata) == "function") then
+        local okS, s = pcall(tip.GetFrameStrata, tip)
+        if (okS and type(s) == "string" and not isSecretValue(s)) then
+            curStrata = s
         end
     end
-    if (strata == "TOOLTIP" and type(tip.SetFrameLevel) == "function") then
-        local curLvl
-        if (type(tip.GetFrameLevel) == "function") then
-            local okL, l = pcall(tip.GetFrameLevel, tip)
-            if (okL and type(l) == "number" and not isSecretValue(l)) then
-                curLvl = l
-            end
+    local curLvl
+    if (type(tip.GetFrameLevel) == "function") then
+        local okL, l = pcall(tip.GetFrameLevel, tip)
+        if (okL and type(l) == "number" and not isSecretValue(l)) then
+            curLvl = l
         end
+    end
+    if (tipTbl._tacoTipStrataOverridden ~= true) then
+        if (type(curStrata) == "string") then
+            tipTbl._tacoTipOrigStrata = curStrata
+        end
+        if (type(curLvl) == "number") then
+            tipTbl._tacoTipOrigLevel = curLvl
+        end
+        tipTbl._tacoTipStrataOverridden = true
+    end
+    if (type(tip.SetFrameStrata) == "function" and curStrata ~= strata) then
+        pcall(tip.SetFrameStrata, tip, strata)
+    end
+    if (strata == "TOOLTIP" and type(tip.SetFrameLevel) == "function") then
         if (type(curLvl) ~= "number" or curLvl < 999) then
             pcall(tip.SetFrameLevel, tip, 999)
         end

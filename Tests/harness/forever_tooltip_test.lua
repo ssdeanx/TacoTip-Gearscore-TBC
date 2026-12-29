@@ -4678,21 +4678,21 @@ do
         -- v1.4.0: C_Secrets.ShouldUnitIdentityBeSecret, secret primaryInfo.tooltipData.guid,
         -- secret line.unitToken, or inaccessible tooltipData must skip RefreshData and SetUnit.
         do
-            local savedSecrets = REALG.C_Secrets
-            local savedIsSecret = REALG.issecretvalue
-            local savedCanAccessTable = REALG.canaccesstable
+            local savedSecrets = rawget(REALG, "C_Secrets")
+            local savedIsSecret = rawget(REALG, "issecretvalue")
+            local savedCanAccessTable = rawget(REALG, "canaccesstable")
             local secretGuid = {}
             local secretLineToken = {}
-            REALG.issecretvalue = function(v)
+            rawset(REALG, "issecretvalue", function(v)
                 if (v == secretGuid or v == secretLineToken) then return true end
                 if (type(savedIsSecret) == "function") then return savedIsSecret(v) end
                 return false
-            end
+            end)
 
             -- 1) C_Secrets.ShouldUnitIdentityBeSecret("mouseover") == true
-            REALG.C_Secrets = {
+            rawset(REALG, "C_Secrets", {
                 ShouldUnitIdentityBeSecret = function(u) return u == "mouseover" end,
-            }
+            })
             resetRefreshState()
             primaryInfo = { getterName = "GetUnit", getterArgs = { "mouseover" } }
             CI.callbacks:Fire("INVENTORY_READY", fGuid, true, "mouseover")
@@ -4700,9 +4700,9 @@ do
                 refreshCount == 1 and setUnitCount == 0,
                 "refresh=" .. tostring(refreshCount) .. " setUnit=" .. tostring(setUnitCount))
 
-            REALG.C_Secrets = {
+            rawset(REALG, "C_Secrets", {
                 ShouldUnitIdentityBeSecret = function() return false end,
-            }
+            })
 
             -- 2) Secret primaryInfo.tooltipData.guid
             resetRefreshState()
@@ -4730,11 +4730,11 @@ do
 
             -- 4) Inaccessible primaryInfo.tooltipData table
             local blockedData = { guid = fGuid, lines = {} }
-            REALG.canaccesstable = function(t)
+            rawset(REALG, "canaccesstable", function(t)
                 if (t == blockedData) then return false end
                 if (type(savedCanAccessTable) == "function") then return savedCanAccessTable(t) end
                 return true
-            end
+            end)
             resetRefreshState()
             primaryInfo = {
                 getterName = "GetUnit",
@@ -4746,9 +4746,9 @@ do
                 refreshCount == 1 and setUnitCount == 0,
                 "refresh=" .. tostring(refreshCount) .. " setUnit=" .. tostring(setUnitCount))
 
-            REALG.C_Secrets = savedSecrets
-            REALG.issecretvalue = savedIsSecret
-            REALG.canaccesstable = savedCanAccessTable
+            rawset(REALG, "C_Secrets", savedSecrets)
+            rawset(REALG, "issecretvalue", savedIsSecret)
+            rawset(REALG, "canaccesstable", savedCanAccessTable)
         end
 
         -- GetUnit primary info still uses RefreshData normally.
@@ -4882,7 +4882,7 @@ do
         tostring(badCfg.tooltip_strata))
 
     local savedStrata = C.tooltip_strata
-    local savedInCombat = REALG.InCombatLockdown
+    local savedInCombat = rawget(REALG, "InCombatLockdown")
 
     local function newMockTip(initStrata, initLevel, opts)
         opts = opts or {}
@@ -4897,14 +4897,20 @@ do
         }, state
     end
 
-    REALG.InCombatLockdown = function() return false end
+    rawset(REALG, "InCombatLockdown", function() return false end)
 
-    -- 1) TOOLTIP sets strata="TOOLTIP" and level=999
+    -- 1) TOOLTIP sets strata="TOOLTIP" and level=999, and switching back to DEFAULT restores original
     C.tooltip_strata = "TOOLTIP"
     local tip1, st1 = newMockTip("MEDIUM", 10)
     TT:ApplyTooltipStrata(tip1)
     check("v1.4.0 ApplyTooltipStrata TOOLTIP sets strata=TOOLTIP and level=999",
         st1.strata == "TOOLTIP" and st1.level == 999 and st1.strataCalls == 1 and st1.levelCalls == 1,
+        "strata=" .. tostring(st1.strata) .. " lvl=" .. tostring(st1.level))
+
+    C.tooltip_strata = "DEFAULT"
+    TT:ApplyTooltipStrata(tip1)
+    check("v1.4.0 ApplyTooltipStrata DEFAULT restores saved original strata and level",
+        st1.strata == "MEDIUM" and st1.level == 10 and st1.strataCalls == 2 and st1.levelCalls == 2,
         "strata=" .. tostring(st1.strata) .. " lvl=" .. tostring(st1.level))
 
     -- 2) DIALOG sets strata="DIALOG" without forcing level=999
@@ -4915,24 +4921,24 @@ do
         st2.strata == "DIALOG" and st2.level == 10 and st2.strataCalls == 1 and st2.levelCalls == 0,
         "strata=" .. tostring(st2.strata) .. " lvl=" .. tostring(st2.level))
 
-    -- 3) DEFAULT makes zero SetFrameStrata/SetFrameLevel calls
+    -- 3) DEFAULT on an un-overridden tooltip makes zero SetFrameStrata/SetFrameLevel calls
     C.tooltip_strata = "DEFAULT"
     local tip3, st3 = newMockTip("MEDIUM", 10)
     TT:ApplyTooltipStrata(tip3)
-    check("v1.4.0 ApplyTooltipStrata DEFAULT leaves strata and level untouched",
+    check("v1.4.0 ApplyTooltipStrata DEFAULT leaves un-overridden strata and level untouched",
         st3.strata == "MEDIUM" and st3.level == 10 and st3.strataCalls == 0 and st3.levelCalls == 0,
         "calls=" .. tostring(st3.strataCalls) .. "/" .. tostring(st3.levelCalls))
 
     -- 4) Protected tooltip skipped during combat lockdown, forbidden tooltip always skipped
     C.tooltip_strata = "TOOLTIP"
-    REALG.InCombatLockdown = function() return true end
+    rawset(REALG, "InCombatLockdown", function() return true end)
     local tip4, st4 = newMockTip("MEDIUM", 10, { protected = true })
     TT:ApplyTooltipStrata(tip4)
     check("v1.4.0 ApplyTooltipStrata skips protected tooltip in combat lockdown",
         st4.strata == "MEDIUM" and st4.strataCalls == 0 and st4.levelCalls == 0,
         "calls=" .. tostring(st4.strataCalls) .. "/" .. tostring(st4.levelCalls))
 
-    REALG.InCombatLockdown = function() return false end
+    rawset(REALG, "InCombatLockdown", function() return false end)
     local tip5, st5 = newMockTip("MEDIUM", 10, { forbidden = true })
     TT:ApplyTooltipStrata(tip5)
     check("v1.4.0 ApplyTooltipStrata skips forbidden tooltip",
@@ -4940,7 +4946,7 @@ do
         "calls=" .. tostring(st5.strataCalls) .. "/" .. tostring(st5.levelCalls))
 
     C.tooltip_strata = savedStrata
-    REALG.InCombatLockdown = savedInCombat
+    rawset(REALG, "InCombatLockdown", savedInCombat)
 end
 
 --------------------------------------------------------------------------

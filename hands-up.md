@@ -20,7 +20,7 @@ with a later outcome signal.
   tree).** Adds `C_Secrets.ShouldUnitIdentityBeSecret`, `primaryInfo.tooltipData.guid`,
   and `lines[i].unitToken` guards in `refreshUnitTooltip` (preventing
   `GameTooltip_UnitColor` -> `UnitPlayerControlled` secret-argument taint errors),
-  hardens `recordHoverSample` `owner:GetName()` with `pcall` + `isSecretValue`,
+  hardens `TT:SampleUnresolvedUnit` `owner:GetName()` with `pcall` + `isSecretValue`,
   and adds a one-time `ADDON_LOADED` upgrade migration (`progression_quiet_migrated`)
   for quiet progression defaults (`progression_chat = false`, `progression_sound = false`)
   and a `tooltip_strata` setting (`"TOOLTIP"` at frame level `999` by default)
