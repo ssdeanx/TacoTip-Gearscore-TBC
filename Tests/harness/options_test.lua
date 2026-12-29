@@ -1722,41 +1722,28 @@ do
         end
 
         REALG.TacoTipConfig.last_seen_changelog = nil
-        REALG.TacoTipConfig.show_whats_new = true
-        local firstShow = TT.ShowWhatsNewPopup and TT:ShowWhatsNewPopup(false)
-        local wnFrame = TT.GetWhatsNewFrame and TT:GetWhatsNewFrame()
-        local secondShow = TT.ShowWhatsNewPopup and TT:ShowWhatsNewPopup(false)
+        local autoShow = TT.ShowWhatsNewPopup and TT:ShowWhatsNewPopup(false)
         local forcedShow = TT.ShowWhatsNewPopup and TT:ShowWhatsNewPopup(true)
+        local wnFrame = TT.GetWhatsNewFrame and TT:GetWhatsNewFrame()
+        local dashFrame = rawget(REALG, "TacoTipDashboard")
+        if (not dashFrame) then
+            for _, w in ipairs(created) do
+                if (w.__name == "TacoTipDashboard") then
+                    dashFrame = w
+                end
+            end
+        end
         if (wnFrame and wnFrame._renderRelease) then
             wnFrame._renderRelease(2)
             wnFrame._renderRelease(1)
         end
-        if (wnFrame and wnFrame.Hide) then wnFrame:Hide() end
-        check("v1.1.8 ShowWhatsNewPopup opens on first login, records last_seen_changelog, and skips repeat auto-show",
-            firstShow == true and wnFrame ~= nil and secondShow == false and forcedShow == true
+        if (dashFrame and dashFrame.Hide) then dashFrame:Hide() end
+        check("v1.4.0 ShowWhatsNewPopup never auto-opens on login and opens Dashboard Changelog tab when forced",
+            autoShow == false and forcedShow == true and wnFrame ~= nil
+            and dashFrame ~= nil and dashFrame.activeTab == "changelog"
             and REALG.TacoTipConfig.last_seen_changelog ~= nil,
-            "first=" .. tostring(firstShow) .. " second=" .. tostring(secondShow) .. " forced=" .. tostring(forcedShow))
-
-        do
-            local disableBtn = wnFrame and wnFrame._disableWhatsNewBtn
-            local onDown = disableBtn and disableBtn.GetScript and disableBtn:GetScript("OnMouseDown")
-            local txtBefore = disableBtn and disableBtn.text and disableBtn.text:GetText()
-            if (onDown) then onDown(disableBtn) end
-            local afterDisable = REALG.TacoTipConfig.show_whats_new
-            local txtAfter = disableBtn and disableBtn.text and disableBtn.text:GetText()
-            REALG.TacoTipConfig.last_seen_changelog = nil
-            local skippedAuto = TT.ShowWhatsNewPopup and TT:ShowWhatsNewPopup(false)
-            if (onDown) then onDown(disableBtn) end
-            local afterReenable = REALG.TacoTipConfig.show_whats_new
-            check("v1.3.9 What's New popup Disable/Enable button toggles show_whats_new and blocks auto-show",
-                disableBtn ~= nil and txtBefore == "Disable What's New"
-                and afterDisable == false
-                and type(txtAfter) == "string" and txtAfter:find("Enable What's New", 1, true) ~= nil
-                and skippedAuto == false and afterReenable == true,
-                "afterDisable=" ..
-                tostring(afterDisable) ..
-                " skipped=" .. tostring(skippedAuto) .. " afterReenable=" .. tostring(afterReenable))
-        end
+            "auto=" .. tostring(autoShow) .. " forced=" .. tostring(forcedShow)
+            .. " tab=" .. tostring(dashFrame and dashFrame.activeTab))
 
         do
             local soundRow

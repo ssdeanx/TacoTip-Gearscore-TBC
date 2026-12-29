@@ -2,7 +2,7 @@
 
 <p style="text-align:center;">![tbc-ss1](https://media.forgecdn.net/attachments/2178/795/1-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-1M+!-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.3.9-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-1M+!-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.4.0-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
 <p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01 | 16.0.02-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![wowlua_ls Clean](<https://img.shields.io/badge/Quality-0 Errors-success?style=flat-square&logo=checkmarx&logoColor=white>) ![Automated harness 82/82 (offline pins, not in-game verification)](<https://img.shields.io/badge/Verification-82/82 Automated Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
@@ -96,7 +96,20 @@
 
 ---
 
+## <span style="color:#a8ff28">What's New in v1.4.0</span>
+
+⚡ **<span style="color:#a8ff28">Forever Unit-Identity Secret Guards, Hover Trace Hardening &amp; Quiet Alert Migration:</span>**
+
+* **Forever/Retail `RefreshData` Unit-Identity &amp; `tooltipData` Secret Guards:** `refreshUnitTooltip` (`main.lua`) now checks `C_Secrets.ShouldUnitIdentityBeSecret` on the unit token / `"GetUnit"` arg and validates `primaryInfo.tooltipData` (`guid` and `lines[i].unitToken`) via `canaccesstable` and `issecretvalue`, preventing `GameTooltip_UnitColor` → `UnitPlayerControlled` secret-argument taint errors on restricted maps/units.
+* **Hardened Hover Sample Owner Lookup:** `recordHoverSample` (`main.lua`) now wraps `owner:GetName()` with `pcall` and `isSecretValue`, preventing `Blizzard_SpellBookItem:GetName()` nil-index errors during tooltip diagnostics.
+* **One-Time Upgrade Migration for Quiet Progression Defaults:** Existing installs upgrading from pre-`1.4.0` SavedVariables now disable `progression_chat` and `progression_sound` once on upgrade (`progression_quiet_migrated`), while preserving any future user opt-in from Dashboard or Options.
+* **Tooltip Strata Setting &amp; Topmost Action-Bar Fix:** Added a **Tooltip Strata** selector (`tooltip_strata`, defaulting to `"TOOLTIP"` at frame level `999`) in Dashboard **Positioning** and Blizzard **Settings** (`options.lua`), wired via `TT:ApplyTooltipStrata` (`main.lua`) with combat-protected, forbidden-frame, and Forever loot-tooltip guards so tooltips stay in front of action bars raised to `TOOLTIP` strata when dragging spells.
+* **Embedded Dashboard Changelog Tab (No Login Popup):** Replaced the automatic What's New login/update popup with a dedicated **Changelog** tab at the bottom of the Dashboard sidebar (`/tt changelog` and the Dashboard footer button).
+* **Companion Addon:** Pairs with **TacoTip Extras v1.5.8** (unchanged in this release).
+
 ## <span style="color:#a8ff28">What's New in v1.3.9</span>
+
+_Historical build status at its release (2026-12-28): offline verification gates passed (`lua5.1` harness 82/82, `wowlua_ls` 0 errors / 98.8% workspace type coverage across 70 classes); in-game verification on WoW Forever 1.60.2 PTR remained pending. Superseded by v1.4.0 above._
 
 ⚡ **<span style="color:#a8ff28">Non-Latin Frame Fonts, Dashboard Home Sound Toggle &amp; What's New Button:</span>**
 
@@ -104,6 +117,8 @@
 * **Dashboard Home Sound &amp; What's New Controls:** Added an **Addon Sound Effects** toggle on the Dashboard **General** home page (synced with Progression fanfare) alongside **Show What's New on Updates**, and added a **Disable What's New** / **Enable What's New** button directly in the What's New popup footer.
 * **Gear Level-Up High-Water Tracking &amp; Quiet Default Alerts:** Progression level-up announcements and fanfare now track your character's all-time `peakLevel` so temporary gear swaps (such as mount/Carrot sets) never re-trigger `LEVEL UP!` spam, and both chat progression alerts (`progression_chat`) and sound fanfare (`progression_sound`) are now off by default.
 * **Forever/Retail Aura-Tooltip `RefreshData` Secret Guard:** `refreshUnitTooltip` and item-load `RefreshData` callbacks now validate `GetPrimaryTooltipInfo()`, `getterName`, and `getterArgs` with `canaccesstable`/`issecretvalue` before refreshing, preventing `GetUnitAuraByAuraInstanceID` combat taint errors.
+* **Tooltip Strata Setting &amp; Topmost Action-Bar Fix:** Added a **Tooltip Strata** selector (`tooltip_strata`, defaulting to `"TOOLTIP"` at frame level `999`) in Dashboard **Positioning** and Blizzard **Settings** (`options.lua`), wired via `TT:ApplyTooltipStrata` (`main.lua`) with combat-protected, forbidden-frame, and Forever loot-tooltip guards so tooltips stay in front of action bars raised to `TOOLTIP` strata when dragging spells.
+* **Embedded Dashboard Changelog Tab (No Login Popup):** Replaced the automatic What's New login/update popup with a dedicated **Changelog** tab at the bottom of the Dashboard sidebar (`/tt changelog` and the Dashboard footer button).
 * **Companion Addon:** Pairs with **TacoTip Extras v1.5.8** (unchanged in this release).
 
 ## <span style="color:#a8ff28">What's New in v1.3.8</span>
@@ -344,6 +359,6 @@ Full attribution and license notices are available in [THIRD\_PARTY\_NOTICES.md]
 
 <!--
 release-metadata (verified by Tools/verify_release.sh --worktree)
-version: 1.3.9
-linter: wowlua_ls check . — 0 errors, 28 unused-function warnings (0 non-unused-function warnings), 98.8% type coverage (70 classes, 2,356/2,911 functions annotated, 1,039 hidden hints)
+version: 1.4.0
+linter: wowlua_ls check . — 0 errors, 28 unused-function warnings (0 non-unused-function warnings), 98.8% type coverage (70 classes, 2,356/2,901 functions annotated, 1,037 hidden hints)
 -->

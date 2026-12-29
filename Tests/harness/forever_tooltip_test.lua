@@ -4675,6 +4675,82 @@ do
             REALG.canaccesstable = savedCanAccessTable
         end
 
+        -- v1.4.0: C_Secrets.ShouldUnitIdentityBeSecret, secret primaryInfo.tooltipData.guid,
+        -- secret line.unitToken, or inaccessible tooltipData must skip RefreshData and SetUnit.
+        do
+            local savedSecrets = REALG.C_Secrets
+            local savedIsSecret = REALG.issecretvalue
+            local savedCanAccessTable = REALG.canaccesstable
+            local secretGuid = {}
+            local secretLineToken = {}
+            REALG.issecretvalue = function(v)
+                if (v == secretGuid or v == secretLineToken) then return true end
+                if (type(savedIsSecret) == "function") then return savedIsSecret(v) end
+                return false
+            end
+
+            -- 1) C_Secrets.ShouldUnitIdentityBeSecret("mouseover") == true
+            REALG.C_Secrets = {
+                ShouldUnitIdentityBeSecret = function(u) return u == "mouseover" end,
+            }
+            resetRefreshState()
+            primaryInfo = { getterName = "GetUnit", getterArgs = { "mouseover" } }
+            CI.callbacks:Fire("INVENTORY_READY", fGuid, true, "mouseover")
+            check("v1.4.0 ShouldUnitIdentityBeSecret skips RefreshData and SetUnit",
+                refreshCount == 1 and setUnitCount == 0,
+                "refresh=" .. tostring(refreshCount) .. " setUnit=" .. tostring(setUnitCount))
+
+            REALG.C_Secrets = {
+                ShouldUnitIdentityBeSecret = function() return false end,
+            }
+
+            -- 2) Secret primaryInfo.tooltipData.guid
+            resetRefreshState()
+            primaryInfo = {
+                getterName = "GetUnit",
+                getterArgs = { "mouseover" },
+                tooltipData = { guid = secretGuid, lines = { { unitToken = "mouseover" } } },
+            }
+            CI.callbacks:Fire("INVENTORY_READY", fGuid, true, "mouseover")
+            check("v1.4.0 secret primaryInfo.tooltipData.guid skips RefreshData and SetUnit",
+                refreshCount == 1 and setUnitCount == 0,
+                "refresh=" .. tostring(refreshCount) .. " setUnit=" .. tostring(setUnitCount))
+
+            -- 3) Secret primaryInfo.tooltipData.lines[1].unitToken
+            resetRefreshState()
+            primaryInfo = {
+                getterName = "GetUnit",
+                getterArgs = { "mouseover" },
+                tooltipData = { guid = fGuid, lines = { { unitToken = secretLineToken } } },
+            }
+            CI.callbacks:Fire("INVENTORY_READY", fGuid, true, "mouseover")
+            check("v1.4.0 secret primaryInfo.tooltipData.lines[1].unitToken skips RefreshData and SetUnit",
+                refreshCount == 1 and setUnitCount == 0,
+                "refresh=" .. tostring(refreshCount) .. " setUnit=" .. tostring(setUnitCount))
+
+            -- 4) Inaccessible primaryInfo.tooltipData table
+            local blockedData = { guid = fGuid, lines = {} }
+            REALG.canaccesstable = function(t)
+                if (t == blockedData) then return false end
+                if (type(savedCanAccessTable) == "function") then return savedCanAccessTable(t) end
+                return true
+            end
+            resetRefreshState()
+            primaryInfo = {
+                getterName = "GetUnit",
+                getterArgs = { "mouseover" },
+                tooltipData = blockedData,
+            }
+            CI.callbacks:Fire("INVENTORY_READY", fGuid, true, "mouseover")
+            check("v1.4.0 inaccessible primaryInfo.tooltipData skips RefreshData and SetUnit",
+                refreshCount == 1 and setUnitCount == 0,
+                "refresh=" .. tostring(refreshCount) .. " setUnit=" .. tostring(setUnitCount))
+
+            REALG.C_Secrets = savedSecrets
+            REALG.issecretvalue = savedIsSecret
+            REALG.canaccesstable = savedCanAccessTable
+        end
+
         -- GetUnit primary info still uses RefreshData normally.
         resetRefreshState()
         primaryInfo = { getterName = "GetUnit", fadeOut = false }
@@ -4790,6 +4866,81 @@ do
         C.anchor_mouse, C.anchor_mouse_world, C.custom_pos = savedAnchorMouse, savedAnchorWorld, savedCustomPos
         REALG.Enum.WorldCursorAnchorType = savedEnumWorld
     end
+end
+
+-- v1.4.0: tooltip_strata config sanitization and ApplyTooltipStrata behavior
+do
+    local defs = TT:GetDefaults()
+    check("v1.4.0 DEFAULTS.tooltip_strata defaults to TOOLTIP",
+        defs.tooltip_strata == "TOOLTIP",
+        tostring(defs.tooltip_strata))
+
+    local badCfg = { tooltip_strata = "INVALID_STRATA" }
+    TT:SafeSanitizeConfig(badCfg)
+    check("v1.4.0 SafeSanitizeConfig resets invalid tooltip_strata to TOOLTIP",
+        badCfg.tooltip_strata == "TOOLTIP",
+        tostring(badCfg.tooltip_strata))
+
+    local savedStrata = C.tooltip_strata
+    local savedInCombat = REALG.InCombatLockdown
+
+    local function newMockTip(initStrata, initLevel, opts)
+        opts = opts or {}
+        local state = { strata = initStrata or "MEDIUM", level = initLevel or 1, strataCalls = 0, levelCalls = 0 }
+        return {
+            IsForbidden = function() return opts.forbidden == true end,
+            IsProtected = function() return opts.protected == true end,
+            GetFrameStrata = function() return state.strata end,
+            SetFrameStrata = function(_, s) state.strata = s; state.strataCalls = state.strataCalls + 1 end,
+            GetFrameLevel = function() return state.level end,
+            SetFrameLevel = function(_, l) state.level = l; state.levelCalls = state.levelCalls + 1 end,
+        }, state
+    end
+
+    REALG.InCombatLockdown = function() return false end
+
+    -- 1) TOOLTIP sets strata="TOOLTIP" and level=999
+    C.tooltip_strata = "TOOLTIP"
+    local tip1, st1 = newMockTip("MEDIUM", 10)
+    TT:ApplyTooltipStrata(tip1)
+    check("v1.4.0 ApplyTooltipStrata TOOLTIP sets strata=TOOLTIP and level=999",
+        st1.strata == "TOOLTIP" and st1.level == 999 and st1.strataCalls == 1 and st1.levelCalls == 1,
+        "strata=" .. tostring(st1.strata) .. " lvl=" .. tostring(st1.level))
+
+    -- 2) DIALOG sets strata="DIALOG" without forcing level=999
+    C.tooltip_strata = "DIALOG"
+    local tip2, st2 = newMockTip("MEDIUM", 10)
+    TT:ApplyTooltipStrata(tip2)
+    check("v1.4.0 ApplyTooltipStrata DIALOG sets strata=DIALOG without forcing level 999",
+        st2.strata == "DIALOG" and st2.level == 10 and st2.strataCalls == 1 and st2.levelCalls == 0,
+        "strata=" .. tostring(st2.strata) .. " lvl=" .. tostring(st2.level))
+
+    -- 3) DEFAULT makes zero SetFrameStrata/SetFrameLevel calls
+    C.tooltip_strata = "DEFAULT"
+    local tip3, st3 = newMockTip("MEDIUM", 10)
+    TT:ApplyTooltipStrata(tip3)
+    check("v1.4.0 ApplyTooltipStrata DEFAULT leaves strata and level untouched",
+        st3.strata == "MEDIUM" and st3.level == 10 and st3.strataCalls == 0 and st3.levelCalls == 0,
+        "calls=" .. tostring(st3.strataCalls) .. "/" .. tostring(st3.levelCalls))
+
+    -- 4) Protected tooltip skipped during combat lockdown, forbidden tooltip always skipped
+    C.tooltip_strata = "TOOLTIP"
+    REALG.InCombatLockdown = function() return true end
+    local tip4, st4 = newMockTip("MEDIUM", 10, { protected = true })
+    TT:ApplyTooltipStrata(tip4)
+    check("v1.4.0 ApplyTooltipStrata skips protected tooltip in combat lockdown",
+        st4.strata == "MEDIUM" and st4.strataCalls == 0 and st4.levelCalls == 0,
+        "calls=" .. tostring(st4.strataCalls) .. "/" .. tostring(st4.levelCalls))
+
+    REALG.InCombatLockdown = function() return false end
+    local tip5, st5 = newMockTip("MEDIUM", 10, { forbidden = true })
+    TT:ApplyTooltipStrata(tip5)
+    check("v1.4.0 ApplyTooltipStrata skips forbidden tooltip",
+        st5.strata == "MEDIUM" and st5.strataCalls == 0 and st5.levelCalls == 0,
+        "calls=" .. tostring(st5.strataCalls) .. "/" .. tostring(st5.levelCalls))
+
+    C.tooltip_strata = savedStrata
+    REALG.InCombatLockdown = savedInCombat
 end
 
 --------------------------------------------------------------------------

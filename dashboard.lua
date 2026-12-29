@@ -4124,6 +4124,8 @@ local function buildGuildRosterPanel(parent, frame, cardWidth)
     return guildContainer
 end
 
+local WHATS_NEW_RELEASES
+
 local function createDashboard()
     local DASH_WIN_W = 1120
     local DASH_WIN_H = 680
@@ -4792,12 +4794,12 @@ local function createDashboard()
         end
     end)
 
-    local whatsNewFooterBtn = createFlatActionCard(footer, 98, 22, "What's New", "plain", function()
-        if (TT and TT.ShowWhatsNewPopup) then
-            TT:ShowWhatsNewPopup(true)
+    local changelogFooterBtn = createFlatActionCard(footer, 98, 22, "Changelog", "plain", function()
+        if (frame.SelectTab) then
+            frame:SelectTab("changelog")
         end
-    end, "What's New", "View the latest TacoTip release notes and changelog (/tt changelog).")
-    whatsNewFooterBtn:SetPoint("RIGHT", resetCard, "LEFT", -8, 0)
+    end, "Changelog", "View the latest TacoTip release notes and changelog (/tt changelog).")
+    changelogFooterBtn:SetPoint("RIGHT", resetCard, "LEFT", -8, 0)
 
     -- Sidebar Search Box (Flat obsidian input with lime focus border)
     local searchWrap = CreateFrame("Frame", nil, sidebar) --[[@as TacoTipFlatFrame]]
@@ -5777,6 +5779,7 @@ local function createDashboard()
         if (id == "progression" and frame.RefreshProgression) then frame:RefreshProgression() end
         if (id == "raid" and frame.RefreshRaidAudit) then frame:RefreshRaidAudit() end
         if (id == "guild" and frame.RefreshGuildRoster) then frame:RefreshGuildRoster() end
+        if (id == "changelog" and frame.RefreshChangelog) then frame:RefreshChangelog() end
     end
     ---@param _ Frame
     ---@param id string
@@ -6162,15 +6165,6 @@ local function createDashboard()
                 onSettingChanged()
             end)
         gy = registerRow(generalChild, syncControls.show_minimap, "general", gy)
-
-        syncControls.show_whats_new = createGridPillToggle(generalChild, "Show What's New on Updates",
-            "Automatically display the What's New changelog dialog once when a new version is installed.",
-            TacoTipConfig.show_whats_new ~= false, ---@param v boolean
-            function(v)
-                TacoTipConfig.show_whats_new = v
-                onSettingChanged()
-            end)
-        gy = registerRow(generalChild, syncControls.show_whats_new, "general", gy)
 
         syncControls.general_sound = createGridPillToggle(generalChild, "Addon Sound Effects",
             "Play sound effects for TacoTip notifications (such as Gear Level-Up fanfare). Turn off to mute all addon sounds.",
@@ -7182,6 +7176,31 @@ local function createDashboard()
             end)
         posy = registerRow(posChild, syncControls.anchor_mouse_spells, "positioning", posy)
         posy = flushGridRow("positioning", posy)
+
+        syncControls.tooltip_strata = createFlatPickerRow(posChild, "Tooltip Strata",
+            "Keep tooltips above raised action bars when dragging spells (Tooltip = topmost).",
+            ---@return table
+            function()
+                return {
+                    { value = "TOOLTIP", label = "Tooltip (Topmost - Default)" },
+                    { value = "FULLSCREEN_DIALOG", label = "Fullscreen Dialog" },
+                    { value = "FULLSCREEN", label = "Fullscreen" },
+                    { value = "DIALOG", label = "Dialog" },
+                    { value = "HIGH", label = "High" },
+                    { value = "DEFAULT", label = "Blizzard Default (No Override)" },
+                }
+            end,
+            ---@return string
+            function() return (TacoTipConfig and TacoTipConfig.tooltip_strata) or "TOOLTIP" end,
+            ---@param val string
+            function(val)
+                TacoTipConfig.tooltip_strata = val
+                if (TT and TT.ApplyTooltipStrata) then
+                    TT:ApplyTooltipStrata(GameTooltip)
+                end
+                onSettingChanged()
+            end)
+        posy = registerRow(posChild, syncControls.tooltip_strata, "positioning", posy, 46)
         tabDefaultHeights.positioning = math.abs(posy) + 20
         posChild:SetHeight(tabDefaultHeights.positioning)
     end
@@ -8720,6 +8739,166 @@ local function createDashboard()
         rDoBtn:SetPoint("TOPLEFT", rStatus, "BOTTOMLEFT", 0, -8)
     end
 
+    -- ========================================================================
+    -- Tab 12: Changelog (bottom sidebar utility tab)
+    -- ========================================================================
+    do
+        local changelogPage = addTab("changelog", "Changelog", 4, true) --[[@as TacoTipFlatFrame]]
+        local chTitle = changelogPage:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+        chTitle:SetPoint("TOPLEFT", changelogPage, "TOPLEFT", 4, 0)
+        chTitle:SetText("|cffa8ff28TacoTip Changelog|r")
+
+        local chSub = createWrappedText(changelogPage, "GameFontHighlightSmall", DASH_CARD_W,
+            "Release notes and version history for TacoTip v" .. tostring(addOnVersion) .. " (/tt changelog).")
+        chSub:SetPoint("TOPLEFT", chTitle, "BOTTOMLEFT", 0, -4)
+
+        local verBar = CreateFrame("Frame", nil, changelogPage)
+        verBar:SetPoint("TOPLEFT", chSub, "BOTTOMLEFT", 0, -10)
+        verBar:SetSize(DASH_CARD_W, 28)
+
+        local verBtns = {}
+        local selectedVerIdx = 1
+        local releases = WHATS_NEW_RELEASES or {}
+        local VER_VISIBLE_COUNT = math.min(5, #releases)
+
+        local hero = CreateFrame("Frame", nil, changelogPage) --[[@as TacoTipFlatFrame]]
+        hero:SetPoint("TOPLEFT", verBar, "BOTTOMLEFT", 0, -8)
+        hero:SetSize(DASH_CARD_W, 76)
+        paintFlatBox(hero, DASH_THEME.cardActiveBg, DASH_THEME.borderAccentDim)
+
+        local heroVer = hero:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        heroVer:SetPoint("TOPLEFT", hero, "TOPLEFT", 12, -10)
+
+        local heroDate = hero:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+        heroDate:SetPoint("TOPRIGHT", hero, "TOPRIGHT", -12, -11)
+
+        local heroSummary = createWrappedText(hero, "GameFontHighlightSmall", DASH_CARD_W - 24, "")
+        heroSummary:SetPoint("TOPLEFT", heroVer, "BOTTOMLEFT", 0, -5)
+
+        local scrollHolder = CreateFrame("Frame", nil, changelogPage)
+        scrollHolder:SetPoint("TOPLEFT", hero, "BOTTOMLEFT", 0, -10)
+        scrollHolder:SetPoint("BOTTOMRIGHT", changelogPage, "BOTTOMRIGHT", -4, 4)
+
+        local scrollFrame, scrollChild = createDashboardScrollPage(scrollHolder, "TacoTipDashboardChangelogScroll")
+
+        local itemCards = {}
+        local tagColors = {
+            ["NEW"] = "|cffa8ff28[NEW]|r",
+            ["FEAT"] = "|cffa8ff28[FEAT]|r",
+            ["UI/UX"] = "|cff59f0dc[UI/UX]|r",
+            ["UI"] = "|cff59f0dc[UI]|r",
+            ["FIX"] = "|cffffd100[FIX]|r",
+            ["PERF"] = "|cff7be046[PERF]|r",
+            ["OPT"] = "|cff7be046[OPT]|r",
+            ["MILESTONE"] = "|cffffb81c[MILESTONE]|r",
+        }
+
+        local function updateVerButtons()
+            if (selectedVerIdx < 1 or selectedVerIdx > VER_VISIBLE_COUNT) then
+                selectedVerIdx = 1
+            end
+            for slot = 1, VER_VISIBLE_COUNT do
+                local btn = verBtns[slot]
+                if (btn) then
+                    local rel = releases[slot]
+                    if (rel) then
+                        local active = (slot == selectedVerIdx)
+                        btn._relIdx = slot
+                        btn:SetFlatColors(active and DASH_THEME.cardActiveBg or DASH_THEME.cardBg,
+                            active and DASH_THEME.borderAccent or DASH_THEME.borderSubtle)
+                        if (btn.text) then
+                            btn.text:SetText((active and "|cffa8ff28" or "|cffb0b8c4") .. "v" .. rel.version .. "|r")
+                        end
+                        btn:Show()
+                    else
+                        btn._relIdx = nil
+                        btn:Hide()
+                    end
+                end
+            end
+        end
+
+        ---@param idx integer?
+        local function renderRelease(idx)
+            ---@type integer
+            local rIdx = 1
+            if (type(idx) == "number" and idx == idx and idx >= 1 and idx <= VER_VISIBLE_COUNT) then
+                rIdx = idx
+            end
+            selectedVerIdx = rIdx
+            local rel = releases[rIdx] or releases[1]
+            updateVerButtons()
+            if (not rel) then return end
+
+            heroVer:SetText("|cffa8ff28v" .. rel.version .. "|r · |cffffffff" .. rel.headline .. "|r")
+            heroDate:SetText("Released " .. tostring(rel.date))
+            heroSummary:SetText(rel.summary)
+            local sumH = (heroSummary.GetStringHeight and heroSummary:GetStringHeight()) or 32
+            hero:SetHeight(math.max(76, math.ceil(sumH) + 38))
+
+            for _, c in ipairs(itemCards) do
+                c:Hide()
+            end
+
+            local curY = 0
+            for i, item in ipairs(rel.items or {}) do
+                local card = itemCards[i]
+                if (not card) then
+                    card = CreateFrame("Frame", nil, scrollChild) --[[@as TacoTipFlatFrame]]
+                    card:SetWidth(DASH_CARD_W - 22)
+                    paintFlatBox(card, DASH_THEME.cardBg, DASH_THEME.borderSubtle)
+                    local tagFs = card:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+                    tagFs:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -9)
+                    card._tag = tagFs
+                    local titleFs = card:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+                    titleFs:SetPoint("LEFT", tagFs, "RIGHT", 6, 0)
+                    titleFs:SetPoint("RIGHT", card, "RIGHT", -12, 0)
+                    titleFs:SetJustifyH("LEFT")
+                    card._title = titleFs
+                    local descFs = createWrappedText(card, "GameFontDisableSmall", DASH_CARD_W - 46, "")
+                    descFs:SetPoint("TOPLEFT", tagFs, "BOTTOMLEFT", 0, -5)
+                    card._desc = descFs
+                    itemCards[i] = card
+                end
+                if (card._tag) then card._tag:SetText(tagColors[item.tag] or "|cffa8ff28[INFO]|r") end
+                if (card._title) then card._title:SetText(item.title or "") end
+                if (card._desc) then card._desc:SetText(item.desc or "") end
+                local descH = (card._desc and card._desc.GetStringHeight and card._desc:GetStringHeight()) or 28
+                local cardH = math.max(58, math.ceil(descH) + 34)
+                card:SetSize(DASH_CARD_W - 22, cardH)
+                card:ClearAllPoints()
+                card:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, curY)
+                card:Show()
+                curY = curY - cardH - 8
+            end
+            scrollChild:SetHeight(math.max(120, math.abs(curY) + 8))
+            if (scrollFrame.SetVerticalScroll) then
+                scrollFrame:SetVerticalScroll(0)
+            end
+        end
+
+        for slot = 1, VER_VISIBLE_COUNT do
+            local vBtn = createFlatActionCard(verBar, 96, 24, "", "plain", function(self)
+                if (self._relIdx) then
+                    renderRelease(self._relIdx)
+                end
+            end)
+            if (slot == 1) then
+                vBtn:SetPoint("LEFT", verBar, "LEFT", 0, 0)
+            else
+                vBtn:SetPoint("LEFT", verBtns[slot - 1], "RIGHT", 6, 0)
+            end
+            verBtns[slot] = vBtn
+        end
+
+        changelogPage._renderRelease = renderRelease
+        frame._changelogPage = changelogPage
+        frame.RefreshChangelog = function()
+            renderRelease(selectedVerIdx)
+        end
+        renderRelease(1)
+    end
+
     -- Update dependency gating across toggles, sliders, pickers, and offset nudgers
     frame.RefreshDependencyStates = function()
         local hasGuild = TacoTipConfig.show_guild_name and true or false
@@ -8850,6 +9029,9 @@ local function createDashboard()
         end
         if (syncControls.custom_anchor) then
             syncControls.custom_anchor:SetValue(TacoTipConfig.custom_anchor or "TOPLEFT")
+        end
+        if (syncControls.tooltip_strata) then
+            syncControls.tooltip_strata:RefreshValue()
         end
         if (syncControls.combat_modifier) then
             syncControls.combat_modifier:SetValue(TacoTipConfig.combat_modifier or "NONE")
@@ -9136,8 +9318,40 @@ local function createDashboard()
     return frame
 end
 
-local whatsNewFrame
-local WHATS_NEW_RELEASES = {
+WHATS_NEW_RELEASES = {
+    {
+        version = "1.4.0",
+        date = "2026-12-29",
+        headline = "Dashboard Changelog Tab, Tooltip Strata & Forever Secret Guards",
+        summary = "Moved What's New into an embedded Changelog tab at the bottom of the Dashboard sidebar (no more login popups), added a Tooltip Strata setting (default TOOLTIP at level 999) so tooltips stay above raised action bars, guarded Forever/Retail RefreshData() against restricted unit-identity tokens, hardened recordHoverSample owner:GetName(), and migrated pre-1.4.0 installs to quiet progression defaults.",
+        items = {
+            {
+                tag = "UI/UX",
+                title = "Embedded Dashboard Changelog Tab (No Login Popup)",
+                desc = "Replaced the automatic What's New popup with a dedicated Changelog tab at the bottom of the Dashboard sidebar (/tt changelog).",
+            },
+            {
+                tag = "NEW",
+                title = "Tooltip Strata Setting & Topmost Action-Bar Fix",
+                desc = "Added a Tooltip Strata selector in Positioning (default Tooltip, frame level 999) so tooltips stay in front of action bars raised to TOOLTIP strata when dragging spells.",
+            },
+            {
+                tag = "FIX",
+                title = "Forever/Retail RefreshData Unit-Identity & TooltipData Secret Guards",
+                desc = "Added C_Secrets.ShouldUnitIdentityBeSecret, primaryInfo.tooltipData.guid, and lines[i].unitToken guards in refreshUnitTooltip so restricted units/maps never trigger UnitPlayerControlled secret-argument errors.",
+            },
+            {
+                tag = "FIX",
+                title = "Hardened Hover Sample Owner Name Lookup",
+                desc = "Wrapped owner:GetName() in recordHoverSample with pcall and secret-value checks, preventing Blizzard_SpellBookItem:GetName() nil-index errors during tooltip diagnostics.",
+            },
+            {
+                tag = "FIX",
+                title = "One-Time Upgrade Migration for Quiet Progression Defaults",
+                desc = "Existing installs upgrading from pre-1.4.0 SavedVariables now disable progression_chat and progression_sound once on upgrade while preserving any future opt-in from Dashboard or Options.",
+            },
+        },
+    },
     {
         version = "1.3.9",
         date = "2026-12-28",
@@ -9702,321 +9916,21 @@ local WHATS_NEW_RELEASES = {
     },
 }
 
-local function createWhatsNewPopup()
-    local WIN_W = 660
-    local WIN_H = 540
-    local CARD_W = 610
-
-    local f = CreateFrame("Frame", "TacoTipWhatsNewFrame", UIParent) --[[@as TacoTipFlatFrame]]
-    f:SetSize(WIN_W, WIN_H)
-    f:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-    f:SetFrameStrata("FULLSCREEN_DIALOG")
-    f:SetFrameLevel(100)
-    f:SetMovable(true)
-    f:EnableMouse(true)
-    f:SetClampedToScreen(true)
-    f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", function(self)
-        animateFrameStop(self)
-        self:StartMoving()
-    end)
-    f:SetScript("OnDragStop", function(self)
-        self:StopMovingOrSizing()
-        if (TT and TT.SnapToPixel and self.GetLeft and self.GetBottom and self.ClearAllPoints and self.SetPoint) then
-            local left, bottom = self:GetLeft(), self:GetBottom()
-            if (type(left) == "number" and type(bottom) == "number") then
-                self:ClearAllPoints()
-                self:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT",
-                    TT:SnapToPixel(left, UIParent), TT:SnapToPixel(bottom, UIParent))
-            end
-        end
-    end)
-    paintFlatBox(f, DASH_THEME.windowBg, DASH_THEME.borderAccent)
-    f:Hide()
-    if (_G.UISpecialFrames) then
-        tinsert(_G.UISpecialFrames, "TacoTipWhatsNewFrame")
-    end
-
-    local header = CreateFrame("Frame", nil, f)
-    header:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -1)
-    header:SetPoint("TOPRIGHT", f, "TOPRIGHT", -1, -1)
-    header:SetHeight(64)
-    paintFlatBox(header, DASH_THEME.headerBg)
-
-    local topGlow = header:CreateTexture(nil, "OVERLAY")
-    topGlow:SetHeight(2)
-    topGlow:SetPoint("TOPLEFT", header, "TOPLEFT", 0, 0)
-    topGlow:SetPoint("TOPRIGHT", header, "TOPRIGHT", 0, 0)
-    topGlow:SetTexture(WHITE8X8)
-    topGlow:SetVertexColor(DASH_THEME.lime[1], DASH_THEME.lime[2], DASH_THEME.lime[3], 0.96)
-
-    local logo = header:CreateTexture(nil, "ARTWORK")
-    logo:SetSize(42, 42)
-    logo:SetPoint("LEFT", header, "LEFT", 14, 0)
-    logo:SetTexture(LOGO_TEXTURE_PATH)
-
-    local title = header:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", logo, "TOPRIGHT", 12, -2)
-    title:SetText("|cffffffffWHAT'S NEW IN |cffa8ff28TACOTIP|r")
-
-    local subtitle = header:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-    subtitle:SetText("Installed v" .. tostring(addOnVersion) .. " · " .. getClientFamilyDisplayLabel())
-
-    local closePopup
-    local closeBtn = createFlatActionCard(header, 28, 24, "X", "danger", function()
-        closePopup()
-    end, "Close", "Close release notes (ESC also works).")
-    closeBtn:SetPoint("TOPRIGHT", header, "TOPRIGHT", -12, -12)
-
-    -- Version selector strip
-    local verBar = CreateFrame("Frame", nil, f)
-    verBar:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 14, -10)
-    verBar:SetPoint("TOPRIGHT", header, "BOTTOMRIGHT", -14, -10)
-    verBar:SetHeight(28)
-
-    local verBtns = {}
-    local selectedVerIdx = 1
-    -- The popup intentionally exposes only the newest five releases. Older
-    -- entries remain in WHATS_NEW_RELEASES (and the changelog) but are never
-    -- rendered here, so the selector cannot overflow the popup width.
-    local VER_VISIBLE_COUNT = math.min(5, #WHATS_NEW_RELEASES)
-
-    local verPrevBtn = createFlatActionCard(verBar, 26, 24, "<", "plain")
-    verPrevBtn:SetPoint("LEFT", verBar, "LEFT", 0, 0)
-    verPrevBtn:Hide()
-    local verNextBtn = createFlatActionCard(verBar, 26, 24, ">", "plain")
-    verNextBtn:SetPoint("RIGHT", verBar, "RIGHT", 0, 0)
-    verNextBtn:Hide()
-
-    -- Hero summary card
-    local hero = CreateFrame("Frame", nil, f) --[[@as TacoTipFlatFrame]]
-    hero:SetPoint("TOPLEFT", verBar, "BOTTOMLEFT", 0, -8)
-    hero:SetPoint("TOPRIGHT", verBar, "BOTTOMRIGHT", 0, -8)
-    hero:SetHeight(76)
-    paintFlatBox(hero, DASH_THEME.cardActiveBg, DASH_THEME.borderAccentDim)
-
-    local heroVer = hero:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    heroVer:SetPoint("TOPLEFT", hero, "TOPLEFT", 12, -10)
-
-    local heroDate = hero:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    heroDate:SetPoint("TOPRIGHT", hero, "TOPRIGHT", -12, -11)
-
-    local heroSummary = createWrappedText(hero, "GameFontHighlightSmall", CARD_W - 24, "")
-    heroSummary:SetPoint("TOPLEFT", heroVer, "BOTTOMLEFT", 0, -5)
-
-    -- Scrollable release notes list
-    local scrollHolder = CreateFrame("Frame", nil, f)
-    scrollHolder:SetPoint("TOPLEFT", hero, "BOTTOMLEFT", 0, -10)
-    scrollHolder:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 46)
-
-    local scrollFrame, scrollChild = createDashboardScrollPage(scrollHolder, "TacoTipWhatsNewScroll")
-
-    local itemCards = {}
-    local tagColors = {
-        ["NEW"] = "|cffa8ff28[NEW]|r",
-        ["FEAT"] = "|cffa8ff28[FEAT]|r",
-        ["UI/UX"] = "|cff59f0dc[UI/UX]|r",
-        ["UI"] = "|cff59f0dc[UI]|r",
-        ["FIX"] = "|cffffd100[FIX]|r",
-        ["PERF"] = "|cff7be046[PERF]|r",
-        ["OPT"] = "|cff7be046[OPT]|r",
-        ["MILESTONE"] = "|cffffb81c[MILESTONE]|r",
-    }
-
-    local function updateVerButtons()
-        if (selectedVerIdx < 1 or selectedVerIdx > VER_VISIBLE_COUNT) then
-            selectedVerIdx = 1
-        end
-        for slot = 1, VER_VISIBLE_COUNT do
-            local relIdx = slot
-            local btn = verBtns[slot]
-            if (btn) then
-                local rel = WHATS_NEW_RELEASES[relIdx]
-                if (rel) then
-                    local active = (relIdx == selectedVerIdx)
-                    btn._relIdx = relIdx
-                    btn:SetFlatColors(active and DASH_THEME.cardActiveBg or DASH_THEME.cardBg,
-                        active and DASH_THEME.borderAccent or DASH_THEME.borderSubtle)
-                    if (btn.text) then
-                        btn.text:SetText((active and "|cffa8ff28" or "|cffb0b8c4") .. "v" .. rel.version .. "|r")
-                    end
-                    btn:Show()
-                else
-                    btn._relIdx = nil
-                    btn:Hide()
-                end
-            end
-        end
-        verPrevBtn:Hide()
-        verNextBtn:Hide()
-    end
-
-    ---@param idx integer?
-    local function renderRelease(idx)
-        ---@type integer
-        local rIdx = 1
-        if (type(idx) == "number" and idx == idx and idx >= 1 and idx <= VER_VISIBLE_COUNT) then
-            rIdx = idx
-        end
-        selectedVerIdx = rIdx
-        local rel = WHATS_NEW_RELEASES[rIdx] or WHATS_NEW_RELEASES[1]
-        updateVerButtons()
-
-        heroVer:SetText("|cffa8ff28v" .. rel.version .. "|r · |cffffffff" .. rel.headline .. "|r")
-        heroDate:SetText("Released " .. tostring(rel.date))
-        heroSummary:SetText(rel.summary)
-        local sumH = (heroSummary.GetStringHeight and heroSummary:GetStringHeight()) or 32
-        hero:SetHeight(math.max(76, math.ceil(sumH) + 38))
-
-        for _, c in ipairs(itemCards) do
-            c:Hide()
-        end
-
-        local curY = 0
-        for i, item in ipairs(rel.items or {}) do
-            local card = itemCards[i]
-            if (not card) then
-                card = CreateFrame("Frame", nil, scrollChild) --[[@as TacoTipFlatFrame]]
-                card:SetWidth(CARD_W)
-                paintFlatBox(card, DASH_THEME.cardBg, DASH_THEME.borderSubtle)
-                local tagFs = card:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-                tagFs:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -9)
-                card._tag = tagFs
-                local titleFs = card:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-                titleFs:SetPoint("LEFT", tagFs, "RIGHT", 6, 0)
-                titleFs:SetPoint("RIGHT", card, "RIGHT", -12, 0)
-                titleFs:SetJustifyH("LEFT")
-                card._title = titleFs
-                local descFs = createWrappedText(card, "GameFontDisableSmall", CARD_W - 24, "")
-                descFs:SetPoint("TOPLEFT", tagFs, "BOTTOMLEFT", 0, -5)
-                card._desc = descFs
-                itemCards[i] = card
-            end
-            if (card._tag) then card._tag:SetText(tagColors[item.tag] or "|cffa8ff28[INFO]|r") end
-            if (card._title) then card._title:SetText(item.title or "") end
-            if (card._desc) then card._desc:SetText(item.desc or "") end
-            local descH = (card._desc and card._desc.GetStringHeight and card._desc:GetStringHeight()) or 28
-            local cardH = math.max(58, math.ceil(descH) + 34)
-            card:SetSize(CARD_W, cardH)
-            card:ClearAllPoints()
-            card:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, curY)
-            card:Show()
-            curY = curY - cardH - 8
-        end
-        scrollChild:SetHeight(math.max(120, math.abs(curY) + 8))
-        if (scrollFrame.SetVerticalScroll) then
-            scrollFrame:SetVerticalScroll(0)
-        end
-    end
-
-    for slot = 1, VER_VISIBLE_COUNT do
-        local vBtn = createFlatActionCard(verBar, 88, 24, "", "plain", function(self)
-            if (self._relIdx) then
-                renderRelease(self._relIdx)
-            end
-        end)
-        if (slot == 1) then
-            vBtn:SetPoint("LEFT", verBar, "LEFT", 0, 0)
-        else
-            vBtn:SetPoint("LEFT", verBtns[slot - 1], "RIGHT", 6, 0)
-        end
-        verBtns[slot] = vBtn
-    end
-    verPrevBtn:SetScript("OnMouseDown", function() end)
-    verNextBtn:SetScript("OnMouseDown", function() end)
-
-    -- Footer controls
-    local footer = CreateFrame("Frame", nil, f)
-    footer:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 1, 1)
-    footer:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -1, 1)
-    footer:SetHeight(40)
-    paintFlatBox(footer, DASH_THEME.headerBg)
-
-    local autoToggleBtn
-    local function refreshAutoToggle()
-        if (not autoToggleBtn or not autoToggleBtn.text) then return end
-        local enabled = (not TacoTipConfig) or (TacoTipConfig.show_whats_new ~= false)
-        autoToggleBtn.text:SetText(enabled and "Disable What's New" or "|cffffb81cEnable What's New|r")
-    end
-
-    autoToggleBtn = createFlatActionCard(footer, 176, 24, "Disable What's New", "plain", function()
-        if (TacoTipConfig) then
-            TacoTipConfig.show_whats_new = (TacoTipConfig.show_whats_new == false)
-            refreshAutoToggle()
-            if (dashboard and dashboard.RefreshAll) then dashboard:RefreshAll() end
-            if (TT and TT.RefreshOptionsUI) then TT:RefreshOptionsUI() end
-        end
-    end, "What's New Popup", "Toggle whether the What's New dialog opens automatically when a new TacoTip version is installed.")
-    autoToggleBtn:SetPoint("LEFT", footer, "LEFT", 14, 0)
-
-    closePopup = function()
-        if (not f:IsShown()) then return end
-        if (LibAnimate and type(f.GetPoint) == "function") then
-            local started = animateFrame(f, "fadeOutDown", {
-                duration = 0.16,
-                distance = 14,
-                ---@param frm Frame
-        onFinished = function(frm)
-                    frm:Hide()
-                    frm:SetAlpha(1)
-                end,
-            })
-            if (started) then return end
-        end
-        f:Hide()
-    end
-
-    local gotItBtn = createFlatActionCard(footer, 92, 24, "Got It", "plain", function()
-        closePopup()
-    end)
-    gotItBtn:SetPoint("RIGHT", footer, "RIGHT", -14, 0)
-
-    local openDashBtn = createFlatActionCard(footer, 134, 24, "Open Dashboard", "emerald", function()
-        f:Hide()
-        if (TT and TT.ShowStandaloneDashboard) then
-            TT:ShowStandaloneDashboard("general")
-        end
-    end)
-    openDashBtn:SetPoint("RIGHT", gotItBtn, "LEFT", -8, 0)
-
-    f._renderRelease = renderRelease
-    f._refreshAutoToggle = refreshAutoToggle
-    f._disableWhatsNewBtn = autoToggleBtn
-    f._verBtns = verBtns
-    f._selectedVerIdx = function() return selectedVerIdx end
-    renderRelease(1)
-    refreshAutoToggle()
-    return f
-end
-
 ---@return TacoTipFlatFrame?
 function TT:GetWhatsNewFrame()
-    return whatsNewFrame
+    return (dashboard and dashboard._changelogPage) --[[@as TacoTipFlatFrame?]]
 end
 
 ---@param force boolean?
 ---@return boolean
 function TT:ShowWhatsNewPopup(force)
-    if (not force and TacoTipConfig) then
-        if (TacoTipConfig.show_whats_new == false) then
-            return false
-        end
-        if (TacoTipConfig.last_seen_changelog == addOnVersion) then
-            return false
-        end
-    end
-    if (not whatsNewFrame) then
-        whatsNewFrame = createWhatsNewPopup()
+    if (not force) then
+        return false
     end
     if (TacoTipConfig) then
         TacoTipConfig.last_seen_changelog = addOnVersion
     end
-    if (whatsNewFrame._refreshAutoToggle) then whatsNewFrame._refreshAutoToggle() end
-    if (whatsNewFrame._renderRelease) then whatsNewFrame._renderRelease(1) end
-    whatsNewFrame:SetAlpha(1)
-    whatsNewFrame:Show()
-    animateFrame(whatsNewFrame, "fadeInUp", { duration = 0.24, distance = 18 })
+    TT:ShowStandaloneDashboard("changelog")
     return true
 end
 

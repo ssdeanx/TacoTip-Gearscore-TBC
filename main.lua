@@ -10,7 +10,7 @@
 
 local addOnName = ... ---@type string
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.3.9"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.4.0"
 
 
 
@@ -3060,8 +3060,14 @@ function TT:SampleUnresolvedUnit(cause)
     entry.shown = (tooltip and tooltip.IsShown and tooltip:IsShown()) or false
     entry.lines = (tooltip and type(tooltip.NumLines) == "function" and tooltip:NumLines()) or 0
     local owner = tooltip and type(tooltip.GetOwner) == "function" and tooltip:GetOwner() or nil
-    entry.owner = (type(owner) == "table" and type(owner.GetName) == "function"
-        and owner:GetName()) or nil
+    local ownerName
+    if (type(owner) == "table" and type(owner.GetName) == "function") then
+        local okOwnerName, resolvedOwnerName = pcall(owner.GetName, owner)
+        if (okOwnerName and type(resolvedOwnerName) == "string" and not isSecretValue(resolvedOwnerName)) then
+            ownerName = resolvedOwnerName
+        end
+    end
+    entry.owner = ownerName
     -- The same resolution the renderer uses, so the sample reports what the
     -- owner path actually saw instead of re-reading the fields itself.
     entry.ownerUnit = (getTooltipOwnerUnit(tooltip) ~= nil)
@@ -3935,6 +3941,13 @@ local function refreshUnitTooltip(ttUnit, useTooltipUpdater)
     if (not ttUnit or isSecretValue(ttUnit) or not TT.IsTooltipActiveForRefresh(GameTooltip)) then
         return nil
     end
+    local secretsApi = _G.C_Secrets --[[@as table?]]
+    if (type(secretsApi) == "table" and type(secretsApi.ShouldUnitIdentityBeSecret) == "function") then
+        local okSecId, isSecId = pcall(secretsApi.ShouldUnitIdentityBeSecret, ttUnit)
+        if (not okSecId or isSecretValue(isSecId) or isSecId == true) then
+            return nil
+        end
+    end
     local getPrimaryInfoFn = (rawget(GameTooltip, "GetPrimaryTooltipInfo") or GameTooltip["GetPrimaryTooltipInfo"]) --[[@as function?]]
     if (type(getPrimaryInfoFn) == "function") then
         local okInfo, primaryInfo = pcall(getPrimaryInfoFn, GameTooltip)
@@ -3959,6 +3972,48 @@ local function refreshUnitTooltip(ttUnit, useTooltipUpdater)
             for i = 1, #getterArgs do
                 if (isSecretValue(getterArgs[i])) then
                     return nil
+                end
+            end
+            if (getterName == "GetUnit" and type(getterArgs[1]) == "string" and getterArgs[1] ~= ttUnit
+                    and type(secretsApi) == "table" and type(secretsApi.ShouldUnitIdentityBeSecret) == "function") then
+                local okArgSec, isArgSec = pcall(secretsApi.ShouldUnitIdentityBeSecret, getterArgs[1])
+                if (not okArgSec or isSecretValue(isArgSec) or isArgSec == true) then
+                    return nil
+                end
+            end
+        end
+        local primaryData = primaryInfo.tooltipData
+        if (type(primaryData) ~= "nil") then
+            if (isSecretValue(primaryData) or type(primaryData) ~= "table") then
+                return nil
+            end
+            if (TT.tooltipDataReadable and not TT.tooltipDataReadable(primaryData)) then
+                return nil
+            end
+            if (isSecretValue(primaryData.guid)) then
+                return nil
+            end
+            local lines = primaryData.lines
+            if (type(lines) ~= "nil") then
+                if (isSecretValue(lines) or type(lines) ~= "table") then
+                    return nil
+                end
+                if (TT.tooltipDataReadable and not TT.tooltipDataReadable(lines)) then
+                    return nil
+                end
+                for i = 1, #lines do
+                    local line = lines[i]
+                    if (isSecretValue(line)) then
+                        return nil
+                    end
+                    if (type(line) == "table") then
+                        if (TT.tooltipDataReadable and not TT.tooltipDataReadable(line)) then
+                            return nil
+                        end
+                        if (isSecretValue(line.unitToken)) then
+                            return nil
+                        end
+                    end
                 end
             end
         end
@@ -7223,6 +7278,7 @@ local function onTooltipShow(tooltip)
     ---@cast tooltip TacoTipTooltipFrame
     local scale = (TacoTipConfig and TacoTipConfig.tooltip_scale) or 1
     applyFrameScale(tooltip, scale)
+    TT:ApplyTooltipStrata(tooltip)
 
     local state = getTooltipState(tooltip)
     state.isFadingOut = nil
@@ -7897,6 +7953,55 @@ local function isFrameForbidden(f)
     return false
 end
 
+---@param tooltip (GameTooltip|TacoTipTooltipFrame)?
+function TT:ApplyTooltipStrata(tooltip)
+    local tip = tooltip or GameTooltip
+    if (not tip or isFrameForbidden(tip)) then
+        return
+    end
+    if (isForeverLootTooltip(tip)) then
+        return
+    end
+    local strata = TacoTipConfig and TacoTipConfig.tooltip_strata
+    if (strata == nil or strata == "DEFAULT" or isSecretValue(strata)) then
+        return
+    end
+    if (strata ~= "HIGH" and strata ~= "DIALOG" and strata ~= "FULLSCREEN"
+            and strata ~= "FULLSCREEN_DIALOG" and strata ~= "TOOLTIP") then
+        return
+    end
+    if (InCombatLockdown and InCombatLockdown() and type(tip.IsProtected) == "function") then
+        local okProt, isProt = pcall(tip.IsProtected, tip)
+        if (not okProt or isSecretValue(isProt) or isProt == true) then
+            return
+        end
+    end
+    if (type(tip.SetFrameStrata) == "function") then
+        local curStrata
+        if (type(tip.GetFrameStrata) == "function") then
+            local okS, s = pcall(tip.GetFrameStrata, tip)
+            if (okS and type(s) == "string" and not isSecretValue(s)) then
+                curStrata = s
+            end
+        end
+        if (curStrata ~= strata) then
+            pcall(tip.SetFrameStrata, tip, strata)
+        end
+    end
+    if (strata == "TOOLTIP" and type(tip.SetFrameLevel) == "function") then
+        local curLvl
+        if (type(tip.GetFrameLevel) == "function") then
+            local okL, l = pcall(tip.GetFrameLevel, tip)
+            if (okL and type(l) == "number" and not isSecretValue(l)) then
+                curLvl = l
+            end
+        end
+        if (type(curLvl) ~= "number" or curLvl < 999) then
+            pcall(tip.SetFrameLevel, tip, 999)
+        end
+    end
+end
+
 ---@param tooltip table?
 ---@param parent table?
 ---@return boolean
@@ -7956,6 +8061,7 @@ local function onGameTooltipSetDefaultAnchor(tooltip, parent)
     if (not tooltip) then
         return
     end
+    TT:ApplyTooltipStrata(tooltip)
     if (TacoTipConfig.anchor_mouse_spells) then
         local parentparent = (parent and parent.GetParent and parent:GetParent()) --[[@as Frame|table?]]
         if (type(tooltip.SetOwner) == "function" and parent
@@ -9083,12 +9189,26 @@ local function onEvent(self, event, ...)
             if (TT.ApplyTooltipScale) then
                 TT:ApplyTooltipScale()
             end
+            if (TT.ApplyTooltipStrata) then
+                TT:ApplyTooltipStrata(GameTooltip)
+            end
             if (TT.EvaluatePlayerEquipment) then
                 TT:EvaluatePlayerEquipment(true)
             end
-            local first_login = (TacoTipConfig.conf_version ~= addOnVersion)
+            local prev_version = TacoTipConfig.conf_version
+            local first_login = (prev_version ~= addOnVersion)
             if (first_login) then
                 TacoTipConfig.conf_version = addOnVersion
+                -- One-time migration: pre-1.4.0 installs defaulted progression_chat
+                -- and progression_sound to true. Disable them once on upgrade so
+                -- existing users get quiet defaults too; future opt-ins persist.
+                if (prev_version ~= nil and not TacoTipConfig.progression_quiet_migrated) then
+                    TacoTipConfig.progression_chat = false
+                    TacoTipConfig.progression_sound = false
+                    TacoTipConfig.progression_quiet_migrated = true
+                elseif (TacoTipConfig.progression_quiet_migrated == nil) then
+                    TacoTipConfig.progression_quiet_migrated = true
+                end
                 -- Migrate the old default dot position (TOPLEFT, TOPLEFT, 0, 0)
                 -- to the new default (BOTTOMRIGHT) on version upgrade so the
                 -- green dot moves to the bottom-right corner of the screen.
@@ -9099,18 +9219,6 @@ local function onEvent(self, event, ...)
                         and TacoTipConfig.custom_pos[4] == 0) then
                     TacoTipConfig.custom_pos = nil
                 end
-            end
-            if (TacoTipConfig.last_seen_changelog ~= addOnVersion
-                    and TacoTipConfig.show_whats_new ~= false
-                    and type(_G.C_Timer) == "table" and type(_G.C_Timer.After) == "function") then
-                pcall(_G.C_Timer.After, 2.0, function()
-                    if (InCombatLockdown and InCombatLockdown()) then
-                        return
-                    end
-                    if (TT and TT.ShowWhatsNewPopup) then
-                        pcall(TT.ShowWhatsNewPopup, TT, false)
-                    end
-                end)
             end
             -- Sanitize custom_pos: the old GetPoint()-after-drag-stop bug
             -- could have stored {nil, nil, nil, nil} which passes the
@@ -9431,7 +9539,7 @@ do
                     end
                     local clientTag = (CI and CI.GetClientLabel and CI:GetClientLabel()) or "WoW"
                     tooltip:AddLine(string.format("|cff59f0dcTacoTip|r |cffffb81cv%s|r",
-                        tostring(addOnVersion or "1.3.9")))
+                        tostring(addOnVersion or "1.4.0")))
                     tooltip:AddLine("|cff9ca3af" .. tostring(clientTag) .. "|r", 0.7, 0.72, 0.75)
                     if (TT.GetPlayerProgression) then
                         local okProg, rec = pcall(TT.GetPlayerProgression, TT)

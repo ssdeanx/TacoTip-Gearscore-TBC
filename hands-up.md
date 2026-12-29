@@ -16,8 +16,18 @@ with a later outcome signal.
   secure aura pipeline. it is not a generic filter for every addon. the
   UnitFrame mover text and the UnitAura secret taint are separate problems;
   the block is not a lever for either.
-- **current tree is TacoTip `v1.3.9` / Extras `v1.5.8` (uncommitted working
-  tree).** Adds bundled `Media/Fonts/` Character/Inspect frame fonts for
+- **current tree is TacoTip `v1.4.0` / Extras `v1.5.8` (uncommitted working
+  tree).** Adds `C_Secrets.ShouldUnitIdentityBeSecret`, `primaryInfo.tooltipData.guid`,
+  and `lines[i].unitToken` guards in `refreshUnitTooltip` (preventing
+  `GameTooltip_UnitColor` -> `UnitPlayerControlled` secret-argument taint errors),
+  hardens `recordHoverSample` `owner:GetName()` with `pcall` + `isSecretValue`,
+  and adds a one-time `ADDON_LOADED` upgrade migration (`progression_quiet_migrated`)
+  for quiet progression defaults (`progression_chat = false`, `progression_sound = false`)
+  and a `tooltip_strata` setting (`"TOOLTIP"` at frame level `999` by default)
+  so tooltips stay above raised action bars when dragging spells, and replaces
+  the What's New auto-popup with an embedded **Changelog** tab at the bottom of
+  the Dashboard sidebar,
+  building on `v1.3.9` (bundled `Media/Fonts/` Character/Inspect frame fonts for
   `koKR`/`ruRU`/`zhCN`/`zhTW`, an Addon Sound Effects toggle on the Dashboard
   General page, a Disable/Enable What's New button on the What's New popup,
   high-water `peakLevel` quiet progression defaults (`progression_chat = false`,
