@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.3.9"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.4.0"
 local addOnTitle = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Title")) or
     (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Title")) or addOnName
 local LoadAddOn = _G.LoadAddOn
@@ -152,10 +152,10 @@ local DEFAULTS = {
     tooltip_delay = 0,
     tooltip_max_width = 0,
     custom_anchor = "TOPLEFT",
+    tooltip_strata = "TOOLTIP",
     progression_chat = false,
     progression_sound = false,
     show_minimap = true,
-    show_whats_new = true,
 }
 
 ---@return TacoTipConfig
@@ -212,7 +212,7 @@ function TT:SafeSanitizeConfig(config)
         "anchor_mouse_spells", "unlock_info_position", "show_achievement_points",
         "show_honor_rank", "show_ilvl_inline", "show_realm",
         "show_role_icon", "show_separators",
-        "progression_chat", "progression_sound", "show_minimap", "show_whats_new"
+        "progression_chat", "progression_sound", "progression_quiet_migrated", "show_minimap"
     }
     for _, key in ipairs(booleanKeys) do
         local val = config[key] --[[@as TacoTipValue?]]
@@ -224,6 +224,11 @@ function TT:SafeSanitizeConfig(config)
     if (config.combat_modifier ~= "NONE" and config.combat_modifier ~= "SHIFT"
             and config.combat_modifier ~= "CTRL" and config.combat_modifier ~= "ALT") then
         config.combat_modifier = defaults.combat_modifier
+    end
+    if (config.tooltip_strata ~= "DEFAULT" and config.tooltip_strata ~= "HIGH"
+            and config.tooltip_strata ~= "DIALOG" and config.tooltip_strata ~= "FULLSCREEN"
+            and config.tooltip_strata ~= "FULLSCREEN_DIALOG" and config.tooltip_strata ~= "TOOLTIP") then
+        config.tooltip_strata = defaults.tooltip_strata
     end
     if (config.recentCache ~= nil and type(config.recentCache) ~= "table") then
         config.recentCache = nil
@@ -406,6 +411,7 @@ local function resetCfg()
         TacoTipPowerBar:Hide()
     end
     TacoTipConfig = TT:GetDefaults()
+    TacoTipConfig.progression_quiet_migrated = true
     if (hadConfig) then
         TacoTipConfig.conf_version = addOnVersion
     end
@@ -554,7 +560,7 @@ local function registerSlashCommands()
             print("|cff59f0dcTacoTip:|r /tacotip profile - open Profile Import/Export")
             print("|cff59f0dcTacoTip:|r /tacotip lb - toggle Extras Server Leaderboard")
             print("|cff59f0dcTacoTip:|r /tacotip diag | diagui | report - diagnostics & export")
-            print("|cff59f0dcTacoTip:|r /tacotip changelog - show What's New release notes")
+            print("|cff59f0dcTacoTip:|r /tacotip changelog - open the Changelog tab in the dashboard")
             print("|cff59f0dcTacoTip:|r /tacotip minimap - toggle TacoTip minimap icon")
             print("|cff59f0dcTacoTip:|r /tacotip custom | default - show mover or reset to default")
             print("|cff59f0dcTacoTip:|r /tacotip reset - reset TacoTip settings (preserves progression)")
@@ -3109,15 +3115,6 @@ local delta = select(2, ...)
     controls.showMinimap:SetPoint("TOPLEFT", content, "TOPLEFT", 260, builder.y)
     builder.y = builder.y - 36
 
-    controls.showWhatsNew = createOptionsCheckbox(content, nil,
-        "Show What's New on version updates",
-        "Automatically open the What's New changelog dialog once after updating TacoTip.",
-        function(_, value)
-            TacoTipConfig.show_whats_new = value
-        end)
-    controls.showWhatsNew:SetPoint("TOPLEFT", content, "TOPLEFT", 16, builder.y)
-    builder.y = builder.y - 36
-
     -- ========================================================================
     -- Section 2: Player & Unit Content
     -- ========================================================================
@@ -3622,7 +3619,6 @@ local delta = select(2, ...)
         controls.showIlvlInline:SetChecked(TacoTipConfig.show_ilvl_inline)
         controls.showSeparators:SetChecked(TacoTipConfig.show_separators)
         controls.showMinimap:SetChecked(TacoTipConfig.show_minimap ~= false)
-        if (controls.showWhatsNew) then controls.showWhatsNew:SetChecked(TacoTipConfig.show_whats_new ~= false) end
         controls.tooltipMaxWidth:SetValueSilently(TacoTipConfig.tooltip_max_width or 0)
 
         updateControlDependencies()
@@ -3780,6 +3776,29 @@ local function buildPositioningPage()
     controls.moverBtn:SetPoint("TOPLEFT", content, "TOPLEFT", 274, builder.y - 4)
     builder.y = builder.y - 78
 
+    controls.tooltipStrata = createOptionsDropdown(content, nil,
+        "Tooltip strata",
+        "Keep tooltips above raised action bars when dragging spells (Tooltip = topmost).",
+        {
+            { value = "TOOLTIP", text = "Tooltip (Topmost - Default)" },
+            { value = "FULLSCREEN_DIALOG", text = "Fullscreen Dialog" },
+            { value = "FULLSCREEN", text = "Fullscreen" },
+            { value = "DIALOG", text = "Dialog" },
+            { value = "HIGH", text = "High" },
+            { value = "DEFAULT", text = "Blizzard Default (No Override)" },
+        },
+        ---@param value string
+        function(value)
+            TacoTipConfig.tooltip_strata = value
+            if (TT.ApplyTooltipStrata) then TT:ApplyTooltipStrata(GameTooltip) end
+        end)
+    controls.tooltipStrata.label:SetPoint("TOPLEFT", content, "TOPLEFT", 16, builder.y)
+    controls.tooltipStrata:SetPoint("TOPLEFT", controls.tooltipStrata.label, "BOTTOMLEFT", -16, -2)
+    if (controls.tooltipStrata.description) then
+        controls.tooltipStrata.description:SetPoint("TOPLEFT", controls.tooltipStrata, "BOTTOMLEFT", 20, -2)
+    end
+    builder.y = builder.y - 72
+
     local behaviorHeader = content:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     behaviorHeader:SetPoint("TOPLEFT", content, "TOPLEFT", 16, builder.y)
     behaviorHeader:SetText(L["OPTIONS_SECTION_TOOLTIP_BEHAVIOR"] or "Tooltip behavior")
@@ -3813,6 +3832,9 @@ local function buildPositioningPage()
         controls.anchorMouseSpells:SetChecked(TacoTipConfig.anchor_mouse_spells)
         controls.instantFade:SetChecked(TacoTipConfig.instant_fade)
         controls.customAnchor:SetValue(TacoTipConfig.custom_anchor or "TOPLEFT")
+        if (controls.tooltipStrata) then
+            controls.tooltipStrata:SetValue(TacoTipConfig.tooltip_strata or "TOOLTIP")
+        end
         controls.customPosition:SetDisabled(TacoTipConfig.anchor_mouse)
         controls.anchorMouse:SetDisabled(hasCustomPos)
         controls.anchorMouseWorld:SetDisabled(not TacoTipConfig.anchor_mouse)

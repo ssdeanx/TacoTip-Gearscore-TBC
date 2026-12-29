@@ -1810,6 +1810,40 @@ do
             tostring(REALG.TacoTipConfig.custom_pos))
     end
 
+    -- (c) v1.4.0 one-time quiet progression migration: pre-1.4.0 upgrades
+    --     disable progression_chat and progression_sound once, while
+    --     subsequent upgrades preserve explicit user opt-ins.
+    REALG.TacoTipConfig = {
+        conf_version = "1.3.8",
+        progression_chat = true,
+        progression_sound = true,
+    }
+    if (driveLoadedHandler("v1.4.0 quiet progression migration")) then
+        check("v1.4.0 quiet progression migration: disables legacy chat and sound once",
+            REALG.TacoTipConfig.progression_chat == false
+                and REALG.TacoTipConfig.progression_sound == false
+                and REALG.TacoTipConfig.progression_quiet_migrated == true,
+            "chat=" .. tostring(REALG.TacoTipConfig.progression_chat)
+                .. " sound=" .. tostring(REALG.TacoTipConfig.progression_sound)
+                .. " migrated=" .. tostring(REALG.TacoTipConfig.progression_quiet_migrated))
+    end
+
+    REALG.TacoTipConfig = {
+        conf_version = "1.3.9",
+        progression_chat = true,
+        progression_sound = true,
+        progression_quiet_migrated = true,
+    }
+    if (driveLoadedHandler("v1.4.0 quiet progression opt-in preserved")) then
+        check("v1.4.0 quiet progression migration: preserves user opt-in once migrated",
+            REALG.TacoTipConfig.progression_chat == true
+                and REALG.TacoTipConfig.progression_sound == true
+                and REALG.TacoTipConfig.progression_quiet_migrated == true,
+            "chat=" .. tostring(REALG.TacoTipConfig.progression_chat)
+                .. " sound=" .. tostring(REALG.TacoTipConfig.progression_sound)
+                .. " migrated=" .. tostring(REALG.TacoTipConfig.progression_quiet_migrated))
+    end
+
     REALG.TacoTipConfig = savedConfig
 end
 

@@ -5,24 +5,32 @@ edit. this file is an index, not a second copy.
 
 ## what this repo is
 
-two addons, one repo: **TacoTip** (root, v1.3.9) and **TacoTip Extras**
+two addons, one repo: **TacoTip** (root, v1.4.0) and **TacoTip Extras**
 (`TacoTip_Extras/`, v1.5.8), for five client families (era 11509, tbc
 20506, titanforge 38002, forever 16001 / 16002 (1.60.2 PTR), retail
 120105 / 120107).
 both READMEs carry a pending in-game verification status on WoW Forever
-(`16001` / `16002` 1.60.2 PTR); the 2026-12-28 `v1.3.9` / `v1.5.8` tree adds
-bundled `Media/Fonts/` Character/Inspect frame fonts for `koKR`/`ruRU`/`zhCN`/`zhTW`,
-an Addon Sound Effects toggle on the Dashboard General page, a Disable/Enable
-What's New button on the What's New popup, high-water `peakLevel` quiet
-progression defaults (`progression_chat = false`, `progression_sound = false`),
-and `canaccesstable`/`issecretvalue` guards on `RefreshData()` (`refreshUnitTooltip`
-and item-load callbacks) for aura tooltips and secret `getterArgs`, building on
+(`16001` / `16002` 1.60.2 PTR); the 2026-12-29 `v1.4.0` / `v1.5.8` tree adds
+`C_Secrets.ShouldUnitIdentityBeSecret`, `primaryInfo.tooltipData.guid`, and
+`lines[i].unitToken` guards in `refreshUnitTooltip` (preventing
+`GameTooltip_UnitColor` -> `UnitPlayerControlled` secret-argument taint errors),
+hardens `TT:SampleUnresolvedUnit` `owner:GetName()` with `pcall` + `isSecretValue`,
+and adds a one-time `ADDON_LOADED` upgrade migration (`progression_quiet_migrated`)
+so pre-`1.4.0` SavedVariables also receive `progression_chat = false` and
+`progression_sound = false` once on upgrade, plus a `tooltip_strata` setting
+(`"TOOLTIP"` at frame level `999` by default via `TT:ApplyTooltipStrata`) so
+tooltips stay above raised action bars when dragging spells, and replaces the
+What's New auto-popup with an embedded **Changelog** tab at the bottom of the
+Dashboard sidebar, building on `v1.3.9` (bundled
+`Media/Fonts/` Character/Inspect frame fonts for `koKR`/`ruRU`/`zhCN`/`zhTW`,
+Dashboard General sound toggle, What's New disable button, high-water
+`peakLevel` quiet progression defaults, aura-tooltip `RefreshData()` guards) and
 `v1.3.8` / `v1.5.8`'s upgraded interactive Gear Inspector popup
 (hover tooltips, item icons, itemID-first resolution, Shift-click linking,
 Sync Gear button, `ITEM_DATA_LOAD_RESULT` async refresh), broader Scanner gear
 persistence + live popup refresh, `RankSync` `RankDB.GetGear` peer fallback,
 and a `wowlua_ls` type-coverage pass (`98.3% -> 98.8%`, `70` classes,
-`2,356/2,911` annotated functions, `1,039` hidden hints, `0` errors, `0`
+`2,356/2,901` annotated functions, `1,039` hidden hints, `0` errors, `0`
 non-`unused-function` warnings). the root doubles
 as the workshop — `desks/`, `bench/`, `Tools/`, `docs/`, `Tests/` are not
 shipped; `OLD/` was removed in 45ea3ca.
