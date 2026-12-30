@@ -18,15 +18,19 @@ blizzard truth lives outside the repo at `/home/sam/wow-ui-source`, one
 api claims.
 
 current version state lives in `README.md`, `CHANGELOG.md`, both TOCs, the
-`main.lua`/`options.lua` fallbacks and the `load_test.lua` pins (`v1.4.1` /
-Extras `v1.5.9`, uncommitted working tree, in-game verification pending on
+`main.lua`/`options.lua` fallbacks and the `load_test.lua` pins (`v1.4.2` /
+Extras `v1.6.0`, uncommitted working tree, in-game verification pending on
 WoW Forever `16001` / `16002` 1.60.2 PTR).
 offline gates last run 2026-12-30: main 82/82
 (`lua5.1`), Extras 14/14 (`LUA=lua5.1`), `wowlua_ls check .` 0 errors /
-0 non-`unused-function` warnings (28 `unused-function` warnings;
-98.6% type coverage, 72 classes, 2,543/3,106 annotated functions, 1,116 hidden hints), both `--worktree`
+0 non-`unused-function` warnings (29 `unused-function` warnings;
+98.4% type coverage, 79 classes, 2,640/3,204 annotated functions, 1,171 hidden hints), both `--worktree`
 verifiers PASS. Slot readout:
-`LibForeverInspector.lua` 177/200, `main.lua` 178/200.
+`LibForeverInspector.lua` 177/200, `main.lua` 178/200, `syncdb.lua` 171/200.
+
+**Planned next version — WoW Forever LFG Integration (`origin/forever` verified):**
+- Forever loads `Blizzard_GroupFinder_VanillaStyle` (`## AllowLoadGameType: classic, camelot`, not `Blizzard_GroupFinder`); tooltip hook is `LFGBrowseSearchEntryTooltip_UpdateAndShow(self, resultID)` on custom `LFGBrowseSearchEntryTooltip` (not `GameTooltip`) and row hook is `LFGBrowseSearchEntry_Update(self)`.
+- `C_LFGList.GetSearchResultInfo` / `GetSearchResultLeaderInfo` / `GetSearchResultPlayerInfo` / `GetApplicantInfo` carry `SecretInChatMessagingLockdown = true` and `SecretArguments = "AllowedWhenUntainted"` with no per-member GUID; guard lockdown + `isSecretValue(name)` first and resolve via `TT.SyncDB.FindRecordByName(name, classFilename)` (delegating to `TacoTipExtrasRankDB.FindRecordByName`), with optional Phase 2 `N;2;<reqId>;<name>` (`<= 240` bytes) or lockdown-guarded whisper probes for uncached leaders.
 
 **2026-12-24 v1.3.4 / v1.5.4 static type-safety pass (completed; in-game checks remain):**
 - Raised `wowlua_ls` type coverage `72.7% -> 76.8%` (`10 -> 38` classes,

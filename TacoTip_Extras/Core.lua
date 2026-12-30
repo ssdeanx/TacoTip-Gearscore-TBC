@@ -1390,9 +1390,9 @@ function Core.RestoreTacoTipSettings()
     if namespace.Options and type(namespace.Options.Refresh) == "function" then
         namespace.Options.Refresh()
     end
-    return namespace.TacoTipAdapter
+    return (namespace.TacoTipAdapter ~= nil
         and type(namespace.TacoTipAdapter.IsTooltipSurfaceActive) == "function"
-        and not namespace.TacoTipAdapter.IsTooltipSurfaceActive()
+        and not namespace.TacoTipAdapter.IsTooltipSurfaceActive()) == true
 end
 
 -- The library's INVENTORY_READY consumer.
@@ -1949,7 +1949,7 @@ local function buildExtrasDiagnosticsReport()
         end
     end
 
-    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.5.9") .. ") ===")
+    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.6.0") .. ") ===")
 
     local adapter = namespace.TacoTipAdapter
     if type(adapter) == "table" and type(adapter.GetCapabilityReport) == "function" then
@@ -2489,14 +2489,16 @@ local function onEvent(self, event, ...)
         -- Everything else in this handler is pcall'd at the boundary; the item
         -- load path must be too, so a raise there cannot escape into the
         -- client's frame script and skip the rest of the handler.
-        local okLoad, loadErr = pcall(namespace.Scanner.HandleItemDataLoad, ...)
+        local okLoad, loadErr = pcall(namespace.Scanner.HandleItemDataLoad, itemID, succeeded)
         if not okLoad then
             recordConsumerError(loadErr)
         end
     elseif event == "MODIFIER_STATE_CHANGED"
         and namespace.Tooltips
         and type(namespace.Tooltips.HandleModifierStateChanged) == "function" then
-        pcall(namespace.Tooltips.HandleModifierStateChanged, ...)
+        local rawModKey = select(1, ...)
+        local modKey = (type(rawModKey) == "string") and rawModKey or nil
+        pcall(namespace.Tooltips.HandleModifierStateChanged, modKey)
     end
 end
 

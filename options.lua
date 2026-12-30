@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.4.1"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.4.2"
 local addOnTitle = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Title")) or
     (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Title")) or addOnName
 local LoadAddOn = _G.LoadAddOn
@@ -1794,9 +1794,9 @@ end
 ---@field isDisabled? boolean
 ---@field isFontPicker? boolean
 ---@field isTexturePicker? boolean
----@field SetValues? fun(self: TacoTipOptionsDropdown, newValues?: table[])
----@field SetValue? fun(self: TacoTipOptionsDropdown, value: string|number|boolean|nil)
----@field SetDisabled? fun(self: TacoTipOptionsDropdown, disabled: boolean)
+---@field SetValues fun(self: TacoTipOptionsDropdown, newValues?: table[])
+---@field SetValue fun(self: TacoTipOptionsDropdown, value: string|number|boolean|nil)
+---@field SetDisabled fun(self: TacoTipOptionsDropdown, disabled: boolean)
 
 ---@param parent Frame?
 ---@param globalName string?
@@ -1973,8 +1973,8 @@ end
 ---@field valueText FontString
 ---@field low? FontString
 ---@field high? FontString
----@field SetDisabled? fun(self: TacoTipOptionsSlider, disabled: boolean)
----@field SetValueSilently? fun(self: TacoTipOptionsSlider, value: number)
+---@field SetDisabled fun(self: TacoTipOptionsSlider, disabled: boolean)
+---@field SetValueSilently fun(self: TacoTipOptionsSlider, value: number)
 
 ---@param parent Frame
 ---@param globalName string?
@@ -2125,8 +2125,8 @@ end
 ---@field r number?
 ---@field g number?
 ---@field b number?
----@field SetColor? fun(self: TacoTipColorSwatchFrame, r?: number, g?: number, b?: number)
----@field SetDisabled? fun(self: TacoTipColorSwatchFrame, disabled: boolean)
+---@field SetColor fun(self: TacoTipColorSwatchFrame, r?: number, g?: number, b?: number)
+---@field SetDisabled fun(self: TacoTipColorSwatchFrame, disabled: boolean)
 
 ---@param parent Frame
 ---@param globalName string?

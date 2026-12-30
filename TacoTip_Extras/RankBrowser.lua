@@ -1832,7 +1832,7 @@ local function queryItemInfoByID(itemID)
     if type(getInfoFn) ~= "function" then
         return nil, nil, nil
     end
-    ---@type boolean, string?, string?, integer?, number?, string?, string?, integer?, integer?, string?, (string|number)?
+    ---@type boolean, string?, string?, any, number?, any, any, any, any, any, (string|number)?
     local ok, itemName, itemLink, _, itemLevel, _, _, _, _, _, itemTexture = pcall(getInfoFn, itemID)
     if not ok or isSecretValue(itemName) or type(itemName) ~= "string" or itemName == "" then
         if type(itemAPI) == "table" and type(itemAPI.RequestLoadItemDataByID) == "function" then
