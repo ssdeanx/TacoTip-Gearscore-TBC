@@ -2769,10 +2769,14 @@ do
         local okStaleSG, staleReason = SyncDB.StoreGear("Player-1-GEAR1", 1699999000, "1=100", "GearRealm")
         local okChangedSG, rChangedSG = SyncDB.StoreGear("Player-1-GEAR1", 1700000100, "1=19019,16=22691", "GearRealm")
         local gotSG = SyncDB.GetGear("Player-1-GEAR1", "GearRealm")
+        SyncDB.StoreGear("Player-1-REPG", 1700000000, "1=100,17=300", "GearRealm", { ench = "1=10,17=30" })
+        SyncDB.StoreGear("Player-1-REPG", 1700000000, "1=101", "GearRealm", { ench = "1=11", replace = true })
+        local gotRepG = SyncDB.GetGear("Player-1-REPG", "GearRealm")
         checks[#checks + 1] = { okSG1 and not okStaleSG and staleReason == "stale" and okChangedSG
             and gotSG and gotSG.ids == "1=19019,16=22691"
-            and gotSG.ench == "1=2584" and gotSG.gems == "1=24027" and gotSG.ils == "1=88",
-            "1.4.2 SyncDB: StoreGear rejects stale stamps and strips changed-slot extras ("
+            and gotSG.ench == "1=2584" and gotSG.gems == "1=24027" and gotSG.ils == "1=88"
+            and gotRepG and gotRepG.ids == "1=101" and gotRepG.ench == "1=11",
+            "1.4.2 SyncDB: StoreGear rejects stale stamps, strips changed-slot extras, and replaces complete snapshots on equal timestamps ("
                 .. tostring(okSG1) .. "/" .. tostring(rSG1) .. "," .. tostring(staleReason) .. ","
                 .. tostring(okChangedSG) .. "/" .. tostring(rChangedSG) .. ","
                 .. tostring(gotSG and gotSG.ids) .. "," .. tostring(gotSG and gotSG.ench) .. ")" }
@@ -2822,11 +2826,23 @@ do
             and (sdDiag.counters.packRuns or 0) >= 1 and (sdDiag.counters.unpackRuns or 0) >= 1,
             "1.4.2 SyncDB: GetDiagnostics & diagnostics.lua emit full transport/rank/gear/persistence/error telemetry" }
 
-        -- Inbound D;2; and G;2; + RequestGear
+        -- Inbound D;2; and G;2; (with random jitter) + RequestGear
         SyncDB.HandlePayload("D;2;req1;Player-1-WIREGEAR;1700000000;1/1;1=19019,5=21126", "GUILD", "OtherPeer-GearRealm")
         local gotWireG = SyncDB.GetGear("Player-1-WIREGEAR", "GearRealm")
         local sentBefore = #sentGearMsgs
+        local savedCTimerG = REALG.C_Timer
+        local gTimers = {}
+        REALG.C_Timer = {
+            After = function(delay, cb)
+                gTimers[#gTimers + 1] = { delay = delay, cb = cb }
+            end,
+        }
         SyncDB.HandlePayload("G;2;greq1;Player-1-WIREGEAR", "GUILD", "OtherPeer-GearRealm")
+        local scheduledDelay = gTimers[1] and gTimers[1].delay or 0
+        if (gTimers[1] and type(gTimers[1].cb) == "function") then
+            gTimers[1].cb()
+        end
+        REALG.C_Timer = savedCTimerG
         local sentDReply = false
         for i = sentBefore + 1, #sentGearMsgs do
             if (sentGearMsgs[i].msg:sub(1, 2) == "D;" and #sentGearMsgs[i].msg <= 240) then
@@ -2843,21 +2859,30 @@ do
             end
         end
         checks[#checks + 1] = { gotWireG and gotWireG.ids == "1=19019,5=21126"
+            and scheduledDelay >= 1.0 and scheduledDelay <= 4.0
             and sentDReply and reqSent and sentGQuery,
-            "1.4.2 SyncDB: D;2; ingestion, G;2; chunked D; reply, and RequestGear outbound query work ("
-                .. tostring(gotWireG and gotWireG.ids) .. "," .. tostring(sentDReply) .. ","
+            "1.4.2 SyncDB: D;2; ingestion, jittered G;2; chunked D; reply, and RequestGear outbound query work ("
+                .. tostring(gotWireG and gotWireG.ids) .. ",d=" .. tostring(scheduledDelay) .. "," .. tostring(sentDReply) .. ","
                 .. tostring(reqSent) .. "," .. tostring(sentGQuery) .. ",n=" .. tostring(#sentGearMsgs - sentBefore) .. ")" }
 
-        -- FindRecordByName (Forever two-name + class disambiguation)
+        -- FindRecordByName (Forever two-name, class disambiguation, verified realm suffix, dead-bucket alias fallthrough, stale rename)
         SyncDB.StoreRecord({
             guid = "Player-1-NAME1", name = "John Doe", class = "MAGE", gs = 1100, ilvl = 65, timestamp = 1700000010,
         }, "GearRealm")
         SyncDB.StoreRecord({
             guid = "Player-1-NAME2", name = "John Doe", class = "PRIEST", gs = 1250, ilvl = 72, timestamp = 1700000020,
         }, "GearRealm")
+        SyncDB.StoreRecord({
+            guid = "Player-1-HYPH", name = "John-Doe", class = "WARLOCK", gs = 1050, ilvl = 60, timestamp = 1700000015,
+        }, "GearRealm")
         local byNameMage = SyncDB.FindRecordByName("John Doe", "MAGE", "GearRealm")
         local byNameNewest = SyncDB.FindRecordByName("John Doe", nil, "GearRealm")
-        local byNameHyphen = SyncDB.FindRecordByName("John-Doe", "MAGE", "GearRealm")
+        local byForeignRealm = SyncDB.FindRecordByName("John Doe-OtherRealm", "PRIEST", "GearRealm")
+        local byMatchingRealm = SyncDB.FindRecordByName("John Doe-GearRealm", "PRIEST", "GearRealm")
+        SyncDB.StoreRecord({
+            guid = "Player-1-HYPH", name = "John Renamed", class = "WARLOCK", gs = 1060, ilvl = 61, timestamp = 1700000022,
+        }, "GearRealm")
+        local byAliasAfterRename = SyncDB.FindRecordByName("John-Doe", "MAGE", "GearRealm")
         SyncDB.StoreRecord({
             guid = "Player-1-SOLO", name = "Jane Solo", class = "MAGE", gs = 1150, ilvl = 67, timestamp = 1700000025,
         }, "GearRealm")
@@ -2868,10 +2893,12 @@ do
         local byOldNameAfterRename = SyncDB.FindRecordByName("Jane Solo", "MAGE", "GearRealm")
         checks[#checks + 1] = { byNameMage and byNameMage.guid == "Player-1-NAME1" and byNameMage.gs == 1100
             and byNameNewest and byNameNewest.guid == "Player-1-NAME2" and byNameNewest.gs == 1250
-            and byNameHyphen and byNameHyphen.guid == "Player-1-NAME1"
+            and byForeignRealm == nil
+            and byMatchingRealm and byMatchingRealm.guid == "Player-1-NAME2"
+            and byAliasAfterRename and byAliasAfterRename.guid == "Player-1-NAME1"
             and bySoloBefore and bySoloBefore.guid == "Player-1-SOLO"
             and byOldNameAfterRename == nil,
-            "1.4.2 SyncDB: FindRecordByName resolves Forever two-part/hyphenated names, disambiguates by class, and ignores stale renames" }
+            "1.4.2 SyncDB: FindRecordByName resolves Forever two-part/hyphenated names, guards foreign realms, and ignores stale renames" }
 
         -- PruneAllRealms prunes expired gear rows and preserves unknown gearPacked
         SyncDB.StoreGear("Player-1-OLDGEAR", 1699000000, "1=100", "GearRealm")
@@ -2950,22 +2977,59 @@ do
     end
     local keptFuturePacked = (type(TacoTipConfig.syncDB) == "table"
         and TacoTipConfig.syncDB.ranks == nil
+        and TacoTipConfig.syncDB.gear == nil
         and type(TacoTipConfig.syncDB.ranksPacked) == "table"
         and TacoTipConfig.syncDB.ranksPacked.v == 99)
-    TacoTipConfig.syncDB.ranksPacked = nil
+    -- Failed StoreGear must retain untransferred gear rows in syncDB
+    TacoTipConfig.syncDB = {
+        gear = {
+            GearRealm = {
+                ["Player-FAIL-1"] = { t = 1700000000, ids = "1=100" },
+            },
+        },
+    }
+    local throwingExtras = {
+        StoreRecord = function() return true end,
+        StoreGear = function() error("simulated gear store failure") end,
+    }
+    SyncDB.DrainIntoExtras(throwingExtras)
+    local gearKeptAfterError = (type(TacoTipConfig.syncDB) == "table"
+        and type(TacoTipConfig.syncDB.gear) == "table"
+        and type(TacoTipConfig.syncDB.gear.GearRealm) == "table"
+        and type(TacoTipConfig.syncDB.gear.GearRealm["Player-FAIL-1"]) == "table")
     TacoTipConfig.syncDB = nil
     local delegated = SyncDB.GetRecord("Player-EXT-1")
     local delegatedGear = SyncDB.GetGear("Player-EXT-G")
     local delegatedByName = SyncDB.FindRecordByName("ExtrasPeer", "DRUID")
+    -- clearPowerBarPadding keeps _tacoTipPaddingSet when combat-blocked and clears out of combat
+    local padCleared = 0
+    local padTip = {
+        IsForbidden = function() return false end,
+        IsProtected = function() return true end,
+        SetPadding = function() end,
+        ClearPadding = function() padCleared = padCleared + 1 end,
+    }
+    local savedInCombatPad = REALG.InCombatLockdown
+    REALG.InCombatLockdown = function() return false end
+    TT:ApplyTooltipBottomPadding(padTip, 10)
+    REALG.InCombatLockdown = function() return true end
+    TT:ApplyTooltipBottomPadding(padTip, 0)
+    local keptMarkerInCombat = (padTip._tacoTipPaddingSet == true and padCleared == 0)
+    REALG.InCombatLockdown = function() return false end
+    TT:ApplyTooltipBottomPadding(padTip, 0)
+    local clearedAfterCombat = (padTip._tacoTipPaddingSet == nil and padCleared == 1)
+    REALG.InCombatLockdown = savedInCombatPad
     checks[#checks + 1] = { nilDrained == 0 and keptBeforeValid
+        and gearKeptAfterError
         and drained >= 10001 and #importedRows == drained and foundPvpHero and keptFuturePacked
         and drainedGear >= 2 and #importedGearRows == drainedGear
         and delegatedGear and delegatedGear.ids == "1=999"
         and delegatedByName and delegatedByName.gs == 4444
+        and keptMarkerInCombat and clearedAfterCombat
         and SyncDB.IsYieldedToExtras() == true
         and TT.OnGearScoreComputed == nil
         and type(delegated) == "table" and delegated.gs == 3333,
-        "1.4.1/1.4.2 SyncDB: DrainIntoExtras transfers verified rank & gear rows, delegates GetGear/FindRecordByName, and preserves unknown ranksPacked" }
+        "1.4.1/1.4.2 SyncDB: DrainIntoExtras transfers verified rank & gear rows, retains failed gear, delegates GetGear/FindRecordByName, and clearPowerBarPadding preserves blocked markers" }
     REALG.TacoTipExtrasRankDB = savedExtrasGlobal
     TacoTipConfig.syncDB = savedSync
 end

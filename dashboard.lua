@@ -2319,10 +2319,14 @@ local function dashHydrateGuidScore(guid, items, memberName, memberClass)
             extrasRec = rec --[[@as table]]
         end
     end
-    if (not extrasRec and cleanName and type(rankDB) == "table" and type(rankDB.FindRecordByName) == "function") then
+    local extrasHasScore = (type(extrasRec) == "table" and (tonumber(extrasRec.gs) or 0) > 0)
+    local extrasNameChecked = false
+    local extrasNameRec = nil ---@type table?
+    if (not extrasHasScore and cleanName and type(rankDB) == "table" and type(rankDB.FindRecordByName) == "function") then
+        extrasNameChecked = true
         local okN, recN = pcall(rankDB.FindRecordByName, cleanName, cleanClass)
         if (okN and type(recN) == "table") then
-            extrasRec = recN --[[@as table]]
+            extrasNameRec = recN --[[@as table]]
         end
     end
     if (hasGuid and gs == 0) then
@@ -2363,6 +2367,29 @@ local function dashHydrateGuidScore(guid, items, memberName, memberClass)
         if (type(rPeaks.ench) == "string") then ench = rPeaks.ench --[[@as string]] end
         if (type(rPeaks.gems) == "string") then gems = rPeaks.gems --[[@as string]] end
     end
+    if (extrasNameRec) then
+        local rPeaks = extrasNameRec --[[@as table]]
+        if (gs == 0) then
+            local rGs = tonumber(rPeaks.gs)
+            if (rGs and rGs > 0) then gs = math.floor(rGs + 0.5) end
+        end
+        local rIlvl = tonumber(rPeaks.ilvl)
+        if (ilvl == 0 and rIlvl and rIlvl > 0) then ilvl = rIlvl end
+        if (peakGs == 0) then
+            local rPeak = tonumber(rPeaks.peakGs)
+            if (rPeak and rPeak > 0) then peakGs = math.floor(rPeak + 0.5) end
+        end
+        if (not potGs) then
+            local rPot = tonumber(rPeaks.potGs)
+            if (rPot and rPot > 0) then potGs = math.floor(rPot + 0.5) end
+        end
+        if (not comp) then
+            local rComp = tonumber(rPeaks.comp)
+            if (rComp) then comp = math.floor(rComp + 0.5) end
+        end
+        if (not ench and type(rPeaks.ench) == "string") then ench = rPeaks.ench --[[@as string]] end
+        if (not gems and type(rPeaks.gems) == "string") then gems = rPeaks.gems --[[@as string]] end
+    end
     if (hasGuid and gs == 0 and type(TT.SyncDB) == "table" and type(TT.SyncDB.GetRecord) == "function") then
         local okS, sRec = pcall(TT.SyncDB.GetRecord, guid)
         if (okS and type(sRec) == "table") then
@@ -2374,8 +2401,7 @@ local function dashHydrateGuidScore(guid, items, memberName, memberClass)
             end
         end
     end
-    local extrasCheckedByName = (type(rankDB) == "table" and type(rankDB.FindRecordByName) == "function")
-    if (gs == 0 and cleanName and not extrasCheckedByName
+    if (gs == 0 and cleanName and not extrasNameChecked
             and type(TT.SyncDB) == "table" and type(TT.SyncDB.FindRecordByName) == "function") then
         local okSN, sRecN = pcall(TT.SyncDB.FindRecordByName, cleanName, cleanClass)
         if (okSN and type(sRecN) == "table") then
@@ -2942,8 +2968,9 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
                 end
             end
         end
-        local gs, ilvl, _, comp, ench, gems, potGs = dashHydrateGuidScore(guid, items,
-            (name ~= "Unknown" and name or nil), classToken)
+        local lookupName = (name ~= "Unknown")
+            and ((not isForeverNames and realmPart and realmPart ~= "") and whisperTarget or name) or nil
+        local gs, ilvl, _, comp, ench, gems, potGs = dashHydrateGuidScore(guid, items, lookupName, classToken)
         if (gs == 0 and (isMe or type(items) == "table")) then
             local gsEngine = rawget(_G, "TT_GS") --[[@as TacoTipGearScore?]]
             if (gsEngine and type(gsEngine.GetScore) == "function") then

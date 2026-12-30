@@ -20,7 +20,7 @@ telemetry surfaced in `diagnostics.lua` (`/tt diag`: `syncDB transport`,
 `ranks`, `gear`, `persistence`, `errors`), bridges `/tt guild` to Extras
 `RankDB.FindRecordByName` + `SyncDB.FindRecordByName`, clears all `79` updated
 `wowlua_ls` errors and `5` warnings with zero suppressions (`98.4%` coverage,
-`79` classes, `2,634/3,197` annotated functions, `1,161` hidden hints, `29`
+`79` classes, `2,640/3,204` annotated functions, `1,171` hidden hints, `29`
 `unused-function` warnings), and adds cross-client `RefreshData()` / `senderGUID` /
 UTF-8 / Retail `12.2.0` PTR `IsProtectedFunction` guards, building on
 `v1.4.1` / `v1.5.9` (chunk-packed SavedVariables persistence eliminating Lua 5.1
@@ -371,7 +371,7 @@ the pre-existing compiler-budget pin inside
 harness and must not be copied into ad-hoc commands or summaries. the gate is
 `wowlua_ls check .`:
 **0 errors, 0 non-`unused-function` warnings, and 29 `unused-function` warnings
-(98.4% type coverage, 79 classes, 2,634/3,197 annotated functions, 1,161 hidden hints;
+(98.4% type coverage, 79 classes, 2,640/3,204 annotated functions, 1,171 hidden hints;
 recorded in `README.md`'s `linter:` line)**. the command exits 1 whenever any diagnostic exists, so
 "green" means 0 errors plus the baseline held — not exit 0. update that
 baseline line when the count legitimately moves; never silence a diagnostic to

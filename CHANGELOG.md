@@ -94,7 +94,7 @@ Test counts quoted inside an entry are that entry's gate state on its own date. 
 
 ### Updated `wowlua_ls` Zero-Error Sweep (`options.lua`, `dashboard.lua`, `TacoTip_Extras/*`)
 
-- Resolved all `79` errors and `5` non-`unused-function` warnings surfaced by the updated `wowlua_ls` analyzer with zero diagnostic suppressions (`0` errors, `0` non-`unused-function` warnings, `29` `unused-function` warnings, `98.4%` type coverage across `79` classes, `2,634/3,197` annotated functions, `1,161` hidden hints; `0` first-party `lua-language-server` warnings):
+- Resolved all `79` errors and `5` non-`unused-function` warnings surfaced by the updated `wowlua_ls` analyzer with zero diagnostic suppressions (`0` errors, `0` non-`unused-function` warnings, `29` `unused-function` warnings, `98.4%` type coverage across `79` classes, `2,640/3,204` annotated functions, `1,171` hidden hints; `0` first-party `lua-language-server` warnings):
   - `options.lua`: Made guaranteed methods non-optional on `TacoTipOptionsDropdown`, `TacoTipOptionsSlider`, and `TacoTipColorSwatchFrame`.
   - `dashboard.lua`: Added `TacoTipDashToggle`, `TacoTipDashSlider`, `TacoTipDashChoice`, `TacoTipDashPicker`, `TacoTipDashColorRow`, and `TacoTipDashOffsetRow` subclasses for `syncControls`, and updated `legacyBuff` discard-slot types to `any`.
 
@@ -105,6 +105,12 @@ Test counts quoted inside an entry are that entry's gate state on its own date. 
 ### Tests &amp; Docs (`TacoTip.toc`, `main.lua`, `options.lua`, `dashboard.lua`, `Tests/harness/load_test.lua`, `README.md`, `CHANGELOG.md`, `AGENTS.md`, `workshop.md`, `hands-up.md`, `MEMORY.md`)
 
 - Bumped Core TacoTip to `v1.4.2` (alongside **TacoTip Extras v1.6.0**), added Dashboard Changelog entry, added `load_test.lua` pins for SyncDB gear storage, packing, `G;`/`D;` sync, `RequestGear`, `PruneAllRealms`, `DrainIntoExtras`, and `diagnostics.lua`, and synced all project docs.
+
+### PR #28 Review Fixes (`main.lua`, `dashboard.lua`, `syncdb.lua`, `Tests/harness/load_test.lua`)
+
+- **Blocked Padding Marker Preservation (`main.lua`):** `clearPowerBarPadding` now returns early without clearing `_tacoTipPaddingSet` / `_tacoTipPadding` when `TT.CanMutateTooltipLayout` blocks mutation or `pcall` fails, so out-of-combat cleanup still runs afterward.
+- **Dashboard Zero-Score Fallback &amp; Raid Realm Preservation (`dashboard.lua`):** `dashHydrateGuidScore` now triggers `RankDB.FindRecordByName` / `SyncDB.FindRecordByName` even when a stored GUID row exists with `gs == 0` (preserving enrichment fields), and Raid Audit passes realm-qualified names (`whisperTarget`) for non-Forever cross-realm members.
+- **SyncDB Name-Index, Realm Suffix, Gear Replacement, Self-Swap, `G;` Jitter &amp; Drain Hardening (`syncdb.lua`):** `StoreRecord` invalidates `gearState.nameIndex[realmKey]` on renames and evictions and `FindRecordByName` falls through dead buckets and verifies `-Realm` suffixes before stripping; `StoreGear` supports `replace = true` for complete captures (removing unequipped slots) and updates equal-timestamp slots/extras consistently; `captureSelfScore` includes the gear signature so same-GS/iLvl equipment swaps refresh persisted gear; inbound `G;` queries use 1–4s random jitter; and `DrainIntoExtras` retains untransferred rank/gear rows on failure.
 
 ## [1.4.1] — 2026-12-30
 

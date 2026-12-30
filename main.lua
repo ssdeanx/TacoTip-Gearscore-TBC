@@ -4500,15 +4500,19 @@ local function clearPowerBarPadding(tooltip)
     if (not tooltip or not tooltip._tacoTipPaddingSet) then
         return
     end
-    if (TT.CanMutateTooltipLayout(tooltip)) then
-        if (tooltip.ClearPadding) then
-            pcall(tooltip.ClearPadding, tooltip)
-        elseif (tooltip.SetPadding) then
-            pcall(tooltip.SetPadding, tooltip, 0, 0, 0, 0)
-        end
+    if (not TT.CanMutateTooltipLayout(tooltip)) then
+        return
     end
-    tooltip._tacoTipPaddingSet = nil
-    tooltip._tacoTipPadding = nil
+    local okClear = true
+    if (tooltip.ClearPadding) then
+        okClear = pcall(tooltip.ClearPadding, tooltip)
+    elseif (tooltip.SetPadding) then
+        okClear = pcall(tooltip.SetPadding, tooltip, 0, 0, 0, 0)
+    end
+    if (okClear) then
+        tooltip._tacoTipPaddingSet = nil
+        tooltip._tacoTipPadding = nil
+    end
 end
 
 ---Idempotently applies or clears bottom interior padding on a tooltip.

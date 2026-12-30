@@ -1554,6 +1554,11 @@ function RankDB.StoreRecord(record, realm)
         entryCount[realmKey] = seeded
     end
 
+    if existing and type(existing.name) == "string" and existing.name ~= ""
+        and slower(existing.name) ~= slower(clean.name) then
+        nameIndex[realmKey] = nil
+    end
+
     local isNewRow = existing == nil
 
     db[clean.guid] = clean
@@ -1643,6 +1648,9 @@ function RankDB.StoreRecord(record, realm)
             end
             -- row == nil: a stale entry -- the row already left the table
             -- through a prune or a purge. Nothing to do but keep popping.
+        end
+        if evictedInPass > 0 then
+            nameIndex[realmKey] = nil
         end
     end
 
@@ -1997,44 +2005,80 @@ function RankDB.FindRecordByName(name, classTok, realm)
         end
     end
     local normQuery = slower(smatch(name, "^%s*(.-)%s*$") or "")
-    local matchedKey = normQuery
-    local candidates = idx[normQuery]
-    if not candidates and sfind(normQuery, "-", 1, true) then
-        local spaceKey = sgsub(normQuery, "%-", " ")
-        candidates = idx[spaceKey]
-        if candidates then
-            matchedKey = spaceKey
-        else
-            local base = smatch(normQuery, "^([^%-]+)%-")
-            if base and base ~= "" then
-                candidates = idx[base]
-                if candidates then
-                    matchedKey = base
+    local cleanClass = (not Core.IsSecretValue(classTok) and type(classTok) == "string" and classTok ~= "")
+        and classTok or nil
+
+    ---@param key string?
+    ---@return TacoTipExtrasRankRecord?
+    local function searchBucket(key)
+        if type(key) ~= "string" or key == "" then
+            return nil
+        end
+        local candidates = idx[key]
+        if not candidates then
+            return nil
+        end
+        local best = nil ---@type TacoTipExtrasRankRecord?
+        local bestClassMatch = false
+        for i = 1, #candidates do
+            local row = db[candidates[i]]
+            if type(row) == "table" and (tonumber(row.gs) or 0) > 0
+                and type(row.name) == "string" and slower(row.name) == key then
+                local rowClassMatch = (cleanClass ~= nil and row.class == cleanClass)
+                if not best then
+                    best = row
+                    bestClassMatch = rowClassMatch
+                elseif rowClassMatch and not bestClassMatch then
+                    best = row
+                    bestClassMatch = true
+                elseif rowClassMatch == bestClassMatch
+                    and (tonumber(row.timestamp) or 0) > (tonumber(best.timestamp) or 0) then
+                    best = row
                 end
             end
         end
+        return best
     end
-    if not candidates then
-        return nil
+
+    ---@param suffix string?
+    ---@return boolean
+    local function suffixMatchesRealm(suffix)
+        if type(suffix) ~= "string" or suffix == "" then
+            return false
+        end
+        local normSuffix = slower(sgsub(suffix, "%s+", ""))
+        if normSuffix == "" then
+            return false
+        end
+        if normSuffix == slower(sgsub(realmKey, "%s+", "")) then
+            return true
+        end
+        local gNorm = rawget(_G, "GetNormalizedRealmName") --[[@as function?]]
+        if type(gNorm) == "function" then
+            local okN, nr = pcall(gNorm)
+            if okN and not Core.IsSecretValue(nr) and type(nr) == "string" and nr ~= ""
+                and normSuffix == slower(sgsub(nr, "%s+", "")) then
+                return true
+            end
+        end
+        local gRealm = rawget(_G, "GetRealmName") --[[@as function?]]
+        if type(gRealm) == "function" then
+            local okR, rn = pcall(gRealm)
+            if okR and not Core.IsSecretValue(rn) and type(rn) == "string" and rn ~= ""
+                and normSuffix == slower(sgsub(rn, "%s+", "")) then
+                return true
+            end
+        end
+        return false
     end
-    local cleanClass = (not Core.IsSecretValue(classTok) and type(classTok) == "string" and classTok ~= "")
-        and classTok or nil
-    local best = nil ---@type TacoTipExtrasRankRecord?
-    local bestClassMatch = false
-    for i = 1, #candidates do
-        local row = db[candidates[i]]
-        if type(row) == "table" and (tonumber(row.gs) or 0) > 0
-            and type(row.name) == "string" and slower(row.name) == matchedKey then
-            local rowClassMatch = (cleanClass ~= nil and row.class == cleanClass)
-            if not best then
-                best = row
-                bestClassMatch = rowClassMatch
-            elseif rowClassMatch and not bestClassMatch then
-                best = row
-                bestClassMatch = true
-            elseif rowClassMatch == bestClassMatch
-                and (tonumber(row.timestamp) or 0) > (tonumber(best.timestamp) or 0) then
-                best = row
+
+    local best = searchBucket(normQuery)
+    if not best and sfind(normQuery, "-", 1, true) then
+        best = searchBucket(sgsub(normQuery, "%-", " "))
+        if not best then
+            local base, suffix = smatch(normQuery, "^(.-)%-([^%-]+)$")
+            if base and base ~= "" and suffix and suffixMatchesRealm(suffix) then
+                best = searchBucket(base)
             end
         end
     end
@@ -2862,6 +2906,7 @@ function RankDB.StoreGear(guid, t, ids, realm, extras)
     local cleanEnch = type(extras) == "table" and sanitizeGearEnchants(extras.ench) or nil
     local cleanGems = type(extras) == "table" and sanitizeGearGems(extras.gems) or nil
     local cleanIls = type(extras) == "table" and sanitizeGearIls(extras.ils) or nil
+    local replaceMode = (type(extras) == "table" and extras.replace == true)
     local db, realmKey = getGearDB(realm)
     local existing = db[clean]
     if type(existing) == "table" and type(existing.t) == "number" then
@@ -2869,26 +2914,73 @@ function RankDB.StoreGear(guid, t, ids, realm, extras)
             return false, "stale"
         end
         if stamp == existing.t and type(existing.ids) == "string" then
-            -- Equal-stamp rewrites still carry ench/gems/ils: apply them here,
-            -- or a same-second recapture silently loses fresh extras.
-            if cleanEnch then existing.ench = cleanEnch end
-            if cleanGems then existing.gems = cleanGems end
-            if cleanIls then existing.ils = cleanIls end
+            if replaceMode then
+                local repMap = {}
+                for _, pair in ipairs(ordered) do
+                    local slotText, itemText = pair:match("^(%d+)=(%d+)$")
+                    local slot = tonumber(slotText)
+                    local itemID = tonumber(itemText)
+                    if slot and itemID then
+                        repMap[slot] = itemID
+                    end
+                end
+                local repIds = rebuildGearRun(repMap)
+                if existing.ids == repIds and existing.ench == cleanEnch
+                    and existing.gems == cleanGems and existing.ils == cleanIls then
+                    return true, "unchanged"
+                end
+                existing.ids = repIds
+                existing.ench = cleanEnch
+                existing.gems = cleanGems
+                existing.ils = cleanIls
+                return true, "stored"
+            end
             local slotMap = mapGearRun(existing.ids) or {}
+            local changedSlots = {}
             local changed = false
             for _, pair in ipairs(ordered) do
                 local slotText, itemText = pair:match("^(%d+)=(%d+)$")
                 local slot = tonumber(slotText)
                 local itemID = tonumber(itemText)
-                if slot and itemID and slotMap[slot] == nil then
-                    slotMap[slot] = itemID
-                    changed = true
+                if slot and itemID then
+                    if slotMap[slot] == nil then
+                        slotMap[slot] = itemID
+                        changed = true
+                    elseif slotMap[slot] ~= itemID then
+                        slotMap[slot] = itemID
+                        changedSlots[slot] = true
+                        changed = true
+                    end
                 end
             end
-            if not changed then
+            local function stripSameStampExtras(extraStr)
+                if type(extraStr) ~= "string" or extraStr == "" or next(changedSlots) == nil then
+                    return extraStr
+                end
+                local kept = {}
+                for part in extraStr:gmatch("[^,]+") do
+                    local sText = part:match("^(%d+)=")
+                    local sNum = sText and tonumber(sText)
+                    if not sNum or not changedSlots[sNum] then
+                        kept[#kept + 1] = part
+                    end
+                end
+                if #kept == 0 then return nil end
+                return table.concat(kept, ",")
+            end
+            local nextEnch = cleanEnch or stripSameStampExtras(existing.ench)
+            local nextGems = cleanGems or stripSameStampExtras(existing.gems)
+            local nextIls = cleanIls or stripSameStampExtras(existing.ils)
+            local extrasChanged = (nextEnch ~= existing.ench)
+                or (nextGems ~= existing.gems)
+                or (nextIls ~= existing.ils)
+            if not changed and not extrasChanged then
                 return true, "unchanged"
             end
             existing.ids = rebuildGearRun(slotMap)
+            existing.ench = nextEnch
+            existing.gems = nextGems
+            existing.ils = nextIls
             return true, "filled"
         end
     end
@@ -2915,7 +3007,7 @@ function RankDB.StoreGear(guid, t, ids, realm, extras)
 
     local slotMap = {}
     local changedSlots = {}
-    if type(existing) == "table" and type(existing.ids) == "string" then
+    if not replaceMode and type(existing) == "table" and type(existing.ids) == "string" then
         slotMap = mapGearRun(existing.ids)
     end
     for _, pair in ipairs(ordered) do
@@ -2932,9 +3024,15 @@ function RankDB.StoreGear(guid, t, ids, realm, extras)
     local newIds = rebuildGearRun(slotMap)
     if type(existing) == "table" and existing.ids == newIds then
         existing.t = stamp
-        if cleanEnch then existing.ench = cleanEnch end
-        if cleanGems then existing.gems = cleanGems end
-        if cleanIls then existing.ils = cleanIls end
+        if replaceMode then
+            existing.ench = cleanEnch
+            existing.gems = cleanGems
+            existing.ils = cleanIls
+        else
+            if cleanEnch then existing.ench = cleanEnch end
+            if cleanGems then existing.gems = cleanGems end
+            if cleanIls then existing.ils = cleanIls end
+        end
         return true, "stored"
     end
     -- Enforce the documented capacity AT INSERT, not only at the next prune.
@@ -2965,17 +3063,17 @@ function RankDB.StoreGear(guid, t, ids, realm, extras)
     local rowObj = { t = stamp, ids = newIds }
     if cleanEnch then
         rowObj.ench = cleanEnch
-    elseif type(existing) == "table" and type(existing.ench) == "string" and existing.ench ~= "" then
+    elseif not replaceMode and type(existing) == "table" and type(existing.ench) == "string" and existing.ench ~= "" then
         rowObj.ench = stripChangedExtraSlots(existing.ench, changedSlots)
     end
     if cleanGems then
         rowObj.gems = cleanGems
-    elseif type(existing) == "table" and type(existing.gems) == "string" and existing.gems ~= "" then
+    elseif not replaceMode and type(existing) == "table" and type(existing.gems) == "string" and existing.gems ~= "" then
         rowObj.gems = stripChangedExtraSlots(existing.gems, changedSlots)
     end
     if cleanIls then
         rowObj.ils = cleanIls
-    elseif type(existing) == "table" and type(existing.ils) == "string" and existing.ils ~= "" then
+    elseif not replaceMode and type(existing) == "table" and type(existing.ils) == "string" and existing.ils ~= "" then
         rowObj.ils = stripChangedExtraSlots(existing.ils, changedSlots)
     end
     db[clean] = rowObj

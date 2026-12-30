@@ -73,6 +73,11 @@ All notable changes to TacoTip Extras are documented in this file.
 
 - Bumped TacoTip Extras to `v1.6.0` (paired with **TacoTip v1.4.2**), added `load_test.lua` regression pins for UTF-8 truncation, `Q;` `senderGUID` self-echo skipping, and `Tooltips.refreshBinding` aura/secret guards, and synced docs.
 
+### PR #28 Review Fixes (`RankDB.lua`, `Tests/harness/load_test.lua`)
+
+- **`RankDB.FindRecordByName` &amp; `StoreGear` Hardening (`RankDB.lua`):** Cleared `nameIndex[realmKey]` on player renames and capacity evictions, continued through alias fallbacks when an exact bucket has no live match, verified `-Realm` suffixes against the selected/local realm before stripping, and added `replace = true` support + equal-timestamp slot/extra consistency in `RankDB.StoreGear` (keeping `RankSync` chunk merges intact).
+- **Real-Hook Tooltip Pin (`Tests/harness/load_test.lua`):** Updated the `v1.6.0 Tooltips` test to drive the real `OnTooltipSetUnit` / `OnUpdate` hook and fail explicitly if required APIs are absent.
+
 ## [1.5.9] — 2026-12-30
 
 ### Chunk-Packed SavedVariables (`constant table overflow` Fix) &amp; Pre-Logout 30-Day Pruning (`RankDB.lua`, `Core.lua`, `TacoTip_Extras.toc`, `Tests/harness/load_test.lua`, `README.md`, `MEMORY.md`, `CHANGELOG.md`)

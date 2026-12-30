@@ -17398,9 +17398,12 @@ end)()
         check(skipAfterG >= skipBeforeG + 1,
             "v1.6.0 RankSync: Q; self-echo skipped via 1.60.2 senderGUID")
 
-        -- v1.6.0: Tooltips.refreshBinding refuses RefreshData on aura/secret tooltips and allows clean GetUnit
-        if type(namespace.Tooltips) == "table" and type(namespace.Tooltips.BindUnit) == "function"
-            and type(namespace.Tooltips.RefreshVisible) == "function" then
+        -- v1.6.0: Tooltips.refreshBinding drives real tooltip hook, refuses RefreshData on aura/secret tooltips, and allows clean GetUnit
+        do
+            check(type(namespace.Tooltips) == "table" and type(namespace.Tooltips.RefreshVisible) == "function"
+                and type(namespace.Cache) == "table" and type(namespace.Cache.PublishComplete) == "function",
+                "v1.6.0 Tooltips: required Tooltips.RefreshVisible and Cache APIs are present")
+
             local savedCSecrets = rawget(REALG, "C_Secrets")
             local savedCanAccessTable = rawget(REALG, "canaccesstable")
             local savedIsSecret = rawget(REALG, "issecretvalue")
@@ -17409,24 +17412,39 @@ end)()
             local savedUGuidTip = REALG.UnitGUID
             local savedUPlayerTip = REALG.UnitIsPlayer
             local savedUExistTip = REALG.UnitExists
+            local savedGUIDIsPlayerTip = REALG.GUIDIsPlayer
+            local prevGetUnitGT = GameTooltipFrame.GetUnit
+            local prevGetOwnerGT = GameTooltipFrame.GetOwner
+            local prevGetPrimaryGT = GameTooltipFrame.GetPrimaryTooltipInfo
+            local prevRefreshGT = GameTooltipFrame.RefreshData
+            local prevSurfaceActive = namespace.TacoTipAdapter and namespace.TacoTipAdapter.IsTooltipSurfaceActive
+            if type(namespace.TacoTipAdapter) == "table" then
+                namespace.TacoTipAdapter.IsTooltipSurfaceActive = function() return true end
+            end
 
-            local tipClock = 9000
+            local tipClock = math.max(9000, (savedGetTimeTip and savedGetTimeTip() or 0) + 1000000)
             rawset(REALG, "GetTime", function() return tipClock end)
-            REALG.UnitExists = function(u) return u == "target" end
-            REALG.UnitIsPlayer = function(u) return u == "target" end
-            REALG.UnitGUID = function(u) return u == "target" and "Player-99-TIP1" or "Player-99-SELF" end
+            REALG.UnitExists = function(u) return u == "target" or u == "player" end
+            REALG.UnitIsPlayer = function(u) return u == "target" or u == "player" end
+            REALG.UnitGUID = function(u) return u == "target" and "Player-99-A1B1" or "Player-99-0001" end
+            REALG.GUIDIsPlayer = function(g) return g == "Player-99-A1B1" or g == "Player-99-0001" end
             REALG.UnitName = function(u) return u == "target" and "TargetOne" or "SelfOne" end
 
+            namespace.Cache.PublishComplete("Player-99-A1B1", 0, {
+                currentGS = 1200,
+                unenhancedGS = 1150,
+                averageItemLevel = 80,
+                metrics = { gearScore = { status = "complete", value = 1200 } },
+                warnings = {},
+            })
+
             local refreshCalls = 0
-            local mockPrimaryInfo = { getterName = "GetUnit", getterArgs = { "target" }, tooltipData = { guid = "Player-99-TIP1", lines = {} } }
-            local mockTip = {
-                IsForbidden = function() return false end,
-                IsShown = function() return true end,
-                GetOwner = function() return nil end,
-                GetUnit = function() return "TargetOne", "target" end,
-                GetPrimaryTooltipInfo = function() return mockPrimaryInfo end,
-                RefreshData = function() refreshCalls = refreshCalls + 1 end,
-            }
+            local mockPrimaryInfo = { getterName = "GetUnit", getterArgs = { "target" }, tooltipData = { guid = "Player-99-A1B1", lines = {} } }
+            GameTooltipFrame.GetOwner = function() return nil end
+            GameTooltipFrame.GetUnit = function() return "TargetOne", "target", "Player-99-A1B1" end
+            GameTooltipFrame.GetPrimaryTooltipInfo = function() return mockPrimaryInfo end
+            GameTooltipFrame.RefreshData = function() refreshCalls = refreshCalls + 1 end
+
             local secSentinel = {}
             rawset(REALG, "issecretvalue", function(v) return v == secSentinel end)
             rawset(REALG, "canaccesstable", function(t) return t ~= secSentinel end)
@@ -17435,30 +17453,67 @@ end)()
                 ShouldUnitIdentityBeSecret = function() return secIdentity end,
             })
 
-            namespace.Tooltips.BindUnit(mockTip, "target", "Player-99-TIP1")
+            local st0 = namespace.Tooltips.GetDriverState and namespace.Tooltips.GetDriverState() or {}
+            local wasInit = (st0.initialized == true)
+            if not wasInit and type(namespace.Tooltips.Initialize) == "function" then
+                namespace.Tooltips.Initialize(type(Core.GetSettings) == "function" and Core.GetSettings() or nil)
+            end
+
+            local driveScript = (EXPECTED_DRIVER == "unit-hook") and "OnTooltipSetUnit" or "OnUpdate"
+            local function bindViaRealHook()
+                GameTooltipFrame:ClearLines()
+                GameTooltipFrame:AddLine("TargetOne")
+                GameTooltipFrame:AddLine("Level 60")
+                GameTooltipFrame:Show()
+                if EXPECTED_DRIVER == "poll" then
+                    fireScript(GameTooltipFrame, "OnShow")
+                end
+                fireScript(GameTooltipFrame, driveScript)
+            end
+
             -- 1. Aura getter must be blocked
+            bindViaRealHook()
             mockPrimaryInfo = { getterName = "GetUnitAuraByAuraInstanceID", getterArgs = { "target", 1 } }
             tipClock = tipClock + 5
-            namespace.Tooltips.RefreshVisible()
+            local r1 = namespace.Tooltips.RefreshVisible()
             local afterAura = refreshCalls
             -- 2. Secret unit identity must be blocked
-            namespace.Tooltips.BindUnit(mockTip, "target", "Player-99-TIP1")
+            bindViaRealHook()
             mockPrimaryInfo = { getterName = "GetUnit", getterArgs = { "target" } }
             secIdentity = true
             tipClock = tipClock + 5
-            namespace.Tooltips.RefreshVisible()
+            local r2 = namespace.Tooltips.RefreshVisible()
             local afterSecId = refreshCalls
             -- 3. Clean GetUnit must succeed
             secIdentity = false
-            namespace.Tooltips.BindUnit(mockTip, "target", "Player-99-TIP1")
+            bindViaRealHook()
             tipClock = tipClock + 5
-            namespace.Tooltips.RefreshVisible()
+            local st3 = namespace.Tooltips.GetDriverState and namespace.Tooltips.GetDriverState() or {}
+            local r3 = namespace.Tooltips.RefreshVisible()
             local afterClean = refreshCalls
 
-            check(afterAura == 0 and afterSecId == 0 and afterClean == 1,
-                "v1.6.0 Tooltips: RefreshData blocks aura/secret tooltips and allows clean GetUnit",
-                ("aura=%d secId=%d clean=%d"):format(afterAura, afterSecId, afterClean))
+            if EXPECTED_DRIVER == "poll" then
+                fireScript(GameTooltipFrame, "OnHide")
+            else
+                fireScript(GameTooltipFrame, "OnTooltipCleared")
+            end
 
+            check(afterAura == 0 and afterSecId == 0 and afterClean == 1,
+                "v1.6.0 Tooltips: RefreshData blocks aura/secret tooltips and allows clean GetUnit via real hook",
+                ("aura=%d secId=%d clean=%d r=%s/%s/%s init=%s bound=%s renders=%s err=%s"):format(
+                    afterAura, afterSecId, afterClean, tostring(r1), tostring(r2), tostring(r3),
+                    tostring(st3.initialized), tostring(st3.bound), tostring(st3.renders), tostring(st3.lastRenderError)))
+
+            GameTooltipFrame.GetUnit = prevGetUnitGT
+            GameTooltipFrame.GetOwner = prevGetOwnerGT
+            GameTooltipFrame.GetPrimaryTooltipInfo = prevGetPrimaryGT
+            GameTooltipFrame.RefreshData = prevRefreshGT
+            if not wasInit and type(namespace.Tooltips.Shutdown) == "function" then
+                namespace.Tooltips.Shutdown()
+            end
+            if type(namespace.TacoTipAdapter) == "table" then
+                namespace.TacoTipAdapter.IsTooltipSurfaceActive = prevSurfaceActive
+            end
             rawset(REALG, "C_Secrets", savedCSecrets)
             rawset(REALG, "canaccesstable", savedCanAccessTable)
             rawset(REALG, "issecretvalue", savedIsSecret)
@@ -17467,9 +17522,10 @@ end)()
             REALG.UnitGUID = savedUGuidTip
             REALG.UnitIsPlayer = savedUPlayerTip
             REALG.UnitExists = savedUExistTip
+            REALG.GUIDIsPlayer = savedGUIDIsPlayerTip
         end
 
-        -- v1.6.0: RankDB.FindRecordByName (Guild Roster leaderboard fallback, Forever two-name, class disambiguation)
+        -- v1.6.0: RankDB.FindRecordByName (Guild/Raid fallback, verified realm suffix, dead-bucket alias fallthrough, stale renames) & StoreGear replaceMode
         local nameRealm = "NameFallbackRealm"
         RankDB.StoreRecord({
             guid = "Player-99-NM1", name = "John Doe", class = "MAGE",
@@ -17479,10 +17535,19 @@ end)()
             guid = "Player-99-NM2", name = "John Doe", class = "WARRIOR",
             gs = 1650, ilvl = 82, timestamp = nowPvp,
         }, nameRealm)
+        RankDB.StoreRecord({
+            guid = "Player-99-HYPH", name = "John-Doe", class = "WARLOCK",
+            gs = 1300, ilvl = 70, timestamp = nowPvp - 5,
+        }, nameRealm)
         local fExact = RankDB.FindRecordByName("John Doe", "MAGE", nameRealm)
         local fNewest = RankDB.FindRecordByName("John Doe", nil, nameRealm)
-        local fDash = RankDB.FindRecordByName("John Doe-OtherRealm", "WARRIOR", nameRealm)
-        local fHyphen = RankDB.FindRecordByName("John-Doe", "MAGE", nameRealm)
+        local fForeign = RankDB.FindRecordByName("John Doe-OtherRealm", "WARRIOR", nameRealm)
+        local fMatchingRealm = RankDB.FindRecordByName("John Doe-" .. nameRealm, "WARRIOR", nameRealm)
+        RankDB.StoreRecord({
+            guid = "Player-99-HYPH", name = "John Renamed", class = "WARLOCK",
+            gs = 1320, ilvl = 71, timestamp = nowPvp + 2,
+        }, nameRealm)
+        local fHyphenAlias = RankDB.FindRecordByName("John-Doe", "MAGE", nameRealm)
         RankDB.StoreRecord({
             guid = "Player-99-SOLO", name = "Jane Solo", class = "MAGE",
             gs = 1420, ilvl = 75, timestamp = nowPvp + 5,
@@ -17493,13 +17558,18 @@ end)()
             gs = 1450, ilvl = 76, timestamp = nowPvp + 10,
         }, nameRealm)
         local fStaleRename = RankDB.FindRecordByName("Jane Solo", "MAGE", nameRealm)
+        RankDB.StoreGear("Player-99-REPG", nowPvp, "1=100,17=300", nameRealm, { ench = "1=10,17=30" })
+        RankDB.StoreGear("Player-99-REPG", nowPvp, "1=101", nameRealm, { ench = "1=11", replace = true })
+        local repGear = RankDB.GetGear("Player-99-REPG", nameRealm)
         check(fExact and fExact.guid == "Player-99-NM1" and fExact.gs == 1400
             and fNewest and fNewest.guid == "Player-99-NM2" and fNewest.gs == 1650
-            and fDash and fDash.guid == "Player-99-NM2"
-            and fHyphen and fHyphen.guid == "Player-99-NM1"
+            and fForeign == nil
+            and fMatchingRealm and fMatchingRealm.guid == "Player-99-NM2"
+            and fHyphenAlias and fHyphenAlias.guid == "Player-99-NM1"
             and fSoloBefore and fSoloBefore.guid == "Player-99-SOLO"
-            and fStaleRename == nil,
-            "v1.6.0 RankDB.FindRecordByName resolves exact, Forever two-name/hyphenated, Name-Realm fallback, class disambiguation, and ignores stale renames")
+            and fStaleRename == nil
+            and repGear and repGear.ids == "1=101" and repGear.ench == "1=11",
+            "v1.6.0 RankDB.FindRecordByName & StoreGear replaceMode pass exact, Forever alias, realm-guard, stale-rename, and equal-timestamp replace checks")
         RankDB.PurgeDatabase(nameRealm)
         local fAfterPurge = RankDB.FindRecordByName("John Doe", "MAGE", nameRealm)
         check(fAfterPurge == nil, "v1.6.0 RankDB.FindRecordByName invalidates index on PurgeDatabase")
