@@ -11,20 +11,20 @@ in the linked files, not here.
 | `hands-up.md` | escalation procedure — when each signal fires |
 | `desks/` | one desk per workstream; each owns a `journal.md`, its memory. start at `desks/README.md` |
 | `bench/` | shared workspace: findings, verdicts, drafts, reports. start at `bench/README.md` |
-| repo root | the shipped addon itself — `TacoTip.toc`, `main.lua`, `diagnostics.lua`, `progression.lua`, `profiles.lua`, `gearscore.lua`, `pawn.lua`, `textures.lua`, `options.lua`, `Locale/`, `Libs/` |
+| repo root | the shipped addon itself — `TacoTip.toc`, `main.lua`, `diagnostics.lua`, `progression.lua`, `profiles.lua`, `dashboard.lua`, `syncdb.lua`, `gearscore.lua`, `pawn.lua`, `textures.lua`, `options.lua`, `Locale/`, `Libs/` |
 
 blizzard truth lives outside the repo at `/home/sam/wow-ui-source`, one
 `origin/`-qualified branch per client. it is the only acceptable source for
 api claims.
 
 current version state lives in `README.md`, `CHANGELOG.md`, both TOCs, the
-`main.lua`/`options.lua` fallbacks and the `load_test.lua` pins (`v1.4.0` /
-Extras `v1.5.8`, uncommitted working tree, in-game verification pending on
+`main.lua`/`options.lua` fallbacks and the `load_test.lua` pins (`v1.4.1` /
+Extras `v1.5.9`, uncommitted working tree, in-game verification pending on
 WoW Forever `16001` / `16002` 1.60.2 PTR).
-offline gates last run 2026-12-29: main 82/82
+offline gates last run 2026-12-30: main 82/82
 (`lua5.1`), Extras 14/14 (`LUA=lua5.1`), `wowlua_ls check .` 0 errors /
 0 non-`unused-function` warnings (28 `unused-function` warnings;
-98.8% type coverage, 70 classes, 2,356/2,901 annotated functions, 1,039 hidden hints), both `--worktree`
+98.8% type coverage, 70 classes, 2,446/2,991 annotated functions, 1,051 hidden hints), both `--worktree`
 verifiers PASS. Slot readout:
 `LibForeverInspector.lua` 177/200, `main.lua` 178/200.
 

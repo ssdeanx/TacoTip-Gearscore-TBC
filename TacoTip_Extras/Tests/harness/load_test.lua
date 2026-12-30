@@ -1211,7 +1211,7 @@ local function baseEnv()
         AddMessage = function(_, line) CHAT[#CHAT + 1] = tostring(line) end,
     }
     REALG.SlashCmdList = {}
-    REALG.C_Timer = of {
+    REALG.C_Timer = {
         -- Record dropped callbacks so a later block that needs the timer
         -- queue drained (the Forever async-capture slices) can fire them
         -- the way the real client eventually would. Blocks that install
@@ -1947,8 +1947,8 @@ end
 check(REALG.io.open(ROOT .. "/" .. ADDON_NAME .. ".toc", "r") ~= nil,
     "TOC filename equals add-on folder name",
     "WoW requires it; a mismatch means the add-on never loads at all")
-check(tocMeta.Version == "1.5.8",
-    "TOC ## Version is 1.5.8", "got " .. tostring(tocMeta.Version))
+check(tocMeta.Version == "1.5.9",
+    "TOC ## Version is 1.5.9", "got " .. tostring(tocMeta.Version))
 check(tocMeta.Dependencies == "TacoTip",
     "TOC ## Dependencies is TacoTip", "got " .. tostring(tocMeta.Dependencies))
 check(tocMeta.SavedVariables == "TacoTipExtrasDB",
@@ -14967,9 +14967,9 @@ do
         local pvpRow = RankDB.GetRecord(pvpGuid, pvpRealm)
         check(type(pvpRow) == "table"
             and pvpRow.honorLevel == 120 and pvpRow.honorKills == 5000
-            and pvpRow.dishonorableKills == 12 and pvpRow.lastWeekStanding == 345
-            and pvpRow.pvpFlagged == 1,
-            "v1.4.2 RankDB.StoreRecord persists the local-only PvP dataset fields")
+            and pvpRow.dishonorableKills == nil and pvpRow.lastWeekStanding == nil
+            and pvpRow.pvpFlagged == nil,
+            "v1.4.2 RankDB.StoreRecord persists honorLevel/honorKills and drops retired dishonorableKills/lastWeekStanding/pvpFlagged")
 
         RankDB.StoreRecord({
             guid = pvpGuid,
@@ -14982,9 +14982,10 @@ do
         }, pvpRealm)
         local pvpMerged = RankDB.GetRecord(pvpGuid, pvpRealm)
         check(pvpMerged ~= nil and pvpMerged.honorLevel == 120
-            and pvpMerged.honorKills == 5000 and pvpMerged.dishonorableKills == 12
-            and pvpMerged.lastWeekStanding == 345 and pvpMerged.pvpFlagged == 1,
-            "v1.4.2 minimal update preserves the PvP dataset fields")
+            and pvpMerged.honorKills == 5000
+            and pvpMerged.dishonorableKills == nil and pvpMerged.lastWeekStanding == nil
+            and pvpMerged.pvpFlagged == nil,
+            "v1.4.2 minimal update preserves honorLevel/honorKills")
 
         RankDB.StoreRecord({
             guid = pvpGuid,
@@ -15000,7 +15001,7 @@ do
         }, pvpRealm)
         local pvpOlder = RankDB.GetRecord(pvpGuid, pvpRealm)
         check(pvpOlder ~= nil and pvpOlder.honorLevel == 120
-            and pvpOlder.honorKills == 5000 and pvpOlder.dishonorableKills == 12,
+            and pvpOlder.honorKills == 5000 and pvpOlder.dishonorableKills == nil,
             "v1.4.2 older packet cannot roll back monotonic PvP counters")
 
         RankDB.StoreRecord({
@@ -15017,8 +15018,8 @@ do
         }, pvpRealm)
         local pvpNewer = RankDB.GetRecord(pvpGuid, pvpRealm)
         check(pvpNewer ~= nil and pvpNewer.honorKills == 6000
-            and pvpNewer.lastWeekStanding == 200 and pvpNewer.pvpFlagged == 0,
-            "v1.4.2 newer packet grows counters and takes latest snapshot fields")
+            and pvpNewer.lastWeekStanding == nil and pvpNewer.pvpFlagged == nil,
+            "v1.4.2 newer packet grows honorKills and ignores retired fields")
 
         local savedSecret = rawget(REALG, "issecretvalue")
         local SECRET_COUNT = 424242
@@ -15032,12 +15033,12 @@ do
             ilvl = 60.0,
             timestamp = 1700006000,
             honorKills = SECRET_COUNT,
-            pvpFlagged = SECRET_COUNT,
+            honorLevel = SECRET_COUNT,
         }, pvpRealm)
         rawset(REALG, "issecretvalue", savedSecret)
         local secretRow = RankDB.GetRecord("Player-41-PVP2", pvpRealm)
         check(type(secretRow) == "table" and secretRow.honorKills == nil
-            and secretRow.pvpFlagged == nil,
+            and secretRow.honorLevel == nil,
             "v1.4.2 secret PvP values are never stored")
     end
 
@@ -15072,7 +15073,7 @@ do
         }, t1Realm)
         local t1Row = RankDB.GetRecord(t1Guid, t1Realm)
         check(type(t1Row) == "table"
-            and t1Row.achievements == 15250
+            and t1Row.achievements == nil
             and t1Row.talentPoints[1] == 5 and t1Row.talentPoints[2] == 40
             and t1Row.talentPoints2[1] == 45 and t1Row.talentPoints2[2] == 0
             and t1Row.talentPoints2[3] == 0
@@ -15086,7 +15087,7 @@ do
             and t1Row.foreverTrees.entries[1].p1 == 40
             and t1Row.foreverTrees.entries[2].name == "Elemental"
             and t1Row.foreverTrees.entries[2].p3 == 35,
-            "v1.4.4 RankDB persists Tier-1 achievements/talentPoints2/activeGroup/foreverTrees (icon stored as string, entries capped at 2)",
+            "v1.4.4 RankDB persists Tier-1 talentPoints2/activeGroup/foreverTrees and drops retired achievements (icon stored as string, entries capped at 2)",
             "ach=" .. tostring(t1Row and t1Row.achievements))
 
         -- Minimal peer update (no Tier-1 fields) preserves them all.
@@ -15100,14 +15101,14 @@ do
             timestamp = 1700011000,
         }, t1Realm)
         local t1Merged = RankDB.GetRecord(t1Guid, t1Realm)
-        check(t1Merged ~= nil and t1Merged.achievements == 15250
+        check(t1Merged ~= nil and t1Merged.achievements == nil
             and t1Merged.talentPoints2[1] == 45 and t1Merged.activeGroup == 2
             and type(t1Merged.foreverTrees) == "table"
             and t1Merged.foreverTrees.entries[1].name == "Enhancement",
             "v1.4.4 minimal peer update preserves Tier-1 fields")
 
-        -- Older packet: achievements monotonic max holds, stored triples
-        -- and tree summary are not rolled back (fill-if-nil on this path).
+        -- Older packet: stored triples and tree summary are not rolled back
+        -- (fill-if-nil on this path).
         RankDB.StoreRecord({
             guid = t1Guid,
             name = "TierHero",
@@ -15126,14 +15127,13 @@ do
             },
         }, t1Realm)
         local t1Older = RankDB.GetRecord(t1Guid, t1Realm)
-        check(t1Older ~= nil and t1Older.achievements == 15250
+        check(t1Older ~= nil and t1Older.achievements == nil
             and t1Older.talentPoints2[1] == 45 and t1Older.activeGroup == 2
             and t1Older.foreverTrees.entries[1].name == "Enhancement",
-            "v1.4.4 older packet cannot roll back achievements or Tier-1 fields")
+            "v1.4.4 older packet cannot roll back Tier-1 fields")
 
-        -- Newer packet carrying fresh values: achievements grows and the
-        -- talent/tree fields take the newer reading, mirroring
-        -- talentPoints exactly (preserve-when-absent, newer-wins).
+        -- Newer packet carrying fresh values: talent/tree fields take the
+        -- newer reading, mirroring talentPoints exactly.
         RankDB.StoreRecord({
             guid = t1Guid,
             name = "TierHero",
@@ -15153,11 +15153,11 @@ do
             },
         }, t1Realm)
         local t1Newer = RankDB.GetRecord(t1Guid, t1Realm)
-        check(t1Newer ~= nil and t1Newer.achievements == 16000
+        check(t1Newer ~= nil and t1Newer.achievements == nil
             and t1Newer.talentPoints2[2] == 41 and t1Newer.activeGroup == 1
             and t1Newer.foreverTrees.entries[1].name == "Restoration"
             and t1Newer.foreverTrees.entries[1].p3 == 46,
-            "v1.4.4 newer packet grows achievements and refreshes talentPoints2/foreverTrees")
+            "v1.4.4 newer packet refreshes talentPoints2/foreverTrees and drops achievements")
 
         -- Same-ranking-state refresh (identical gs/ilvl/class, newer ts)
         -- takes the in-place overwrite path; Tier-1 fields survive a
@@ -15172,7 +15172,7 @@ do
             timestamp = 1700013000,
         }, t1Realm)
         local t1SameState = RankDB.GetRecord(t1Guid, t1Realm)
-        check(t1SameState ~= nil and t1SameState.achievements == 16000
+        check(t1SameState ~= nil and t1SameState.achievements == nil
             and t1SameState.talentPoints2[2] == 41
             and t1SameState.foreverTrees.entries[1].name == "Restoration",
             "v1.4.4 same-ranking-state minimal refresh preserves Tier-1 fields")
@@ -17013,6 +17013,351 @@ end)()
         s.enabled = savedEnabled
         if type(RankSync.ApplySettings) == "function" then
             RankSync.ApplySettings()
+        end
+    end
+
+    -- v1.5.9: Packed SavedVariables (constant table overflow fix)
+    do
+        out(("\n-- v1.5.9: Packed SavedVariables & Lua 5.1 constant-table stress --\n"))
+        local packRealm = "PackTestRealm-1"
+        local nowStamp = (GetServerTime and GetServerTime()) or 1767000000
+        local fullRec = {
+            guid = "Player-999-PACK1",
+            name = "Tést~Name,One;Two|Three",
+            faction = "Alliance",
+            class = "SHAMAN",
+            classID = 7,
+            specID = 262,
+            specName = "Elemental",
+            guild = "The\\Guild\tTab",
+            level = 60,
+            pvpRank = 11,
+            arena = 1850,
+            gs = 1420,
+            ilvl = 84.5,
+            timestamp = nowStamp,
+            race = "Draenei",
+            sex = 3,
+            guildRank = "Officer",
+            potGs = 1510,
+            baseGs = 1350,
+            inspSpecID = 262,
+            talentPoints = { 31, 0, 20 },
+            achievements = 4321,
+            talentPoints2 = { 0, 41, 10 },
+            activeGroup = 1,
+            foreverTrees = {
+                active = 1,
+                entries = {
+                    { index = 1, p1 = 31, p2 = 0, p3 = 20, name = "Ele~1,2;3|4", icon = "136048" },
+                    { index = 2, p1 = 0, p2 = 41, p3 = 10, name = "Enh", icon = "136051" },
+                },
+            },
+            comp = 92,
+            ench = "8/9",
+            gems = "3/4",
+            firstSeen = nowStamp - 86400,
+            peakGs = 1480,
+            peakIlvl = 86.2,
+            honorLevel = 12,
+            honorKills = 5432,
+            dishonorableKills = 2,
+            lastWeekStanding = 15,
+            pvpFlagged = 0,
+        }
+        local okStore, storeErr = RankDB.StoreRecord(fullRec, packRealm)
+        check(okStore == true, "PackDB: StoreRecord stores 32-field record", tostring(storeErr))
+        -- Second record exercising '=' sentinel (firstSeen==timestamp, peakGs==gs, peakIlvl==ilvl)
+        -- and no-escape chunk fast path + omitted class string reconstruction from classID
+        RankDB.StoreRecord({
+            guid = "Player-999-PACK2",
+            name = "PlainSentinel",
+            faction = "Horde",
+            class = "WARRIOR",
+            classID = 1,
+            gs = 1200,
+            ilvl = 75.0,
+            timestamp = nowStamp,
+        }, packRealm)
+        RankDB.StoreRecord({
+            guid = "Player-999-PACK3",
+            name = "AllyWarrior",
+            faction = "Alliance",
+            class = "WARRIOR",
+            classID = 1,
+            gs = 1300,
+            ilvl = 78.0,
+            timestamp = nowStamp,
+        }, packRealm)
+        local expectedRec = RankDB.GetRecord("Player-999-PACK1", packRealm)
+        -- Also inject raw control/delimiter characters to exercise escapePackStr/unescapePackStr
+        expectedRec.guild = "The\\Guild\tTab\nLine"
+        local okGear, gearErr = RankDB.StoreGear("Player-999-PACK1", nowStamp, "1=19019,16=19364", packRealm, {
+            ench = "1=2584,16=1900",
+            gems = "1=24027",
+            ils = "1=88,16=81",
+        })
+        check(okGear == true, "PackDB: StoreGear stores full gear snapshot", tostring(gearErr))
+
+        local pRanks, pGear = RankDB.PackForSave()
+        local dbRoot = rawget(REALG, "TacoTipExtrasDB")
+        check(pRanks >= 3 and pGear >= 1
+            and dbRoot.ranks == nil and dbRoot.gear == nil
+            and type(dbRoot.ranksPacked) == "table" and dbRoot.ranksPacked.v == 1
+            and type(dbRoot.gearPacked) == "table" and dbRoot.gearPacked.v == 1,
+            "PackDB: PackForSave packs ranks & gear and clears plain tables",
+            ("pRanks=%s pGear=%s"):format(tostring(pRanks), tostring(pGear)))
+
+        local uRanks, uGear = RankDB.UnpackOnLoad()
+        local cachedCountAfterUnpack = RankDB.GetCachedRealmRowCount(packRealm)
+        local gotRec = RankDB.GetRecord("Player-999-PACK1", packRealm)
+        local gotSentinel = RankDB.GetRecord("Player-999-PACK2", packRealm)
+        local gotGear = RankDB.GetGear("Player-999-PACK1", packRealm)
+        local treesMatch = type(gotRec) == "table"
+            and type(gotRec.foreverTrees) == "table"
+            and gotRec.foreverTrees.active == 1
+            and type(gotRec.foreverTrees.entries) == "table"
+            and #gotRec.foreverTrees.entries == 2
+            and gotRec.foreverTrees.entries[1].name == expectedRec.foreverTrees.entries[1].name
+            and gotRec.foreverTrees.entries[1].icon == "136048"
+        check(uRanks >= 3 and uGear >= 1
+            and cachedCountAfterUnpack == 3
+            and dbRoot.ranksPacked == nil and dbRoot.gearPacked == nil
+            and type(gotRec) == "table"
+            and gotRec.name == expectedRec.name
+            and gotRec.faction == "Alliance"
+            and gotRec.class == "SHAMAN"
+            and gotRec.guild == "The\\Guild\tTab\nLine"
+            and gotRec.ilvl == 84.5
+            and gotRec.firstSeen == nowStamp - 86400
+            and gotRec.peakGs == 1480
+            and gotRec.peakIlvl == 86.2
+            and gotRec.honorKills == 5432
+            and gotRec.honorLevel == 12
+            and gotRec.dishonorableKills == nil
+            and gotRec.lastWeekStanding == nil
+            and gotRec.pvpFlagged == nil
+            and gotRec.achievements == nil
+            and gotRec.talentPoints and gotRec.talentPoints[1] == 31 and gotRec.talentPoints[3] == 20
+            and gotRec.talentPoints2 and gotRec.talentPoints2[2] == 41
+            and treesMatch
+            and type(gotSentinel) == "table"
+            and gotSentinel.class == "WARRIOR"
+            and gotSentinel.firstSeen == nowStamp
+            and gotSentinel.peakGs == 1200
+            and gotSentinel.peakIlvl == 75.0
+            and type(gotGear) == "table"
+            and gotGear.ids == "1=19019,16=19364"
+            and gotGear.ench == "1=2584,16=1900"
+            and gotGear.gems == "1=24027"
+            and gotGear.ils == "1=88,16=81",
+            "PackDB: UnpackOnLoad restores all 32 rank fields, '=' sentinels, classID reconstruction, entryCount pre-seed, and gear losslessly")
+
+        -- GetLeaderboard faction + class fast path
+        local allyWar, allyWarN = RankDB.GetLeaderboard(packRealm, "alliance", "WARRIOR")
+        local hordeWar, hordeWarN = RankDB.GetLeaderboard(packRealm, "horde", "WARRIOR")
+        local noneDruid, noneDruidN = RankDB.GetLeaderboard(packRealm, "alliance", "DRUID")
+        check(allyWarN == 1 and allyWar[1].guid == "Player-999-PACK3"
+            and hordeWarN == 1 and hordeWar[1].guid == "Player-999-PACK2"
+            and noneDruidN == 0 and #noneDruid == 0,
+            "RankDB.GetLeaderboard: faction+class fast path returns exact filtered results")
+
+        -- Legacy + packed collision: higher timestamp wins
+        dbRoot.ranks[packRealm]["Player-999-PACK1"].gs = 999
+        dbRoot.ranks[packRealm]["Player-999-PACK1"].timestamp = nowStamp - 10
+        RankDB.PackForSave()
+        dbRoot.ranks = {
+            [packRealm] = {
+                ["Player-999-PACK1"] = {
+                    guid = "Player-999-PACK1", name = "NewerLegacy", gs = 2000, ilvl = 99,
+                    timestamp = nowStamp + 50, class = "SHAMAN", classID = 7, specID = 0,
+                    specName = "", guild = "", level = 60, pvpRank = 0, arena = 0,
+                },
+            },
+        }
+        RankDB.UnpackOnLoad()
+        local mergedRec = RankDB.GetRecord("Player-999-PACK1", packRealm)
+        check(mergedRec and mergedRec.gs == 2000 and mergedRec.name == "NewerLegacy",
+            "PackDB: UnpackOnLoad preserves newer legacy record on GUID collision")
+        RankDB.PurgeDatabase(packRealm)
+
+        -- PLAYER_LOGOUT prunes >30d stale rows and packs remaining rows
+        local logoutRealm = "PackLogoutRealm-1"
+        RankDB.StoreRecord({
+            guid = "Player-999-STALE", name = "StaleOne", gs = 500, ilvl = 40,
+            timestamp = nowStamp - (35 * 24 * 3600), class = "MAGE", classID = 8,
+            specID = 0, specName = "", guild = "", level = 60, pvpRank = 0, arena = 0,
+        }, logoutRealm)
+        RankDB.StoreRecord({
+            guid = "Player-999-FRESH", name = "FreshOne", gs = 1100, ilvl = 70,
+            timestamp = nowStamp - 60, class = "MAGE", classID = 8,
+            specID = 0, specName = "", guild = "", level = 60, pvpRank = 0, arena = 0,
+        }, logoutRealm)
+        fireEvent("PLAYER_LOGOUT")
+        check(dbRoot.ranks == nil and type(dbRoot.ranksPacked) == "table",
+            "PackDB: PLAYER_LOGOUT prunes stale rows and packs SavedVariables")
+        RankDB.UnpackOnLoad()
+        check(RankDB.GetRecord("Player-999-STALE", logoutRealm) == nil
+            and RankDB.GetRecord("Player-999-FRESH", logoutRealm) ~= nil,
+            "PackDB: PLAYER_LOGOUT pruned >30d stale record before packing")
+        RankDB.PurgeDatabase(logoutRealm)
+
+        -- Lua 5.1 constant table overflow stress test: 75,000 ranks + 15,000 gear
+        local stressRealm = "StressOverflowRealm-1"
+        dbRoot.ranks = dbRoot.ranks or {}
+        dbRoot.ranks[stressRealm] = {}
+        local sRanks = dbRoot.ranks[stressRealm]
+        for i = 1, 75000 do
+            local g = ("Player-99-%08X"):format(i)
+            sRanks[g] = {
+                guid = g,
+                name = "Stress" .. i,
+                gs = (i % 4000) + 100,
+                ilvl = 60.5,
+                timestamp = nowStamp - (i % 10000),
+                firstSeen = nowStamp - 50000 - i,
+                class = "WARRIOR",
+                classID = 1,
+                specID = 0,
+                specName = "",
+                guild = "Guild" .. (i % 500),
+                level = 60,
+                pvpRank = 0,
+                arena = 0,
+            }
+        end
+        dbRoot.gear = dbRoot.gear or {}
+        dbRoot.gear[stressRealm] = {}
+        local sGear = dbRoot.gear[stressRealm]
+        for i = 1, 15000 do
+            local g = ("Player-99-%08X"):format(i)
+            sGear[g] = {
+                t = nowStamp - (i % 10000),
+                ids = "1=19019,16=19364",
+            }
+        end
+        local packedR, packedG = RankDB.PackForSave()
+        check(packedR >= 75000 and packedG >= 15000,
+            "PackDB: 75k ranks + 15k gear packed cleanly",
+            ("ranks=%d gear=%d"):format(packedR, packedG))
+
+        local function serializeChunks(tbl)
+            local buf = { "{\n" }
+            for rk, chunks in pairs(tbl) do
+                buf[#buf + 1] = ("[%q] = {\n"):format(rk)
+                for i = 1, #chunks do
+                    buf[#buf + 1] = ("%q,\n"):format(chunks[i])
+                end
+                buf[#buf + 1] = "},\n"
+            end
+            buf[#buf + 1] = "}"
+            return table.concat(buf)
+        end
+        local luaSrc = "return {\n"
+            .. "ranksPacked = { v = 1, realms = " .. serializeChunks(dbRoot.ranksPacked.realms) .. " },\n"
+            .. "gearPacked = { v = 1, realms = " .. serializeChunks(dbRoot.gearPacked.realms) .. " },\n"
+            .. "}"
+        local compiledFn, compileErr = loadstring(luaSrc)
+        check(compiledFn ~= nil,
+            "PackDB: 75k ranks + 15k gear SavedVariables compiles under Lua 5.1 without constant table overflow",
+            tostring(compileErr))
+        if compiledFn then
+            local reloaded = compiledFn()
+            dbRoot.ranksPacked = reloaded.ranksPacked
+            dbRoot.gearPacked = reloaded.gearPacked
+            dbRoot.ranks = nil
+            dbRoot.gear = nil
+            local unpR, unpG = RankDB.UnpackOnLoad()
+            local spotRank = dbRoot.ranks[stressRealm]["Player-99-000124F8"] -- 75000
+            local spotGear = dbRoot.gear[stressRealm]["Player-99-00003A98"] -- 15000
+            check(unpR >= 75000 and unpG >= 15000
+                and type(spotRank) == "table" and spotRank.name == "Stress75000"
+                and type(spotGear) == "table" and spotGear.ids == "1=19019,16=19364",
+                "PackDB: 75k ranks + 15k gear reloads and unpacks losslessly in Lua 5.1",
+                ("unpR=%d unpG=%d"):format(unpR, unpG))
+        end
+        RankDB.PurgeDatabase(stressRealm)
+        dbRoot.ranks[stressRealm] = nil
+        dbRoot.gear[stressRealm] = nil
+
+        -- Future ranksPacked/gearPacked versions (v = 99) survive PackForSave when live tables are empty
+        dbRoot.ranks = {}
+        dbRoot.gear = {}
+        dbRoot.ranksPacked = { v = 99, realms = { FutureRealm = { "row" } } }
+        dbRoot.gearPacked = { v = 99, realms = { FutureRealm = { "gear" } } }
+        local futR, futG = RankDB.PackForSave()
+        check(futR == 0 and futG == 0
+            and type(dbRoot.ranksPacked) == "table" and dbRoot.ranksPacked.v == 99
+            and type(dbRoot.gearPacked) == "table" and dbRoot.gearPacked.v == 99,
+            "PackDB: PackForSave preserves unrecognized future ranksPacked/gearPacked versions")
+        dbRoot.ranksPacked = nil
+        dbRoot.gearPacked = nil
+
+        -- StoreRecord preserves pvpRank/arena on newer source="sync" updates with 0, while local scan can clear arena
+        local pvpRealm = "PvpSyncPreserveRealm"
+        local nowPvp = REALG.GetServerTime and REALG.GetServerTime() or 1700000000
+        RankDB.StoreRecord({
+            guid = "Player-99-PVP1",
+            name = "ArenaHero",
+            class = "WARRIOR",
+            gs = 3100,
+            ilvl = 140,
+            timestamp = nowPvp - 20,
+            pvpRank = 12,
+            arena = 2250,
+        }, pvpRealm)
+        RankDB.StoreRecord({
+            guid = "Player-99-PVP1",
+            name = "ArenaHero",
+            class = "WARRIOR",
+            gs = 3150,
+            ilvl = 142,
+            timestamp = nowPvp - 10,
+            pvpRank = 0,
+            arena = 0,
+            source = "sync",
+        }, pvpRealm)
+        local afterSync = RankDB.GetRecord("Player-99-PVP1", pvpRealm)
+        RankDB.StoreRecord({
+            guid = "Player-99-PVP1",
+            name = "ArenaHero",
+            class = "WARRIOR",
+            gs = 3160,
+            ilvl = 142,
+            timestamp = nowPvp - 5,
+            pvpRank = 0,
+            arena = 0,
+        }, pvpRealm)
+        local afterLocal = RankDB.GetRecord("Player-99-PVP1", pvpRealm)
+        check(type(afterSync) == "table" and afterSync.pvpRank == 12 and afterSync.arena == 2250
+            and type(afterLocal) == "table" and afterLocal.pvpRank == 12 and afterLocal.arena == 0,
+            "RankDB: StoreRecord preserves pvpRank/arena on source='sync' 0 updates while local scan can clear arena")
+        RankDB.PurgeDatabase(pvpRealm)
+        if dbRoot.ranks then dbRoot.ranks[pvpRealm] = nil end
+
+        -- RankSync isOwnSender skips Forever First-Last-Realm and apostrophe realms (Mal'Ganis vs MalGanis)
+        local sReg, sUName, sNorm, sUGuid = REALG.RegionalUniqueNamesEnabled, REALG.UnitName,
+            REALG.GetNormalizedRealmName, REALG.UnitGUID
+        REALG.UnitGUID = function() return "Player-11-DIFF" end
+        REALG.RegionalUniqueNamesEnabled = function() return true end
+        REALG.UnitName = function(u) if u == "player" then return "John", "Doe" end return nil end
+        local skipBefore = (RankSync.GetDebugState().outcomes or {}).querySelfSkipped or 0
+        RankSync.HandlePayload("Q;frev1", "GUILD", "John-Doe-Camelot")
+        REALG.RegionalUniqueNamesEnabled = function() return false end
+        REALG.UnitName = function(u) if u == "player" then return "Thrall", "Mal'Ganis" end return nil end
+        REALG.GetNormalizedRealmName = function() return "MalGanis" end
+        RankSync.HandlePayload("Q;apos1", "GUILD", "Thrall-MalGanis")
+        local skipAfter = (RankSync.GetDebugState().outcomes or {}).querySelfSkipped or 0
+        REALG.RegionalUniqueNamesEnabled, REALG.UnitName, REALG.GetNormalizedRealmName, REALG.UnitGUID =
+            sReg, sUName, sNorm, sUGuid
+        check(skipAfter >= skipBefore + 2,
+            "RankSync: isOwnSender skips Forever First-Last-Realm and apostrophe realms (Mal'Ganis vs MalGanis)")
+
+        if dbRoot.meta and dbRoot.meta.realms then
+            dbRoot.meta.realms[packRealm] = nil
+            dbRoot.meta.realms[logoutRealm] = nil
+            dbRoot.meta.realms[stressRealm] = nil
+            dbRoot.meta.realms[pvpRealm] = nil
         end
     end
 

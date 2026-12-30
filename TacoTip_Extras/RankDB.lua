@@ -8,6 +8,11 @@ local RankDB = {}
 namespace.RankDB = RankDB
 local Core = namespace.Core
 
+local type, tonumber, tostring, ipairs, next = type, tonumber, tostring, ipairs, next
+local tconcat, tsort = table.concat, table.sort
+local sfind, ssub, sgsub, smatch, slower = string.find, string.sub, string.gsub, string.match, string.lower
+local mfloor, mmax = math.floor, math.max
+
 local CLASS_TOKEN_BY_ID = {
     [1] = "WARRIOR",
     [2] = "PALADIN",
@@ -31,31 +36,37 @@ end
 -- 100000 players per realm, measured rather than guessed.
 --
 -- A stored record serialises to ~276 bytes as WoW writes SavedVariables (Lua
--- table source, so every key name, quote and comma counts). The field limits in
--- ValidateRecord are guid 128, name 64, specName 64, class 32, faction 16:
+-- table source, so every key name, quote and comma counts). Even more
+-- critically, WoW runs Lua 5.1, where any single compiled chunk has a hard
+-- limit of 262,143 unique constants (strings + numbers). Storing 65k–75k+
+-- players as nested Lua tables exceeds 262,143 unique constants, causing Lua 5.1
+-- to fail on login with "constant table overflow".
+--
+-- To keep full 100,000-player capacity without hitting Lua 5.1's constant
+-- table ceiling, RankDB.PackForSave() serializes `ranks` and `gear` into
+-- 200-row tab/newline-delimited string chunks (`ranksPacked` / `gearPacked`)
+-- on PLAYER_LOGOUT, and RankDB.UnpackOnLoad() unpacks them back into live
+-- tables at login (or lazily on first access). This reduces 100,000 rank rows +
+-- 15,000 gear rows to ~575 string constants (~0.2% of the Lua 5.1 limit).
 --
 --      5000 records ->  1.3 MB   (the old cap)
 --     20000 records ->  5.3 MB   (the previous cap)
 --     30000 records ->  7.9 MB   (v1.4.1 cap)
 --     50000 records -> 13.2 MB   (v1.4.2 cap)
---    100000 records -> 26.4 MB   (this cap)
---
--- v1.4.6 raises the ceiling to 100000 (~26.4 MB): WoW Forever realms reached
--- ~42,000 tracked players against the old 50,000 ceiling, so 100000 gives
--- high-population realms generous headroom without premature eviction. The size
--- trade is deliberate and bounded: WoW writes the whole file synchronously at
--- logout and reads it at login, and if a client's SavedVariables write ever
--- refuses the file, SAVED_VARIABLES_TOO_LARGE runs PruneAggressive (7-day age,
--- half-cap) before the next logout.
+--    100000 records -> 26.4 MB   (this cap, plain) / ~8 MB (packed)
 local MAX_CAPACITY = 100000
 local MAX_AGE_DAYS = 30
 local MAX_AGE_SECONDS = MAX_AGE_DAYS * 24 * 3600 -- 30 days
 local MAX_GEARSCORE = 15000
 local MAX_ILVL = 1500
+local PACK_FORMAT_VERSION = 1
+local PACK_CHUNK_SIZE = 200
 
 RankDB.MAX_CAPACITY = MAX_CAPACITY
 RankDB.MAX_AGE_DAYS = MAX_AGE_DAYS
 RankDB.MAX_AGE_SECONDS = MAX_AGE_SECONDS
+RankDB.PACK_FORMAT_VERSION = PACK_FORMAT_VERSION
+RankDB.PACK_CHUNK_SIZE = PACK_CHUNK_SIZE
 
 -- Stage 4: bounded persisted gear (storage-expansion §6.2 Stage 4, §2.2).
 --
@@ -442,10 +453,6 @@ local RANK_MAX_FIELDS = {
     peakIlvl = true,
     honorLevel = true,
     honorKills = true,
-    dishonorableKills = true,
-    lastWeekStanding = true,
-    achievements = true,
-    achievementPoints = true,
 }
 
 ---@param run string?
@@ -653,6 +660,9 @@ local function migrateLegacyDefaultRealm(root, realmKey)
         migrateLegacyRealmSection(root, "selfProfile", realmKey)
     end
 end
+---@type fun(root: table?)
+local ensureUnpacked
+
 ---@param realm string?
 ---@return table<string, TacoTipExtrasRankRecord>, string
 local function getDB(realm)
@@ -662,6 +672,7 @@ local function getDB(realm)
         g["TacoTipExtrasDB"] = {}
     end
     local root = g["TacoTipExtrasDB"] --[[@as TacoTipExtrasSavedDB]]
+    ensureUnpacked(root)
     if type(root.ranks) ~= "table" then
         root.ranks = {}
     end
@@ -762,10 +773,6 @@ end
 ---@field arenaRating integer?
 ---@field honorLevel integer?
 ---@field honorKills integer?
----@field dishonorableKills integer?
----@field lastWeekStanding integer?
----@field pvpFlagged integer?
----@field achievements integer?
 ---@field source string?
 ---@field [string] any
 
@@ -1202,15 +1209,13 @@ function RankDB.ValidateRecord(record)
 
     -- v1.4.4 Tier-1 local-only dataset extras (never on the R;2 wire, never
     -- ranked or rendered), additive and nil-tolerant like the v1.4.2/v1.4.3
-    -- fields above: achievements is a lifetime counter merged as a monotonic
-    -- max; talentPoints2 is the INACTIVE group's triple (talentPoints stays
-    -- the active group's) and activeGroup is kept only alongside a stored
+    -- fields above: talentPoints2 is the INACTIVE group's triple (talentPoints
+    -- stays the active group's) and activeGroup is kept only alongside a stored
     -- talentPoints, so a lone inactive triple never claims a group it cannot
     -- be read against; foreverTrees is the sanitized Camelot tree summary.
-    local achievements = sanitizeNumber(record.achievements, 1, 9999999)
-    if achievements then
-        achievements = math.floor(achievements)
-    end
+    -- Retired fields (dishonorableKills, lastWeekStanding, pvpFlagged,
+    -- achievements) are intentionally ignored on inbound/legacy records, just
+    -- like specIcon and source.
     local rawPoints2 = (type(record.talentPoints2) == "table" and record.talentPoints2 or nil) --[[@as table?]]
     local talentPoints2 = nonNegativeTriple(rawPoints2)
     local activeGroup = nil
@@ -1218,8 +1223,8 @@ function RankDB.ValidateRecord(record)
         local agRaw = record.activeGroup --[[@as TacoTipExtrasValue?]]
         if type(agRaw) == "number" and not Core.IsSecretValue(agRaw)
             and agRaw == agRaw and agRaw ~= math.huge and agRaw ~= -math.huge
-            and agRaw == math.floor(agRaw) then
-            local agFloored = math.floor(agRaw)
+            and agRaw == mfloor(agRaw) then
+            local agFloored = mfloor(agRaw)
             if agFloored == 1 or agFloored == 2 then
                 activeGroup = agFloored
             end
@@ -1233,29 +1238,16 @@ function RankDB.ValidateRecord(record)
     -- leaderboard UI; a peer record simply arrives without them and the
     -- merge below preserves whatever a local capture already stored.
     -- Counters are lifetime/monotonic (a stored 0 reads as absent, nil, so
-    -- minimal rows pay no bytes); lastWeekStanding and pvpFlagged are
-    -- latest-snapshot values.
+    -- minimal rows pay no bytes).
     local rawHonorLevel = sanitizeID(record.honorLevel, 500)
     local honorLevel = (rawHonorLevel > 0) and rawHonorLevel or nil
     local rawHonorKills = sanitizeID(record.honorKills, 999999999)
     local honorKills = (rawHonorKills > 0) and rawHonorKills or nil
-    local rawDishonorableKills = sanitizeID(record.dishonorableKills, 999999999)
-    local dishonorableKills = (rawDishonorableKills > 0) and rawDishonorableKills or nil
-    local rawLastWeekStanding = sanitizeID(record.lastWeekStanding, 999999)
-    local lastWeekStanding = (rawLastWeekStanding > 0) and rawLastWeekStanding or nil
-    local pvpFlagged = nil
-    if type(record.pvpFlagged) == "number" and not Core.IsSecretValue(record.pvpFlagged) then
-        local flaggedNum = tonumber(record.pvpFlagged)
-        if flaggedNum ~= nil and flaggedNum == flaggedNum then
-            pvpFlagged = (math.floor(flaggedNum) > 0) and 1 or 0
-        end
-    end
 
-    -- specIcon / source are NOT written any more (audit §2.2: dead
-    -- fields). Inbound records that carry them stay accepted as-is -- the
-    -- values are simply ignored here, and old pre-hygiene rows keep rendering
-    -- until the row is refreshed or pruned. Readers remain tolerant of their
-    -- presence.
+    -- specIcon / source and retired fields (dishonorableKills,
+    -- lastWeekStanding, pvpFlagged, achievements) are NOT written any more.
+    -- Inbound records that carry them stay accepted as-is -- the values are
+    -- simply ignored here.
     return {
         guid = guid,
         name = name,
@@ -1278,7 +1270,6 @@ function RankDB.ValidateRecord(record)
         baseGs = baseGs,
         inspSpecID = inspSpecID,
         talentPoints = talentPoints,
-        achievements = achievements,
         talentPoints2 = talentPoints2,
         activeGroup = activeGroup,
         foreverTrees = foreverTrees,
@@ -1290,9 +1281,6 @@ function RankDB.ValidateRecord(record)
         peakIlvl = peakIlvl,
         honorLevel = honorLevel,
         honorKills = honorKills,
-        dishonorableKills = dishonorableKills,
-        lastWeekStanding = lastWeekStanding,
-        pvpFlagged = pvpFlagged,
     }
 end
 
@@ -1327,13 +1315,10 @@ local function mergeEnrichmentOnExisting(existing, clean)
     if existing.inspSpecID == nil and clean.inspSpecID ~= nil then existing.inspSpecID = clean.inspSpecID end
     if existing.talentPoints == nil and clean.talentPoints ~= nil then existing.talentPoints = clean.talentPoints end
     -- v1.4.4 Tier-1: talentPoints2/activeGroup/foreverTrees mirror the
-    -- talentPoints fill-if-nil line above; achievements is a lifetime counter
-    -- and merges as a monotonic max like peakGs/honor counters below.
+    -- talentPoints fill-if-nil line above.
     if existing.talentPoints2 == nil and clean.talentPoints2 ~= nil then existing.talentPoints2 = clean.talentPoints2 end
     if existing.activeGroup == nil and clean.activeGroup ~= nil then existing.activeGroup = clean.activeGroup end
     if existing.foreverTrees == nil and clean.foreverTrees ~= nil then existing.foreverTrees = clean.foreverTrees end
-    local curAchievements = math.max(tonumber(existing.achievements) or 0, tonumber(clean.achievements) or 0)
-    if curAchievements > 0 then existing.achievements = curAchievements end
     if existing.comp == nil and clean.comp ~= nil then existing.comp = clean.comp end
     if existing.ench == nil and clean.ench ~= nil then existing.ench = clean.ench end
     if existing.gems == nil and clean.gems ~= nil then existing.gems = clean.gems end
@@ -1344,27 +1329,19 @@ local function mergeEnrichmentOnExisting(existing, clean)
     elseif exFirst > 0 and existing.firstSeen == nil then
         existing.firstSeen = exFirst
     end
-    local curPeakGs = math.max(tonumber(existing.peakGs) or tonumber(existing.gs) or 0,
+    local curPeakGs = mmax(tonumber(existing.peakGs) or tonumber(existing.gs) or 0,
         tonumber(clean.peakGs) or tonumber(clean.gs) or 0)
     if curPeakGs > 0 then existing.peakGs = curPeakGs end
-    local curPeakIlvl = math.max(tonumber(existing.peakIlvl) or tonumber(existing.ilvl) or 0,
+    local curPeakIlvl = mmax(tonumber(existing.peakIlvl) or tonumber(existing.ilvl) or 0,
         tonumber(clean.peakIlvl) or tonumber(clean.ilvl) or 0)
     if curPeakIlvl > 0 then existing.peakIlvl = curPeakIlvl end
     -- v1.4.2 PvP dataset: lifetime counters and honor level only ever grow,
     -- so they merge as a monotonic max (an older peer packet can never roll
-    -- them back); the weekly standing and the flagged snapshot are
-    -- point-in-time values and take the newer record's reading.
-    local curHonorLevel = math.max(tonumber(existing.honorLevel) or 0, tonumber(clean.honorLevel) or 0)
+    -- them back).
+    local curHonorLevel = mmax(tonumber(existing.honorLevel) or 0, tonumber(clean.honorLevel) or 0)
     if curHonorLevel > 0 then existing.honorLevel = curHonorLevel end
-    local curHonorKills = math.max(tonumber(existing.honorKills) or 0, tonumber(clean.honorKills) or 0)
+    local curHonorKills = mmax(tonumber(existing.honorKills) or 0, tonumber(clean.honorKills) or 0)
     if curHonorKills > 0 then existing.honorKills = curHonorKills end
-    local curDishonorableKills = math.max(tonumber(existing.dishonorableKills) or 0,
-        tonumber(clean.dishonorableKills) or 0)
-    if curDishonorableKills > 0 then existing.dishonorableKills = curDishonorableKills end
-    if (tonumber(clean.timestamp) or 0) >= (tonumber(existing.timestamp) or 0) then
-        if clean.lastWeekStanding ~= nil then existing.lastWeekStanding = clean.lastWeekStanding end
-        if clean.pvpFlagged ~= nil then existing.pvpFlagged = clean.pvpFlagged end
-    end
 end
 
 ---@param record table?
@@ -1437,6 +1414,13 @@ function RankDB.StoreRecord(record, realm)
         if clean.level == 0 and type(existing.level) == "number" and existing.level > 0 then
             clean.level = existing.level
         end
+        if clean.pvpRank == 0 and type(existing.pvpRank) == "number" and existing.pvpRank > 0 then
+            clean.pvpRank = existing.pvpRank
+        end
+        if record and record.source == "sync" and clean.arena == 0
+            and type(existing.arena) == "number" and existing.arena > 0 then
+            clean.arena = existing.arena
+        end
         -- Preserve website enrichment fields if a minimal sync record omits them.
         if clean.race == nil and type(existing.race) == "string" and existing.race ~= "" then clean.race = existing.race end
         if clean.sex == nil and (existing.sex == 2 or existing.sex == 3) then clean.sex = existing.sex end
@@ -1466,8 +1450,6 @@ function RankDB.StoreRecord(record, realm)
             clean.foreverTrees = existing
                 .foreverTrees
         end
-        local mergedAchievements = math.max(tonumber(existing.achievements) or 0, tonumber(clean.achievements) or 0)
-        clean.achievements = mergedAchievements > 0 and mergedAchievements or nil
         if clean.comp == nil and type(existing.comp) == "number" then clean.comp = existing.comp end
         if clean.ench == nil and type(existing.ench) == "string" and existing.ench ~= "" then clean.ench = existing.ench end
         if clean.gems == nil and type(existing.gems) == "string" and existing.gems ~= "" then clean.gems = existing.gems end
@@ -1478,25 +1460,15 @@ function RankDB.StoreRecord(record, realm)
         elseif clFirst > 0 then
             clean.firstSeen = clFirst
         end
-        clean.peakGs = math.max(tonumber(existing.peakGs) or tonumber(existing.gs) or 0,
+        clean.peakGs = mmax(tonumber(existing.peakGs) or tonumber(existing.gs) or 0,
             tonumber(clean.peakGs) or tonumber(clean.gs) or 0)
-        clean.peakIlvl = math.max(tonumber(existing.peakIlvl) or tonumber(existing.ilvl) or 0,
+        clean.peakIlvl = mmax(tonumber(existing.peakIlvl) or tonumber(existing.ilvl) or 0,
             tonumber(clean.peakIlvl) or tonumber(clean.ilvl) or 0)
-        -- v1.4.2 PvP dataset preservation: counters merge monotonic, the
-        -- snapshot fields fall back to the stored reading when the incoming
-        -- record (usually a minimal peer packet) carries none.
-        local mergedHonorLevel = math.max(tonumber(existing.honorLevel) or 0, tonumber(clean.honorLevel) or 0)
+        -- v1.4.2 PvP dataset preservation: counters merge monotonic.
+        local mergedHonorLevel = mmax(tonumber(existing.honorLevel) or 0, tonumber(clean.honorLevel) or 0)
         clean.honorLevel = mergedHonorLevel > 0 and mergedHonorLevel or nil
-        local mergedHonorKills = math.max(tonumber(existing.honorKills) or 0, tonumber(clean.honorKills) or 0)
+        local mergedHonorKills = mmax(tonumber(existing.honorKills) or 0, tonumber(clean.honorKills) or 0)
         clean.honorKills = mergedHonorKills > 0 and mergedHonorKills or nil
-        local mergedDishonorableKills = math.max(tonumber(existing.dishonorableKills) or 0,
-            tonumber(clean.dishonorableKills) or 0)
-        clean.dishonorableKills = mergedDishonorableKills > 0 and mergedDishonorableKills or nil
-        if clean.lastWeekStanding == nil and type(existing.lastWeekStanding) == "number" then
-            clean.lastWeekStanding =
-                existing.lastWeekStanding
-        end
-        if clean.pvpFlagged == nil and type(existing.pvpFlagged) == "number" then clean.pvpFlagged = existing.pvpFlagged end
     else
         if clean.firstSeen == nil and clean.timestamp > 0 then
             clean.firstSeen = clean.timestamp
@@ -1521,7 +1493,6 @@ function RankDB.StoreRecord(record, realm)
         if clean.talentPoints2 ~= nil then existing.talentPoints2 = clean.talentPoints2 end
         if clean.activeGroup ~= nil then existing.activeGroup = clean.activeGroup end
         if clean.foreverTrees ~= nil then existing.foreverTrees = clean.foreverTrees end
-        if clean.achievements ~= nil then existing.achievements = clean.achievements end
         if clean.comp ~= nil then existing.comp = clean.comp end
         if clean.ench ~= nil then existing.ench = clean.ench end
         if clean.gems ~= nil then existing.gems = clean.gems end
@@ -1530,9 +1501,6 @@ function RankDB.StoreRecord(record, realm)
         if clean.peakIlvl ~= nil then existing.peakIlvl = clean.peakIlvl end
         if clean.honorLevel ~= nil then existing.honorLevel = clean.honorLevel end
         if clean.honorKills ~= nil then existing.honorKills = clean.honorKills end
-        if clean.dishonorableKills ~= nil then existing.dishonorableKills = clean.dishonorableKills end
-        if clean.lastWeekStanding ~= nil then existing.lastWeekStanding = clean.lastWeekStanding end
-        if clean.pvpFlagged ~= nil then existing.pvpFlagged = clean.pvpFlagged end
         local lk = cachedLookups[realmKey]
         if not cachedIndices[realmKey]
             or not (lk and lk.overall and lk.overall[clean.guid]) then
@@ -1565,7 +1533,7 @@ function RankDB.StoreRecord(record, realm)
 
     -- Enforce the documented capacity without changing the caller-visible
     -- pruning semantics (age pruning stays in PruneStaleRecords, where direct
-    -- calls and the 60-day default remain testable): the amortized count and
+    -- calls and the 30-day default remain testable): the amortized count and
     -- the lazy oldest-heap replace the per-insert pairs() scan + sort that
     -- previously rebuilt the oldest-order on every store (storage-expansion
     -- audit §6.2 Stage 2 item 2). Same semantics: oldest timestamp first,
@@ -1710,13 +1678,15 @@ function RankDB.BuildSortedIndices(realm)
     local now = GetServerTime and GetServerTime() or 0
     local cutoff = now > MAX_AGE_SECONDS and (now - MAX_AGE_SECONDS) or 0
 
+    local allN = 0
     for _, entry in pairs(db) do
         if type(entry) == "table" and type(entry.gs) == "number" and (entry.timestamp or 0) >= cutoff then
-            allList[#allList + 1] = entry
+            allN = allN + 1
+            allList[allN] = entry
         end
     end
 
-    table.sort(allList, sortComparator)
+    tsort(allList, sortComparator)
 
     -- Reuse flat per-realm rank maps instead of allocating 20,000 sub-tables
     -- on every rebuild (~4.5 MB garbage eliminated per rebuild).
@@ -1748,14 +1718,20 @@ function RankDB.BuildSortedIndices(realm)
         }
     end
 
-    for rank, entry in ipairs(allList) do
+    local allianceN = 0
+    local hordeN = 0
+    local classCounts = {}
+    for rank = 1, allN do
+        local entry = allList[rank]
         local fRank = nil
         if entry.faction == "Alliance" then
-            allianceList[#allianceList + 1] = entry
-            fRank = #allianceList
+            allianceN = allianceN + 1
+            allianceList[allianceN] = entry
+            fRank = allianceN
         elseif entry.faction == "Horde" then
-            hordeList[#hordeList + 1] = entry
-            fRank = #hordeList
+            hordeN = hordeN + 1
+            hordeList[hordeN] = entry
+            fRank = hordeN
         end
         local c = entry.class or "UNKNOWN"
         local cList = classLists[c]
@@ -1763,11 +1739,13 @@ function RankDB.BuildSortedIndices(realm)
             cList = {}
             classLists[c] = cList
         end
-        cList[#cList + 1] = entry
+        local cN = (classCounts[c] or 0) + 1
+        classCounts[c] = cN
+        cList[cN] = entry
         local guid = entry.guid
         overallMap[guid] = rank
         factionMap[guid] = fRank
-        classMap[guid] = #cList
+        classMap[guid] = cN
     end
 
     ---@type TacoTipExtrasSortedIndex
@@ -1776,7 +1754,7 @@ function RankDB.BuildSortedIndices(realm)
     indices.alliance = allianceList
     indices.horde = hordeList
     indices.byClass = classLists
-    indices.total = #allList
+    indices.total = allN
 
     cachedIndices[realmKey] = indices
     cachedLookups[realmKey] = lookups
@@ -2003,62 +1981,94 @@ function RankDB.GetLeaderboard(realm, tab, classFilter, searchQuery, guildFilter
     local indices = RankDB.BuildSortedIndices(realm)
     local sourceList
 
-    local t = type(tab) == "string" and tab:lower() or "all"
+    local t = type(tab) == "string" and slower(tab) or "all"
+    local targetFaction = nil
     if t == "alliance" then
         sourceList = indices.alliance
+        targetFaction = "Alliance"
     elseif t == "horde" then
         sourceList = indices.horde
+        targetFaction = "Horde"
     else
         sourceList = indices.all
     end
 
     local hasClass = classFilter ~= nil and type(classFilter) == "string" and classFilter ~= "" and classFilter ~= "ALL"
-    local hasQuery = searchQuery ~= nil and type(searchQuery) == "string" and searchQuery:match("%S") ~= nil
-    local queryPattern = (hasQuery and searchQuery) and searchQuery:lower() or nil
+    local hasQuery = searchQuery ~= nil and type(searchQuery) == "string" and smatch(searchQuery, "%S") ~= nil
+    local queryPattern = (hasQuery and searchQuery) and slower(searchQuery) or nil
     -- Guild text filter (Stage 3): substring, case-insensitive plain find --
     -- the same shape as the name search above. Optional-positional: nil (or
     -- blank) means unchanged behaviour and every existing caller keeps
     -- working. Unguilded ("") rows survive whenever no filter is active.
-    local hasGuild = guildFilter ~= nil and type(guildFilter) == "string" and guildFilter:match("%S") ~= nil
-    local guildPattern = (hasGuild and guildFilter) and guildFilter:lower() or nil
+    local hasGuild = guildFilter ~= nil and type(guildFilter) == "string" and smatch(guildFilter, "%S") ~= nil
+    local guildPattern = (hasGuild and guildFilter) and slower(guildFilter) or nil
 
     if not hasClass and not hasQuery and not hasGuild then
         return sourceList, #sourceList
     end
 
-    if t == "all" and hasClass and classFilter and not hasQuery and not hasGuild then
+    if hasClass and classFilter then
         local cList = indices.byClass and indices.byClass[classFilter]
-        if cList then
+        if not cList then
+            return {}, 0
+        end
+        if not targetFaction and not hasQuery and not hasGuild then
             return cList, #cList
         end
-        return {}, 0
+        -- Faction + class (and/or text filters): iterate the smaller class list
+        -- instead of scanning the entire faction list.
+        local filtered = {}
+        local filteredN = 0
+        for i = 1, #cList do
+            local entry = cList[i]
+            local match = true
+            if targetFaction and entry.faction ~= targetFaction then
+                match = false
+            end
+            if match and queryPattern then
+                local n = slower(entry.name or "")
+                if not sfind(n, queryPattern, 1, true) then
+                    match = false
+                end
+            end
+            if match and guildPattern then
+                local g = slower(entry.guild or "")
+                if not sfind(g, guildPattern, 1, true) then
+                    match = false
+                end
+            end
+            if match then
+                filteredN = filteredN + 1
+                filtered[filteredN] = entry
+            end
+        end
+        return filtered, filteredN
     end
 
     local filtered = {}
+    local filteredN = 0
     for i = 1, #sourceList do
         local entry = sourceList[i]
         local match = true
-        if hasClass and entry.class ~= classFilter then
-            match = false
-        end
-        if match and queryPattern then
-            local n = (entry.name or ""):lower()
-            if not n:find(queryPattern, 1, true) then
+        if queryPattern then
+            local n = slower(entry.name or "")
+            if not sfind(n, queryPattern, 1, true) then
                 match = false
             end
         end
         if match and guildPattern then
-            local g = (entry.guild or ""):lower()
-            if not g:find(guildPattern, 1, true) then
+            local g = slower(entry.guild or "")
+            if not sfind(g, guildPattern, 1, true) then
                 match = false
             end
         end
         if match then
-            filtered[#filtered + 1] = entry
+            filteredN = filteredN + 1
+            filtered[filteredN] = entry
         end
     end
 
-    return filtered, #filtered
+    return filtered, filteredN
 end
 
 ---@param realm string?
@@ -2139,6 +2149,7 @@ local function getGearDB(realm)
         g["TacoTipExtrasDB"] = {}
     end
     local root = g["TacoTipExtrasDB"]
+    ensureUnpacked(root)
     if type(root["gear"]) ~= "table" then
         root["gear"] = {}
     end
@@ -2253,6 +2264,7 @@ function RankDB.GetGear(guid, realm)
         return nil
     end
     local root = g["TacoTipExtrasDB"] --[[@as TacoTipExtrasSavedDB]]
+    ensureUnpacked(root)
     local gear = root.gear
     if type(gear) ~= "table" then
         return nil
@@ -2932,7 +2944,7 @@ local function pruneGearRealm(realmKey, gearRoot, maxAgeDays, cap)
         return 0
     end
     local now = GetServerTime and GetServerTime() or 0
-    local ageLimit = (maxAgeDays or 60) * 24 * 3600
+    local ageLimit = (maxAgeDays or MAX_AGE_DAYS) * 24 * 3600
     local cutoff = now > ageLimit and (now - ageLimit) or 0
     local localGuid = localPlayerGUID()
 
@@ -3046,6 +3058,7 @@ function RankDB.PruneAllRealms(maxAgeDays, maxCapacity)
         return 0, 0, 0
     end
     local root = g["TacoTipExtrasDB"]
+    ensureUnpacked(root)
 
     local removedTotal = 0
     local realmsDeleted = 0
@@ -3151,7 +3164,7 @@ function RankDB.GetCachedRealmRowCount(realm)
     return 0
 end
 
--- Exact count of rows eligible under GetLeaderboard's 60-day expiration rule
+-- Exact count of rows eligible under GetLeaderboard's 30-day expiration rule
 -- without sorting or mutating cachedIndices. O(1) when cachedIndices is clean.
 ---@param realm string?
 ---@return integer
@@ -3177,6 +3190,7 @@ function RankDB.GetMemoryStats()
     local trackedRealms = 0
     local totalRows = 0
     local root = rawget(_G, "TacoTipExtrasDB") --[[@as table?]]
+    ensureUnpacked(root)
     if type(root) == "table" and type(root.ranks) == "table" then
         for _, db in pairs(root.ranks --[[@as table<string, table>]]) do
             if type(db) == "table" then
@@ -3193,6 +3207,644 @@ function RankDB.GetMemoryStats()
         trackedRealms = trackedRealms,
         totalRows = totalRows,
     }
+end
+
+local PACK_ESCAPE_MAP = {
+    ["\\"] = "\\\\",
+    ["\t"] = "\\t",
+    ["\n"] = "\\n",
+    ["\r"] = "\\r",
+}
+local PACK_UNESCAPE_MAP = {
+    ["\\"] = "\\",
+    ["t"] = "\t",
+    ["n"] = "\n",
+    ["r"] = "\r",
+}
+local SUB_ESCAPE_MAP = {
+    ["~"] = "~0",
+    [","] = "~1",
+    [";"] = "~2",
+    ["|"] = "~3",
+}
+local SUB_UNESCAPE_MAP = {
+    ["0"] = "~",
+    ["1"] = ",",
+    ["2"] = ";",
+    ["3"] = "|",
+}
+
+---@param s string?
+---@return string
+local function escapePackStr(s)
+    if type(s) ~= "string" or s == "" then
+        return ""
+    end
+    if not sfind(s, "[\\\t\n\r]") then
+        return s
+    end
+    return (sgsub(s, "[\\\t\n\r]", PACK_ESCAPE_MAP))
+end
+
+---@param s string?
+---@return string
+local function unescapePackStr(s)
+    if type(s) ~= "string" or s == "" then
+        return ""
+    end
+    if not sfind(s, "\\", 1, true) then
+        return s
+    end
+    return (sgsub(s, "\\([\\tnr])", PACK_UNESCAPE_MAP))
+end
+
+---@param s string?
+---@return string
+local function escapeSubStr(s)
+    if type(s) ~= "string" or s == "" then
+        return ""
+    end
+    if not sfind(s, "[~,;|]") then
+        return s
+    end
+    return (sgsub(s, "[~,;|]", SUB_ESCAPE_MAP))
+end
+
+---@param s string?
+---@return string
+local function unescapeSubStr(s)
+    if type(s) ~= "string" or s == "" then
+        return ""
+    end
+    if not sfind(s, "~", 1, true) then
+        return s
+    end
+    return (sgsub(s, "~([0123])", SUB_UNESCAPE_MAP))
+end
+
+---@param line string
+---@param out string[]
+---@return integer count
+local function splitTabFields(line, out)
+    local count = 0
+    local pos = 1
+    local len = #line
+    while pos <= len do
+        local sep = sfind(line, "\t", pos, true)
+        count = count + 1
+        if sep then
+            out[count] = ssub(line, pos, sep - 1)
+            pos = sep + 1
+            if pos > len then
+                count = count + 1
+                out[count] = ""
+                break
+            end
+        else
+            out[count] = ssub(line, pos)
+            break
+        end
+    end
+    return count
+end
+
+---@param tbl integer[]?
+---@return string
+local function encodeTripleStr(tbl)
+    if type(tbl) ~= "table" then
+        return ""
+    end
+    local a, b, c = tonumber(tbl[1]), tonumber(tbl[2]), tonumber(tbl[3])
+    if not a or not b or not c then
+        return ""
+    end
+    return tostring(a) .. "," .. tostring(b) .. "," .. tostring(c)
+end
+
+---@param raw string?
+---@return integer[]?
+local function decodeTripleStr(raw)
+    if type(raw) ~= "string" or raw == "" then
+        return nil
+    end
+    local a, b, c = raw:match("^(%-?%d+),(%-?%d+),(%-?%d+)$")
+    if not a then
+        return nil
+    end
+    local na, nb, nc = tonumber(a), tonumber(b), tonumber(c)
+    if not na or not nb or not nc then
+        return nil
+    end
+    return { na, nb, nc }
+end
+
+---@param ft table?
+---@return string
+local function encodeForeverTreesStr(ft)
+    if type(ft) ~= "table" then
+        return ""
+    end
+    local ftEntries = ft.entries --[[@as table[]?]]
+    if type(ftEntries) ~= "table" then
+        return ""
+    end
+    if #ftEntries == 0 then
+        return ""
+    end
+    local parts = {}
+    for i = 1, #ftEntries do
+        local e = ftEntries[i]
+        if type(e) == "table" and e.index ~= nil and e.p1 ~= nil and e.p2 ~= nil and e.p3 ~= nil then
+            parts[#parts + 1] = tostring(e.index)
+                .. "," .. tostring(e.p1)
+                .. "," .. tostring(e.p2)
+                .. "," .. tostring(e.p3)
+                .. "," .. escapeSubStr(type(e.name) == "string" and e.name or "")
+                .. "," .. escapeSubStr(type(e.icon) == "string" and e.icon or "")
+        end
+    end
+    if #parts == 0 then
+        return ""
+    end
+    return tostring(tonumber(ft.active) or 1) .. "|" .. table.concat(parts, ";")
+end
+
+---@param raw string?
+---@return table?
+local function decodeForeverTreesStr(raw)
+    if type(raw) ~= "string" or raw == "" then
+        return nil
+    end
+    local activeStr, entriesStr = raw:match("^(%d+)|(.*)$")
+    if not activeStr or not entriesStr or entriesStr == "" then
+        return nil
+    end
+    local entries = {}
+    local pos = 1
+    local len = #entriesStr
+    while pos <= len do
+        local sep = entriesStr:find(";", pos, true)
+        local item = sep and entriesStr:sub(pos, sep - 1) or entriesStr:sub(pos)
+        pos = sep and (sep + 1) or (len + 1)
+        if item ~= "" then
+            local c1 = item:find(",", 1, true)
+            local c2 = c1 and item:find(",", c1 + 1, true)
+            local c3 = c2 and item:find(",", c2 + 1, true)
+            local c4 = c3 and item:find(",", c3 + 1, true)
+            local c5 = c4 and item:find(",", c4 + 1, true)
+            if c1 and c2 and c3 and c4 and c5 then
+                local idx = tonumber(item:sub(1, c1 - 1))
+                local p1 = tonumber(item:sub(c1 + 1, c2 - 1))
+                local p2 = tonumber(item:sub(c2 + 1, c3 - 1))
+                local p3 = tonumber(item:sub(c3 + 1, c4 - 1))
+                if idx and p1 and p2 and p3 then
+                    local entry = { index = idx, p1 = p1, p2 = p2, p3 = p3 }
+                    local nameRaw = item:sub(c4 + 1, c5 - 1)
+                    if nameRaw ~= "" then
+                        entry.name = unescapeSubStr(nameRaw)
+                    end
+                    local iconRaw = item:sub(c5 + 1)
+                    if iconRaw ~= "" then
+                        entry.icon = unescapeSubStr(iconRaw)
+                    end
+                    entries[#entries + 1] = entry
+                end
+            end
+        end
+    end
+    if #entries == 0 then
+        return nil
+    end
+    return { active = tonumber(activeStr) or entries[1].index, entries = entries }
+end
+
+---@param guid string
+---@param entry TacoTipExtrasRankRecord
+---@param f string[]
+---@return string?
+local function encodeRankRow(guid, entry, f)
+    if type(guid) ~= "string" or guid == "" or type(entry) ~= "table" then
+        return nil
+    end
+    local gs = entry.gs or 0
+    local ilvl = entry.ilvl or 0
+    local ts = entry.timestamp or 0
+    local classID = entry.classID or 0
+    local classTok = type(entry.class) == "string" and entry.class or "UNKNOWN"
+    local specID = entry.specID or 0
+    local level = entry.level or 0
+    local pvpRank = entry.pvpRank or 0
+    local arena = entry.arena or 0
+
+    f[1] = escapePackStr(guid)
+    f[2] = (type(entry.name) == "string" and entry.name ~= "") and escapePackStr(entry.name) or "Unknown"
+    f[3] = tostring(gs)
+    f[4] = tostring(ilvl)
+    f[5] = tostring(ts)
+    f[6] = (classID > 0 and CLASS_TOKEN_BY_ID[classID] == classTok) and "" or escapePackStr(classTok)
+    f[7] = classID > 0 and tostring(classID) or ""
+    f[8] = specID > 0 and tostring(specID) or ""
+    f[9] = (type(entry.specName) == "string" and entry.specName ~= "") and escapePackStr(entry.specName) or ""
+    if entry.faction == "Alliance" then
+        f[10] = "A"
+    elseif entry.faction == "Horde" then
+        f[10] = "H"
+    else
+        f[10] = ""
+    end
+    f[11] = (type(entry.guild) == "string" and entry.guild ~= "") and escapePackStr(entry.guild) or ""
+    f[12] = level > 0 and tostring(level) or ""
+    f[13] = pvpRank > 0 and tostring(pvpRank) or ""
+    f[14] = arena > 0 and tostring(arena) or ""
+    if entry.firstSeen == nil then
+        f[15] = ""
+    elseif entry.firstSeen == ts then
+        f[15] = "="
+    else
+        f[15] = tostring(entry.firstSeen)
+    end
+    if entry.peakGs == nil then
+        f[16] = ""
+    elseif entry.peakGs == gs then
+        f[16] = "="
+    else
+        f[16] = tostring(entry.peakGs)
+    end
+    if entry.peakIlvl == nil then
+        f[17] = ""
+    elseif entry.peakIlvl == ilvl then
+        f[17] = "="
+    else
+        f[17] = tostring(entry.peakIlvl)
+    end
+    f[18] = (type(entry.race) == "string" and entry.race ~= "") and escapePackStr(entry.race) or ""
+    f[19] = entry.sex ~= nil and tostring(entry.sex) or ""
+    f[20] = (type(entry.guildRank) == "string" and entry.guildRank ~= "") and escapePackStr(entry.guildRank) or ""
+    f[21] = entry.potGs ~= nil and tostring(entry.potGs) or ""
+    f[22] = entry.baseGs ~= nil and tostring(entry.baseGs) or ""
+    f[23] = entry.inspSpecID ~= nil and tostring(entry.inspSpecID) or ""
+    f[24] = entry.talentPoints ~= nil and encodeTripleStr(entry.talentPoints) or ""
+    f[25] = entry.talentPoints2 ~= nil and encodeTripleStr(entry.talentPoints2) or ""
+    f[26] = entry.activeGroup ~= nil and tostring(entry.activeGroup) or ""
+    f[27] = entry.foreverTrees ~= nil and encodeForeverTreesStr(entry.foreverTrees) or ""
+    f[28] = entry.comp ~= nil and tostring(entry.comp) or ""
+    f[29] = (type(entry.ench) == "string" and entry.ench ~= "") and escapePackStr(entry.ench) or ""
+    f[30] = (type(entry.gems) == "string" and entry.gems ~= "") and escapePackStr(entry.gems) or ""
+    f[31] = entry.honorLevel ~= nil and tostring(entry.honorLevel) or ""
+    f[32] = entry.honorKills ~= nil and tostring(entry.honorKills) or ""
+
+    local last = 32
+    while last > 1 and f[last] == "" do
+        last = last - 1
+    end
+    return tconcat(f, "\t", 1, last)
+end
+
+---@param line string
+---@param f string[]
+---@param hasEsc boolean?
+---@return string? guid, TacoTipExtrasRankRecord? row
+local function decodeRankRow(line, f, hasEsc)
+    local n = splitTabFields(line, f)
+    if n < 5 then
+        return nil, nil
+    end
+    local guid = hasEsc and unescapePackStr(f[1]) or f[1]
+    local name = hasEsc and unescapePackStr(f[2]) or f[2]
+    local gs = tonumber(f[3])
+    local ilvl = tonumber(f[4])
+    local ts = tonumber(f[5])
+    if guid == "" or name == "" or not gs or not ilvl or not ts then
+        return nil, nil
+    end
+    local facRaw = (n >= 10) and f[10] or ""
+    local faction = nil
+    if facRaw == "A" then
+        faction = "Alliance"
+    elseif facRaw == "H" then
+        faction = "Horde"
+    end
+    local classID = (n >= 7 and f[7] ~= "" and tonumber(f[7])) or 0
+    local classTok = (n >= 6 and f[6] ~= "") and (hasEsc and unescapePackStr(f[6]) or f[6])
+        or (CLASS_TOKEN_BY_ID[classID] or "UNKNOWN")
+    ---@type TacoTipExtrasRankRecord
+    local row = {
+        guid = guid,
+        name = name,
+        gs = gs,
+        ilvl = ilvl,
+        timestamp = ts,
+        class = classTok,
+        classID = classID,
+        specID = (n >= 8 and f[8] ~= "" and tonumber(f[8])) or 0,
+        specName = (n >= 9 and f[9] ~= "") and (hasEsc and unescapePackStr(f[9]) or f[9]) or "",
+        faction = faction,
+        guild = (n >= 11 and f[11] ~= "") and (hasEsc and unescapePackStr(f[11]) or f[11]) or "",
+        level = (n >= 12 and f[12] ~= "" and tonumber(f[12])) or 0,
+        pvpRank = (n >= 13 and f[13] ~= "" and tonumber(f[13])) or 0,
+        arena = (n >= 14 and f[14] ~= "" and tonumber(f[14])) or 0,
+    }
+    if n >= 15 and f[15] ~= "" then row.firstSeen = (f[15] == "=") and ts or tonumber(f[15]) end
+    if n >= 16 and f[16] ~= "" then row.peakGs = (f[16] == "=") and gs or tonumber(f[16]) end
+    if n >= 17 and f[17] ~= "" then row.peakIlvl = (f[17] == "=") and ilvl or tonumber(f[17]) end
+    if n >= 18 and f[18] ~= "" then row.race = hasEsc and unescapePackStr(f[18]) or f[18] end
+    if n >= 19 and f[19] ~= "" then row.sex = tonumber(f[19]) end
+    if n >= 20 and f[20] ~= "" then row.guildRank = hasEsc and unescapePackStr(f[20]) or f[20] end
+    if n >= 21 and f[21] ~= "" then row.potGs = tonumber(f[21]) end
+    if n >= 22 and f[22] ~= "" then row.baseGs = tonumber(f[22]) end
+    if n >= 23 and f[23] ~= "" then row.inspSpecID = tonumber(f[23]) end
+    if n >= 24 and f[24] ~= "" then row.talentPoints = decodeTripleStr(f[24]) end
+    if n >= 25 and f[25] ~= "" then row.talentPoints2 = decodeTripleStr(f[25]) end
+    if n >= 26 and f[26] ~= "" then row.activeGroup = tonumber(f[26]) end
+    if n >= 27 and f[27] ~= "" then row.foreverTrees = decodeForeverTreesStr(f[27]) end
+    if n >= 28 and f[28] ~= "" then row.comp = tonumber(f[28]) end
+    if n >= 29 and f[29] ~= "" then row.ench = hasEsc and unescapePackStr(f[29]) or f[29] end
+    if n >= 30 and f[30] ~= "" then row.gems = hasEsc and unescapePackStr(f[30]) or f[30] end
+    if n >= 31 and f[31] ~= "" then row.honorLevel = tonumber(f[31]) end
+    if n >= 32 and f[32] ~= "" then row.honorKills = tonumber(f[32]) end
+    return guid, row
+end
+
+---@param guid string
+---@param row TacoTipExtrasGearSnapshot
+---@param f string[]
+---@return string?
+local function encodeGearRow(guid, row, f)
+    if type(guid) ~= "string" or guid == "" or type(row) ~= "table" or type(row.ids) ~= "string" or row.ids == "" then
+        return nil
+    end
+    f[1] = escapePackStr(guid)
+    f[2] = tostring(tonumber(row.t) or 0)
+    f[3] = escapePackStr(row.ids)
+    f[4] = (type(row.ench) == "string" and row.ench ~= "") and escapePackStr(row.ench) or ""
+    f[5] = (type(row.gems) == "string" and row.gems ~= "") and escapePackStr(row.gems) or ""
+    f[6] = (type(row.ils) == "string" and row.ils ~= "") and escapePackStr(row.ils) or ""
+    local last = 6
+    while last > 3 and f[last] == "" do
+        last = last - 1
+    end
+    return tconcat(f, "\t", 1, last)
+end
+
+---@param line string
+---@param f string[]
+---@param hasEsc boolean?
+---@return string? guid, TacoTipExtrasGearSnapshot? row
+local function decodeGearRow(line, f, hasEsc)
+    local n = splitTabFields(line, f)
+    if n < 3 then
+        return nil, nil
+    end
+    local guid = hasEsc and unescapePackStr(f[1]) or f[1]
+    local tNum = tonumber(f[2])
+    local ids = hasEsc and unescapePackStr(f[3]) or f[3]
+    if guid == "" or not tNum or ids == "" then
+        return nil, nil
+    end
+    ---@type TacoTipExtrasGearSnapshot
+    local row = { t = tNum, ids = ids }
+    if n >= 4 and f[4] ~= "" then row.ench = hasEsc and unescapePackStr(f[4]) or f[4] end
+    if n >= 5 and f[5] ~= "" then row.gems = hasEsc and unescapePackStr(f[5]) or f[5] end
+    if n >= 6 and f[6] ~= "" then row.ils = hasEsc and unescapePackStr(f[6]) or f[6] end
+    return guid, row
+end
+
+--- Serializes `TacoTipExtrasDB.ranks` and `TacoTipExtrasDB.gear` into chunked
+--- string tables (`ranksPacked` / `gearPacked`) so SavedVariables never exceeds
+--- Lua 5.1's 262,143 unique-constant limit on large realms.
+---@return integer packedRankRows, integer packedGearRows
+function RankDB.PackForSave()
+    local g = _G
+    if type(g["TacoTipExtrasDB"]) ~= "table" then
+        return 0, 0
+    end
+    local root = g["TacoTipExtrasDB"] --[[@as TacoTipExtrasSavedDB]]
+    if (type(root.ranks) == "table" and type(root.ranksPacked) == "table" and root.ranksPacked.v == PACK_FORMAT_VERSION)
+        or (type(root.gear) == "table" and type(root.gearPacked) == "table" and root.gearPacked.v == PACK_FORMAT_VERSION) then
+        RankDB.UnpackOnLoad()
+    end
+    local fields = {}
+    local lines = {}
+    local packedRankRows = 0
+    local packedGearRows = 0
+
+    if type(root.ranks) == "table" then
+        local packedRealms = {}
+        local realmKeys = {}
+        for realmKey, realmTbl in pairs(root.ranks --[[@as table<string, table>]]) do
+            realmKeys[#realmKeys + 1] = realmKey
+            if type(realmKey) == "string" and type(realmTbl) == "table" then
+                local chunks = {}
+                local lineCount = 0
+                for guid, entry in pairs(realmTbl --[[@as table<string, TacoTipExtrasRankRecord>]]) do
+                    local encoded = encodeRankRow(guid, entry, fields)
+                    if encoded then
+                        lineCount = lineCount + 1
+                        lines[lineCount] = encoded
+                        packedRankRows = packedRankRows + 1
+                        if lineCount >= PACK_CHUNK_SIZE then
+                            chunks[#chunks + 1] = tconcat(lines, "\n", 1, lineCount)
+                            lineCount = 0
+                        end
+                    end
+                end
+                if lineCount > 0 then
+                    chunks[#chunks + 1] = tconcat(lines, "\n", 1, lineCount)
+                end
+                if #chunks > 0 then
+                    packedRealms[realmKey] = chunks
+                end
+            end
+        end
+        local rp = root.ranksPacked
+        if packedRankRows > 0 then
+            root.ranksPacked = { v = PACK_FORMAT_VERSION, realms = packedRealms }
+        elseif type(rp) ~= "table" then
+            root.ranksPacked = nil
+        elseif rp.v == PACK_FORMAT_VERSION then
+            root.ranksPacked = nil
+        end
+        root.ranks = nil
+        for i = 1, #realmKeys do
+            if type(realmKeys[i]) == "string" then
+                forgetRealm(realmKeys[i])
+            end
+        end
+    end
+
+    if type(root.gear) == "table" then
+        local packedGearRealms = {}
+        local realmKeys = {}
+        for realmKey, realmTbl in pairs(root.gear --[[@as table<string, table>]]) do
+            realmKeys[#realmKeys + 1] = realmKey
+            if type(realmKey) == "string" and type(realmTbl) == "table" then
+                local chunks = {}
+                local lineCount = 0
+                for guid, row in pairs(realmTbl --[[@as table<string, TacoTipExtrasGearSnapshot>]]) do
+                    local encoded = encodeGearRow(guid, row, fields)
+                    if encoded then
+                        lineCount = lineCount + 1
+                        lines[lineCount] = encoded
+                        packedGearRows = packedGearRows + 1
+                        if lineCount >= PACK_CHUNK_SIZE then
+                            chunks[#chunks + 1] = tconcat(lines, "\n", 1, lineCount)
+                            lineCount = 0
+                        end
+                    end
+                end
+                if lineCount > 0 then
+                    chunks[#chunks + 1] = tconcat(lines, "\n", 1, lineCount)
+                end
+                if #chunks > 0 then
+                    packedGearRealms[realmKey] = chunks
+                end
+            end
+        end
+        local gp = root.gearPacked
+        if packedGearRows > 0 then
+            root.gearPacked = { v = PACK_FORMAT_VERSION, realms = packedGearRealms }
+        elseif type(gp) ~= "table" then
+            root.gearPacked = nil
+        elseif gp.v == PACK_FORMAT_VERSION then
+            root.gearPacked = nil
+        end
+        root.gear = nil
+        for i = 1, #realmKeys do
+            if type(realmKeys[i]) == "string" then
+                forgetGearBookkeeping(realmKeys[i])
+            end
+        end
+    end
+
+    return packedRankRows, packedGearRows
+end
+
+--- Unpacks `TacoTipExtrasDB.ranksPacked` and `TacoTipExtrasDB.gearPacked` back
+--- into live `ranks` / `gear` tables on login or first access.
+---@return integer unpackedRankRows, integer unpackedGearRows
+function RankDB.UnpackOnLoad()
+    local g = _G
+    if type(g["TacoTipExtrasDB"]) ~= "table" then
+        return 0, 0
+    end
+    local root = g["TacoTipExtrasDB"] --[[@as TacoTipExtrasSavedDB]]
+    local fields = {}
+    local unpackedRankRows = 0
+    local unpackedGearRows = 0
+
+    local rp = root.ranksPacked
+    if type(rp) == "table" and rp.v == PACK_FORMAT_VERSION and type(rp.realms) == "table" then
+        if type(root.ranks) ~= "table" then
+            root.ranks = {}
+        end
+        local ranks = root.ranks --[[@as table<string, table<string, TacoTipExtrasRankRecord>>]]
+        for realmKey, chunks in pairs(rp.realms --[[@as table<string, string[]>]]) do
+            if type(realmKey) == "string" and type(chunks) == "table" then
+                if type(ranks[realmKey]) ~= "table" then
+                    ranks[realmKey] = {}
+                end
+                local realmTbl = ranks[realmKey]
+                local wasEmpty = (next(realmTbl) == nil)
+                local insertedCount = 0
+                for c = 1, #chunks do
+                    local chunk = chunks[c]
+                    if type(chunk) == "string" and chunk ~= "" then
+                        local hasEsc = sfind(chunk, "\\", 1, true) ~= nil
+                        local pos = 1
+                        local len = #chunk
+                        while pos <= len do
+                            local nl = sfind(chunk, "\n", pos, true)
+                            local line = nl and ssub(chunk, pos, nl - 1) or ssub(chunk, pos)
+                            pos = nl and (nl + 1) or (len + 1)
+                            if line ~= "" then
+                                local guid, row = decodeRankRow(line, fields, hasEsc)
+                                if guid and row then
+                                    local existing = realmTbl[guid]
+                                    if existing == nil then
+                                        insertedCount = insertedCount + 1
+                                        realmTbl[guid] = row
+                                    elseif type(existing) ~= "table"
+                                        or (tonumber(existing.timestamp) or 0) <= (row.timestamp or 0) then
+                                        realmTbl[guid] = row
+                                    end
+                                    unpackedRankRows = unpackedRankRows + 1
+                                end
+                            end
+                        end
+                    end
+                end
+                forgetRealm(realmKey)
+                if wasEmpty then
+                    entryCount[realmKey] = insertedCount
+                end
+            end
+        end
+        root.ranksPacked = nil
+    end
+
+    local gp = root.gearPacked
+    if type(gp) == "table" and gp.v == PACK_FORMAT_VERSION and type(gp.realms) == "table" then
+        if type(root.gear) ~= "table" then
+            root.gear = {}
+        end
+        local gear = root.gear --[[@as table<string, table<string, TacoTipExtrasGearSnapshot>>]]
+        for realmKey, chunks in pairs(gp.realms --[[@as table<string, string[]>]]) do
+            if type(realmKey) == "string" and type(chunks) == "table" then
+                if type(gear[realmKey]) ~= "table" then
+                    gear[realmKey] = {}
+                end
+                local realmTbl = gear[realmKey]
+                local wasEmpty = (next(realmTbl) == nil)
+                local insertedCount = 0
+                for c = 1, #chunks do
+                    local chunk = chunks[c]
+                    if type(chunk) == "string" and chunk ~= "" then
+                        local hasEsc = sfind(chunk, "\\", 1, true) ~= nil
+                        local pos = 1
+                        local len = #chunk
+                        while pos <= len do
+                            local nl = sfind(chunk, "\n", pos, true)
+                            local line = nl and ssub(chunk, pos, nl - 1) or ssub(chunk, pos)
+                            pos = nl and (nl + 1) or (len + 1)
+                            if line ~= "" then
+                                local guid, row = decodeGearRow(line, fields, hasEsc)
+                                if guid and row then
+                                    local existing = realmTbl[guid]
+                                    if existing == nil then
+                                        insertedCount = insertedCount + 1
+                                        realmTbl[guid] = row
+                                    elseif type(existing) ~= "table"
+                                        or (tonumber(existing.t) or 0) <= (row.t or 0) then
+                                        realmTbl[guid] = row
+                                    end
+                                    unpackedGearRows = unpackedGearRows + 1
+                                end
+                            end
+                        end
+                    end
+                end
+                forgetGearBookkeeping(realmKey)
+                if wasEmpty then
+                    gearEntryCount[realmKey] = insertedCount
+                end
+            end
+        end
+        root.gearPacked = nil
+    end
+
+    return unpackedRankRows, unpackedGearRows
+end
+
+ensureUnpacked = function(root)
+    if type(root) ~= "table" then
+        return
+    end
+    local rp = root.ranksPacked
+    local gp = root.gearPacked
+    if (type(rp) == "table" and rp.v == PACK_FORMAT_VERSION)
+        or (type(gp) == "table" and gp.v == PACK_FORMAT_VERSION) then
+        RankDB.UnpackOnLoad()
+    end
 end
 
 function RankDB.ResetRealmKeyCache()

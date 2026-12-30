@@ -2090,6 +2090,10 @@ local function isOwnSender(sender, senderGUID)
             if left == fullSpace then
                 return true
             end
+            local leftDash = sender:match("^([^%-]+%-[^%-]+)%-.+$")
+            if leftDash == fullDash then
+                return true
+            end
             return false
         end
         local left = sender:match("^([^%-]+)%-.+$")
@@ -2104,11 +2108,17 @@ local function isOwnSender(sender, senderGUID)
         return true
     end
     if type(mySecond) == "string" and not Core.IsSecretValue(mySecond) and mySecond ~= "" then
+        local normS = normalizeRealmKey(senderRealm)
+        local normM = normalizeRealmKey(mySecond)
+        if normS and normM then return normS == normM end
         return senderRealm == mySecond
     end
     local getNormRealm = rawget(_G, "GetNormalizedRealmName") --[[@as function?]]
     local localRealm = (type(getNormRealm) == "function" and getNormRealm() or nil) --[[@as string?]]
     if type(localRealm) == "string" and not Core.IsSecretValue(localRealm) and localRealm ~= "" then
+        local normS = normalizeRealmKey(senderRealm)
+        local normL = normalizeRealmKey(localRealm)
+        if normS and normL then return normS == normL end
         return senderRealm == localRealm
     end
     return true

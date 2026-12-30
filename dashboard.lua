@@ -2319,6 +2319,15 @@ local function dashHydrateGuidScore(guid, items)
             if (type(rec.gems) == "string") then gems = rec.gems --[[@as string]] end
         end
     end
+    if (gs == 0 and type(TT.SyncDB) == "table" and type(TT.SyncDB.GetRecord) == "function") then
+        local okS, sRec = pcall(TT.SyncDB.GetRecord, guid)
+        if (okS and type(sRec) == "table") then
+            local sGs = tonumber(sRec.gs)
+            if (sGs and sGs > 0) then gs = math.floor(sGs + 0.5) end
+            local sIlvl = tonumber(sRec.ilvl)
+            if (ilvl == 0 and sIlvl and sIlvl > 0) then ilvl = sIlvl end
+        end
+    end
     return gs, ilvl, peakGs, comp, ench, gems, potGs
 end
 
@@ -9319,6 +9328,29 @@ local function createDashboard()
 end
 
 WHATS_NEW_RELEASES = {
+    {
+        version = "1.4.1",
+        date = "2026-12-30",
+        headline = "Core 10k SyncDB, Packed Diagnostics & Companion Extras v1.5.9",
+        summary = "Added syncdb.lua (10,000-player chunk-packed DB + R;2 P2P sync that feeds TacoTip_Extras and hydrates tooltips/Guild roster, yielding automatically when Extras is installed), updated /tt diag for packed SavedVariables + syncDB status, and paired with TacoTip Extras v1.5.9 (chunk-packed SavedVariables eliminating Lua 5.1 constant table overflow + 30-day logout pruning + retired unused fields).",
+        items = {
+            {
+                tag = "SYNC",
+                title = "Core 10,000-Player SyncDB & R;2 Peer Sync (syncdb.lua)",
+                desc = "Core TacoTip now stores up to 10,000 players per realm (7-day retention, chunk-packed on logout), shares R;2 scores over Guild/Group/ttgssync with hear-and-suppress anti-flooding, and automatically drains into and yields to TacoTip_Extras when loaded.",
+            },
+            {
+                tag = "SYNC",
+                title = "Packed TacoTipExtrasDB & SyncDB Diagnostics Support",
+                desc = "diagnostics.lua now counts both plain (ranks/gear) and chunk-packed (ranksPacked/gearPacked) SavedVariables tables in /tt diag and reports SyncDB active/yielded status.",
+            },
+            {
+                tag = "COMPANION",
+                title = "TacoTip Extras v1.5.9: Chunk-Packed SavedVariables & Logout Prune",
+                desc = "Serializes ranks and gear into 200-row string chunks on PLAYER_LOGOUT (after 30-day pruning) and unpacks on login, keeping 100,000-player capacity without hitting Lua 5.1's 262,143 constant table limit.",
+            },
+        },
+    },
     {
         version = "1.4.0",
         date = "2026-12-29",

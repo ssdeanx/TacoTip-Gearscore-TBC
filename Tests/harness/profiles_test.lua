@@ -128,7 +128,7 @@ local order = {
     "Locale/ptBR.lua", "Locale/ruRU.lua", "Locale/zhCN.lua",
     "Locale/zhTW.lua", "Locale/enUS.lua",
     "gearscore.lua", "pawn.lua", "textures.lua", "options.lua", "main.lua",
-    "diagnostics.lua", "progression.lua", "profiles.lua", "dashboard.lua",
+    "diagnostics.lua", "progression.lua", "profiles.lua", "dashboard.lua", "syncdb.lua",
 }
 for _, rel in STD.ipairs(order) do
     local chunk, err = STD.loadfile(ROOT .. rel)
@@ -152,6 +152,7 @@ do
     cfg.show_guild_rank = false
     cfg.combat_modifier = "SHIFT"
     cfg.recentCache = { ["Player-1-9999"] = { t = 123 } }
+    cfg.syncDB = { ranks = { ["TestRealm"] = {} } }
     cfg.progression = { ["Hero-Realm"] = { currentScore = 777 } }
     cfg.conf_version = "1.1.4"
     cfg.minimap = { minimapPos = 42 }
@@ -166,8 +167,8 @@ do
 
     -- Parse check: excluded keys must NOT appear in exported payload
     local okP, parsed, pMeta = TT:ParseProfileString(exported)
-    check("exported payload excludes recentCache, progression, conf_version, minimap, locale_override, custom_pos",
-        okP and parsed.recentCache == nil and parsed.progression == nil
+    check("exported payload excludes recentCache, syncDB, progression, conf_version, minimap, locale_override, custom_pos",
+        okP and parsed.recentCache == nil and parsed.syncDB == nil and parsed.progression == nil
         and parsed.conf_version == nil and parsed.minimap == nil
         and parsed.locale_override == nil and parsed.custom_pos == nil
         and pMeta.keyCount > 30,
@@ -199,8 +200,9 @@ do
         "ok=" .. tostring(okImp) .. " font=" .. tostring(cfg.tooltip_font))
 
     -- Excluded keys must remain untouched
-    check("import preserves recentCache, progression, conf_version, minimap, locale_override, custom_pos",
+    check("import preserves recentCache, syncDB, progression, conf_version, minimap, locale_override, custom_pos",
         cfg.recentCache["Player-1-9999"] ~= nil
+        and type(cfg.syncDB) == "table" and type(cfg.syncDB.ranks) == "table"
         and cfg.progression["Hero-Realm"].currentScore == 777
         and cfg.conf_version == "1.1.4"
         and cfg.minimap.minimapPos == 42

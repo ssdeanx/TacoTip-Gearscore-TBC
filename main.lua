@@ -10,7 +10,7 @@
 
 local addOnName = ... ---@type string
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.4.0"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.4.1"
 
 
 
@@ -3765,6 +3765,9 @@ do
         -- path below unchanged.
         if (isForever and TT.safeEquals(guid, TT.safeUnitGUID("player"))) then
             TT._selfGSMemo = { score = score, ilvl = ilvl }
+            if (type(TT.OnGearScoreComputed) == "function") then
+                pcall(TT.OnGearScoreComputed, guid, score, ilvl)
+            end
             return
         end
         if (not items) then
@@ -3791,6 +3794,9 @@ do
         entry.score = score
         entry.ilvl = ilvl
         entry._seq = nextMemoSeq()
+        if (type(TT.OnGearScoreComputed) == "function") then
+            pcall(TT.OnGearScoreComputed, guid, score, ilvl)
+        end
     end
 
     ---@param guid string?
@@ -6205,6 +6211,20 @@ local function onTooltipSetUnit(tooltip, data)
                                 local recIlvl = dbTbl and tonumber(dbTbl.ilvl)
                                 if (recIlvl and recIlvl > 0) then
                                     avg_ilvl = math.floor(recIlvl + 0.5)
+                                end
+                            end
+                        end
+                    end
+                    if (gearscore == 0 and not isSelf and guid
+                            and type(TT.SyncDB) == "table" and type(TT.SyncDB.GetRecord) == "function") then
+                        local okS, sRec = pcall(TT.SyncDB.GetRecord, guid)
+                        if (okS and type(sRec) == "table") then
+                            local sGS = tonumber(sRec.gs)
+                            if (sGS and sGS > 0) then
+                                gearscore = math.floor(sGS + 0.5)
+                                local sIlvl = tonumber(sRec.ilvl)
+                                if (sIlvl and sIlvl > 0) then
+                                    avg_ilvl = math.floor(sIlvl + 0.5)
                                 end
                             end
                         end
@@ -9484,6 +9504,9 @@ local function onEvent(self, event, ...)
         if (TT.SaveRecentInspectCache) then
             TT:SaveRecentInspectCache()
         end
+        if (type(TT.SyncDB) == "table" and type(TT.SyncDB.OnPlayerLogout) == "function") then
+            pcall(TT.SyncDB.OnPlayerLogout)
+        end
     end
 end
 
@@ -9582,7 +9605,7 @@ do
                     end
                     local clientTag = (CI and CI.GetClientLabel and CI:GetClientLabel()) or "WoW"
                     tooltip:AddLine(string.format("|cff59f0dcTacoTip|r |cffffb81cv%s|r",
-                        tostring(addOnVersion or "1.4.0")))
+                        tostring(addOnVersion or "1.4.1")))
                     tooltip:AddLine("|cff9ca3af" .. tostring(clientTag) .. "|r", 0.7, 0.72, 0.75)
                     if (TT.GetPlayerProgression) then
                         local okProg, rec = pcall(TT.GetPlayerProgression, TT)

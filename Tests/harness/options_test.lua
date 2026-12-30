@@ -639,7 +639,7 @@ local orderPost = {
     "Locale/itIT.lua", "Locale/koKR.lua", "Locale/ptBR.lua", "Locale/ruRU.lua",
     "Locale/zhCN.lua", "Locale/zhTW.lua", "Locale/enUS.lua",
     "gearscore.lua", "pawn.lua", "textures.lua", "options.lua", "main.lua", "diagnostics.lua", "progression.lua",
-    "profiles.lua", "dashboard.lua",
+    "profiles.lua", "dashboard.lua", "syncdb.lua",
 }
 
 local loadFail

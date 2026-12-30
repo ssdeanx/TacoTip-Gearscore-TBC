@@ -1580,6 +1580,27 @@ local function collectSavedVariablesSection()
     end
     local extrasDB = _G.TacoTipExtrasDB
     if (type(extrasDB) == "table") then
+        ---@param chunks string[]
+        ---@return integer
+        local function countPackedChunkRows(chunks)
+            local total = 0
+            for i = 1, #chunks do
+                local chunk = chunks[i]
+                if (type(chunk) == "string" and chunk ~= "") then
+                    local pos = 1
+                    local len = #chunk
+                    while (pos <= len) do
+                        local nl = chunk:find("\n", pos, true)
+                        local lineEnd = nl and (nl - 1) or len
+                        if (lineEnd >= pos) then
+                            total = total + 1
+                        end
+                        pos = nl and (nl + 1) or (len + 1)
+                    end
+                end
+            end
+            return total
+        end
         local ranks = 0
         if (type(extrasDB.ranks) == "table") then
             for _, realmTbl in pairs(extrasDB.ranks --[[@as table<string, table>]]) do
@@ -1587,6 +1608,12 @@ local function collectSavedVariablesSection()
                     for _ in pairs(realmTbl --[[@as table<string, table>]]) do
                         ranks = ranks + 1
                     end
+                end
+            end
+        elseif (type(extrasDB.ranksPacked) == "table" and type(extrasDB.ranksPacked.realms) == "table") then
+            for _, chunks in pairs(extrasDB.ranksPacked.realms --[[@as table<string, string[]>]]) do
+                if (type(chunks) == "table") then
+                    ranks = ranks + countPackedChunkRows(chunks)
                 end
             end
         end
@@ -1602,10 +1629,28 @@ local function collectSavedVariablesSection()
                     end
                 end
             end
+        elseif (type(extrasDB.gearPacked) == "table" and type(extrasDB.gearPacked.realms) == "table") then
+            for _, chunks in pairs(extrasDB.gearPacked.realms --[[@as table<string, string[]>]]) do
+                gearRealms = gearRealms + 1
+                if (type(chunks) == "table") then
+                    gearRows = gearRows + countPackedChunkRows(chunks)
+                end
+            end
         end
         diagRow(s, "TacoTipExtrasDB",
             string.format("schema=%s, %d rank rows, %d gear rows across %d realm(s)",
                 tostring(extrasDB.schema or "?"), ranks, gearRows, gearRealms), "info")
+    end
+    if (type(TT.SyncDB) == "table" and type(TT.SyncDB.GetStats) == "function") then
+        local okSt, st = pcall(TT.SyncDB.GetStats)
+        if (okSt and type(st) == "table") then
+            local modeText = st.yielded and "yielded to TacoTip_Extras"
+                or (st.active and "active" or "standby")
+            diagRow(s, "syncDB",
+                string.format("%s (%d rows, %d packed chunks, %d realm(s))",
+                    modeText, tonumber(st.rows) or 0, tonumber(st.packedChunks) or 0, tonumber(st.realms) or 0),
+                "info")
+        end
     end
     return s
 end
