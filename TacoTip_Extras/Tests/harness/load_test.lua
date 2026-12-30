@@ -17548,6 +17548,8 @@ end)()
             gs = 1320, ilvl = 71, timestamp = nowPvp + 2,
         }, nameRealm)
         local fHyphenAlias = RankDB.FindRecordByName("John-Doe", "MAGE", nameRealm)
+        local fForeverTwoHyphenLocal = RankDB.FindRecordByName("John-Doe-" .. nameRealm, "MAGE", nameRealm)
+        local fForeverTwoHyphenForeign = RankDB.FindRecordByName("John-Doe-OtherRealm", "MAGE", nameRealm)
         RankDB.StoreRecord({
             guid = "Player-99-SOLO", name = "Jane Solo", class = "MAGE",
             gs = 1420, ilvl = 75, timestamp = nowPvp + 5,
@@ -17565,6 +17567,8 @@ end)()
             and fNewest and fNewest.guid == "Player-99-NM2" and fNewest.gs == 1650
             and fForeign == nil
             and fMatchingRealm and fMatchingRealm.guid == "Player-99-NM2"
+            and fForeverTwoHyphenLocal and fForeverTwoHyphenLocal.guid == "Player-99-NM1"
+            and fForeverTwoHyphenForeign == nil
             and fHyphenAlias and fHyphenAlias.guid == "Player-99-NM1"
             and fSoloBefore and fSoloBefore.guid == "Player-99-SOLO"
             and fStaleRename == nil

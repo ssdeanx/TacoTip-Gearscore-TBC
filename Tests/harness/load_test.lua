@@ -2883,6 +2883,8 @@ do
             guid = "Player-1-HYPH", name = "John Renamed", class = "WARLOCK", gs = 1060, ilvl = 61, timestamp = 1700000022,
         }, "GearRealm")
         local byAliasAfterRename = SyncDB.FindRecordByName("John-Doe", "MAGE", "GearRealm")
+        local byForeverTwoHyphenLocal = SyncDB.FindRecordByName("John-Doe-GearRealm", "MAGE", "GearRealm")
+        local byForeverTwoHyphenForeign = SyncDB.FindRecordByName("John-Doe-OtherRealm", "MAGE", "GearRealm")
         SyncDB.StoreRecord({
             guid = "Player-1-SOLO", name = "Jane Solo", class = "MAGE", gs = 1150, ilvl = 67, timestamp = 1700000025,
         }, "GearRealm")
@@ -2895,6 +2897,8 @@ do
             and byNameNewest and byNameNewest.guid == "Player-1-NAME2" and byNameNewest.gs == 1250
             and byForeignRealm == nil
             and byMatchingRealm and byMatchingRealm.guid == "Player-1-NAME2"
+            and byForeverTwoHyphenLocal and byForeverTwoHyphenLocal.guid == "Player-1-NAME1"
+            and byForeverTwoHyphenForeign == nil
             and byAliasAfterRename and byAliasAfterRename.guid == "Player-1-NAME1"
             and bySoloBefore and bySoloBefore.guid == "Player-1-SOLO"
             and byOldNameAfterRename == nil,

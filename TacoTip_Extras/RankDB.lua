@@ -2074,12 +2074,15 @@ function RankDB.FindRecordByName(name, classTok, realm)
 
     local best = searchBucket(normQuery)
     if not best and sfind(normQuery, "-", 1, true) then
-        best = searchBucket(sgsub(normQuery, "%-", " "))
-        if not best then
-            local base, suffix = smatch(normQuery, "^(.-)%-([^%-]+)$")
-            if base and base ~= "" and suffix and suffixMatchesRealm(suffix) then
-                best = searchBucket(base)
+        local base, suffix = smatch(normQuery, "^(.-)%-([^%-]+)$")
+        if base and base ~= "" and suffix and suffixMatchesRealm(suffix) then
+            best = searchBucket(base)
+            if not best and sfind(base, "-", 1, true) then
+                best = searchBucket(sgsub(base, "%-", " "))
             end
+        end
+        if not best and smatch(normQuery, "^[^%-]+%-[^%-]+$") then
+            best = searchBucket(sgsub(normQuery, "%-", " "))
         end
     end
     return best

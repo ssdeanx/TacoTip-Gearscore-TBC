@@ -2401,7 +2401,10 @@ local function dashHydrateGuidScore(guid, items, memberName, memberClass)
             end
         end
     end
-    if (gs == 0 and cleanName and not extrasNameChecked
+    local syncYielded = (type(TT.SyncDB) == "table"
+        and type(TT.SyncDB.IsYieldedToExtras) == "function"
+        and TT.SyncDB.IsYieldedToExtras() == true)
+    if (gs == 0 and cleanName and not (extrasNameChecked and syncYielded)
             and type(TT.SyncDB) == "table" and type(TT.SyncDB.FindRecordByName) == "function") then
         local okSN, sRecN = pcall(TT.SyncDB.FindRecordByName, cleanName, cleanClass)
         if (okSN and type(sRecN) == "table") then
@@ -2440,8 +2443,18 @@ local function dashFormatMemberName(rawName, localRealm, isForeverNames)
     local left, right = cleaned:match("^(.-)%-(.-)$")
     if (left and left ~= "") then
         if (isForeverNames) then
-            -- WoW Forever (Camelot): names are "FirstName Surname" (or "FirstName-Surname"),
-            -- or "FirstName Surname-RealmName". Never strip a surname after "-".
+            -- WoW Forever (Camelot): characters have 2 names then optional realm:
+            -- "FirstName Surname", "FirstName-Surname", "FirstName Surname-RealmName",
+            -- or "FirstName-Surname-RealmName". Never strip a surname after "-".
+            local consts = rawget(_G, "Constants") --[[@as table?]]
+            local sepTbl = (type(consts) == "table" and consts.CharacterNameSeparatorConsts or nil) --[[@as table?]]
+            local sep = (type(sepTbl) == "table" and type(sepTbl.CHARACTERNAME_SURNAME_SEPARATOR) == "string"
+                and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR ~= "") and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR or " "
+            local f1, f2, fRealm = cleaned:match("^([^%-]+)%-([^%-]+)%-(.+)$")
+            if (f1 and f2 and fRealm and fRealm ~= "") then
+                local full = f1 .. sep .. f2
+                return full, fRealm, full
+            end
             if (left:find("%s")) then
                 return left, right, left
             end
@@ -2450,10 +2463,6 @@ local function dashFormatMemberName(rawName, localRealm, isForeverNames)
                         and right:gsub("%s+", ""):lower() == localRealm:gsub("%s+", ""):lower()) then
                     return left, right, left
                 end
-                local consts = rawget(_G, "Constants") --[[@as table?]]
-                local sepTbl = (type(consts) == "table" and consts.CharacterNameSeparatorConsts or nil) --[[@as table?]]
-                local sep = (type(sepTbl) == "table" and type(sepTbl.CHARACTERNAME_SURNAME_SEPARATOR) == "string"
-                    and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR ~= "") and sepTbl.CHARACTERNAME_SURNAME_SEPARATOR or " "
                 local full = left .. sep .. right
                 return full, nil, full
             end
