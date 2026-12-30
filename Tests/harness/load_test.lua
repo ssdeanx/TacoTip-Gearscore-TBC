@@ -1245,8 +1245,8 @@ do
         tocFile:close()
         tocVer = content:match("## Version: ([^\r\n]+)")
     end
-    checks[#checks + 1] = { tocVer == "1.4.1",
-        "1.4.1: TacoTip.toc declares version 1.4.1 (got " .. tostring(tocVer) .. ")" }
+    checks[#checks + 1] = { tocVer == "1.4.2",
+        "1.4.2: TacoTip.toc declares version 1.4.2 (got " .. tostring(tocVer) .. ")" }
 
     -- Pin 5: LibDataBroker-1.1 + LibDBIcon-1.0 minimap launcher wiring
     local LDB = REALG.LibStub and REALG.LibStub("LibDataBroker-1.1", true) or nil
@@ -1843,7 +1843,7 @@ do
         local text7 = table.concat(lines7, "\n")
         check("0.8.8: collection failure still prints the minimal facts",
             okPrint7 and text7:find("diagnostics collection failed", 1, true) ~= nil
-            and text7:find("version: 1.4.1", 1, true) ~= nil
+            and text7:find("version: 1.4.2", 1, true) ~= nil
             and text7:find("load OK:", 1, true) ~= nil
             and text7:find("client family:", 1, true) ~= nil
             and text7:find("interface:", 1, true) ~= nil,
@@ -2617,9 +2617,12 @@ do
             arena = 0,
         })
         local mergedPvp = SyncDB.GetRecord("Player-77-PVP1")
+        local wantArena = (expectFamily ~= "classicEra" and expectFamily ~= "forever")
+        local expArena = wantArena and 2150 or 0
         REALG.GetServerTime = sTime
-        checks[#checks + 1] = { type(mergedPvp) == "table" and mergedPvp.pvpRank == 11 and mergedPvp.arena == 2150,
-            "1.4.1 SyncDB: StoreRecord preserves existing pvpRank and arena on newer 0 update" }
+        checks[#checks + 1] = { SyncDB.ClientHasArena() == wantArena
+            and type(mergedPvp) == "table" and mergedPvp.pvpRank == 11 and mergedPvp.arena == expArena,
+            "1.4.2 SyncDB: arena gated to TBC/Titanforge/Retail and omitted on Classic Era / Forever" }
     end
 
     -- HandlePayload Q; combat skip and oversized paired T; split (sends both records)
@@ -2713,8 +2716,195 @@ do
             "1.4.1 SyncDB: delayed sendReply rechecks response interval before sending" }
     end
 
+    -- v1.4.2 SyncDB Gear Persistence, Packing, G;/D; Sync & Diagnostics
+    do
+        local savedSyncG = TacoTipConfig.syncDB
+        local savedExtrasG = REALG.TacoTipExtrasRankDB
+        local savedGetServerTimeG = REALG.GetServerTime
+        local savedGetRealmG = REALG.GetRealmName
+        local savedGetNormG = REALG.GetNormalizedRealmName
+        local savedUnitGUIDG = REALG.UnitGUID
+        local savedCItemG = REALG.C_Item
+        local savedIsInGuildG = REALG.IsInGuild
+        local savedCChatG = REALG.C_ChatInfo
+        local savedGetTimeG = REALG.GetTime
+
+        REALG.GetServerTime = function() return 1700000000 end
+        REALG.GetRealmName = function() return "GearRealm" end
+        REALG.GetNormalizedRealmName = function() return "GearRealm" end
+        REALG.UnitGUID = function(u) return u == "player" and "Player-1-SELFGEAR" or nil end
+        local testClk = (savedGetTimeG and savedGetTimeG() or 5000) + 10000
+        REALG.GetTime = function() return testClk end
+        REALG.IsInGuild = function() return true end
+        local sentGearMsgs = {}
+        REALG.C_ChatInfo = {
+            RegisterAddonMessagePrefix = function() return true end,
+            SendAddonMessage = function(_, msg, chatType)
+                sentGearMsgs[#sentGearMsgs + 1] = { msg = msg, chatType = chatType }
+                return 0
+            end,
+        }
+        TacoTipConfig.syncDB = {}
+        SyncDB.ResetRealmKeyCache()
+
+        local orderedIds, canonIds = SyncDB.ParseGearIDs("16=19364,1=19019,4=999,19=888")
+        checks[#checks + 1] = { orderedIds and #orderedIds == 2 and canonIds == "1=19019,16=19364",
+            "1.4.2 SyncDB: ParseGearIDs canonicalizes slots and strips shirt/tabard" }
+
+        REALG.C_Item = {
+            IsItemDataCachedByID = function() return true end,
+            GetDetailedItemLevelInfo = function() return 88 end,
+        }
+        local builtGear = SyncDB.BuildGearFromItems({
+            [1] = "|cffa335ee|Hitem:19019:2584:24027:0:0:0:::::::::|h[Thunderfury]|h|r",
+            [16] = "|cffa335ee|Hitem:19364:1900:0:0:0:0:::::::::|h[Ashkandi]|h|r",
+        })
+        checks[#checks + 1] = { builtGear and builtGear.ids == "1=19019,16=19364"
+            and builtGear.ench == "1=2584,16=1900" and builtGear.gems == "1=24027"
+            and builtGear.ils == "1=88,16=88",
+            "1.4.2 SyncDB: BuildGearFromItems extracts ids, enchants, gems, and cached ilvls" }
+
+        local okSG1, rSG1 = SyncDB.StoreGear("Player-1-GEAR1", 1700000000, "1=19019,16=19364", "GearRealm",
+            { ench = "1=2584,16=1900", gems = "1=24027", ils = "1=88,16=81" })
+        local okStaleSG, staleReason = SyncDB.StoreGear("Player-1-GEAR1", 1699999000, "1=100", "GearRealm")
+        local okChangedSG, rChangedSG = SyncDB.StoreGear("Player-1-GEAR1", 1700000100, "1=19019,16=22691", "GearRealm")
+        local gotSG = SyncDB.GetGear("Player-1-GEAR1", "GearRealm")
+        checks[#checks + 1] = { okSG1 and not okStaleSG and staleReason == "stale" and okChangedSG
+            and gotSG and gotSG.ids == "1=19019,16=22691"
+            and gotSG.ench == "1=2584" and gotSG.gems == "1=24027" and gotSG.ils == "1=88",
+            "1.4.2 SyncDB: StoreGear rejects stale stamps and strips changed-slot extras ("
+                .. tostring(okSG1) .. "/" .. tostring(rSG1) .. "," .. tostring(staleReason) .. ","
+                .. tostring(okChangedSG) .. "/" .. tostring(rChangedSG) .. ","
+                .. tostring(gotSG and gotSG.ids) .. "," .. tostring(gotSG and gotSG.ench) .. ")" }
+
+        -- PackForSave / UnpackOnLoad round-trip for ranks + gear & unknown gearPacked preservation
+        local pR, pG = SyncDB.PackForSave()
+        local hasPackedGear = (type(TacoTipConfig.syncDB.gearPacked) == "table"
+            and TacoTipConfig.syncDB.gearPacked.v == 1 and TacoTipConfig.syncDB.gear == nil)
+        local uR, uG = SyncDB.UnpackOnLoad()
+        local unpackedSG = SyncDB.GetGear("Player-1-GEAR1", "GearRealm")
+        checks[#checks + 1] = { pG >= 1 and hasPackedGear and uG >= 1
+            and unpackedSG and unpackedSG.ids == "1=19019,16=22691" and unpackedSG.ench == "1=2584",
+            "1.4.2 SyncDB: PackForSave / UnpackOnLoad round-trips gearPacked losslessly ("
+                .. tostring(pR) .. "," .. tostring(pG) .. "," .. tostring(uR) .. "," .. tostring(uG) .. ")" }
+
+        -- Diagnostics reports gear rows and full SyncDB telemetry sections
+        local diagGear = TT:CollectDiagnostics()
+        local diagSyncLabels = {}
+        local foundSyncSelfCheck = false
+        if (type(diagGear) == "table" and type(diagGear.sections) == "table") then
+            for _, sec in ipairs(diagGear.sections) do
+                if (sec.id == "saved-variables" and type(sec.rows) == "table") then
+                    for _, row in ipairs(sec.rows) do
+                        if (type(row.label) == "string" and row.label:sub(1, 6) == "syncDB") then
+                            diagSyncLabels[row.label] = tostring(row.value)
+                        end
+                    end
+                elseif (sec.id == "self-checks" and type(sec.rows) == "table") then
+                    for _, row in ipairs(sec.rows) do
+                        if (row.label == "SyncDB module loaded" and row.status == "ok") then
+                            foundSyncSelfCheck = true
+                        end
+                    end
+                end
+            end
+        end
+        local sdDiag = SyncDB.GetDiagnostics()
+        local diagSyncLine = diagSyncLabels["syncDB"]
+        checks[#checks + 1] = { diagSyncLine ~= nil and diagSyncLine:find("gear rows", 1, true) ~= nil
+            and diagSyncLabels["syncDB transport"] ~= nil
+            and diagSyncLabels["syncDB ranks"] ~= nil
+            and diagSyncLabels["syncDB gear"] ~= nil
+            and diagSyncLabels["syncDB persistence"] ~= nil
+            and diagSyncLabels["syncDB errors"] == "0"
+            and foundSyncSelfCheck
+            and type(sdDiag) == "table" and (sdDiag.counters.gearStored or 0) >= 1
+            and (sdDiag.counters.packRuns or 0) >= 1 and (sdDiag.counters.unpackRuns or 0) >= 1,
+            "1.4.2 SyncDB: GetDiagnostics & diagnostics.lua emit full transport/rank/gear/persistence/error telemetry" }
+
+        -- Inbound D;2; and G;2; + RequestGear
+        SyncDB.HandlePayload("D;2;req1;Player-1-WIREGEAR;1700000000;1/1;1=19019,5=21126", "GUILD", "OtherPeer-GearRealm")
+        local gotWireG = SyncDB.GetGear("Player-1-WIREGEAR", "GearRealm")
+        local sentBefore = #sentGearMsgs
+        SyncDB.HandlePayload("G;2;greq1;Player-1-WIREGEAR", "GUILD", "OtherPeer-GearRealm")
+        local sentDReply = false
+        for i = sentBefore + 1, #sentGearMsgs do
+            if (sentGearMsgs[i].msg:sub(1, 2) == "D;" and #sentGearMsgs[i].msg <= 240) then
+                sentDReply = true
+                break
+            end
+        end
+        local reqSent = SyncDB.RequestGear("Player-1-ASK1")
+        local sentGQuery = false
+        for i = sentBefore + 1, #sentGearMsgs do
+            if (sentGearMsgs[i].msg:find("^G;2;[^;]+;Player%-1%-ASK1$")) then
+                sentGQuery = true
+                break
+            end
+        end
+        checks[#checks + 1] = { gotWireG and gotWireG.ids == "1=19019,5=21126"
+            and sentDReply and reqSent and sentGQuery,
+            "1.4.2 SyncDB: D;2; ingestion, G;2; chunked D; reply, and RequestGear outbound query work ("
+                .. tostring(gotWireG and gotWireG.ids) .. "," .. tostring(sentDReply) .. ","
+                .. tostring(reqSent) .. "," .. tostring(sentGQuery) .. ",n=" .. tostring(#sentGearMsgs - sentBefore) .. ")" }
+
+        -- FindRecordByName (Forever two-name + class disambiguation)
+        SyncDB.StoreRecord({
+            guid = "Player-1-NAME1", name = "John Doe", class = "MAGE", gs = 1100, ilvl = 65, timestamp = 1700000010,
+        }, "GearRealm")
+        SyncDB.StoreRecord({
+            guid = "Player-1-NAME2", name = "John Doe", class = "PRIEST", gs = 1250, ilvl = 72, timestamp = 1700000020,
+        }, "GearRealm")
+        local byNameMage = SyncDB.FindRecordByName("John Doe", "MAGE", "GearRealm")
+        local byNameNewest = SyncDB.FindRecordByName("John Doe", nil, "GearRealm")
+        local byNameHyphen = SyncDB.FindRecordByName("John-Doe", "MAGE", "GearRealm")
+        SyncDB.StoreRecord({
+            guid = "Player-1-SOLO", name = "Jane Solo", class = "MAGE", gs = 1150, ilvl = 67, timestamp = 1700000025,
+        }, "GearRealm")
+        local bySoloBefore = SyncDB.FindRecordByName("Jane Solo", "MAGE", "GearRealm")
+        SyncDB.StoreRecord({
+            guid = "Player-1-SOLO", name = "Jane Renamed", class = "MAGE", gs = 1180, ilvl = 68, timestamp = 1700000030,
+        }, "GearRealm")
+        local byOldNameAfterRename = SyncDB.FindRecordByName("Jane Solo", "MAGE", "GearRealm")
+        checks[#checks + 1] = { byNameMage and byNameMage.guid == "Player-1-NAME1" and byNameMage.gs == 1100
+            and byNameNewest and byNameNewest.guid == "Player-1-NAME2" and byNameNewest.gs == 1250
+            and byNameHyphen and byNameHyphen.guid == "Player-1-NAME1"
+            and bySoloBefore and bySoloBefore.guid == "Player-1-SOLO"
+            and byOldNameAfterRename == nil,
+            "1.4.2 SyncDB: FindRecordByName resolves Forever two-part/hyphenated names, disambiguates by class, and ignores stale renames" }
+
+        -- PruneAllRealms prunes expired gear rows and preserves unknown gearPacked
+        SyncDB.StoreGear("Player-1-OLDGEAR", 1699000000, "1=100", "GearRealm")
+        SyncDB.PruneAllRealms(7, 2500)
+        local prunedOldG = SyncDB.GetGear("Player-1-OLDGEAR", "GearRealm")
+        local keptFreshG = SyncDB.GetGear("Player-1-GEAR1", "GearRealm")
+        TacoTipConfig.syncDB.gearPacked = { v = 99, realms = { Future = { "x" } } }
+        SyncDB.PackForSave()
+        local keptFutureGearPacked = (type(TacoTipConfig.syncDB.gearPacked) == "table"
+            and TacoTipConfig.syncDB.gearPacked.v == 99)
+        checks[#checks + 1] = { prunedOldG == nil and keptFreshG ~= nil and keptFutureGearPacked,
+            "1.4.2 SyncDB: PruneAllRealms drops >7d gear and PackForSave preserves unknown gearPacked" }
+
+        -- Merge gear into savedSyncG so DrainIntoExtras below transfers it too
+        if (type(savedSyncG) == "table" and type(TacoTipConfig.syncDB.gear) == "table") then
+            savedSyncG.gear = TacoTipConfig.syncDB.gear
+        end
+        REALG.TacoTipExtrasRankDB = savedExtrasG
+        REALG.GetServerTime = savedGetServerTimeG
+        REALG.GetRealmName = savedGetRealmG
+        REALG.GetNormalizedRealmName = savedGetNormG
+        REALG.UnitGUID = savedUnitGUIDG
+        REALG.C_Item = savedCItemG
+        REALG.IsInGuild = savedIsInGuildG
+        REALG.C_ChatInfo = savedCChatG
+        REALG.GetTime = savedGetTimeG
+        TacoTipConfig.syncDB = savedSyncG
+        SyncDB.ResetRealmKeyCache()
+    end
+
     -- DrainIntoExtras(nil) preserves syncDB intact until valid RankDB is passed, then drains and preserves unknown ranksPacked
     local importedRows = {}
+    local importedGearRows = {}
     local mockExtras = {
         StoreRecord = function(r, rk)
             importedRows[#importedRows + 1] = { rec = r, realm = rk }
@@ -2722,6 +2912,20 @@ do
         end,
         GetRecord = function(g)
             if (g == "Player-EXT-1") then return { guid = g, gs = 3333, ilvl = 140 } end
+            return nil
+        end,
+        StoreGear = function(guid, t, ids, realm, extras)
+            importedGearRows[#importedGearRows + 1] = { guid = guid, t = t, ids = ids, realm = realm, extras = extras }
+            return true, "stored"
+        end,
+        GetGear = function(guid)
+            if (guid == "Player-EXT-G") then return { t = 1700000000, ids = "1=999" } end
+            return nil
+        end,
+        FindRecordByName = function(name, classTok)
+            if (name == "ExtrasPeer" and classTok == "DRUID") then
+                return { guid = "Player-EXT-N", name = "ExtrasPeer", class = "DRUID", gs = 4444, ilvl = 155 }
+            end
             return nil
         end,
     }
@@ -2732,11 +2936,13 @@ do
     TacoTipConfig.syncDB.ranksPacked = { v = 99, realms = { ["FutureDrainRealm"] = { "keep" } } }
     local nilDrained = SyncDB.DrainIntoExtras(nil)
     local keptBeforeValid = (type(TacoTipConfig.syncDB) == "table")
-    local drained = SyncDB.DrainIntoExtras(mockExtras)
+    local drained, drainedGear = SyncDB.DrainIntoExtras(mockExtras)
     local foundPvpHero = false
+    local wantArenaDrain = (expectFamily ~= "classicEra" and expectFamily ~= "forever")
     for _, item in ipairs(importedRows) do
         if (type(item.rec) == "table" and item.rec.guid == "Player-77-PVP1"
-                and item.rec.name == "PvpHero" and item.rec.pvpRank == 11 and item.rec.arena == 2150
+                and item.rec.name == "PvpHero" and item.rec.pvpRank == 11
+                and item.rec.arena == (wantArenaDrain and 2150 or 0)
                 and type(item.realm) == "string" and item.realm ~= "") then
             foundPvpHero = true
             break
@@ -2749,12 +2955,17 @@ do
     TacoTipConfig.syncDB.ranksPacked = nil
     TacoTipConfig.syncDB = nil
     local delegated = SyncDB.GetRecord("Player-EXT-1")
+    local delegatedGear = SyncDB.GetGear("Player-EXT-G")
+    local delegatedByName = SyncDB.FindRecordByName("ExtrasPeer", "DRUID")
     checks[#checks + 1] = { nilDrained == 0 and keptBeforeValid
         and drained >= 10001 and #importedRows == drained and foundPvpHero and keptFuturePacked
+        and drainedGear >= 2 and #importedGearRows == drainedGear
+        and delegatedGear and delegatedGear.ids == "1=999"
+        and delegatedByName and delegatedByName.gs == 4444
         and SyncDB.IsYieldedToExtras() == true
         and TT.OnGearScoreComputed == nil
         and type(delegated) == "table" and delegated.gs == 3333,
-        "1.4.1 SyncDB: DrainIntoExtras transfers verified rows (#importedRows == drained) and preserves unknown ranksPacked" }
+        "1.4.1/1.4.2 SyncDB: DrainIntoExtras transfers verified rank & gear rows, delegates GetGear/FindRecordByName, and preserves unknown ranksPacked" }
     REALG.TacoTipExtrasRankDB = savedExtrasGlobal
     TacoTipConfig.syncDB = savedSync
 end

@@ -2185,6 +2185,80 @@ local function visibleBindingIsCurrent(candidate)
     return unit ~= nil and Core.SafeEquals(guid, candidate.guid)
 end
 
+---@param tooltip GameTooltip?
+---@param unit string?
+---@return boolean
+local function canSafelyRefreshUnitTooltip(tooltip, unit)
+    if type(tooltip) ~= "table" then
+        return false
+    end
+    local secretsApi = rawget(_G, "C_Secrets") --[[@as table?]]
+    if type(secretsApi) == "table" and type(secretsApi.ShouldUnitIdentityBeSecret) == "function" then
+        if type(unit) ~= "string" or Core.IsSecretValue(unit) or unit == "" then
+            return false
+        end
+        local okSecId, isSecId = pcall(secretsApi.ShouldUnitIdentityBeSecret, unit)
+        if not okSecId or Core.IsSecretValue(isSecId) or isSecId == true then
+            return false
+        end
+    end
+    if type(tooltip.GetPrimaryTooltipInfo) == "function" then
+        local okInfo, info = pcall(tooltip.GetPrimaryTooltipInfo, tooltip)
+        if not okInfo or type(info) ~= "table" or not tooltipDataReadable(info) then
+            return false
+        end
+        local getterName = info.getterName
+        if Core.IsSecretValue(getterName) or (getterName ~= "GetUnit" and getterName ~= "GetWorldCursor") then
+            return false
+        end
+        local getterArgs = info.getterArgs
+        if type(getterArgs) ~= "nil" then
+            if Core.IsSecretValue(getterArgs) or type(getterArgs) ~= "table" or not tooltipDataReadable(getterArgs) then
+                return false
+            end
+            for i = 1, #getterArgs do
+                if Core.IsSecretValue(getterArgs[i]) then
+                    return false
+                end
+            end
+            if getterName == "GetUnit" and type(getterArgs[1]) == "string" and getterArgs[1] ~= unit
+                and type(secretsApi) == "table" and type(secretsApi.ShouldUnitIdentityBeSecret) == "function" then
+                local okArgSec, isArgSec = pcall(secretsApi.ShouldUnitIdentityBeSecret, getterArgs[1])
+                if not okArgSec or Core.IsSecretValue(isArgSec) or isArgSec == true then
+                    return false
+                end
+            end
+        end
+        local primaryData = info.tooltipData
+        if type(primaryData) ~= "nil" then
+            if Core.IsSecretValue(primaryData) or type(primaryData) ~= "table" or not tooltipDataReadable(primaryData) then
+                return false
+            end
+            if Core.IsSecretValue(primaryData.guid) then
+                return false
+            end
+            local lines = primaryData.lines
+            if type(lines) ~= "nil" then
+                if Core.IsSecretValue(lines) or type(lines) ~= "table" or not tooltipDataReadable(lines) then
+                    return false
+                end
+                for i = 1, #lines do
+                    local line = lines[i]
+                    if Core.IsSecretValue(line) then
+                        return false
+                    end
+                    if type(line) == "table" then
+                        if not tooltipDataReadable(line) or Core.IsSecretValue(line.unitToken) then
+                            return false
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return true
+end
+
 local function refreshBinding()
     local current = binding
     if not current then
@@ -2227,15 +2301,10 @@ local function refreshBinding()
             and type(unitUpdater) == "function" and owner.UpdateTooltip == unitUpdater then
             return pcall(unitUpdater, owner)
         elseif type(tooltip.RefreshData) == "function" then
-            if type(tooltip.GetPrimaryTooltipInfo) == "function" then
-                local okInfo, info = pcall(tooltip.GetPrimaryTooltipInfo, tooltip)
-                if okInfo and type(info) == "table" then
-                    return pcall(tooltip.RefreshData, tooltip)
-                end
+            if not canSafelyRefreshUnitTooltip(tooltip, current.unit) then
                 return false
-            else
-                return pcall(tooltip.RefreshData, tooltip)
             end
+            return pcall(tooltip.RefreshData, tooltip)
         elseif type(tooltip.SetUnit) == "function" then
             return pcall(tooltip.SetUnit, tooltip, current.unit)
         end

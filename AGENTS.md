@@ -1,25 +1,33 @@
-#  AGENTS.md
+# AGENTS.md
 
 start here. the detail lives in the linked files — read them before your first
 edit. this file is an index, not a second copy.
 
 ## what this repo is
 
-two addons, one repo: **TacoTip** (root, v1.4.1) and **TacoTip Extras**
-(`TacoTip_Extras/`, v1.5.9), for five client families (era 11509, tbc
+two addons, one repo: **TacoTip** (root, v1.4.2) and **TacoTip Extras**
+(`TacoTip_Extras/`, v1.6.0), for five client families (era 11509, tbc
 20506, titanforge 38002, forever 16001 / 16002 (1.60.2 PTR), retail
 120105 / 120107).
 both READMEs carry a pending in-game verification status on WoW Forever
-(`16001` / `16002` 1.60.2 PTR); the 2026-12-30 `v1.4.1` / `v1.5.9` tree adds
-chunk-packed SavedVariables persistence (`RankDB.PackForSave()` /
-`RankDB.UnpackOnLoad()` storing 200-row string chunks in `ranksPacked` /
-`gearPacked` on `PLAYER_LOGOUT` after `PruneAllRealms()`, unpacking on login
-or lazy first access) to prevent Lua 5.1 `constant table overflow` errors on
-65k–100k+ player realms while preserving `100,000`-player capacity and 30-day
-retention, core `syncdb.lua` (`10,000`-player / 7-day chunk-packed DB + `R;2` sync
-with automatic `TacoTipSyncDBDrainIntoExtras` handoff/yield when Extras is
-loaded), plus `diagnostics.lua` `ranksPacked`/`gearPacked` & `syncDB` row
-reporting, building on `v1.4.0` (`C_Secrets.ShouldUnitIdentityBeSecret`,
+(`16001` / `16002` 1.60.2 PTR); the 2026-12-30 `v1.4.2` / `v1.6.0` tree extends
+core `syncdb.lua` with bounded `2,500`-player chunk-packed gear persistence
+(`gearPacked`, `StoreGear`, `GetGear`, `BuildGearFromItems`, `PruneAllRealms`
+gear pruning, `G;`/`D;` wire sync + `RequestGear`, `DrainIntoExtras` gear
+transfer), gates `arena` persistence off on Forever and Classic Era
+(`SyncDB.ClientHasArena()`), adds enterprise zero-sink `SyncDB.GetDiagnostics()`
+telemetry surfaced in `diagnostics.lua` (`/tt diag`: `syncDB transport`,
+`ranks`, `gear`, `persistence`, `errors`), bridges `/tt guild` to Extras
+`RankDB.FindRecordByName` + `SyncDB.FindRecordByName`, clears all `79` updated
+`wowlua_ls` errors and `5` warnings with zero suppressions (`98.4%` coverage,
+`79` classes, `2,634/3,197` annotated functions, `1,161` hidden hints, `29`
+`unused-function` warnings), and adds cross-client `RefreshData()` / `senderGUID` /
+UTF-8 / Retail `12.2.0` PTR `IsProtectedFunction` guards, building on
+`v1.4.1` / `v1.5.9` (chunk-packed SavedVariables persistence eliminating Lua 5.1
+`constant table overflow` errors on 65k–100k+ player realms while preserving
+`100,000`-player capacity and 30-day retention, core `syncdb.lua` `10,000`-player
+DB + `R;2` sync, and `diagnostics.lua` `ranksPacked`/`gearPacked` & `syncDB` row
+reporting), `v1.4.0` (`C_Secrets.ShouldUnitIdentityBeSecret`,
 `primaryInfo.tooltipData.guid`, and `lines[i].unitToken` guards in
 `refreshUnitTooltip`, `TT:SampleUnresolvedUnit` `owner:GetName()` `pcall` +
 `isSecretValue`, `progression_quiet_migrated`, `tooltip_strata`, and the
@@ -27,13 +35,8 @@ embedded Dashboard **Changelog** tab), `v1.3.9` (bundled `Media/Fonts/`
 Character/Inspect frame fonts for `koKR`/`ruRU`/`zhCN`/`zhTW`, Dashboard
 General sound toggle, What's New disable button, high-water `peakLevel` quiet
 progression defaults, aura-tooltip `RefreshData()` guards), and `v1.3.8` /
-`v1.5.8`'s upgraded interactive Gear Inspector popup (hover tooltips, item
-icons, itemID-first resolution, Shift-click linking, Sync Gear button,
-`ITEM_DATA_LOAD_RESULT` async refresh), broader Scanner gear persistence + live
-popup refresh, `RankSync` `RankDB.GetGear` peer fallback, and a `wowlua_ls`
-type-coverage pass (`98.6%` coverage, `72` classes, `2,543/3,106` annotated
-functions, `1,116` hidden hints, `0` errors, `0` non-`unused-function`
-warnings). the root doubles
+`v1.5.8`'s upgraded interactive Gear Inspector popup, broader Scanner gear
+persistence, and `RankSync` `RankDB.GetGear` peer fallback. the root doubles
 as the workshop — `desks/`, `bench/`, `Tools/`, `docs/`, `Tests/` are not
 shipped; `OLD/` was removed in 45ea3ca.
 
@@ -361,14 +364,14 @@ WoW API model — it cannot see `C_*`/`Enum`, frame methods, or the client's
 secret-value annotations — so it is not a gate, and `.luacheckrc` is legacy
 (kept only so old branches still lint). **Do not use `luac` / `luac5.1` as a
 lint, syntax, or verification step** (operator directive, 2026-12-22): it only
-parses/compiles Lua — it cannot lint WoW APIs, flavors, secrets, or frame
+ parses/compiles Lua — it cannot lint WoW APIs, flavors, secrets, or frame
 methods, and reporting it as verification is misleading. The one exception is
 the pre-existing compiler-budget pin inside
 `Tests/harness/contract_pins_test.lua`, which runs as part of the lua5.1
 harness and must not be copied into ad-hoc commands or summaries. the gate is
 `wowlua_ls check .`:
-**0 errors, 0 non-`unused-function` warnings, and 28 `unused-function` warnings
-(98.6% type coverage, 72 classes, 2,543/3,106 annotated functions, 1,116 hidden hints;
+**0 errors, 0 non-`unused-function` warnings, and 29 `unused-function` warnings
+(98.4% type coverage, 79 classes, 2,634/3,197 annotated functions, 1,161 hidden hints;
 recorded in `README.md`'s `linter:` line)**. the command exits 1 whenever any diagnostic exists, so
 "green" means 0 errors plus the baseline held — not exit 0. update that
 baseline line when the count legitimately moves; never silence a diagnostic to

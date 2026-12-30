@@ -1947,8 +1947,8 @@ end
 check(REALG.io.open(ROOT .. "/" .. ADDON_NAME .. ".toc", "r") ~= nil,
     "TOC filename equals add-on folder name",
     "WoW requires it; a mismatch means the add-on never loads at all")
-check(tocMeta.Version == "1.5.9",
-    "TOC ## Version is 1.5.9", "got " .. tostring(tocMeta.Version))
+check(tocMeta.Version == "1.6.0",
+    "TOC ## Version is 1.6.0", "got " .. tostring(tocMeta.Version))
 check(tocMeta.Dependencies == "TacoTip",
     "TOC ## Dependencies is TacoTip", "got " .. tostring(tocMeta.Dependencies))
 check(tocMeta.SavedVariables == "TacoTipExtrasDB",
@@ -17366,6 +17366,144 @@ end)()
             sReg, sUName, sNorm, sUGuid
         check(skipAfter >= skipBefore + 2,
             "RankSync: isOwnSender skips Forever First-Last-Realm and apostrophe realms (Mal'Ganis vs MalGanis)")
+
+        -- v1.6.0: UTF-8 boundary truncation in RankDB.StoreRecord (no dangling leading byte)
+        local utf8Realm = "Utf8BoundaryRealm"
+        -- 23 ASCII bytes + 1 two-byte UTF-8 char (\195\169 = e-acute) = 25 bytes; guild maxLen=24
+        -- must drop the incomplete \195 leading byte instead of leaving it dangling.
+        local rawGuild25 = string.rep("A", 23) .. "\195\169"
+        RankDB.StoreRecord({
+            guid = "Player-99-UTF8",
+            name = "UtfTest",
+            class = "MAGE",
+            gs = 1200,
+            ilvl = 60,
+            timestamp = nowPvp,
+            guild = rawGuild25,
+        }, utf8Realm)
+        local utf8Rec = RankDB.GetRecord("Player-99-UTF8", utf8Realm)
+        check(type(utf8Rec) == "table" and utf8Rec.guild == string.rep("A", 23),
+            "v1.6.0 RankDB: UTF-8 truncation drops incomplete leading byte at maxLen=24",
+            utf8Rec and ("len=" .. tostring(#utf8Rec.guild)) or "nil")
+        RankDB.PurgeDatabase(utf8Realm)
+        if dbRoot.ranks then dbRoot.ranks[utf8Realm] = nil end
+
+        -- v1.6.0: RankSync Q; self-echo skipped via 1.60.2 senderGUID even when sender name differs
+        local sUG2 = REALG.UnitGUID
+        REALG.UnitGUID = function(u) return u == "player" and "Player-11-SELF1602" or nil end
+        local skipBeforeG = (RankSync.GetDebugState().outcomes or {}).querySelfSkipped or 0
+        RankSync.HandlePayload("Q;q1602", "GUILD", "DifferentAlias-Realm", "Player-11-SELF1602")
+        local skipAfterG = (RankSync.GetDebugState().outcomes or {}).querySelfSkipped or 0
+        REALG.UnitGUID = sUG2
+        check(skipAfterG >= skipBeforeG + 1,
+            "v1.6.0 RankSync: Q; self-echo skipped via 1.60.2 senderGUID")
+
+        -- v1.6.0: Tooltips.refreshBinding refuses RefreshData on aura/secret tooltips and allows clean GetUnit
+        if type(namespace.Tooltips) == "table" and type(namespace.Tooltips.BindUnit) == "function"
+            and type(namespace.Tooltips.RefreshVisible) == "function" then
+            local savedCSecrets = rawget(REALG, "C_Secrets")
+            local savedCanAccessTable = rawget(REALG, "canaccesstable")
+            local savedIsSecret = rawget(REALG, "issecretvalue")
+            local savedGetTimeTip = rawget(REALG, "GetTime")
+            local savedUNameTip = REALG.UnitName
+            local savedUGuidTip = REALG.UnitGUID
+            local savedUPlayerTip = REALG.UnitIsPlayer
+            local savedUExistTip = REALG.UnitExists
+
+            local tipClock = 9000
+            rawset(REALG, "GetTime", function() return tipClock end)
+            REALG.UnitExists = function(u) return u == "target" end
+            REALG.UnitIsPlayer = function(u) return u == "target" end
+            REALG.UnitGUID = function(u) return u == "target" and "Player-99-TIP1" or "Player-99-SELF" end
+            REALG.UnitName = function(u) return u == "target" and "TargetOne" or "SelfOne" end
+
+            local refreshCalls = 0
+            local mockPrimaryInfo = { getterName = "GetUnit", getterArgs = { "target" }, tooltipData = { guid = "Player-99-TIP1", lines = {} } }
+            local mockTip = {
+                IsForbidden = function() return false end,
+                IsShown = function() return true end,
+                GetOwner = function() return nil end,
+                GetUnit = function() return "TargetOne", "target" end,
+                GetPrimaryTooltipInfo = function() return mockPrimaryInfo end,
+                RefreshData = function() refreshCalls = refreshCalls + 1 end,
+            }
+            local secSentinel = {}
+            rawset(REALG, "issecretvalue", function(v) return v == secSentinel end)
+            rawset(REALG, "canaccesstable", function(t) return t ~= secSentinel end)
+            local secIdentity = false
+            rawset(REALG, "C_Secrets", {
+                ShouldUnitIdentityBeSecret = function() return secIdentity end,
+            })
+
+            namespace.Tooltips.BindUnit(mockTip, "target", "Player-99-TIP1")
+            -- 1. Aura getter must be blocked
+            mockPrimaryInfo = { getterName = "GetUnitAuraByAuraInstanceID", getterArgs = { "target", 1 } }
+            tipClock = tipClock + 5
+            namespace.Tooltips.RefreshVisible()
+            local afterAura = refreshCalls
+            -- 2. Secret unit identity must be blocked
+            namespace.Tooltips.BindUnit(mockTip, "target", "Player-99-TIP1")
+            mockPrimaryInfo = { getterName = "GetUnit", getterArgs = { "target" } }
+            secIdentity = true
+            tipClock = tipClock + 5
+            namespace.Tooltips.RefreshVisible()
+            local afterSecId = refreshCalls
+            -- 3. Clean GetUnit must succeed
+            secIdentity = false
+            namespace.Tooltips.BindUnit(mockTip, "target", "Player-99-TIP1")
+            tipClock = tipClock + 5
+            namespace.Tooltips.RefreshVisible()
+            local afterClean = refreshCalls
+
+            check(afterAura == 0 and afterSecId == 0 and afterClean == 1,
+                "v1.6.0 Tooltips: RefreshData blocks aura/secret tooltips and allows clean GetUnit",
+                ("aura=%d secId=%d clean=%d"):format(afterAura, afterSecId, afterClean))
+
+            rawset(REALG, "C_Secrets", savedCSecrets)
+            rawset(REALG, "canaccesstable", savedCanAccessTable)
+            rawset(REALG, "issecretvalue", savedIsSecret)
+            rawset(REALG, "GetTime", savedGetTimeTip)
+            REALG.UnitName = savedUNameTip
+            REALG.UnitGUID = savedUGuidTip
+            REALG.UnitIsPlayer = savedUPlayerTip
+            REALG.UnitExists = savedUExistTip
+        end
+
+        -- v1.6.0: RankDB.FindRecordByName (Guild Roster leaderboard fallback, Forever two-name, class disambiguation)
+        local nameRealm = "NameFallbackRealm"
+        RankDB.StoreRecord({
+            guid = "Player-99-NM1", name = "John Doe", class = "MAGE",
+            gs = 1400, ilvl = 75, timestamp = nowPvp - 10,
+        }, nameRealm)
+        RankDB.StoreRecord({
+            guid = "Player-99-NM2", name = "John Doe", class = "WARRIOR",
+            gs = 1650, ilvl = 82, timestamp = nowPvp,
+        }, nameRealm)
+        local fExact = RankDB.FindRecordByName("John Doe", "MAGE", nameRealm)
+        local fNewest = RankDB.FindRecordByName("John Doe", nil, nameRealm)
+        local fDash = RankDB.FindRecordByName("John Doe-OtherRealm", "WARRIOR", nameRealm)
+        local fHyphen = RankDB.FindRecordByName("John-Doe", "MAGE", nameRealm)
+        RankDB.StoreRecord({
+            guid = "Player-99-SOLO", name = "Jane Solo", class = "MAGE",
+            gs = 1420, ilvl = 75, timestamp = nowPvp + 5,
+        }, nameRealm)
+        local fSoloBefore = RankDB.FindRecordByName("Jane Solo", "MAGE", nameRealm)
+        RankDB.StoreRecord({
+            guid = "Player-99-SOLO", name = "Jane Renamed", class = "MAGE",
+            gs = 1450, ilvl = 76, timestamp = nowPvp + 10,
+        }, nameRealm)
+        local fStaleRename = RankDB.FindRecordByName("Jane Solo", "MAGE", nameRealm)
+        check(fExact and fExact.guid == "Player-99-NM1" and fExact.gs == 1400
+            and fNewest and fNewest.guid == "Player-99-NM2" and fNewest.gs == 1650
+            and fDash and fDash.guid == "Player-99-NM2"
+            and fHyphen and fHyphen.guid == "Player-99-NM1"
+            and fSoloBefore and fSoloBefore.guid == "Player-99-SOLO"
+            and fStaleRename == nil,
+            "v1.6.0 RankDB.FindRecordByName resolves exact, Forever two-name/hyphenated, Name-Realm fallback, class disambiguation, and ignores stale renames")
+        RankDB.PurgeDatabase(nameRealm)
+        local fAfterPurge = RankDB.FindRecordByName("John Doe", "MAGE", nameRealm)
+        check(fAfterPurge == nil, "v1.6.0 RankDB.FindRecordByName invalidates index on PurgeDatabase")
+        if dbRoot.ranks then dbRoot.ranks[nameRealm] = nil end
 
         if dbRoot.meta and dbRoot.meta.realms then
             dbRoot.meta.realms[packRealm] = nil

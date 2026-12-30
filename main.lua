@@ -10,7 +10,7 @@
 
 local addOnName = ... ---@type string
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.4.1"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.4.2"
 
 
 
@@ -3795,7 +3795,7 @@ do
         entry.ilvl = ilvl
         entry._seq = nextMemoSeq()
         if (type(TT.OnGearScoreComputed) == "function") then
-            pcall(TT.OnGearScoreComputed, guid, score, ilvl)
+            pcall(TT.OnGearScoreComputed, guid, score, ilvl, nil, items)
         end
     end
 
@@ -4472,14 +4472,40 @@ end
 -- with it, or the power-bar block's `_tacoTipPadding ~= 10` guard would skip
 -- the re-apply forever (the 0.8.8 lifecycle bug).
 ---@param tooltip table?
+---@return boolean
+function TT.CanMutateTooltipLayout(tooltip)
+    if (not tooltip) then
+        return false
+    end
+    if (type(tooltip.IsForbidden) == "function") then
+        local okF, forb = pcall(tooltip.IsForbidden, tooltip)
+        if (not okF or forb == true) then
+            return false
+        end
+    end
+    if (type(InCombatLockdown) == "function") then
+        local okC, inCombat = pcall(InCombatLockdown)
+        if (okC and inCombat == true and type(tooltip.IsProtected) == "function") then
+            local okP, prot = pcall(tooltip.IsProtected, tooltip)
+            if (not okP or prot == true) then
+                return false
+            end
+        end
+    end
+    return true
+end
+
+---@param tooltip table?
 local function clearPowerBarPadding(tooltip)
     if (not tooltip or not tooltip._tacoTipPaddingSet) then
         return
     end
-    if (tooltip.ClearPadding) then
-        tooltip:ClearPadding()
-    elseif (tooltip.SetPadding) then
-        tooltip:SetPadding(0, 0, 0, 0)
+    if (TT.CanMutateTooltipLayout(tooltip)) then
+        if (tooltip.ClearPadding) then
+            pcall(tooltip.ClearPadding, tooltip)
+        elseif (tooltip.SetPadding) then
+            pcall(tooltip.SetPadding, tooltip, 0, 0, 0, 0)
+        end
     end
     tooltip._tacoTipPaddingSet = nil
     tooltip._tacoTipPadding = nil
@@ -4500,7 +4526,7 @@ function TT:ApplyTooltipBottomPadding(tooltip, bottomPad)
         clearPowerBarPadding(tooltip)
         return
     end
-    if (type(tooltip.SetPadding) ~= "function") then
+    if (type(tooltip.SetPadding) ~= "function" or not TT.CanMutateTooltipLayout(tooltip)) then
         return
     end
     local needsWrite = (not tooltip._tacoTipPaddingSet or tooltip._tacoTipPadding ~= target)
@@ -6552,13 +6578,13 @@ local function onTooltipSetUnit(tooltip, data)
         end
     end
 
-    if (tooltip and tooltip.SetMinimumWidth) then
+    if (tooltip and tooltip.SetMinimumWidth and TT.CanMutateTooltipLayout(tooltip)) then
         local okMin, currentMin = true, -1
         if (tooltip.GetMinimumWidth) then
             okMin, currentMin = pcall(tooltip.GetMinimumWidth, tooltip)
         end
         if (not okMin or isSecretValue(currentMin) or currentMin ~= 0) then
-            tooltip:SetMinimumWidth(0)
+            pcall(tooltip.SetMinimumWidth, tooltip, 0)
         end
     end
 
@@ -9605,7 +9631,7 @@ do
                     end
                     local clientTag = (CI and CI.GetClientLabel and CI:GetClientLabel()) or "WoW"
                     tooltip:AddLine(string.format("|cff59f0dcTacoTip|r |cffffb81cv%s|r",
-                        tostring(addOnVersion or "1.4.1")))
+                        tostring(addOnVersion or "1.4.2")))
                     tooltip:AddLine("|cff9ca3af" .. tostring(clientTag) .. "|r", 0.7, 0.72, 0.75)
                     if (TT.GetPlayerProgression) then
                         local okProg, rec = pcall(TT.GetPlayerProgression, TT)

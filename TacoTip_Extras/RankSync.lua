@@ -2228,8 +2228,9 @@ end
 ---@param requestId string?
 ---@param chatType string?
 ---@param sender string?
+---@param senderGUID string?
 ---@return boolean, string?
-local function respondToQuery(requestId, chatType, sender)
+local function respondToQuery(requestId, chatType, sender, senderGUID)
     if not isAddonEnabled() then
         return false, "disabled"
     end
@@ -2237,7 +2238,7 @@ local function respondToQuery(requestId, chatType, sender)
         enqueuePendingCombatQuery(requestId, chatType, sender)
         return false, "combat"
     end
-    if isOwnSender(sender) then
+    if isOwnSender(sender, senderGUID) then
         countOutcome("querySelfSkipped")
         return false
     end
@@ -3020,10 +3021,10 @@ local function handlePayload(payload, chatType, sender, senderGUID)
         local cTimer = rawget(_G, "C_Timer") --[[@as table?]]
         if type(cTimer) == "table" and type(cTimer.After) == "function" then
             pcall(cTimer.After, delay, function()
-                pcall(respondToQuery, requestId, chatType, sender)
+                pcall(respondToQuery, requestId, chatType, sender, senderGUID)
             end)
         else
-            respondToQuery(requestId, chatType, sender)
+            respondToQuery(requestId, chatType, sender, senderGUID)
         end
         return
     end

@@ -365,7 +365,8 @@ TT.FOREVER_GS_SECTIONS = {
 ---@return table section, number ratio, integer index
 function TT:GetForeverProgressSection(score, dynamicCap)
     local s = tonumber(score) or 0
-    local list = self.FOREVER_GS_SECTIONS --[[@as table<integer, { minGS: number, maxGS: number, minPct: number, maxPct: number }>]]
+    local list = self
+    .FOREVER_GS_SECTIONS --[[@as table<integer, { minGS: number, maxGS: number, minPct: number, maxPct: number }>]]
     for i = 1, #list do
         local sec = list[i]
         local topGS = (i == #list) and math.max(sec.maxGS, tonumber(dynamicCap) or sec.maxGS) or sec.maxGS
@@ -1415,13 +1416,13 @@ local function buildDashboardLeaderboard(parent, frame, cardWidth, helpers)
                     statusStrip:SetText("|cff888888No guild members recorded yet — click Sync Now.|r")
                 else
                     lbEmptyText:SetText(
-                    "You are not currently in a guild.\nJoin a guild or switch back to All / Alliance / Horde.")
+                        "You are not currently in a guild.\nJoin a guild or switch back to All / Alliance / Horde.")
                     statusStrip:SetText("|cff888888You are not currently in a guild.|r")
                 end
             else
                 if (searchQuery ~= "" or currentClassFilter ~= "ALL") then
                     lbEmptyText:SetText(
-                    "No players match the current filters.\nClear the search box or reset Class filter to All.")
+                        "No players match the current filters.\nClear the search box or reset Class filter to All.")
                 else
                     lbEmptyText:SetText("No ranked players recorded yet on " ..
                         realmName .. ".\nInspect players in-world or trigger a peer sync.")
@@ -1758,26 +1759,26 @@ local function buildDashboardLeaderboard(parent, frame, cardWidth, helpers)
 
     classFilterBtn:SetScript("OnMouseDown", ---@param self Button
         function(self)
-        if (type(openFlatPickerMenu) ~= "function") then
-            setClassFilter("ALL")
-            return
-        end
-        local choices = {
-            { value = "ALL", text = "All Classes" },
-        }
-        for _, def in ipairs(DASH_LB_CLASSES) do
-            local cr, cg, cb = lbClassColor(def.token)
-            choices[#choices + 1] = {
-                value = def.token,
-                text = "|cff" .. lbHexColor(cr, cg, cb) .. lbClassDisplay(def.token) .. "|r",
+            if (type(openFlatPickerMenu) ~= "function") then
+                setClassFilter("ALL")
+                return
+            end
+            local choices = {
+                { value = "ALL", text = "All Classes" },
             }
-        end
-        ---@param val TacoTipValue?
-        local function onClassFilterSelect(val)
-            setClassFilter(val --[[@as string?]])
-        end
-        openFlatPickerMenu(self, choices, currentClassFilter, onClassFilterSelect)
-    end)
+            for _, def in ipairs(DASH_LB_CLASSES) do
+                local cr, cg, cb = lbClassColor(def.token)
+                choices[#choices + 1] = {
+                    value = def.token,
+                    text = "|cff" .. lbHexColor(cr, cg, cb) .. lbClassDisplay(def.token) .. "|r",
+                }
+            end
+            ---@param val TacoTipValue?
+            local function onClassFilterSelect(val)
+                setClassFilter(val --[[@as string?]])
+            end
+            openFlatPickerMenu(self, choices, currentClassFilter, onClassFilterSelect)
+        end)
 
     allBtn:SetScript("OnMouseDown", function() setTab("all") end)
     allyBtn:SetScript("OnMouseDown", function() setTab("alliance") end)
@@ -2005,7 +2006,7 @@ local function dashSummarizeTierSets(items)
                 end
             end
             tipParts[#tipParts + 1] = setName and string.format("%dpc %s", count, setName) or
-            string.format("%dpc Set #%d", count, setID)
+                string.format("%dpc Set #%d", count, setID)
         end
     end
     if (#shortParts == 0) then
@@ -2138,15 +2139,15 @@ local function dashScanUnitConsumables(unit)
                 if (not isSecretValue(aura.name) and type(aura.name) == "string") then
                     auraName = aura.name --[[@as string]]
                 end
-            if (not isSecretValue(aura.icon) and type(aura.icon) == "number") then
-                auraIcon = aura.icon --[[@as number]]
-            end
-            if (not isSecretValue(aura.spellId) and type(aura.spellId) == "number") then
-                auraSpellId = aura.spellId --[[@as number]]
-            end
+                if (not isSecretValue(aura.icon) and type(aura.icon) == "number") then
+                    auraIcon = aura.icon --[[@as number]]
+                end
+                if (not isSecretValue(aura.spellId) and type(aura.spellId) == "number") then
+                    auraSpellId = aura.spellId --[[@as number]]
+                end
             end
         elseif (type(legacyBuff) == "function") then
-            ---@type boolean, string?, number|string?, integer?, integer?, number?, number?, boolean?, boolean?, boolean?, integer?
+            ---@type boolean, string?, number|string?, any, any, any, any, any, any, any, integer?
             local okB, name, icon, _, _, _, _, _, _, _, spellId = pcall(legacyBuff, unit, idx)
             if (not okB or type(name) ~= "string") then
                 break
@@ -2274,15 +2275,24 @@ end
 
 ---@param guid string?
 ---@param items table?
----@return number, number, number, number?, string?, string?, number?
-local function dashHydrateGuidScore(guid, items)
-    local gs, ilvl, peakGs, comp, ench, gems, potGs = 0, 0, 0, nil, nil, nil, nil ---@type number, number, number, number?, string?, string?, number?
-    if (type(guid) ~= "string" or isSecretValue(guid) or guid == "") then
+---@param memberName string?
+---@param memberClass string?
+---@return number gs, number ilvl, number peakGs, number? comp, string? ench, string? gems, number? potGs
+local function dashHydrateGuidScore(guid, items, memberName, memberClass)
+    local gs, ilvl, peakGs = 0, 0, 0 ---@type number, number, number
+    local comp, ench, gems, potGs = nil, nil, nil, nil ---@type number?, string?, string?, number?
+    local hasGuid = (type(guid) == "string" and not isSecretValue(guid) and guid ~= "")
+    local cleanName = (type(memberName) == "string" and not isSecretValue(memberName) and memberName ~= "")
+        and memberName or nil
+    local cleanClass = (type(memberClass) == "string" and not isSecretValue(memberClass) and memberClass ~= "")
+        and memberClass or nil
+    if (not hasGuid and not cleanName) then
         return gs, ilvl, peakGs, comp, ench, gems, potGs
     end
     local effectiveItems = items
-    if (type(effectiveItems) ~= "table" and type(TacoTipConfig) == "table" and type(TacoTipConfig.recentCache) == "table") then
-        local rc = TacoTipConfig.recentCache[guid] --[[@as table?]]
+    if (hasGuid and type(effectiveItems) ~= "table"
+            and type(TacoTipConfig) == "table" and type(TacoTipConfig.recentCache) == "table") then
+        local rc = TacoTipConfig.recentCache[guid --[[@as string]]] --[[@as table?]]
         if (type(rc) == "table") then
             if (type(rc.i) == "table") then
                 effectiveItems = rc.i --[[@as table]]
@@ -2291,7 +2301,7 @@ local function dashHydrateGuidScore(guid, items)
             end
         end
     end
-    if (TT.getGearScoreMemo) then
+    if (hasGuid and TT.getGearScoreMemo) then
         local mGs, mIlvl = TT.getGearScoreMemo(guid, effectiveItems)
         if (type(mGs) == "number" and not isSecretValue(mGs) and mGs > 0) then
             gs = math.floor(mGs + 0.5)
@@ -2303,19 +2313,25 @@ local function dashHydrateGuidScore(guid, items)
     end
     local rankDB = rawget(_G, "TacoTipExtrasRankDB") --[[@as table?]]
     local extrasRec = nil ---@type table?
-    if (type(rankDB) == "table" and type(rankDB.GetRecord) == "function") then
+    if (hasGuid and type(rankDB) == "table" and type(rankDB.GetRecord) == "function") then
         local okR, rec = pcall(rankDB.GetRecord, guid)
         if (okR and type(rec) == "table") then
             extrasRec = rec --[[@as table]]
         end
     end
-    if (gs == 0) then
+    if (not extrasRec and cleanName and type(rankDB) == "table" and type(rankDB.FindRecordByName) == "function") then
+        local okN, recN = pcall(rankDB.FindRecordByName, cleanName, cleanClass)
+        if (okN and type(recN) == "table") then
+            extrasRec = recN --[[@as table]]
+        end
+    end
+    if (hasGuid and gs == 0) then
         local myGuid = playerGUID()
         local isSelfGuid = (myGuid ~= nil and guid == myGuid)
         if (isSelfGuid or type(effectiveItems) == "table") then
             local gsEngine = rawget(_G, "TT_GS") --[[@as TacoTipGearScore?]]
             if (gsEngine and type(gsEngine.GetScore) == "function") then
-                local liveArg = isSelfGuid and "player" or guid
+                local liveArg = (isSelfGuid and "player" or guid) --[[@as string]]
                 local okS, sVal, iVal = pcall(gsEngine.GetScore, gsEngine, liveArg)
                 if (okS and type(sVal) == "number" and not isSecretValue(sVal) and sVal > 0) then
                     gs = math.floor(sVal + 0.5)
@@ -2347,13 +2363,26 @@ local function dashHydrateGuidScore(guid, items)
         if (type(rPeaks.ench) == "string") then ench = rPeaks.ench --[[@as string]] end
         if (type(rPeaks.gems) == "string") then gems = rPeaks.gems --[[@as string]] end
     end
-    if (gs == 0 and type(TT.SyncDB) == "table" and type(TT.SyncDB.GetRecord) == "function") then
+    if (hasGuid and gs == 0 and type(TT.SyncDB) == "table" and type(TT.SyncDB.GetRecord) == "function") then
         local okS, sRec = pcall(TT.SyncDB.GetRecord, guid)
         if (okS and type(sRec) == "table") then
             local sGs = tonumber(sRec.gs)
             if (sGs and sGs > 0) then
                 gs = math.floor(sGs + 0.5)
                 local sIlvl = tonumber(sRec.ilvl)
+                if (ilvl == 0 and sIlvl and sIlvl > 0) then ilvl = sIlvl end
+            end
+        end
+    end
+    local extrasCheckedByName = (type(rankDB) == "table" and type(rankDB.FindRecordByName) == "function")
+    if (gs == 0 and cleanName and not extrasCheckedByName
+            and type(TT.SyncDB) == "table" and type(TT.SyncDB.FindRecordByName) == "function") then
+        local okSN, sRecN = pcall(TT.SyncDB.FindRecordByName, cleanName, cleanClass)
+        if (okSN and type(sRecN) == "table") then
+            local sGs = tonumber(sRecN.gs)
+            if (sGs and sGs > 0) then
+                gs = math.floor(sGs + 0.5)
+                local sIlvl = tonumber(sRecN.ilvl)
                 if (ilvl == 0 and sIlvl and sIlvl > 0) then ilvl = sIlvl end
             end
         end
@@ -2913,7 +2942,8 @@ local function buildRaidAuditPanel(parent, frame, cardWidth)
                 end
             end
         end
-        local gs, ilvl, _, comp, ench, gems, potGs = dashHydrateGuidScore(guid, items)
+        local gs, ilvl, _, comp, ench, gems, potGs = dashHydrateGuidScore(guid, items,
+            (name ~= "Unknown" and name or nil), classToken)
         if (gs == 0 and (isMe or type(items) == "table")) then
             local gsEngine = rawget(_G, "TT_GS") --[[@as TacoTipGearScore?]]
             if (gsEngine and type(gsEngine.GetScore) == "function") then
@@ -3767,7 +3797,7 @@ local function buildGuildRosterPanel(parent, frame, cardWidth)
         if (total == 0) then
             if (not st.guildName) then
                 emptyMsg:SetText(
-                "You are not currently in a guild.\nJoin a guild to track online members, GearScore, ranks, and zones.")
+                    "You are not currently in a guild.\nJoin a guild to track online members, GearScore, ranks, and zones.")
             elseif (st.numTotal == 0) then
                 emptyMsg:SetText("Loading guild roster from server...")
             elseif (st.search ~= "" or st.maxLevelOnly) then
@@ -3864,14 +3894,14 @@ local function buildGuildRosterPanel(parent, frame, cardWidth)
                     local cleanGuid = (type(guid) == "string" and not isSecretValue(guid) and guid ~= "") and guid or nil
                     local cleanName, _, whisperTarget = dashFormatMemberName(rawName, localRealm, isForeverNames)
                     local cleanRank = (type(rankName) == "string" and not isSecretValue(rankName) and rankName ~= "") and
-                    rankName or "-"
+                        rankName or "-"
                     local cleanZone = (type(zone) == "string" and not isSecretValue(zone) and zone ~= "") and zone or "-"
                     local cleanClass = (type(classFileName) == "string" and not isSecretValue(classFileName)) and
-                    classFileName or nil
+                        classFileName or nil
                     local cleanPub = (type(publicNote) == "string" and not isSecretValue(publicNote)) and publicNote or
-                    ""
+                        ""
                     local cleanOff = (canViewOfficer and type(officerNote) == "string" and not isSecretValue(officerNote)) and
-                    officerNote or ""
+                        officerNote or ""
                     local rIdx = (not isSecretValue(rankIndex)) and (tonumber(rankIndex) or 99) or 99
                     local statusCode = (not isSecretValue(status)) and (tonumber(status) or 0) or 0
 
@@ -3883,7 +3913,7 @@ local function buildGuildRosterPanel(parent, frame, cardWidth)
                             items = uData.items
                         end
                     end
-                    local gs, ilvl, peakGs, comp, ench, gems = dashHydrateGuidScore(cleanGuid, items)
+                    local gs, ilvl, peakGs, comp, ench, gems = dashHydrateGuidScore(cleanGuid, items, cleanName, cleanClass)
                     local isMe = (cleanGuid ~= nil and myGuid ~= nil and cleanGuid == myGuid)
                     if (isMe and gs == 0) then
                         local gsEngine = rawget(_G, "TT_GS") --[[@as TacoTipGearScore?]]
@@ -4106,16 +4136,16 @@ local function buildGuildRosterPanel(parent, frame, cardWidth)
     for _, h in ipairs(sortHeaders) do
         h:SetScript("OnClick", ---@param self Frame|{ sortKey: string }
             function(self)
-            if (st.sort == self.sortKey) then
-                st.asc = not st.asc
-            else
-                st.sort = self.sortKey
-                st.asc = (self.sortKey == "name" or self.sortKey == "rank" or self.sortKey == "zone" or self.sortKey == "status")
-            end
-            st.offset = 0
-            scrollBar:SetValue(0)
-            refreshGuildRoster()
-        end)
+                if (st.sort == self.sortKey) then
+                    st.asc = not st.asc
+                else
+                    st.sort = self.sortKey
+                    st.asc = (self.sortKey == "name" or self.sortKey == "rank" or self.sortKey == "zone" or self.sortKey == "status")
+                end
+                st.offset = 0
+                scrollBar:SetValue(0)
+                refreshGuildRoster()
+            end)
     end
 
     refreshBtn:SetScript("OnMouseDown", function()
@@ -4188,21 +4218,21 @@ local function createDashboard()
     frame:RegisterForDrag("LeftButton")
     frame:SetScript("OnDragStart", ---@param self Frame
         function(self)
-        animateFrameStop(self)
-        self:StartMoving()
-    end)
+            animateFrameStop(self)
+            self:StartMoving()
+        end)
     frame:SetScript("OnDragStop", ---@param self Frame
         function(self)
-        self:StopMovingOrSizing()
-        if (TT and TT.SnapToPixel and self.GetLeft and self.GetBottom and self.ClearAllPoints and self.SetPoint) then
-            local left, bottom = self:GetLeft(), self:GetBottom()
-            if (type(left) == "number" and type(bottom) == "number") then
-                self:ClearAllPoints()
-                self:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT",
-                    TT:SnapToPixel(left, UIParent), TT:SnapToPixel(bottom, UIParent))
+            self:StopMovingOrSizing()
+            if (TT and TT.SnapToPixel and self.GetLeft and self.GetBottom and self.ClearAllPoints and self.SetPoint) then
+                local left, bottom = self:GetLeft(), self:GetBottom()
+                if (type(left) == "number" and type(bottom) == "number") then
+                    self:ClearAllPoints()
+                    self:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT",
+                        TT:SnapToPixel(left, UIParent), TT:SnapToPixel(bottom, UIParent))
+                end
             end
-        end
-    end)
+        end)
     paintFlatBox(frame, DASH_THEME.windowBg, DASH_THEME.borderAccent)
     frame:Hide()
     if (_G.UISpecialFrames) then
@@ -4448,7 +4478,7 @@ local function createDashboard()
             local curGS = rec.currentScore or 0
             local peakGS = math.max(curGS, rec.peakScore or 0)
             ---@type number, number
-        local cap, bracketSize = 1400, 200
+            local cap, bracketSize = 1400, 200
             if (TT.GetGearScoreProgressCap) then
                 cap, bracketSize = TT:GetGearScoreProgressCap(curGS, peakGS)
             end
@@ -4802,29 +4832,30 @@ local function createDashboard()
     local resetCard
     resetCard = createFlatActionCard(footer, 145, 22, "Reset Configuration", "danger", ---@param self TacoTipFlatButton
         function(self)
-        if (not resetArmed) then
-            resetArmed = true
-            self.text:SetText("|cffffd100Confirm Reset?|r")
-            self:SetFlatColors({ 0.35, 0.12, 0.10, 1.0 }, DASH_THEME.borderAmber)
-            if (type(_G.C_Timer) == "table" and type(_G.C_Timer.After) == "function") then
-                pcall(_G.C_Timer.After, 4, function()
-                    if (resetArmed and self and self.text) then
-                        resetArmed = false
-                        self.text:SetText("Reset Configuration")
-                        self:SetFlatColors({ 0.16, 0.11, 0.11, 0.96 }, DASH_THEME.borderSubtle)
-                    end
-                end)
+            if (not resetArmed) then
+                resetArmed = true
+                self.text:SetText("|cffffd100Confirm Reset?|r")
+                self:SetFlatColors({ 0.35, 0.12, 0.10, 1.0 }, DASH_THEME.borderAmber)
+                if (type(_G.C_Timer) == "table" and type(_G.C_Timer.After) == "function") then
+                    pcall(_G.C_Timer.After, 4, function()
+                        if (resetArmed and self and self.text) then
+                            resetArmed = false
+                            self.text:SetText("Reset Configuration")
+                            self:SetFlatColors({ 0.16, 0.11, 0.11, 0.96 }, DASH_THEME.borderSubtle)
+                        end
+                    end)
+                end
+                return
             end
-            return
-        end
-        resetArmed = false
-        self.text:SetText("Reset Configuration")
-        self:SetFlatColors({ 0.16, 0.11, 0.11, 0.96 }, DASH_THEME.borderSubtle)
-        resetCfg()
-        if (TT.RefreshOptionsUI) then TT:RefreshOptionsUI() end
-        if (frame.RefreshAll) then frame:RefreshAll() end
-        print("|cff59f0dcTacoTip:|r Configuration restored to defaults.")
-    end, "Reset Configuration", "Click once to arm, then click again to restore every TacoTip setting to its default.")
+            resetArmed = false
+            self.text:SetText("Reset Configuration")
+            self:SetFlatColors({ 0.16, 0.11, 0.11, 0.96 }, DASH_THEME.borderSubtle)
+            resetCfg()
+            if (TT.RefreshOptionsUI) then TT:RefreshOptionsUI() end
+            if (frame.RefreshAll) then frame:RefreshAll() end
+            print("|cff59f0dcTacoTip:|r Configuration restored to defaults.")
+        end, "Reset Configuration",
+        "Click once to arm, then click again to restore every TacoTip setting to its default.")
     resetCard:SetPoint("RIGHT", moveCard, "LEFT", -8, 0)
     resetCard:HookScript("OnLeave", function(self)
         ---@cast self TacoTipFlatFrame
@@ -4964,6 +4995,34 @@ local function createDashboard()
         pickerPopup:Show()
     end
 
+    ---@class TacoTipDashToggle : TacoTipFlatFrame
+    ---@field SetChecked fun(self: TacoTipDashToggle, checked: boolean)
+    ---@field GetChecked fun(self: TacoTipDashToggle): boolean
+    ---@field SetDisabled fun(self: TacoTipDashToggle, disabled: boolean, reason?: string)
+    ---@field SetStatusBadge fun(self: TacoTipDashToggle, badgeText?: string, descOverride?: string, tooltipOverride?: string)
+
+    ---@class TacoTipDashSlider : TacoTipFlatFrame
+    ---@field SetValueSilently fun(self: TacoTipDashSlider, val: number)
+    ---@field SetValue fun(self: TacoTipDashSlider, val: number)
+    ---@field GetValue fun(self: TacoTipDashSlider): number
+    ---@field SetDisabled fun(self: TacoTipDashSlider, disabled: boolean, reason?: string)
+
+    ---@class TacoTipDashChoice : TacoTipFlatFrame
+    ---@field SetValue fun(self: TacoTipDashChoice, val: TacoTipValue?)
+    ---@field SetDisabled fun(self: TacoTipDashChoice, disabled: boolean, reason?: string)
+
+    ---@class TacoTipDashPicker : TacoTipFlatFrame
+    ---@field RefreshValue fun(self: TacoTipDashPicker)
+    ---@field SetDisabled fun(self: TacoTipDashPicker, disabled: boolean, reason?: string)
+
+    ---@class TacoTipDashColorRow : TacoTipFlatFrame
+    ---@field _resetBtn TacoTipFlatFrame
+    ---@field RefreshColor fun(self: TacoTipDashColorRow)
+
+    ---@class TacoTipDashOffsetRow : TacoTipFlatFrame
+    ---@field RefreshOffsets fun(self: TacoTipDashOffsetRow)
+    ---@field SetDisabled fun(self: TacoTipDashOffsetRow, disabled: boolean, reason?: string)
+
     -- Helper: Animated Pill Toggle Switch Card (with optional status badge)
     ---@param parent Frame
     ---@param titleText string?
@@ -4971,11 +5030,11 @@ local function createDashboard()
     ---@param initialVal boolean?
     ---@param onToggle fun(val: boolean)?
     ---@param cardWidth number?
-    ---@return TacoTipFlatFrame
+    ---@return TacoTipDashToggle
     local function createPillToggle(parent, titleText, descText, initialVal, onToggle, cardWidth)
         local cardW = cardWidth or DASH_CARD_W
         local isGridCard = cardW < DASH_CARD_W
-        local card = CreateFrame("Frame", nil, parent) --[[@as TacoTipFlatFrame]]
+        local card = CreateFrame("Frame", nil, parent) --[[@as TacoTipDashToggle]]
         card:SetSize(cardW, isGridCard and GRID_H or 42)
         card._grid = isGridCard or nil
         card._gridWidth = isGridCard and cardW or nil
@@ -5056,17 +5115,17 @@ local function createDashboard()
 
         card:SetScript("OnEnter", ---@param self Frame
             function(self)
-            if (isDisabled) then
-                if (disabledReason) then
-                    showHoverTooltip(self, titleText, "|cffff8080" .. disabledReason .. "|r")
+                if (isDisabled) then
+                    if (disabledReason) then
+                        showHoverTooltip(self, titleText, "|cffff8080" .. disabledReason .. "|r")
+                    end
+                    return
                 end
-                return
-            end
-            self:SetFlatColors(DASH_THEME.cardHoverBg, DASH_THEME.borderAccent)
-            if (statusTooltip) then
-                showHoverTooltip(self, titleText, statusTooltip)
-            end
-        end)
+                self:SetFlatColors(DASH_THEME.cardHoverBg, DASH_THEME.borderAccent)
+                if (statusTooltip) then
+                    showHoverTooltip(self, titleText, statusTooltip)
+                end
+            end)
         card:SetScript("OnLeave", function(self)
             if (isDisabled) then
                 if (disabledReason and GameTooltip) then GameTooltip:Hide() end
@@ -5139,7 +5198,7 @@ local function createDashboard()
     ---@param descText string?
     ---@param initialVal boolean?
     ---@param onToggle fun(val: boolean)?
-    ---@return TacoTipFlatFrame
+    ---@return TacoTipDashToggle
     local function createGridPillToggle(parent, titleText, descText, initialVal, onToggle)
         return createPillToggle(parent, titleText, descText, initialVal, onToggle, GRID_W)
     end
@@ -5155,10 +5214,10 @@ local function createDashboard()
     ---@param onValueChange fun(val: number)?
     ---@param formatVal (fun(val: number): string)?
     ---@param defaultVal number?
-    ---@return TacoTipFlatFrame
+    ---@return TacoTipDashSlider
     local function createDashboardSlider(parent, titleText, descText, minVal, maxVal, step, initialVal, onValueChange,
                                          formatVal, defaultVal)
-        local card = CreateFrame("Frame", nil, parent) --[[@as TacoTipFlatFrame]]
+        local card = CreateFrame("Frame", nil, parent) --[[@as TacoTipDashSlider]]
         card:SetSize(DASH_CARD_W, 48)
         card:EnableMouse(true)
         paintFlatBox(card, DASH_THEME.cardBg, DASH_THEME.borderSubtle)
@@ -5330,21 +5389,21 @@ local function createDashboard()
         track:SetScript("OnMouseUp",
             ---@param self TacoTipFlatFrame
             function(self)
-            if (isDragging) then
-                isDragging = false
-                self:SetScript("OnUpdate", nil)
-                track:SetFlatColors({ 0.048, 0.052, 0.060, 1.0 }, DASH_THEME.borderSubtle)
-            end
-        end)
+                if (isDragging) then
+                    isDragging = false
+                    self:SetScript("OnUpdate", nil)
+                    track:SetFlatColors({ 0.048, 0.052, 0.060, 1.0 }, DASH_THEME.borderSubtle)
+                end
+            end)
         track:SetScript("OnHide",
             ---@param self TacoTipFlatFrame
             function(self)
-            if (isDragging) then
-                isDragging = false
-                self:SetScript("OnUpdate", nil)
-                track:SetFlatColors({ 0.048, 0.052, 0.060, 1.0 }, DASH_THEME.borderSubtle)
-            end
-        end)
+                if (isDragging) then
+                    isDragging = false
+                    self:SetScript("OnUpdate", nil)
+                    track:SetFlatColors({ 0.048, 0.052, 0.060, 1.0 }, DASH_THEME.borderSubtle)
+                end
+            end)
         track:SetScript("OnMouseWheel", function(...)
             local delta = (select(2, ...)) --[[@as number]]
             if (isDisabled) then return end
@@ -5385,14 +5444,14 @@ local function createDashboard()
 
         card:SetScript("OnEnter", ---@param self Frame
             function(self)
-            if (isDisabled) then
-                if (disabledReason) then
-                    showHoverTooltip(self, titleText, "|cffff8080" .. disabledReason .. "|r")
+                if (isDisabled) then
+                    if (disabledReason) then
+                        showHoverTooltip(self, titleText, "|cffff8080" .. disabledReason .. "|r")
+                    end
+                    return
                 end
-                return
-            end
-            self:SetFlatColors(DASH_THEME.cardHoverBg, DASH_THEME.borderAccent)
-        end)
+                self:SetFlatColors(DASH_THEME.cardHoverBg, DASH_THEME.borderAccent)
+            end)
         card:SetScript("OnLeave", function(self)
             if (isDisabled and disabledReason and GameTooltip) then
                 GameTooltip:Hide()
@@ -5448,9 +5507,9 @@ local function createDashboard()
     ---@param initialVal TacoTipValue?
     ---@param onSelect fun(val: TacoTipValue?)?
     ---@param btnWidth number?
-    ---@return TacoTipFlatFrame
+    ---@return TacoTipDashChoice
     local function createFlatChoiceRow(parent, titleText, descText, choices, initialVal, onSelect, btnWidth)
-        local card = CreateFrame("Frame", nil, parent) --[[@as TacoTipFlatFrame]]
+        local card = CreateFrame("Frame", nil, parent) --[[@as TacoTipDashChoice]]
         card:SetSize(DASH_CARD_W, 48)
         card:EnableMouse(true)
         paintFlatBox(card, DASH_THEME.cardBg, DASH_THEME.borderSubtle)
@@ -5528,10 +5587,10 @@ local function createDashboard()
 
         card:SetScript("OnEnter", ---@param self Frame
             function(self)
-            if (isDisabled and disabledReason) then
-                showHoverTooltip(self, titleText, "|cffff8080" .. disabledReason .. "|r")
-            end
-        end)
+                if (isDisabled and disabledReason) then
+                    showHoverTooltip(self, titleText, "|cffff8080" .. disabledReason .. "|r")
+                end
+            end)
         card:SetScript("OnLeave", function()
             if (isDisabled and disabledReason and GameTooltip) then GameTooltip:Hide() end
         end)
@@ -5562,9 +5621,9 @@ local function createDashboard()
     ---@param getChoicesFn (fun(): table[])?
     ---@param getValFn (fun(): any)?
     ---@param onSelect fun(val: any, choice: table)?
-    ---@return Frame
+    ---@return TacoTipDashPicker
     local function createFlatPickerRow(parent, titleText, descText, getChoicesFn, getValFn, onSelect)
-        local card = CreateFrame("Frame", nil, parent)
+        local card = CreateFrame("Frame", nil, parent) --[[@as TacoTipDashPicker]]
         card:SetSize(DASH_CARD_W, 46)
         card:EnableMouse(true)
         paintFlatBox(card, DASH_THEME.cardBg, DASH_THEME.borderSubtle)
@@ -5653,9 +5712,9 @@ local function createDashboard()
     ---@param getRGB (fun(): number, number, number)?
     ---@param onColorChanged fun(r: number, g: number, b: number)?
     ---@param defaultRGB number[]?
-    ---@return Frame
+    ---@return TacoTipDashColorRow
     local function createFlatColorRow(parent, titleText, descText, getRGB, onColorChanged, defaultRGB)
-        local card = CreateFrame("Frame", nil, parent)
+        local card = CreateFrame("Frame", nil, parent) --[[@as TacoTipDashColorRow]]
         card:SetSize(DASH_CARD_W, 46)
         paintFlatBox(card, DASH_THEME.cardBg, DASH_THEME.borderSubtle)
 
@@ -6116,11 +6175,11 @@ local function createDashboard()
             sub:SetText(preset.sub)
 
             card:SetScript("OnEnter", ---@param self Frame
-            function(self)
-                if (TacoTipConfig.tip_style ~= preset.value) then
-                    self:SetFlatColors(DASH_THEME.cardHoverBg, DASH_THEME.borderGold)
-                end
-            end)
+                function(self)
+                    if (TacoTipConfig.tip_style ~= preset.value) then
+                        self:SetFlatColors(DASH_THEME.cardHoverBg, DASH_THEME.borderGold)
+                    end
+                end)
             card:SetScript("OnLeave", function(self)
                 local active = (TacoTipConfig.tip_style == preset.value)
                 self:SetFlatColors(active and DASH_THEME.cardActiveBg or DASH_THEME.cardBg,
@@ -6381,7 +6440,8 @@ local function createDashboard()
         local isClassicEra = CI and CI.IsClassic and CI:IsClassic()
         if (isClassicEra) then
             syncControls.shaman_blue = createGridPillToggle(unitsChild, "Shaman Blue",
-                "Use Shaman blue instead of pink for Shaman class colors.", TacoTipConfig.shaman_blue ~= false, function(v)
+                "Use Shaman blue instead of pink for Shaman class colors.", TacoTipConfig.shaman_blue ~= false,
+                function(v)
                     TacoTipConfig.shaman_blue = v
                     onSettingChanged()
                 end)
@@ -6468,19 +6528,19 @@ local function createDashboard()
             local borderTex = (TT.GetResolvedTooltipBorder and TT:GetResolvedTooltipBorder()) --[[@as string?]]
             if (borderTex == nil) then
                 borderTex = TacoTipConfig.tooltip_border_texture or
-                "Interface\\AddOns\\TacoTip\\Media\\Borders\\Tooltip-BigBorder.blp"
+                    "Interface\\AddOns\\TacoTip\\Media\\Borders\\Tooltip-BigBorder.blp"
             end
             local hasBorder = (borderTex ~= nil and borderTex ~= "")
             local edgeFile = hasBorder and borderTex or nil
             local edgeSize = hasBorder and
-            ((TT.GetResolvedTooltipBorderEdgeSize and TT:GetResolvedTooltipBorderEdgeSize())
-                or TacoTipConfig.tooltip_border_edge_size or 12) or 0
+                ((TT.GetResolvedTooltipBorderEdgeSize and TT:GetResolvedTooltipBorderEdgeSize())
+                    or TacoTipConfig.tooltip_border_edge_size or 12) or 0
             local rawInset = tonumber(TacoTipConfig and TacoTipConfig.tooltip_border_inset) or 0
             local clampedInset = math.max(-16, math.min(16, math.floor(rawInset + 0.5)))
             local previewInset = math.max(-10, math.min(10, clampedInset))
             local rawTile = tonumber(TacoTipConfig and TacoTipConfig.tooltip_background_tile_size)
             local tileSize = (rawTile == 0 or rawTile == 16 or rawTile == 32 or rawTile == 64 or rawTile == 128) and
-            rawTile or 16
+                rawTile or 16
             local useTile = (tileSize > 0)
             local bgInset = hasBorder and math.max(0, math.min(math.floor(edgeSize * 0.25), 8)) or 0
 
@@ -6492,8 +6552,8 @@ local function createDashboard()
             end
 
             local sig = tostring(bgTex) ..
-            "|" ..
-            tostring(edgeFile) .. "|" .. tostring(edgeSize) .. "|" .. tostring(bgInset) .. "|" .. tostring(tileSize)
+                "|" ..
+                tostring(edgeFile) .. "|" .. tostring(edgeSize) .. "|" .. tostring(bgInset) .. "|" .. tostring(tileSize)
             if (lastPreviewSig ~= sig and type(previewBox.SetBackdrop) == "function") then
                 lastPreviewSig = sig
                 pcall(previewBox.SetBackdrop, previewBox, {
@@ -6560,7 +6620,7 @@ local function createDashboard()
 
             local edgeStr = hasBorder and ("Edge: " .. tostring(edgeSize) .. "px") or "Borderless"
             local insetStr = "Inset: " ..
-            (clampedInset > 0 and ("+" .. tostring(clampedInset)) or tostring(clampedInset)) .. "px"
+                (clampedInset > 0 and ("+" .. tostring(clampedInset)) or tostring(clampedInset)) .. "px"
             local fillStr = useTile and ("Tile " .. tostring(tileSize) .. "px") or "Stretch"
             previewMeta:SetText(edgeStr .. "  |  " .. insetStr .. "  |  " .. fillStr)
         end
@@ -7221,12 +7281,12 @@ local function createDashboard()
             ---@return table
             function()
                 return {
-                    { value = "TOOLTIP", text = "Tooltip (Topmost - Default)" },
+                    { value = "TOOLTIP",           text = "Tooltip (Topmost - Default)" },
                     { value = "FULLSCREEN_DIALOG", text = "Fullscreen Dialog" },
-                    { value = "FULLSCREEN", text = "Fullscreen" },
-                    { value = "DIALOG", text = "Dialog" },
-                    { value = "HIGH", text = "High" },
-                    { value = "DEFAULT", text = "Blizzard Default (No Override)" },
+                    { value = "FULLSCREEN",        text = "Fullscreen" },
+                    { value = "DIALOG",            text = "Dialog" },
+                    { value = "HIGH",              text = "High" },
+                    { value = "DEFAULT",           text = "Blizzard Default (No Override)" },
                 }
             end,
             ---@return string
@@ -7354,9 +7414,9 @@ local function createDashboard()
         ---@param titleText string
         ---@param keyX string
         ---@param keyY string
-        ---@return Frame
+        ---@return TacoTipDashOffsetRow
         local function createOffsetNudgeRow(titleText, keyX, keyY)
-            local card = CreateFrame("Frame", nil, charChild)
+            local card = CreateFrame("Frame", nil, charChild) --[[@as TacoTipDashOffsetRow]]
             card:SetSize(DASH_CARD_W, 44)
             paintFlatBox(card, DASH_THEME.cardBg, DASH_THEME.borderSubtle)
 
@@ -7382,7 +7442,7 @@ local function createDashboard()
             local function nudge(k, delta)
                 if (isDisabled) then return end
                 local stepMult = (delta ~= nil and type(_G.IsShiftKeyDown) == "function" and _G.IsShiftKeyDown()) and 1 or
-                5
+                    5
                 local signed = (delta == nil) and 0 or (delta > 0 and stepMult or -stepMult)
                 local nextVal = (delta == nil) and 0 or ((tonumber(TacoTipConfig[k]) or 0) + signed)
                 setOffsetValue(k, nextVal, false)
@@ -7630,44 +7690,45 @@ local function createDashboard()
 
         tBtn:SetScript("OnEnter", ---@param self TacoTipFlatFrame
             function(self)
-            self:SetFlatColors(DASH_THEME.cardActiveBg, DASH_THEME.borderGold)
-            if (self.def) then
-                local rec = (TT and TT.GetPlayerProgression and TT:GetPlayerProgression()) --[[@as TacoTipProgressionRecord?]]
-                local tr = (rec and rec.trophies and rec.trophies[self.def.id]) --[[@as table?]]
-                local desc = self.def.desc or ""
-                if (tr and tr.unlockedAt) then
-                    local dateFn = _G.date
-                    local dateStr = (type(dateFn) == "function") and tostring(dateFn("%Y-%m-%d %H:%M", tr.unlockedAt)) or
-                        tostring(tr.unlockedAt)
-                    desc = desc .. "\n\n|cffb4e634✓ Unlocked: " .. dateStr .. "|r"
-                    if (tr.score) then
-                        desc = desc .. string.format("\n|cffffd100GearScore at unlock: %d|r", tr.score)
+                self:SetFlatColors(DASH_THEME.cardActiveBg, DASH_THEME.borderGold)
+                if (self.def) then
+                    local rec = (TT and TT.GetPlayerProgression and TT:GetPlayerProgression()) --[[@as TacoTipProgressionRecord?]]
+                    local tr = (rec and rec.trophies and rec.trophies[self.def.id]) --[[@as table?]]
+                    local desc = self.def.desc or ""
+                    if (tr and tr.unlockedAt) then
+                        local dateFn = _G.date
+                        local dateStr = (type(dateFn) == "function") and
+                            tostring(dateFn("%Y-%m-%d %H:%M", tr.unlockedAt)) or
+                            tostring(tr.unlockedAt)
+                        desc = desc .. "\n\n|cffb4e634✓ Unlocked: " .. dateStr .. "|r"
+                        if (tr.score) then
+                            desc = desc .. string.format("\n|cffffd100GearScore at unlock: %d|r", tr.score)
+                        end
+                    else
+                        local curLvl = ((TT and TT.GetGearLevelInfo and rec) and TT:GetGearLevelInfo(rec.currentScore or 0) or
+                            nil) --[[@as table?]]
+                        local progressHint = getTrophyProgressHint(self.def.id, rec, curLvl)
+                        if (progressHint) then
+                            desc = desc .. "\n\n|cff59f0dc" .. progressHint .. "|r"
+                        end
+                        desc = desc .. "\n|cff888888Status: Locked|r"
                     end
-                else
-                    local curLvl = ((TT and TT.GetGearLevelInfo and rec) and TT:GetGearLevelInfo(rec.currentScore or 0) or
-                        nil) --[[@as table?]]
-                    local progressHint = getTrophyProgressHint(self.def.id, rec, curLvl)
-                    if (progressHint) then
-                        desc = desc .. "\n\n|cff59f0dc" .. progressHint .. "|r"
-                    end
-                    desc = desc .. "\n|cff888888Status: Locked|r"
+                    showHoverTooltip(self, self.def.name, desc)
                 end
-                showHoverTooltip(self, self.def.name, desc)
-            end
-        end)
+            end)
         tBtn:SetScript("OnLeave", ---@param self TacoTipFlatFrame
             function(self)
-            local rec = (TT and TT.GetPlayerProgression and TT:GetPlayerProgression()) --[[@as TacoTipProgressionRecord?]]
-            local tr = (rec and rec.trophies and self.def and rec.trophies[self.def.id]) --[[@as table?]]
-            if (tr) then
-                self:SetFlatColors(DASH_THEME.headerBg, DASH_THEME.borderEmerald)
-            else
-                self:SetFlatColors(DASH_THEME.headerBg, DASH_THEME.borderSubtle)
-            end
-            if (GameTooltip) then
-                GameTooltip:Hide()
-            end
-        end)
+                local rec = (TT and TT.GetPlayerProgression and TT:GetPlayerProgression()) --[[@as TacoTipProgressionRecord?]]
+                local tr = (rec and rec.trophies and self.def and rec.trophies[self.def.id]) --[[@as table?]]
+                if (tr) then
+                    self:SetFlatColors(DASH_THEME.headerBg, DASH_THEME.borderEmerald)
+                else
+                    self:SetFlatColors(DASH_THEME.headerBg, DASH_THEME.borderSubtle)
+                end
+                if (GameTooltip) then
+                    GameTooltip:Hide()
+                end
+            end)
 
         trophyButtons[i] = tBtn
     end
@@ -9359,30 +9420,62 @@ end
 
 WHATS_NEW_RELEASES = {
     {
+        version = "1.4.2",
+        date = "2026-12-30",
+        headline = "SyncDB Gear Persistence & G;/D; Sync, Static-Analysis Zero & Cross-Client Hardening",
+        summary =
+        "Extended core syncdb.lua with bounded 2,500-player chunk-packed gear storage, G;/D; peer gear sync, Forever/Classic Era arena gating, zero-sink /tt diag telemetry, Extras gear drain, and Guild Roster Extras-leaderboard name fallback; resolved all 79 updated wowlua_ls errors and 5 warnings across core and Extras; and hardened RefreshData/layout mutation guards for Forever, 1.60.2 PTR, and Retail 12.2.0 PTR alongside TacoTip Extras v1.6.0.",
+        items = {
+            {
+                tag = "SYNC",
+                title = "Core SyncDB Gear Storage, Arena Gating & /tt diag Telemetry (syncdb.lua)",
+                desc =
+                "SyncDB now captures, chunk-packs (gearPacked), prunes, and syncs (G;/D; wire) up to 2,500 player gear snapshots per realm, omits arena persistence on Forever/Classic Era, reports full transport/rank/gear/persistence/error telemetry in /tt diag, drains into Extras, and feeds /tt guild via FindRecordByName.",
+            },
+            {
+                tag = "QUALITY",
+                title = "Updated wowlua_ls Clean Sweep (0 Errors / 0 Non-Unused Warnings)",
+                desc =
+                "Tightened widget subclass contracts in options.lua and dashboard.lua plus Extras Core/Minimap/RankBrowser annotations to clear all 79 errors and 5 warnings with zero suppressions.",
+            },
+            {
+                tag = "COMPANION",
+                title = "TacoTip Extras v1.6.0: Secret-Safe RefreshData, UTF-8 & 1.60.2 PTR",
+                desc =
+                "Added C_Secrets/canaccesstable/getterName RefreshData() guards in Tooltips.lua, UTF-8 boundary truncation in RankDB.lua, and senderGUID threading for Q; queries in RankSync.lua.",
+            },
+        },
+    },
+    {
         version = "1.4.1",
         date = "2026-12-30",
         headline = "Core 10k SyncDB, Packed Diagnostics & Companion Extras v1.5.9",
-        summary = "Added syncdb.lua (10,000-player chunk-packed DB + R;2 P2P sync that feeds TacoTip_Extras and hydrates tooltips/Guild roster, yielding automatically when Extras is installed), updated /tt diag for packed SavedVariables + syncDB status, and paired with TacoTip Extras v1.5.9 (chunk-packed SavedVariables eliminating Lua 5.1 constant table overflow + 30-day logout pruning + retired unused fields).",
+        summary =
+        "Added syncdb.lua (10,000-player chunk-packed DB + R;2 P2P sync that feeds TacoTip_Extras and hydrates tooltips/Guild roster, yielding automatically when Extras is installed), updated /tt diag for packed SavedVariables + syncDB status, and paired with TacoTip Extras v1.5.9 (chunk-packed SavedVariables eliminating Lua 5.1 constant table overflow + 30-day logout pruning + retired unused fields).",
         items = {
             {
                 tag = "SYNC",
                 title = "Core 10,000-Player SyncDB & R;2 Peer Sync (syncdb.lua)",
-                desc = "Core TacoTip now stores up to 10,000 players per realm (7-day retention, chunk-packed on logout), shares R;2 scores over Guild/Group/ttgssync with hear-and-suppress anti-flooding, and automatically drains into and yields to TacoTip_Extras when loaded.",
+                desc =
+                "Core TacoTip now stores up to 10,000 players per realm (7-day retention, chunk-packed on logout), shares R;2 scores over Guild/Group/ttgssync with hear-and-suppress anti-flooding, and automatically drains into and yields to TacoTip_Extras when loaded.",
             },
             {
                 tag = "SYNC",
                 title = "Packed TacoTipExtrasDB & SyncDB Diagnostics Support",
-                desc = "diagnostics.lua now counts both plain (ranks/gear) and chunk-packed (ranksPacked/gearPacked) SavedVariables tables in /tt diag and reports SyncDB active/yielded status.",
+                desc =
+                "diagnostics.lua now counts both plain (ranks/gear) and chunk-packed (ranksPacked/gearPacked) SavedVariables tables in /tt diag and reports SyncDB active/yielded status.",
             },
             {
                 tag = "COMPANION",
                 title = "TacoTip Extras v1.5.9: Chunk-Packed SavedVariables & Logout Prune",
-                desc = "Serializes ranks and gear into 200-row string chunks on PLAYER_LOGOUT (after 30-day pruning) and unpacks on login, keeping 100,000-player capacity without hitting Lua 5.1's 262,143 constant table limit.",
+                desc =
+                "Serializes ranks and gear into 200-row string chunks on PLAYER_LOGOUT (after 30-day pruning) and unpacks on login, keeping 100,000-player capacity without hitting Lua 5.1's 262,143 constant table limit.",
             },
             {
                 tag = "FIX",
                 title = "PR Review Fixes: Live-First Dashboard Scores & SyncDB Hardening",
-                desc = "The Dashboard now prefers a live GearScore over stored fallbacks when inspect data is available, SyncDB truncates at UTF-8 boundaries, delayed query replies recheck the response interval, and unrecognized packed payloads survive packing and the companion handoff.",
+                desc =
+                "The Dashboard now prefers a live GearScore over stored fallbacks when inspect data is available, SyncDB truncates at UTF-8 boundaries, delayed query replies recheck the response interval, and unrecognized packed payloads survive packing and the companion handoff.",
             },
         },
     },
@@ -9390,32 +9483,38 @@ WHATS_NEW_RELEASES = {
         version = "1.4.0",
         date = "2026-12-29",
         headline = "Dashboard Changelog Tab, Tooltip Strata & Forever Secret Guards",
-        summary = "Moved What's New into an embedded Changelog tab at the bottom of the Dashboard sidebar (no more login popups), added a Tooltip Strata setting (default TOOLTIP at level 999) so tooltips stay above raised action bars, guarded Forever/Retail RefreshData() against restricted unit-identity tokens, hardened TT:SampleUnresolvedUnit owner:GetName(), and migrated pre-1.4.0 installs to quiet progression defaults.",
+        summary =
+        "Moved What's New into an embedded Changelog tab at the bottom of the Dashboard sidebar (no more login popups), added a Tooltip Strata setting (default TOOLTIP at level 999) so tooltips stay above raised action bars, guarded Forever/Retail RefreshData() against restricted unit-identity tokens, hardened TT:SampleUnresolvedUnit owner:GetName(), and migrated pre-1.4.0 installs to quiet progression defaults.",
         items = {
             {
                 tag = "UI/UX",
                 title = "Embedded Dashboard Changelog Tab (No Login Popup)",
-                desc = "Replaced the automatic What's New popup with a dedicated Changelog tab at the bottom of the Dashboard sidebar (/tt changelog).",
+                desc =
+                "Replaced the automatic What's New popup with a dedicated Changelog tab at the bottom of the Dashboard sidebar (/tt changelog).",
             },
             {
                 tag = "NEW",
                 title = "Tooltip Strata Setting & Topmost Action-Bar Fix",
-                desc = "Added a Tooltip Strata selector in Positioning (default Tooltip, frame level 999) so tooltips stay in front of action bars raised to TOOLTIP strata when dragging spells.",
+                desc =
+                "Added a Tooltip Strata selector in Positioning (default Tooltip, frame level 999) so tooltips stay in front of action bars raised to TOOLTIP strata when dragging spells.",
             },
             {
                 tag = "FIX",
                 title = "Forever/Retail RefreshData Unit-Identity & TooltipData Secret Guards",
-                desc = "Added C_Secrets.ShouldUnitIdentityBeSecret, primaryInfo.tooltipData.guid, and lines[i].unitToken guards in refreshUnitTooltip so restricted units/maps never trigger UnitPlayerControlled secret-argument errors.",
+                desc =
+                "Added C_Secrets.ShouldUnitIdentityBeSecret, primaryInfo.tooltipData.guid, and lines[i].unitToken guards in refreshUnitTooltip so restricted units/maps never trigger UnitPlayerControlled secret-argument errors.",
             },
             {
                 tag = "FIX",
                 title = "Hardened Hover Sample Owner Name Lookup",
-                desc = "Wrapped owner:GetName() in TT:SampleUnresolvedUnit with pcall and secret-value checks, preventing Blizzard_SpellBookItem:GetName() nil-index errors during tooltip diagnostics.",
+                desc =
+                "Wrapped owner:GetName() in TT:SampleUnresolvedUnit with pcall and secret-value checks, preventing Blizzard_SpellBookItem:GetName() nil-index errors during tooltip diagnostics.",
             },
             {
                 tag = "FIX",
                 title = "One-Time Upgrade Migration for Quiet Progression Defaults",
-                desc = "Existing installs upgrading from pre-1.4.0 SavedVariables now disable progression_chat and progression_sound once on upgrade while preserving any future opt-in from Dashboard or Options.",
+                desc =
+                "Existing installs upgrading from pre-1.4.0 SavedVariables now disable progression_chat and progression_sound once on upgrade while preserving any future opt-in from Dashboard or Options.",
             },
         },
     },
@@ -9423,27 +9522,32 @@ WHATS_NEW_RELEASES = {
         version = "1.3.9",
         date = "2026-12-28",
         headline = "Non-Latin Frame Fonts, Dashboard Sound Toggle & What's New Button",
-        summary = "Pointed Character and Inspect frame GearScore/iLvl overlay fonts directly to TacoTip's bundled Media/Fonts/ (NanumGothic-Regular.ttf for koKR, NotoSans-Regular.ttf for ruRU, WenQuanYiMicroHei.ttf for zhCN/zhTW), added an Addon Sound Effects toggle to the Dashboard General page, replaced the What's New popup footer toggle with a Disable/Enable What's New button, tracked all-time peakLevel for quiet default progression alerts, and guarded Forever/Retail RefreshData() against aura tooltips and secret getterArgs.",
+        summary =
+        "Pointed Character and Inspect frame GearScore/iLvl overlay fonts directly to TacoTip's bundled Media/Fonts/ (NanumGothic-Regular.ttf for koKR, NotoSans-Regular.ttf for ruRU, WenQuanYiMicroHei.ttf for zhCN/zhTW), added an Addon Sound Effects toggle to the Dashboard General page, replaced the What's New popup footer toggle with a Disable/Enable What's New button, tracked all-time peakLevel for quiet default progression alerts, and guarded Forever/Retail RefreshData() against aura tooltips and secret getterArgs.",
         items = {
             {
                 tag = "FIX",
                 title = "Bundled Media/Fonts for Non-Latin Character & Inspect Frames",
-                desc = "Updated all eight CHARACTER_FRAME_*_FONT and INSPECT_FRAME_*_FONT keys across koKR, ruRU, zhCN, and zhTW to use TacoTip's bundled Media/Fonts/ faces directly so non-Latin labels never render as boxes.",
+                desc =
+                "Updated all eight CHARACTER_FRAME_*_FONT and INSPECT_FRAME_*_FONT keys across koKR, ruRU, zhCN, and zhTW to use TacoTip's bundled Media/Fonts/ faces directly so non-Latin labels never render as boxes.",
             },
             {
                 tag = "NEW",
                 title = "Dashboard Home Sound Toggle & What's New Disable Button",
-                desc = "Added an Addon Sound Effects toggle to the General tab (synced with Progression fanfare) and a Disable What's New button directly in the What's New popup footer.",
+                desc =
+                "Added an Addon Sound Effects toggle to the General tab (synced with Progression fanfare) and a Disable What's New button directly in the What's New popup footer.",
             },
             {
                 tag = "FIX",
                 title = "Gear Level-Up High-Water Tracking & Default Quiet Alerts",
-                desc = "Gear Level-Up alerts now track your all-time peak level so temporary gear swaps (such as mount/Carrot sets) never re-trigger LEVEL UP! spam, and both chat progression alerts and sound fanfare are off by default.",
+                desc =
+                "Gear Level-Up alerts now track your all-time peak level so temporary gear swaps (such as mount/Carrot sets) never re-trigger LEVEL UP! spam, and both chat progression alerts and sound fanfare are off by default.",
             },
             {
                 tag = "FIX",
                 title = "Forever/Retail Aura-Tooltip RefreshData Secret Guard",
-                desc = "Guarded refreshUnitTooltip and item-load RefreshData callbacks with canaccesstable/issecretvalue checks on GetPrimaryTooltipInfo(), getterName, and getterArgs, eliminating GetUnitAuraByAuraInstanceID combat taint errors.",
+                desc =
+                "Guarded refreshUnitTooltip and item-load RefreshData callbacks with canaccesstable/issecretvalue checks on GetPrimaryTooltipInfo(), getterName, and getterArgs, eliminating GetUnitAuraByAuraInstanceID combat taint errors.",
             },
         },
     },
@@ -9451,17 +9555,20 @@ WHATS_NEW_RELEASES = {
         version = "1.3.8",
         date = "2026-12-28",
         headline = "98.9% Static Type Safety & Companion Extras v1.5.8 Gear Inspector",
-        summary = "Pushed wowlua_ls workspace type coverage to 98.9% with zero first-party LuaLS warnings across all 5 WoW client families, and shipped TacoTip Extras v1.5.8 with an interactive hoverable Gear Inspector popup, itemID-first link resolution, broader Scanner gear persistence, and RankDB peer gear sync fallback.",
+        summary =
+        "Pushed wowlua_ls workspace type coverage to 98.9% with zero first-party LuaLS warnings across all 5 WoW client families, and shipped TacoTip Extras v1.5.8 with an interactive hoverable Gear Inspector popup, itemID-first link resolution, broader Scanner gear persistence, and RankDB peer gear sync fallback.",
         items = {
             {
                 tag = "NEW",
                 title = "TacoTip Extras v1.5.8 Interactive Gear Inspector",
-                desc = "Hover gear slots for full item tooltips, view item icons and itemID-resolved links, Shift-click items into chat, click Sync Gear to pull from peers, and enjoy live ITEM_DATA_LOAD_RESULT updates.",
+                desc =
+                "Hover gear slots for full item tooltips, view item icons and itemID-resolved links, Shift-click items into chat, click Sync Gear to pull from peers, and enjoy live ITEM_DATA_LOAD_RESULT updates.",
             },
             {
                 tag = "OPT",
                 title = "98.9% Type Coverage & Zero First-Party LuaLS Warnings",
-                desc = "Resolved remaining unknown-type, inject-field, and false-nil hints across core TacoTip and LibForeverInspector while preserving every cross-client guard.",
+                desc =
+                "Resolved remaining unknown-type, inject-field, and false-nil hints across core TacoTip and LibForeverInspector while preserving every cross-client guard.",
             },
         },
     },
@@ -9469,17 +9576,20 @@ WHATS_NEW_RELEASES = {
         version = "1.3.7",
         date = "2026-12-26",
         headline = "Preserved Notices, Smoother Tooltips & Extras v1.5.7",
-        summary = "Kept unrelated on-screen notices visible during nearby inspects, stopped player tooltips from rebuilding twice on GearScore load, expanded pre-release type safety, and shipped TacoTip Extras v1.5.7 (30-day leaderboard cache, full 7-tier GS Rank colors, buff tooltip isolation, and true sync opt-out).",
+        summary =
+        "Kept unrelated on-screen notices visible during nearby inspects, stopped player tooltips from rebuilding twice on GearScore load, expanded pre-release type safety, and shipped TacoTip Extras v1.5.7 (30-day leaderboard cache, full 7-tier GS Rank colors, buff tooltip isolation, and true sync opt-out).",
         items = {
             {
                 tag = "FIX",
                 title = "On-Screen Notices & Single-Pass Tooltip Refresh",
-                desc = "Preserved unrelated game notices during active inspect guards and prevented player tooltips from rebuilding twice when GearScore finishes loading.",
+                desc =
+                "Preserved unrelated game notices during active inspect guards and prevented player tooltips from rebuilding twice when GearScore finishes loading.",
             },
             {
                 tag = "NEW",
                 title = "TacoTip Extras v1.5.7",
-                desc = "Set leaderboard and gear cache retention to 30 days, restored the full 7-tier GearScore color scale on GS Rank:, stopped player stats from bleeding onto buff tooltips, and made the Enable addon switch stop all background sync.",
+                desc =
+                "Set leaderboard and gear cache retention to 30 days, restored the full 7-tier GearScore color scale on GS Rank:, stopped player stats from bleeding onto buff tooltips, and made the Enable addon switch stop all background sync.",
             },
         },
     },
@@ -9487,17 +9597,20 @@ WHATS_NEW_RELEASES = {
         version = "1.3.6",
         date = "2026-12-26",
         headline = "Power-Bar Refresh Fix & Stability Polish + Extras v1.5.6",
-        summary = "Fixed the tooltip power bar not always matching the hovered unit and improved nil-safety and stability across tooltips, profile imports, and TacoTip Extras v1.5.6. GearScore formulas and saved profiles are unchanged.",
+        summary =
+        "Fixed the tooltip power bar not always matching the hovered unit and improved nil-safety and stability across tooltips, profile imports, and TacoTip Extras v1.5.6. GearScore formulas and saved profiles are unchanged.",
         items = {
             {
                 tag = "FIX",
                 title = "Tooltip Power Bar & Stability Polish",
-                desc = "Fixed tooltip power-bar unit updates, added safer item-level formatting on wide tooltips, smoothed tooltip line text-color fallbacks, and tightened profile import preview/undo checks.",
+                desc =
+                "Fixed tooltip power-bar unit updates, added safer item-level formatting on wide tooltips, smoothed tooltip line text-color fallbacks, and tightened profile import preview/undo checks.",
             },
             {
                 tag = "FIX",
                 title = "TacoTip Extras v1.5.6 Reliability",
-                desc = "Hardened enhancement metric formatting, cache expiration, minimap button angle handling, and leaderboard/sync reliability across all supported WoW clients.",
+                desc =
+                "Hardened enhancement metric formatting, cache expiration, minimap button angle handling, and leaderboard/sync reliability across all supported WoW clients.",
             },
         },
     },
@@ -9505,27 +9618,32 @@ WHATS_NEW_RELEASES = {
         version = "1.3.5",
         date = "2026-12-25",
         headline = "90.1% Static Type Safety, Tooltip & Combat Hardening + Extras v1.5.5",
-        summary = "Raised static type coverage to 90.1% across all 5 supported WoW clients so missing-data (nil) bugs, UI/font mismatches, and restricted combat secret-value errors are caught before release. Fixed real tooltip, power-bar, inspect, dashboard, progression, diagnostics, options, and Extras v1.5.5 cache/sync/leaderboard edge cases with zero changes to GearScore formulas or saved profiles.",
+        summary =
+        "Raised static type coverage to 90.1% across all 5 supported WoW clients so missing-data (nil) bugs, UI/font mismatches, and restricted combat secret-value errors are caught before release. Fixed real tooltip, power-bar, inspect, dashboard, progression, diagnostics, options, and Extras v1.5.5 cache/sync/leaderboard edge cases with zero changes to GearScore formulas or saved profiles.",
         items = {
             {
                 tag = "PERF",
                 title = "Why 90.1% Type Coverage Matters",
-                desc = "Static type checking (55 typed contracts, 2,207+ annotated functions) verifies how TacoTip handles unit data, tooltips, fonts, frames, and settings across Classic Era, TBC Anniversary, Titanforge, WoW Forever, and Retail before release—catching nil crashes and client API quirks before they ever cause a Lua error popup.",
+                desc =
+                "Static type checking (55 typed contracts, 2,207+ annotated functions) verifies how TacoTip handles unit data, tooltips, fonts, frames, and settings across Classic Era, TBC Anniversary, Titanforge, WoW Forever, and Retail before release—catching nil crashes and client API quirks before they ever cause a Lua error popup.",
             },
             {
                 tag = "FIX",
                 title = "Tooltip, Inspect & Power Bar Fixes",
-                desc = "Guarded recent-inspect saves without a valid GUID, guarded tooltip power-bar updates when restricted, isolated PvP secret-value comparisons on Forever & Retail, and hardened tooltip refreshes, friends-list font styling, and GearScore/Pawn memo, retry-cooldown, and item-load queueing.",
+                desc =
+                "Guarded recent-inspect saves without a valid GUID, guarded tooltip power-bar updates when restricted, isolated PvP secret-value comparisons on Forever & Retail, and hardened tooltip refreshes, friends-list font styling, and GearScore/Pawn memo, retry-cooldown, and item-load queueing.",
             },
             {
                 tag = "FIX",
                 title = "Dashboard, Progression, Diag & Options",
-                desc = "Hardened What's New release cards, leaderboard/audit rows, Progression equipped-gear & identity checks, /tt diag status rows, locale font filtering, and Options dropdown/slider/media-picker nil checks.",
+                desc =
+                "Hardened What's New release cards, leaderboard/audit rows, Progression equipped-gear & identity checks, /tt diag status rows, locale font filtering, and Options dropdown/slider/media-picker nil checks.",
             },
             {
                 tag = "FIX",
                 title = "TacoTip Extras v1.5.5 Reliability Fixes",
-                desc = "Fixed cache eviction GUID returns, guarded ttgssync/leaderboard class-ID and color lookups, hardened equipment-panel backdrops, summary outlines, option help tooltips, level/ilvl fallbacks, and scan callbacks.",
+                desc =
+                "Fixed cache eviction GUID returns, guarded ttgssync/leaderboard class-ID and color lookups, hardened equipment-panel backdrops, summary outlines, option help tooltips, level/ilvl fallbacks, and scan callbacks.",
             },
         },
     },
@@ -9533,17 +9651,20 @@ WHATS_NEW_RELEASES = {
         version = "1.3.4",
         date = "2026-12-24",
         headline = "Static Type Safety, wowlua-ls Annotations & Nil-Safety Hardening + Extras v1.5.4",
-        summary = "Comprehensive static type-safety pass across TacoTip, LibForeverInspector, and TacoTip Extras (72.7% -> 76.1% wowlua_ls type coverage, 10 -> 37 classes, 0 errors / 0 main warnings), fixing surfaced nil-safety and method-call issues without changing any GearScore formula, wire format, timing constant, or SavedVariables shape. Ships alongside TacoTip Extras v1.5.4.",
+        summary =
+        "Comprehensive static type-safety pass across TacoTip, LibForeverInspector, and TacoTip Extras (72.7% -> 76.1% wowlua_ls type coverage, 10 -> 37 classes, 0 errors / 0 main warnings), fixing surfaced nil-safety and method-call issues without changing any GearScore formula, wire format, timing constant, or SavedVariables shape. Ships alongside TacoTip Extras v1.5.4.",
         items = {
             {
                 tag = "PERF",
                 title = "Type Safety & Flavor Narrowing (76.1% Coverage)",
-                desc = "Added domain classes, public/internal signatures, and flavor-narrowing annotations across LibForeverInspector, core TacoTip modules, and TacoTip Extras.",
+                desc =
+                "Added domain classes, public/internal signatures, and flavor-narrowing annotations across LibForeverInspector, core TacoTip modules, and TacoTip Extras.",
             },
             {
                 tag = "FIX",
                 title = "Surfaced Nil & Method-Call Fixes",
-                desc = "Fixed CI:IsRetail()/IsForever()/IsUnknown() method calls in diagnostics.lua, guarded self.def in dashboard trophy OnLeave, tightened secret/nil checks in cloneForeverTalents and GetUnitData/GetForeverTalentData callers, and hardened Extras Cache/Scoring/RankDB/Frames/RankBrowser nil guards.",
+                desc =
+                "Fixed CI:IsRetail()/IsForever()/IsUnknown() method calls in diagnostics.lua, guarded self.def in dashboard trophy OnLeave, tightened secret/nil checks in cloneForeverTalents and GetUnitData/GetForeverTalentData callers, and hardened Extras Cache/Scoring/RankDB/Frames/RankBrowser nil guards.",
             },
         },
     },
@@ -9551,17 +9672,20 @@ WHATS_NEW_RELEASES = {
         version = "1.3.3",
         date = "2026-12-22",
         headline = "WoW Forever 1.60.2 PTR Support & Town Load Optimizations + Extras v1.5.3",
-        summary = "Both add-ons now advertise interface 16002 for the WoW Forever 1.60.2 PTR. Town hover and zone-in latency is reduced by starting the first proximity scan on zone-in, doubling the Extras warm-seed slice, memoizing the RankDB default realm key, checking the remote-retry cooldown before inspector reads, dropping the pcall around Cache's GetTime clock, throttling the Extras OnUpdate poll to 0.2s, and removing duplicate per-render UnitIsPlayer/UnitClass/hostile-color reads. No timing constants, GearScore formula, wire format, or SavedVariables shapes changed. Ships alongside TacoTip Extras v1.5.3.",
+        summary =
+        "Both add-ons now advertise interface 16002 for the WoW Forever 1.60.2 PTR. Town hover and zone-in latency is reduced by starting the first proximity scan on zone-in, doubling the Extras warm-seed slice, memoizing the RankDB default realm key, checking the remote-retry cooldown before inspector reads, dropping the pcall around Cache's GetTime clock, throttling the Extras OnUpdate poll to 0.2s, and removing duplicate per-render UnitIsPlayer/UnitClass/hostile-color reads. No timing constants, GearScore formula, wire format, or SavedVariables shapes changed. Ships alongside TacoTip Extras v1.5.3.",
         items = {
             {
                 tag = "FIX",
                 title = "WoW Forever 1.60.2 PTR (interface 16002)",
-                desc = "TacoTip.toc and TacoTip_Extras.toc advertise 16002 alongside 16001, so both add-ons load cleanly on the 1.60.2 PTR. The 1.60.2 API diff is limited to a predicate rename on UnitFullName/UnitNameUnmodified (unused by either addon); retail PTR needs nothing new (12.1.7 = 120107).",
+                desc =
+                "TacoTip.toc and TacoTip_Extras.toc advertise 16002 alongside 16001, so both add-ons load cleanly on the 1.60.2 PTR. The 1.60.2 API diff is limited to a predicate rename on UnitFullName/UnitNameUnmodified (unused by either addon); retail PTR needs nothing new (12.1.7 = 120107).",
             },
             {
                 tag = "PERF",
                 title = "Town Load Optimizations",
-                desc = "LibForeverInspector triggers the first proximity scan on PLAYER_ENTERING_WORLD instead of waiting for the 2s scan ticker. Extras warms restored cache entries at 4 per 0.15s slice, memoizes the default realm key in RankDB, checks the 4s RetryUnavailableRemote cooldown before inspector reads, calls GetTime directly in Cache.clock(), and throttles the armed OnUpdate poll to 0.2s. main.lua computes UnitIsPlayer once per render, reuses its UnitClass token, and memoizes the hostile-level color across the render.",
+                desc =
+                "LibForeverInspector triggers the first proximity scan on PLAYER_ENTERING_WORLD instead of waiting for the 2s scan ticker. Extras warms restored cache entries at 4 per 0.15s slice, memoizes the default realm key in RankDB, checks the 4s RetryUnavailableRemote cooldown before inspector reads, calls GetTime directly in Cache.clock(), and throttles the armed OnUpdate poll to 0.2s. main.lua computes UnitIsPlayer once per render, reuses its UnitClass token, and memoizes the hostile-level color across the render.",
             },
         },
     },
@@ -9569,22 +9693,26 @@ WHATS_NEW_RELEASES = {
         version = "1.3.2",
         date = "2026-12-22",
         headline = "Forever 16001/1.60.2 PTR Hardening, Lua 5.1 Budget & Sync Polish + Extras v1.5.2",
-        summary = "Enterprise hardening release across all five client families: LibForeverInspector local-variable budget reclaimed (177/200 slots at final verification; Forever talent aliases and suppressor rationale restored), Forever two-name & C_NamePlate fixes with Camelot/Retail paths kept separate, tooltip/diagnostics/options/dashboard/progression polish, RankBrowser CreateUI upvalue reduction (60 -> 41/60) and My Guild crash fix, Titan's Grip 0.5 scaling in Extras Scoring, RankSync G; self-echo & 1.60.2 senderGUID guards, and InspectFrame:UnitChanged method hook. Ships alongside TacoTip Extras v1.5.2.",
+        summary =
+        "Enterprise hardening release across all five client families: LibForeverInspector local-variable budget reclaimed (177/200 slots at final verification; Forever talent aliases and suppressor rationale restored), Forever two-name & C_NamePlate fixes with Camelot/Retail paths kept separate, tooltip/diagnostics/options/dashboard/progression polish, RankBrowser CreateUI upvalue reduction (60 -> 41/60) and My Guild crash fix, Titan's Grip 0.5 scaling in Extras Scoring, RankSync G; self-echo & 1.60.2 senderGUID guards, and InspectFrame:UnitChanged method hook. Ships alongside TacoTip Extras v1.5.2.",
         items = {
             {
                 tag = "FIX",
                 title = "WoW Forever & 1.60.2 PTR Readiness",
-                desc = "Added TT.GetFullUnitName gated on RegionalUniqueNamesEnabled(), guarded secret-value power-bar/tooltip/UI aspects, fixed RankSync G; self-echo skipping via senderGUID, hooked InspectFrame:UnitChanged for 1.60.2 PTR/Retail, and updated Forever selfProfile derived stat reads.",
+                desc =
+                "Added TT.GetFullUnitName gated on RegionalUniqueNamesEnabled(), guarded secret-value power-bar/tooltip/UI aspects, fixed RankSync G; self-echo skipping via senderGUID, hooked InspectFrame:UnitChanged for 1.60.2 PTR/Retail, and updated Forever selfProfile derived stat reads.",
             },
             {
                 tag = "PERF",
                 title = "Lua 5.1 Budget & Zero-Spin Seeding",
-                desc = "Reclaimed Lua 5.1 local budget in LibForeverInspector (177/200 slots at final verification, with Forever talent aliases restored) and upvalue budget in RankBrowser.CreateUI (60 -> 41/60), eliminated the 6.67 Hz cache-saturation seed spin in Extras Core, and excluded 12.58 MB dev/unused assets from release zips.",
+                desc =
+                "Reclaimed Lua 5.1 local budget in LibForeverInspector (177/200 slots at final verification, with Forever talent aliases restored) and upvalue budget in RankBrowser.CreateUI (60 -> 41/60), eliminated the 6.67 Hz cache-saturation seed spin in Extras Core, and excluded 12.58 MB dev/unused assets from release zips.",
             },
             {
                 tag = "FIX",
                 title = "Dashboard, Progression & Extras UI Polish",
-                desc = "Fixed Progression 2H/Retail trophy checks, Dashboard raid role inference, paginated What's New, RankBrowser My Guild crash and keyboard propagation, Options GuildOnlySync overlap, and Extras Scoring Titan's Grip 0.5x scaling.",
+                desc =
+                "Fixed Progression 2H/Retail trophy checks, Dashboard raid role inference, paginated What's New, RankBrowser My Guild crash and keyboard propagation, Options GuildOnlySync overlap, and Extras Scoring Titan's Grip 0.5x scaling.",
             },
         },
     },
@@ -9592,22 +9720,26 @@ WHATS_NEW_RELEASES = {
         version = "1.3.1",
         date = "2026-12-20",
         headline = "Gear on Click, Accurate Diagnostics & Safer Extras Scans + Extras v1.5.1",
-        summary = "The Extras gear panel now actually asks peers for their gear instead of showing 'not scanned' forever: clicking a leaderboard row sends the G; query the addon already knew how to answer, throttled per player and skipped in combat, and an incoming D; answer fills the open panel immediately. Diagnostics got honest: the socket capability probe accepts the namespaced C_Item.GetItemStats that Forever and Retail actually expose, the unit resolution rate reads resolved/renders instead of failed/renders, and the saved-variables row counts real gear rows inside each realm instead of counting realms. Extras also treats a secret item-load result as unknown (never as failure), and warm seeding stops at the cache cap instead of evicting live entries. Ships alongside TacoTip Extras v1.5.1.",
+        summary =
+        "The Extras gear panel now actually asks peers for their gear instead of showing 'not scanned' forever: clicking a leaderboard row sends the G; query the addon already knew how to answer, throttled per player and skipped in combat, and an incoming D; answer fills the open panel immediately. Diagnostics got honest: the socket capability probe accepts the namespaced C_Item.GetItemStats that Forever and Retail actually expose, the unit resolution rate reads resolved/renders instead of failed/renders, and the saved-variables row counts real gear rows inside each realm instead of counting realms. Extras also treats a secret item-load result as unknown (never as failure), and warm seeding stops at the cache cap instead of evicting live entries. Ships alongside TacoTip Extras v1.5.1.",
         items = {
             {
                 tag = "FEAT",
                 title = "Gear on Click: the missing G; Query (Extras v1.5.1)",
-                desc = "Extras could already answer a gear query (G; -> D; chunks) but never sent one. RankSync.RequestGear(guid) now sends G;<ver>;<id>;<guid> over the normal group/guild/channel transports (never a whisper), with a per-player 20 s throttle, a combat skip, and gearRequested/gearQueryCoalesced/gearQueryCombatSkipped counters. RankBrowser.ShowGear asks once when nothing is cached or persisted (never for yourself), and RankBrowser.RefreshGearForGUID re-renders the panel when the answer arrives.",
+                desc =
+                "Extras could already answer a gear query (G; -> D; chunks) but never sent one. RankSync.RequestGear(guid) now sends G;<ver>;<id>;<guid> over the normal group/guild/channel transports (never a whisper), with a per-player 20 s throttle, a combat skip, and gearRequested/gearQueryCoalesced/gearQueryCombatSkipped counters. RankBrowser.ShowGear asks once when nothing is cached or persisted (never for yourself), and RankBrowser.RefreshGearForGUID re-renders the panel when the answer arrives.",
             },
             {
                 tag = "FIX",
                 title = "Honest Diagnostics Numbers",
-                desc = "The capabilities row probes both C_Item.GetItemStats (mainline family: Forever and live) and the legacy GetItemStats global (older classic branches), so a present API is never reported absent. The unit resolution rate reports unitRender / (unitRender + unitUnresolved), so unresolved callbacks stay in the denominator instead of the inverted failed/renders. The TacoTipExtrasDB row sums gear rows inside each realm bucket and names the realm count. The sibling diagRate/diagCountKeys call sites were swept for the same mistakes.",
+                desc =
+                "The capabilities row probes both C_Item.GetItemStats (mainline family: Forever and live) and the legacy GetItemStats global (older classic branches), so a present API is never reported absent. The unit resolution rate reports unitRender / (unitRender + unitUnresolved), so unresolved callbacks stay in the denominator instead of the inverted failed/renders. The TacoTipExtrasDB row sums gear rows inside each realm bucket and names the realm count. The sibling diagRate/diagCountKeys call sites were swept for the same mistakes.",
             },
             {
                 tag = "FIX",
                 title = "Secret Item-Load Results & Warm-Seed Capacity (Extras v1.5.1)",
-                desc = "ITEM_DATA_LOAD_RESULT/GET_ITEM_INFO_RECEIVED can deliver a secret 'succeeded' boolean; comparing it raw raised inside the boundary pcall and left the item pending for the session. classifyLoadOutcome treats a secret/unknown value as unknown: clear pending and re-capture (or run the remote retry), never a false 'unavailable'. SeedFromInspectorCache now sizes warm candidates by free cache slots and re-checks capacity before each Cache.Begin, rewinding the cursor instead of evicting a live cached row.",
+                desc =
+                "ITEM_DATA_LOAD_RESULT/GET_ITEM_INFO_RECEIVED can deliver a secret 'succeeded' boolean; comparing it raw raised inside the boundary pcall and left the item pending for the session. classifyLoadOutcome treats a secret/unknown value as unknown: clear pending and re-capture (or run the remote retry), never a false 'unavailable'. SeedFromInspectorCache now sizes warm candidates by free cache slots and re-checks capacity before each Cache.Begin, rewinding the cursor instead of evicting a live cached row.",
             },
         },
     },
@@ -9615,22 +9747,26 @@ WHATS_NEW_RELEASES = {
         version = "1.3.0",
         date = "2026-12-20",
         headline = "Deep Audit Fixes: Secret-Value Hazards, Cache Eviction, Family Labels + Extras v1.5.0",
-        summary = "Fixed secret-value comparison hazards in pawn/core/scan paths, corrected the Extras cache eviction order and the missing Cache.Count(), repaired the dead peak-GS RankDB fallback, fixed the dashboard family label and negative comma formatting, and contained the RankSync wire handler — with the Options.Refresh hot-path cost removed. Ships alongside TacoTip Extras v1.5.0.",
+        summary =
+        "Fixed secret-value comparison hazards in pawn/core/scan paths, corrected the Extras cache eviction order and the missing Cache.Count(), repaired the dead peak-GS RankDB fallback, fixed the dashboard family label and negative comma formatting, and contained the RankSync wire handler — with the Options.Refresh hot-path cost removed. Ships alongside TacoTip Extras v1.5.0.",
         items = {
             {
                 tag = "FIX",
                 title = "Forever Secret-Value Safety",
-                desc = "pawn.lua tests secrecy before comparing unitorguid == \"player\"; Extras Core.lua uses type(unit) == \"nil\" for the specialization payload and proves the item-load boolean plain before dedupe comparison (HandleItemDataLoad now runs through the counted consumer-error boundary); Scanner.capturePvPFields and Tooltips tooltipUnit test secrecy/type before comparing.",
+                desc =
+                "pawn.lua tests secrecy before comparing unitorguid == \"player\"; Extras Core.lua uses type(unit) == \"nil\" for the specialization payload and proves the item-load boolean plain before dedupe comparison (HandleItemDataLoad now runs through the counted consumer-error boundary); Scanner.capturePvPFields and Tooltips tooltipUnit test secrecy/type before comparing.",
             },
             {
                 tag = "FIX",
                 title = "Extras Cache, Peak GS & Wire Safety (v1.5.0)",
-                desc = "Cache eviction now skips pending in-flight entries first (pending-only fallback reachable only when every entry is pending); Cache.Count() exposes the live entry count so the warm-seed saturation guard works; RankBrowser peak GS reads namespace.RankDB instead of an undeclared global; RankSync CHAT_MSG_ADDON handling is pcall-contained and counted as payloadError.",
+                desc =
+                "Cache eviction now skips pending in-flight entries first (pending-only fallback reachable only when every entry is pending); Cache.Count() exposes the live entry count so the warm-seed saturation guard works; RankBrowser peak GS reads namespace.RankDB instead of an undeclared global; RankSync CHAT_MSG_ADDON handling is pcall-contained and counted as payloadError.",
             },
             {
                 tag = "PERF",
                 title = "Tooltip Hot Path & Dashboard Labels",
-                desc = "Extras skips Options.Refresh() on tooltip render/clear while no settings panel is shown (both panels still refresh on OnShow; a direct Refresh always syncs). The dashboard family label now matches the inspector's real tokens (classicEra/tbc/titanforge), and dashFmtComma formats negative numbers correctly.",
+                desc =
+                "Extras skips Options.Refresh() on tooltip render/clear while no settings panel is shown (both panels still refresh on OnShow; a direct Refresh always syncs). The dashboard family label now matches the inspector's real tokens (classicEra/tbc/titanforge), and dashFmtComma formats negative numbers correctly.",
             },
         },
     },
@@ -9638,17 +9774,20 @@ WHATS_NEW_RELEASES = {
         version = "1.2.9",
         date = "2026-12-19",
         headline = "WoW Forever Regional Name Gate, Progression & Dashboard Lag Fix + Extras v1.4.9",
-        summary = "Kept dashIsForeverRegionalNames() strictly gated on RegionalUniqueNamesEnabled() == true, hardened nonempty-realm firstName-realm progression migration (including fall-through after a rejected full-name candidate), eliminated duplicate filtered GetLeaderboard calls in dashboard Leaderboard KPIs, and shipped alongside TacoTip Extras v1.4.9's CPU & open-UI lag elimination.",
+        summary =
+        "Kept dashIsForeverRegionalNames() strictly gated on RegionalUniqueNamesEnabled() == true, hardened nonempty-realm firstName-realm progression migration (including fall-through after a rejected full-name candidate), eliminated duplicate filtered GetLeaderboard calls in dashboard Leaderboard KPIs, and shipped alongside TacoTip Extras v1.4.9's CPU & open-UI lag elimination.",
         items = {
             {
                 tag = "FIX",
                 title = "WoW Forever Regional Names & Progression Migration",
-                desc = "dashIsForeverRegionalNames() strictly gates two-name handling on RegionalUniqueNamesEnabled() == true (returning false when false, absent, or errored); progression.lua migrates nonempty-realm firstName-realm records even when a full-name candidate fails ownership, only when charGUID matches or charGUID is nil with matching equipped gear.",
+                desc =
+                "dashIsForeverRegionalNames() strictly gates two-name handling on RegionalUniqueNamesEnabled() == true (returning false when false, absent, or errored); progression.lua migrates nonempty-realm firstName-realm records even when a full-name candidate fails ownership, only when charGUID matches or charGUID is nil with matching equipped gear.",
             },
             {
                 tag = "PERF",
                 title = "TacoTip Extras v1.4.9 CPU & Open-UI Lag Elimination",
-                desc = "Eliminated 10%+ CPU spikes and open-dashboard/leaderboard lag via 60-day-eligible O(1) RankDB.GetEligibleRowCount(), O(16) RankBrowser scrolling, O(N) cold GetTopRecords top-K scans, non-unit OnUpdate poll disarm, cached SelfProfile stat names, 15s combat-exit seed cooldown, and 20s mega-realm live-refresh pacing.",
+                desc =
+                "Eliminated 10%+ CPU spikes and open-dashboard/leaderboard lag via 60-day-eligible O(1) RankDB.GetEligibleRowCount(), O(16) RankBrowser scrolling, O(N) cold GetTopRecords top-K scans, non-unit OnUpdate poll disarm, cached SelfProfile stat names, 15s combat-exit seed cooldown, and 20s mega-realm live-refresh pacing.",
             },
         },
     },

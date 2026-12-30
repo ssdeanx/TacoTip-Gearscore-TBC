@@ -2,7 +2,7 @@
 
 <p style="text-align:center;">![tbc-ss1](https://media.forgecdn.net/attachments/2178/795/1-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-1M+!-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.4.1-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-1M+!-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.4.2-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
 <p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01 | 16.0.02-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![wowlua_ls Clean](<https://img.shields.io/badge/Quality-0 Errors-success?style=flat-square&logo=checkmarx&logoColor=white>) ![Automated harness 82/82 (offline pins, not in-game verification)](<https://img.shields.io/badge/Verification-82/82 Automated Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
@@ -96,7 +96,19 @@
 
 ---
 
+## <span style="color:#a8ff28">What's New in v1.4.2</span>
+
+⚡ **<span style="color:#a8ff28">SyncDB Gear Persistence &amp; `G;`/`D;` Sync, Updated `wowlua_ls` Clean Sweep &amp; Cross-Client PTR Hardening:</span>**
+
+* **Core SyncDB Gear Persistence, Arena Gating &amp; `G;`/`D;` Peer Sync (`syncdb.lua`):** `TT.SyncDB` now stores up to `2,500` player gear snapshots per realm (`7`-day retention, chunk-packed into `gearPacked` on logout with downgrade-safe unknown-version preservation), gates `arena` persistence off on WoW Forever and Classic Era (`SyncDB.ClientHasArena()`, keeping `R;2` wire compatibility), answers and sends `G;`/`D;` gear chunks (`<= 240` bytes), drains saved gear into `TacoTip_Extras` on handoff, and provides full zero-sink telemetry (`SyncDB.GetDiagnostics()`) surfaced in `/tt diag` (`diagnostics.lua`: `syncDB transport`, `ranks`, `gear`, `persistence`, `errors`).
+* **Dashboard Guild Roster Extras Leaderboard Fallback (`dashboard.lua`):** When Guild sync has not yet populated a score for an online guild member, `/tt guild` now hydrates GearScore/iLvl/Peak/Enhancements from **TacoTip Extras** (`RankDB.FindRecordByName`) before falling back to `TT.SyncDB.FindRecordByName`.
+* **Updated `wowlua_ls` Zero-Error Sweep:** Resolved all `79` errors and `5` warnings surfaced by the updated `wowlua_ls` analyzer across `options.lua`, `dashboard.lua`, and `TacoTip_Extras` with zero diagnostic suppressions.
+* **Cross-Client &amp; Retail `12.2.0` PTR Hardening (`main.lua`):** Guarded `ClearPadding`, `SetPadding`, and `SetMinimumWidth` with `TT.CanMutateTooltipLayout` (`IsForbidden` / `IsProtected` + `InCombatLockdown` + `pcall`).
+* **Companion Addon:** Pairs with **TacoTip Extras v1.6.0** (secret-safe `RefreshData()` guards in `Tooltips.lua`, UTF-8 boundary truncation in `RankDB.lua`, `senderGUID` threading in `RankSync.lua`, and zero-warning `wowlua_ls` cleanup).
+
 ## <span style="color:#a8ff28">What's New in v1.4.1</span>
+
+_Historical build status at its release (2026-12-30): offline verification gates passed (`lua5.1` harness 82/82, `wowlua_ls` 0 errors / 98.6% workspace type coverage across 72 classes); in-game verification on WoW Forever 1.60.2 PTR remained pending. Superseded by v1.4.2 above._
 
 ⚡ **<span style="color:#a8ff28">Core 10k `syncdb.lua` (`R;2` Sync + Extras Handoff), Packed Diagnostics &amp; Companion Extras v1.5.9:</span>**
 
@@ -368,6 +380,6 @@ Full attribution and license notices are available in [THIRD\_PARTY\_NOTICES.md]
 
 <!--
 release-metadata (verified by Tools/verify_release.sh --worktree)
-version: 1.4.1
-linter: wowlua_ls check . — 0 errors, 28 unused-function warnings (0 non-unused-function warnings), 98.6% type coverage (72 classes, 2,543/3,106 functions annotated, 1,116 hidden hints)
+version: 1.4.2
+linter: wowlua_ls check . — 0 errors, 29 unused-function warnings (0 non-unused-function warnings), 98.4% type coverage (79 classes, 2,634/3,197 functions annotated, 1,161 hidden hints)
 -->

@@ -5,7 +5,7 @@ if type(namespace) ~= "table" then
 end
 
 local MinimapButton = {}
-namespace.Minimap = MinimapButton
+rawset(namespace, "Minimap", MinimapButton)
 
 local Core = namespace.Core
 

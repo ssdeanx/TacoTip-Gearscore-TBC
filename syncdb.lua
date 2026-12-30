@@ -35,6 +35,10 @@ local MAX_GEARSCORE = 15000
 local MAX_ILVL = 1500
 local PACK_FORMAT_VERSION = 1
 local PACK_CHUNK_SIZE = 200
+local GEAR_MAX_ENTRIES = 2500
+local GEAR_MAX_CHUNKS = 4
+local GEAR_COOLDOWN_SECONDS = 20
+local GEAR_RING_BOUND = 128
 
 local PREFIX = "TACO_GS_SYNC"
 local CHANNEL_NAME = "ttgssync"
@@ -68,6 +72,11 @@ SyncDB.MAX_AGE_DAYS = MAX_AGE_DAYS
 SyncDB.MAX_AGE_SECONDS = MAX_AGE_SECONDS
 SyncDB.PACK_FORMAT_VERSION = PACK_FORMAT_VERSION
 SyncDB.PACK_CHUNK_SIZE = PACK_CHUNK_SIZE
+SyncDB.GEAR_MAX_ENTRIES = GEAR_MAX_ENTRIES
+SyncDB.GEAR_SLOTS = {
+    1, 2, 3, 5, 6, 7, 8, 9, 10,
+    11, 12, 13, 14, 15, 16, 17, 18,
+}
 
 local CLASS_TOKEN_BY_ID = {
     [1] = "WARRIOR",
@@ -130,6 +139,13 @@ local RACE_FACTION_BY_ENGLISH = {
 ---@field pvpRank integer
 ---@field arena integer
 
+---@class TacoTipSyncGearSnapshot
+---@field t number
+---@field ids string
+---@field ench string?
+---@field gems string?
+---@field ils string?
+
 ---@class TacoTipSyncMinHeap
 ---@field ts number[]
 ---@field guid string[]
@@ -139,6 +155,34 @@ local RACE_FACTION_BY_ENGLISH = {
 local entryCount = {}
 ---@type table<string, TacoTipSyncMinHeap>
 local oldestHeap = {}
+local gearState = {
+    entryCount = {} --[[@as table<string, integer>]],
+    oldestHeap = {} --[[@as table<string, TacoTipSyncMinHeap>]],
+    allowedSlots = {} --[[@as table<integer, boolean>]],
+    lastQueryAt = {} --[[@as table<string, number>]],
+    lastQueryOrder = {} --[[@as string[] ]],
+    lastAnswerAt = {} --[[@as table<string, number>]],
+    lastAnswerOrder = {} --[[@as string[] ]],
+    nameIndex = {} --[[@as table<string, table<string, string[]>>]],
+}
+local syncDiag = {
+    counters = {} --[[@as table<string, integer>]],
+    lastErrors = {} --[[@as { t: number, sub: string, err: string }[] ]],
+    errorCount = 0,
+    lastPackRanks = 0,
+    lastPackGear = 0,
+    lastUnpackRanks = 0,
+    lastUnpackGear = 0,
+    lastPruneRemoved = 0,
+    lastPruneRealms = 0,
+    lastDrainRanks = 0,
+    lastDrainGear = 0,
+    unknownRanksPacked = false,
+    unknownGearPacked = false,
+}
+for _, s in ipairs(SyncDB.GEAR_SLOTS) do
+    gearState.allowedSlots[s] = true
+end
 ---@type table<string, string|false>
 local factionMemo = {}
 local factionMemoCount = 0
@@ -290,6 +334,39 @@ end
 ---@return boolean
 local function isForeverClient()
     return (CI and type(CI.IsForever) == "function" and CI:IsForever()) == true
+end
+
+---@return boolean
+local function clientHasArena()
+    if (isForeverClient()) then
+        return false
+    end
+    if (CI and type(CI.IsClassic) == "function" and CI:IsClassic()) then
+        return false
+    end
+    return true
+end
+SyncDB.ClientHasArena = clientHasArena
+
+---@param key string
+---@param delta integer?
+local function countDiag(key, delta)
+    syncDiag.counters[key] = (syncDiag.counters[key] or 0) + (delta or 1)
+end
+
+---@param sub string
+---@param err any
+local function recordSyncError(sub, err)
+    syncDiag.errorCount = syncDiag.errorCount + 1
+    local msg = tostring(err)
+    local errs = syncDiag.lastErrors
+    errs[#errs + 1] = { t = getClock(), sub = sub, err = msg }
+    if (#errs > 10) then
+        tremove(errs, 1)
+    end
+    if (type(TT.RecordError) == "function") then
+        pcall(TT.RecordError, TT, "syncdb:" .. tostring(sub), msg)
+    end
 end
 
 ---@param customRealm string?
@@ -725,8 +802,53 @@ local function decodeRow(line, f, hasEsc)
         guild = (n >= 9 and f[9] ~= "") and (hasEsc and unescapePackStr(f[9]) or f[9]) or "",
         level = (n >= 10 and f[10] ~= "" and tonumber(f[10])) or 0,
         pvpRank = (n >= 11 and f[11] ~= "" and tonumber(f[11])) or 0,
-        arena = (n >= 12 and f[12] ~= "" and tonumber(f[12])) or 0,
+        arena = (clientHasArena() and n >= 12 and f[12] ~= "" and tonumber(f[12])) or 0,
     }
+    return guid, row
+end
+
+---@param guid string
+---@param row TacoTipSyncGearSnapshot
+---@param f string[]
+---@return string?
+local function encodeGearRow(guid, row, f)
+    if (type(guid) ~= "string" or guid == "" or type(row) ~= "table"
+            or type(row.ids) ~= "string" or row.ids == "") then
+        return nil
+    end
+    f[1] = escapePackStr(guid)
+    f[2] = tostring(tonumber(row.t) or 0)
+    f[3] = escapePackStr(row.ids)
+    f[4] = (type(row.ench) == "string" and row.ench ~= "") and escapePackStr(row.ench) or ""
+    f[5] = (type(row.gems) == "string" and row.gems ~= "") and escapePackStr(row.gems) or ""
+    f[6] = (type(row.ils) == "string" and row.ils ~= "") and escapePackStr(row.ils) or ""
+    local last = 6
+    while (last > 3 and f[last] == "") do
+        last = last - 1
+    end
+    return tconcat(f, "\t", 1, last)
+end
+
+---@param line string
+---@param f string[]
+---@param hasEsc boolean?
+---@return string? guid, TacoTipSyncGearSnapshot? row
+local function decodeGearRow(line, f, hasEsc)
+    local n = splitTabFields(line, f)
+    if (n < 3) then
+        return nil, nil
+    end
+    local guid = hasEsc and unescapePackStr(f[1]) or f[1]
+    local tNum = tonumber(f[2])
+    local ids = hasEsc and unescapePackStr(f[3]) or f[3]
+    if (guid == "" or not tNum or ids == "") then
+        return nil, nil
+    end
+    ---@type TacoTipSyncGearSnapshot
+    local row = { t = tNum, ids = ids }
+    if (n >= 4 and f[4] ~= "") then row.ench = hasEsc and unescapePackStr(f[4]) or f[4] end
+    if (n >= 5 and f[5] ~= "") then row.gems = hasEsc and unescapePackStr(f[5]) or f[5] end
+    if (n >= 6 and f[6] ~= "") then row.ils = hasEsc and unescapePackStr(f[6]) or f[6] end
     return guid, row
 end
 
@@ -743,8 +865,13 @@ end
 
 ---@param root table?
 local function ensureUnpacked(root)
-    if (type(root) == "table" and type(root.ranksPacked) == "table"
-            and root.ranksPacked.v == PACK_FORMAT_VERSION) then
+    if (type(root) ~= "table") then
+        return
+    end
+    local rp = root.ranksPacked
+    local gp = root.gearPacked
+    if ((type(rp) == "table" and rp.v == PACK_FORMAT_VERSION)
+            or (type(gp) == "table" and gp.v == PACK_FORMAT_VERSION)) then
         SyncDB.UnpackOnLoad()
     end
 end
@@ -756,34 +883,57 @@ local function migrateLegacyDefaultRealm(root, realmKey)
         return
     end
     local ranksRaw = root.ranks --[[@as table<string, table<string, TacoTipSyncRecord>>?]]
-    if (type(ranksRaw) ~= "table") then
-        return
-    end
-    local ranks = ranksRaw --[[@as table<string, table<string, TacoTipSyncRecord>>]]
-    local legacy = ranks["DefaultRealm"]
-    if (type(legacy) ~= "table") then
-        return
-    end
-    local dest = ranks[realmKey]
-    if (type(dest) ~= "table") then
-        ranks[realmKey] = legacy
-    elseif (next(dest) == nil) then
-        ranks[realmKey] = legacy
-    else
-        for k, v in pairs(legacy) do
-            local cur = dest[k]
-            if (type(cur) ~= "table") then
-                dest[k] = v
-            elseif (type(v) == "table" and (tonumber(v.timestamp) or 0) > (tonumber(cur.timestamp) or 0)) then
-                dest[k] = v
+    if (type(ranksRaw) == "table") then
+        local ranks = ranksRaw --[[@as table<string, table<string, TacoTipSyncRecord>>]]
+        local legacy = ranks["DefaultRealm"]
+        if (type(legacy) == "table") then
+            local dest = ranks[realmKey]
+            if (type(dest) ~= "table" or next(dest) == nil) then
+                ranks[realmKey] = legacy
+            else
+                for k, v in pairs(legacy) do
+                    local cur = dest[k]
+                    if (type(cur) ~= "table") then
+                        dest[k] = v
+                    elseif (type(v) == "table" and (tonumber(v.timestamp) or 0) > (tonumber(cur.timestamp) or 0)) then
+                        dest[k] = v
+                    end
+                end
             end
+            ranks["DefaultRealm"] = nil
+            entryCount["DefaultRealm"] = nil
+            oldestHeap["DefaultRealm"] = nil
+            gearState.nameIndex["DefaultRealm"] = nil
+            entryCount[realmKey] = nil
+            oldestHeap[realmKey] = nil
+            gearState.nameIndex[realmKey] = nil
         end
     end
-    ranks["DefaultRealm"] = nil
-    entryCount["DefaultRealm"] = nil
-    oldestHeap["DefaultRealm"] = nil
-    entryCount[realmKey] = nil
-    oldestHeap[realmKey] = nil
+    local gearRaw = root.gear --[[@as table<string, table<string, TacoTipSyncGearSnapshot>>?]]
+    if (type(gearRaw) == "table") then
+        local gear = gearRaw --[[@as table<string, table<string, TacoTipSyncGearSnapshot>>]]
+        local legacyG = gear["DefaultRealm"]
+        if (type(legacyG) == "table") then
+            local destG = gear[realmKey]
+            if (type(destG) ~= "table" or next(destG) == nil) then
+                gear[realmKey] = legacyG
+            else
+                for k, v in pairs(legacyG) do
+                    local cur = destG[k]
+                    if (type(cur) ~= "table") then
+                        destG[k] = v
+                    elseif (type(v) == "table" and (tonumber(v.t) or 0) > (tonumber(cur.t) or 0)) then
+                        destG[k] = v
+                    end
+                end
+            end
+            gear["DefaultRealm"] = nil
+            gearState.entryCount["DefaultRealm"] = nil
+            gearState.oldestHeap["DefaultRealm"] = nil
+            gearState.entryCount[realmKey] = nil
+            gearState.oldestHeap[realmKey] = nil
+        end
+    end
 end
 
 ---@param realm string?
@@ -806,127 +956,237 @@ local function getDB(realm)
     return ranks[realmKey], realmKey
 end
 
----@return integer packedRows
+---@return integer packedRankRows, integer packedGearRows
 function SyncDB.PackForSave()
     if (type(TacoTipConfig) ~= "table" or type(TacoTipConfig.syncDB) ~= "table") then
-        return 0
+        return 0, 0
     end
     local root = TacoTipConfig.syncDB --[[@as table]]
-    if (type(root.ranksPacked) == "table" and root.ranksPacked.v ~= PACK_FORMAT_VERSION) then
-        return 0
-    end
-    if (type(root.ranks) ~= "table") then
-        return 0
-    end
-    if (type(root.ranksPacked) == "table" and root.ranksPacked.v == PACK_FORMAT_VERSION) then
+    countDiag("packRuns")
+    local hasUnknownRanksPacked = (type(root.ranksPacked) == "table" and root.ranksPacked.v ~= PACK_FORMAT_VERSION)
+    local hasUnknownGearPacked = (type(root.gearPacked) == "table" and root.gearPacked.v ~= PACK_FORMAT_VERSION)
+    syncDiag.unknownRanksPacked = hasUnknownRanksPacked
+    syncDiag.unknownGearPacked = hasUnknownGearPacked
+    if (hasUnknownRanksPacked) then countDiag("packSkippedUnknownRanks") end
+    if (hasUnknownGearPacked) then countDiag("packSkippedUnknownGear") end
+    if ((type(root.ranks) == "table" and type(root.ranksPacked) == "table"
+            and root.ranksPacked.v == PACK_FORMAT_VERSION)
+            or (type(root.gear) == "table" and type(root.gearPacked) == "table"
+            and root.gearPacked.v == PACK_FORMAT_VERSION)) then
         SyncDB.UnpackOnLoad()
     end
     local fields = {}
     local lines = {}
-    local packedRealms = {}
-    local packedRows = 0
-    local realmKeys = {}
+    local packedRankRows = 0
+    local packedGearRows = 0
 
-    for realmKey, realmTbl in pairs(root.ranks --[[@as table<string, table>]]) do
-        realmKeys[#realmKeys + 1] = realmKey
-        if (type(realmKey) == "string" and type(realmTbl) == "table") then
-            local chunks = {}
-            local lineCount = 0
-            for guid, entry in pairs(realmTbl --[[@as table<string, TacoTipSyncRecord>]]) do
-                local encoded = encodeRow(guid, entry, fields)
-                if (encoded) then
-                    lineCount = lineCount + 1
-                    lines[lineCount] = encoded
-                    packedRows = packedRows + 1
-                    if (lineCount >= PACK_CHUNK_SIZE) then
-                        chunks[#chunks + 1] = tconcat(lines, "\n", 1, lineCount)
-                        lineCount = 0
+    if (type(root.ranks) == "table" and not hasUnknownRanksPacked) then
+        local packedRealms = {}
+        local realmKeys = {}
+        for realmKey, realmTbl in pairs(root.ranks --[[@as table<string, table>]]) do
+            realmKeys[#realmKeys + 1] = realmKey
+            if (type(realmKey) == "string" and type(realmTbl) == "table") then
+                local chunks = {}
+                local lineCount = 0
+                for guid, entry in pairs(realmTbl --[[@as table<string, TacoTipSyncRecord>]]) do
+                    local encoded = encodeRow(guid, entry, fields)
+                    if (encoded) then
+                        lineCount = lineCount + 1
+                        lines[lineCount] = encoded
+                        packedRankRows = packedRankRows + 1
+                        if (lineCount >= PACK_CHUNK_SIZE) then
+                            chunks[#chunks + 1] = tconcat(lines, "\n", 1, lineCount)
+                            lineCount = 0
+                        end
                     end
                 end
+                if (lineCount > 0) then
+                    chunks[#chunks + 1] = tconcat(lines, "\n", 1, lineCount)
+                end
+                if (#chunks > 0) then
+                    packedRealms[realmKey] = chunks
+                end
             end
-            if (lineCount > 0) then
-                chunks[#chunks + 1] = tconcat(lines, "\n", 1, lineCount)
-            end
-            if (#chunks > 0) then
-                packedRealms[realmKey] = chunks
+        end
+        if (packedRankRows > 0) then
+            root.ranksPacked = { v = PACK_FORMAT_VERSION, realms = packedRealms }
+        elseif (type(root.ranksPacked) ~= "table" or root.ranksPacked.v == PACK_FORMAT_VERSION) then
+            root.ranksPacked = nil
+        end
+        root.ranks = nil
+        for i = 1, #realmKeys do
+            local rk = realmKeys[i]
+            if (type(rk) == "string") then
+                entryCount[rk] = nil
+                oldestHeap[rk] = nil
+                gearState.nameIndex[rk] = nil
             end
         end
     end
 
-    if (packedRows > 0) then
-        root.ranksPacked = { v = PACK_FORMAT_VERSION, realms = packedRealms }
-    elseif (type(root.ranksPacked) ~= "table" or root.ranksPacked.v == PACK_FORMAT_VERSION) then
-        root.ranksPacked = nil
-    end
-    root.ranks = nil
-    for i = 1, #realmKeys do
-        local rk = realmKeys[i]
-        if (type(rk) == "string") then
-            entryCount[rk] = nil
-            oldestHeap[rk] = nil
+    if (type(root.gear) == "table" and not hasUnknownGearPacked) then
+        local packedGearRealms = {}
+        local realmKeys = {}
+        for realmKey, realmTbl in pairs(root.gear --[[@as table<string, table>]]) do
+            realmKeys[#realmKeys + 1] = realmKey
+            if (type(realmKey) == "string" and type(realmTbl) == "table") then
+                local chunks = {}
+                local lineCount = 0
+                for guid, row in pairs(realmTbl --[[@as table<string, TacoTipSyncGearSnapshot>]]) do
+                    local encoded = encodeGearRow(guid, row, fields)
+                    if (encoded) then
+                        lineCount = lineCount + 1
+                        lines[lineCount] = encoded
+                        packedGearRows = packedGearRows + 1
+                        if (lineCount >= PACK_CHUNK_SIZE) then
+                            chunks[#chunks + 1] = tconcat(lines, "\n", 1, lineCount)
+                            lineCount = 0
+                        end
+                    end
+                end
+                if (lineCount > 0) then
+                    chunks[#chunks + 1] = tconcat(lines, "\n", 1, lineCount)
+                end
+                if (#chunks > 0) then
+                    packedGearRealms[realmKey] = chunks
+                end
+            end
+        end
+        if (packedGearRows > 0) then
+            root.gearPacked = { v = PACK_FORMAT_VERSION, realms = packedGearRealms }
+        elseif (type(root.gearPacked) ~= "table" or root.gearPacked.v == PACK_FORMAT_VERSION) then
+            root.gearPacked = nil
+        end
+        root.gear = nil
+        for i = 1, #realmKeys do
+            local rk = realmKeys[i]
+            if (type(rk) == "string") then
+                gearState.entryCount[rk] = nil
+                gearState.oldestHeap[rk] = nil
+            end
         end
     end
-    return packedRows
+
+    syncDiag.lastPackRanks = packedRankRows
+    syncDiag.lastPackGear = packedGearRows
+    return packedRankRows, packedGearRows
 end
 
----@return integer unpackedRows
+---@return integer unpackedRankRows, integer unpackedGearRows
 function SyncDB.UnpackOnLoad()
     if (type(TacoTipConfig) ~= "table" or type(TacoTipConfig.syncDB) ~= "table") then
-        return 0
+        return 0, 0
     end
     local root = TacoTipConfig.syncDB --[[@as table]]
-    local rp = root.ranksPacked
-    if (type(rp) ~= "table" or rp.v ~= PACK_FORMAT_VERSION or type(rp.realms) ~= "table") then
-        return 0
-    end
-    if (type(root.ranks) ~= "table") then
-        root.ranks = {}
-    end
-    local ranks = root.ranks --[[@as table<string, table<string, TacoTipSyncRecord>>]]
+    countDiag("unpackRuns")
     local fields = {}
-    local unpackedRows = 0
+    local unpackedRankRows = 0
+    local unpackedGearRows = 0
 
-    for realmKey, chunks in pairs(rp.realms --[[@as table<string, string[]>]]) do
-        if (type(realmKey) == "string" and type(chunks) == "table") then
-            if (type(ranks[realmKey]) ~= "table") then
-                ranks[realmKey] = {}
-            end
-            local realmTbl = ranks[realmKey]
-            local wasEmpty = (next(realmTbl) == nil)
-            local insertedCount = 0
-            for c = 1, #chunks do
-                local chunk = chunks[c]
-                if (type(chunk) == "string" and chunk ~= "") then
-                    local hasEsc = sfind(chunk, "\\", 1, true) ~= nil
-                    local pos = 1
-                    local len = #chunk
-                    while (pos <= len) do
-                        local nl = sfind(chunk, "\n", pos, true)
-                        local line = nl and ssub(chunk, pos, nl - 1) or ssub(chunk, pos)
-                        pos = nl and (nl + 1) or (len + 1)
-                        if (line ~= "") then
-                            local guid, row = decodeRow(line, fields, hasEsc)
-                            if (guid and row) then
-                                local existing = realmTbl[guid]
-                                if (existing == nil) then
-                                    insertedCount = insertedCount + 1
-                                    realmTbl[guid] = row
-                                elseif (type(existing) ~= "table"
-                                        or (tonumber(existing.timestamp) or 0) <= (row.timestamp or 0)) then
-                                    realmTbl[guid] = row
+    local rp = root.ranksPacked
+    if (type(rp) == "table" and rp.v == PACK_FORMAT_VERSION and type(rp.realms) == "table") then
+        if (type(root.ranks) ~= "table") then
+            root.ranks = {}
+        end
+        local ranks = root.ranks --[[@as table<string, table<string, TacoTipSyncRecord>>]]
+        for realmKey, chunks in pairs(rp.realms --[[@as table<string, string[]>]]) do
+            if (type(realmKey) == "string" and type(chunks) == "table") then
+                if (type(ranks[realmKey]) ~= "table") then
+                    ranks[realmKey] = {}
+                end
+                local realmTbl = ranks[realmKey]
+                local wasEmpty = (next(realmTbl) == nil)
+                local insertedCount = 0
+                for c = 1, #chunks do
+                    local chunk = chunks[c]
+                    if (type(chunk) == "string" and chunk ~= "") then
+                        local hasEsc = sfind(chunk, "\\", 1, true) ~= nil
+                        local pos = 1
+                        local len = #chunk
+                        while (pos <= len) do
+                            local nl = sfind(chunk, "\n", pos, true)
+                            local line = nl and ssub(chunk, pos, nl - 1) or ssub(chunk, pos)
+                            pos = nl and (nl + 1) or (len + 1)
+                            if (line ~= "") then
+                                local guid, row = decodeRow(line, fields, hasEsc)
+                                if (guid and row) then
+                                    local existing = realmTbl[guid]
+                                    if (existing == nil) then
+                                        insertedCount = insertedCount + 1
+                                        realmTbl[guid] = row
+                                    elseif (type(existing) ~= "table"
+                                            or (tonumber(existing.timestamp) or 0) <= (row.timestamp or 0)) then
+                                        realmTbl[guid] = row
+                                    end
+                                    unpackedRankRows = unpackedRankRows + 1
+                                else
+                                    countDiag("unpackDecodeErrors")
                                 end
-                                unpackedRows = unpackedRows + 1
                             end
                         end
                     end
                 end
+                oldestHeap[realmKey] = nil
+                gearState.nameIndex[realmKey] = nil
+                entryCount[realmKey] = wasEmpty and insertedCount or nil
             end
-            oldestHeap[realmKey] = nil
-            entryCount[realmKey] = wasEmpty and insertedCount or nil
         end
+        root.ranksPacked = nil
     end
-    root.ranksPacked = nil
-    return unpackedRows
+
+    local gp = root.gearPacked
+    if (type(gp) == "table" and gp.v == PACK_FORMAT_VERSION and type(gp.realms) == "table") then
+        if (type(root.gear) ~= "table") then
+            root.gear = {}
+        end
+        local gear = root.gear --[[@as table<string, table<string, TacoTipSyncGearSnapshot>>]]
+        for realmKey, chunks in pairs(gp.realms --[[@as table<string, string[]>]]) do
+            if (type(realmKey) == "string" and type(chunks) == "table") then
+                if (type(gear[realmKey]) ~= "table") then
+                    gear[realmKey] = {}
+                end
+                local realmTbl = gear[realmKey]
+                local wasEmpty = (next(realmTbl) == nil)
+                local insertedCount = 0
+                for c = 1, #chunks do
+                    local chunk = chunks[c]
+                    if (type(chunk) == "string" and chunk ~= "") then
+                        local hasEsc = sfind(chunk, "\\", 1, true) ~= nil
+                        local pos = 1
+                        local len = #chunk
+                        while (pos <= len) do
+                            local nl = sfind(chunk, "\n", pos, true)
+                            local line = nl and ssub(chunk, pos, nl - 1) or ssub(chunk, pos)
+                            pos = nl and (nl + 1) or (len + 1)
+                            if (line ~= "") then
+                                local guid, row = decodeGearRow(line, fields, hasEsc)
+                                if (guid and row) then
+                                    local existing = realmTbl[guid]
+                                    if (existing == nil) then
+                                        insertedCount = insertedCount + 1
+                                        realmTbl[guid] = row
+                                    elseif (type(existing) ~= "table"
+                                            or (tonumber(existing.t) or 0) <= (row.t or 0)) then
+                                        realmTbl[guid] = row
+                                    end
+                                    unpackedGearRows = unpackedGearRows + 1
+                                else
+                                    countDiag("unpackDecodeErrors")
+                                end
+                            end
+                        end
+                    end
+                end
+                gearState.oldestHeap[realmKey] = nil
+                gearState.entryCount[realmKey] = wasEmpty and insertedCount or nil
+            end
+        end
+        root.gearPacked = nil
+    end
+
+    syncDiag.lastUnpackRanks = unpackedRankRows
+    syncDiag.lastUnpackGear = unpackedGearRows
+    return unpackedRankRows, unpackedGearRows
 end
 
 ---@param record table?
@@ -971,8 +1231,30 @@ local function validateRecord(record)
         guild = sanitizeDisplayString(record.guild, 24) or "",
         level = sanitizeID(record.level),
         pvpRank = sanitizeID(record.pvpRank),
-        arena = sanitizeID(record.arena),
+        arena = clientHasArena() and sanitizeID(record.arena) or 0,
     }
+end
+
+---@param realmKey string
+---@param guid string
+---@param name string
+local function indexSyncName(realmKey, guid, name)
+    local idx = gearState.nameIndex[realmKey]
+    if (not idx or type(name) ~= "string" or name == "" or name == "Unknown") then
+        return
+    end
+    local norm = slower(name)
+    local list = idx[norm]
+    if (not list) then
+        idx[norm] = { guid }
+        return
+    end
+    for i = 1, #list do
+        if (list[i] == guid) then
+            return
+        end
+    end
+    list[#list + 1] = guid
 end
 
 ---@param record table?
@@ -981,10 +1263,12 @@ end
 function SyncDB.StoreRecord(record, realm)
     local clean = validateRecord(record)
     if (not clean) then
+        countDiag("rankInvalid")
         return false, "invalid"
     end
     local db, realmKey = getDB(realm)
     if (not db) then
+        countDiag("rankInvalid")
         return false, "no-config"
     end
     local existing = db[clean.guid]
@@ -999,6 +1283,7 @@ function SyncDB.StoreRecord(record, realm)
             existing.class = clean.class
             existing.classID = clean.classID
         end
+        countDiag("rankUpToDate")
         return true, "up-to-date"
     end
 
@@ -1031,7 +1316,7 @@ function SyncDB.StoreRecord(record, realm)
         if (clean.pvpRank == 0 and type(existing.pvpRank) == "number" and existing.pvpRank > 0) then
             clean.pvpRank = existing.pvpRank
         end
-        if (clean.arena == 0 and type(existing.arena) == "number" and existing.arena > 0) then
+        if (clientHasArena() and clean.arena == 0 and type(existing.arena) == "number" and existing.arena > 0) then
             clean.arena = existing.arena
         end
     end
@@ -1046,6 +1331,7 @@ function SyncDB.StoreRecord(record, realm)
 
     local isNewRow = (existing == nil)
     db[clean.guid] = clean
+    indexSyncName(realmKey, clean.guid, clean.name)
     if (isNewRow) then
         entryCount[realmKey] = entryCount[realmKey] + 1
     end
@@ -1089,16 +1375,19 @@ function SyncDB.StoreRecord(record, realm)
                     db[oldestGuid] = nil
                     entryCount[realmKey] = entryCount[realmKey] - 1
                     evictedInPass = evictedInPass + 1
+                    countDiag("rankEvicted")
                 elseif (rowTs ~= oldestTs) then
                     heapPush(heap, rowTs, oldestGuid)
                 else
                     db[oldestGuid] = nil
                     entryCount[realmKey] = entryCount[realmKey] - 1
                     evictedInPass = evictedInPass + 1
+                    countDiag("rankEvicted")
                 end
             end
         end
     end
+    countDiag("rankStored")
     return true, "stored"
 end
 
@@ -1139,6 +1428,101 @@ function SyncDB.GetRecord(guid, realm)
         return nil
     end
     return row --[[@as TacoTipSyncRecord]]
+end
+
+---@param name string?
+---@param classTok string?
+---@param realm string?
+---@return TacoTipSyncRecord?
+function SyncDB.FindRecordByName(name, classTok, realm)
+    if (isSecretValue(name) or type(name) ~= "string" or name == "") then
+        return nil
+    end
+    if (yieldedToExtras) then
+        local rankDB = rawget(_G, "TacoTipExtrasRankDB") --[[@as table?]]
+        if (type(rankDB) == "table" and type(rankDB.FindRecordByName) == "function") then
+            local okF, rec = pcall(rankDB.FindRecordByName, name, classTok, realm)
+            if (okF and type(rec) == "table") then
+                return rec --[[@as TacoTipSyncRecord]]
+            end
+        end
+        return nil
+    end
+    if (type(TacoTipConfig) ~= "table" or type(TacoTipConfig.syncDB) ~= "table") then
+        return nil
+    end
+    local root = TacoTipConfig.syncDB --[[@as table]]
+    ensureUnpacked(root)
+    local ranks = root.ranks
+    if (type(ranks) ~= "table") then
+        return nil
+    end
+    local realmKey = getRealmKey(realm)
+    migrateLegacyDefaultRealm(root, realmKey)
+    local realmTbl = ranks[realmKey] --[[@as table<string, TacoTipSyncRecord>?]]
+    if (type(realmTbl) ~= "table") then
+        return nil
+    end
+    local idx = gearState.nameIndex[realmKey]
+    if (not idx) then
+        idx = {}
+        gearState.nameIndex[realmKey] = idx
+        for guid, entry in pairs(realmTbl) do
+            if (type(entry) == "table" and type(entry.name) == "string"
+                    and entry.name ~= "" and entry.name ~= "Unknown") then
+                local norm = slower(entry.name)
+                local list = idx[norm]
+                if (not list) then
+                    idx[norm] = { guid }
+                else
+                    list[#list + 1] = guid
+                end
+            end
+        end
+    end
+    local normQuery = slower(smatch(name, "^%s*(.-)%s*$") or "")
+    local matchedKey = normQuery
+    local candidates = idx[normQuery]
+    if (not candidates and sfind(normQuery, "-", 1, true)) then
+        local spaceKey = sgsub(normQuery, "%-", " ")
+        candidates = idx[spaceKey]
+        if (candidates) then
+            matchedKey = spaceKey
+        else
+            local base = smatch(normQuery, "^([^%-]+)%-")
+            if (base and base ~= "") then
+                candidates = idx[base]
+                if (candidates) then
+                    matchedKey = base
+                end
+            end
+        end
+    end
+    if (not candidates) then
+        return nil
+    end
+    local cleanClass = (not isSecretValue(classTok) and type(classTok) == "string" and classTok ~= "")
+        and classTok or nil
+    local best = nil ---@type TacoTipSyncRecord?
+    local bestClassMatch = false
+    for i = 1, #candidates do
+        local row = realmTbl[candidates[i]]
+        if (type(row) == "table" and (tonumber(row.gs) or 0) > 0
+                and type(row.name) == "string" and slower(row.name) == matchedKey) then
+            local rowClassMatch = (cleanClass ~= nil and row.class == cleanClass)
+            if (not best) then
+                best = row
+                bestClassMatch = rowClassMatch
+            elseif (rowClassMatch and not bestClassMatch) then
+                best = row
+                bestClassMatch = true
+            elseif (rowClassMatch == bestClassMatch
+                    and (tonumber(row.timestamp) or 0) > (tonumber(best.timestamp) or 0)) then
+                best = row
+            end
+        end
+    end
+    return best
 end
 
 ---@param realm string?
@@ -1196,6 +1580,551 @@ local function pruneRealm(realm, maxAgeDays, maxCapacity)
 
     entryCount[realmKey] = survivingCount
     oldestHeap[realmKey] = nil
+    gearState.nameIndex[realmKey] = nil
+    return removed
+end
+
+-- ---------------------------------------------------------------------------
+-- Bounded Gear Persistence (2,500-player cap, 7-day TTL, chunk-packed)
+-- ---------------------------------------------------------------------------
+
+do
+    ---@param realm string?
+    ---@return table<string, TacoTipSyncGearSnapshot>?, string
+    local function getGearDB(realm)
+        local realmKey = getRealmKey(realm)
+        local root = getRoot()
+        if (not root) then
+            return nil, realmKey
+        end
+        ensureUnpacked(root)
+        if (type(root.gear) ~= "table") then
+            root.gear = {}
+        end
+        migrateLegacyDefaultRealm(root, realmKey)
+        local gear = root.gear --[[@as table<string, table<string, TacoTipSyncGearSnapshot>>]]
+        if (type(gear[realmKey]) ~= "table") then
+            gear[realmKey] = {}
+        end
+        return gear[realmKey], realmKey
+    end
+
+    ---@param realmKey string
+    ---@param db table<string, TacoTipSyncGearSnapshot>
+    ---@return TacoTipSyncMinHeap
+    local function ensureGearOldestHeap(realmKey, db)
+        local heap = gearState.oldestHeap[realmKey]
+        if (heap) then
+            return heap
+        end
+        local tsArr, guidArr = {}, {}
+        local n = 0
+        for guid, entry in pairs(db) do
+            n = n + 1
+            tsArr[n] = (type(entry) == "table" and tonumber(entry.t) or 0)
+            guidArr[n] = guid
+        end
+        heap = { ts = tsArr, guid = guidArr, n = n }
+        for i = mfloor(n / 2), 1, -1 do
+            heapDown(heap, i)
+        end
+        gearState.oldestHeap[realmKey] = heap
+        return heap
+    end
+
+    ---@param ids string?
+    ---@return string[]? ordered, string? canonical
+    function SyncDB.ParseGearIDs(ids)
+        if (isSecretValue(ids) or type(ids) ~= "string" or ids == "") then
+            return nil
+        end
+        local allowed = gearState.allowedSlots
+        local seen = {}
+        for pair in ids:gmatch("[^,]+") do
+            local slotText, itemText = pair:match("^(%d+)=(%d+)$")
+            local slot, item = tonumber(slotText), tonumber(itemText)
+            if (slot and item and allowed[slot] and item > 0
+                    and item == mfloor(item) and seen[slot] == nil) then
+                seen[slot] = item
+            end
+        end
+        local ordered = {}
+        for i = 1, #SyncDB.GEAR_SLOTS do
+            local slot = SyncDB.GEAR_SLOTS[i]
+            if (seen[slot]) then
+                ordered[#ordered + 1] = slot .. "=" .. seen[slot]
+            end
+        end
+        if (#ordered == 0) then
+            return nil
+        end
+        return ordered, tconcat(ordered, ",")
+    end
+
+    ---@param raw string?
+    ---@param isGems boolean?
+    ---@return string?
+    local function sanitizeGearExtra(raw, isGems)
+        if (isSecretValue(raw) or type(raw) ~= "string" or raw == "") then
+            return nil
+        end
+        local allowed = gearState.allowedSlots
+        local seen = {}
+        for pair in raw:gmatch("[^,]+") do
+            local slotText, valText = pair:match("^(%d+)=(.+)$")
+            local slot = tonumber(slotText)
+            if (slot and valText and allowed[slot] and seen[slot] == nil) then
+                if (isGems) then
+                    local cleanG = {}
+                    for tok in valText:gmatch("[^:]+") do
+                        local gid = tonumber(tok)
+                        if (gid and gid > 0 and gid == mfloor(gid)) then
+                            cleanG[#cleanG + 1] = tostring(gid)
+                        end
+                    end
+                    if (#cleanG > 0) then
+                        seen[slot] = tconcat(cleanG, ":")
+                    end
+                else
+                    local v = tonumber(valText)
+                    if (v and v > 0 and v == mfloor(v)) then
+                        seen[slot] = tostring(v)
+                    end
+                end
+            end
+        end
+        local ordered = {}
+        for i = 1, #SyncDB.GEAR_SLOTS do
+            local slot = SyncDB.GEAR_SLOTS[i]
+            if (seen[slot]) then
+                ordered[#ordered + 1] = slot .. "=" .. seen[slot]
+            end
+        end
+        if (#ordered == 0) then
+            return nil
+        end
+        return tconcat(ordered, ",")
+    end
+
+    ---@param ids string
+    ---@return table<integer, integer>
+    local function mapGearRun(ids)
+        local out = {}
+        for pair in ids:gmatch("[^,]+") do
+            local sText, iText = pair:match("^(%d+)=(%d+)$")
+            local s, id = tonumber(sText), tonumber(iText)
+            if (s and id) then
+                out[s] = id
+            end
+        end
+        return out
+    end
+
+    ---@param slotMap table<integer, integer>
+    ---@return string
+    local function rebuildGearRun(slotMap)
+        local ordered = {}
+        for i = 1, #SyncDB.GEAR_SLOTS do
+            local slot = SyncDB.GEAR_SLOTS[i]
+            if (slotMap[slot]) then
+                ordered[#ordered + 1] = slot .. "=" .. slotMap[slot]
+            end
+        end
+        return tconcat(ordered, ",")
+    end
+
+    ---@param extraStr string?
+    ---@param changedSlots table<integer, boolean>
+    ---@return string?
+    local function stripChangedExtraSlots(extraStr, changedSlots)
+        if (type(extraStr) ~= "string" or extraStr == "" or next(changedSlots) == nil) then
+            return extraStr
+        end
+        local kept = {}
+        for part in extraStr:gmatch("[^,]+") do
+            local sText = part:match("^(%d+)=")
+            local sNum = sText and tonumber(sText)
+            if (not sNum or not changedSlots[sNum]) then
+                kept[#kept + 1] = part
+            end
+        end
+        if (#kept == 0) then
+            return nil
+        end
+        return tconcat(kept, ",")
+    end
+
+    ---@param guid string?
+    ---@param t number?
+    ---@param ids string?
+    ---@param realm string?
+    ---@param extras table?
+    ---@return boolean stored, string? reason
+    function SyncDB.StoreGear(guid, t, ids, realm, extras)
+        if (isSecretValue(guid) or type(guid) ~= "string") then
+            countDiag("gearInvalid")
+            return false, "bad-guid"
+        end
+        local clean = smatch(sgsub(guid, "[%c;]", ""), "^%s*(.-)%s*$") or ""
+        if (clean == "" or #clean > 128) then
+            countDiag("gearInvalid")
+            return false, "bad-guid"
+        end
+        local stamp = mfloor(tonumber(t) or 0)
+        if (stamp ~= stamp or stamp < 0 or stamp == math.huge) then
+            stamp = 0
+        end
+        local now = getServerNow()
+        if (now > 0 and stamp > now + 300) then
+            stamp = now
+        end
+        local ordered = SyncDB.ParseGearIDs(ids)
+        if (not ordered) then
+            countDiag("gearInvalid")
+            return false, "empty"
+        end
+        local cleanEnch = type(extras) == "table" and sanitizeGearExtra(extras.ench, false) or nil
+        local cleanGems = type(extras) == "table" and sanitizeGearExtra(extras.gems, true) or nil
+        local cleanIls = type(extras) == "table" and sanitizeGearExtra(extras.ils, false) or nil
+
+        local db, realmKey = getGearDB(realm)
+        if (not db) then
+            countDiag("gearInvalid")
+            return false, "no-config"
+        end
+        local existing = db[clean]
+        if (type(existing) == "table" and type(existing.t) == "number") then
+            if (stamp < existing.t) then
+                countDiag("gearStale")
+                return false, "stale"
+            end
+            if (stamp == existing.t and type(existing.ids) == "string") then
+                if (cleanEnch) then existing.ench = cleanEnch end
+                if (cleanGems) then existing.gems = cleanGems end
+                if (cleanIls) then existing.ils = cleanIls end
+                local slotMap = mapGearRun(existing.ids)
+                local changed = false
+                for _, pair in ipairs(ordered) do
+                    local sText, iText = pair:match("^(%d+)=(%d+)$")
+                    local slot, itemID = tonumber(sText), tonumber(iText)
+                    if (slot and itemID and slotMap[slot] == nil) then
+                        slotMap[slot] = itemID
+                        changed = true
+                    end
+                end
+                if (not changed) then
+                    countDiag("gearUnchanged")
+                    return true, "unchanged"
+                end
+                existing.ids = rebuildGearRun(slotMap)
+                countDiag("gearFilled")
+                return true, "filled"
+            end
+        end
+
+        local slotMap = {}
+        local changedSlots = {}
+        if (type(existing) == "table" and type(existing.ids) == "string") then
+            slotMap = mapGearRun(existing.ids)
+        end
+        for _, pair in ipairs(ordered) do
+            local sText, iText = pair:match("^(%d+)=(%d+)$")
+            local slot, itemID = tonumber(sText), tonumber(iText)
+            if (slot and itemID) then
+                if (slotMap[slot] ~= nil and slotMap[slot] ~= itemID) then
+                    changedSlots[slot] = true
+                end
+                slotMap[slot] = itemID
+            end
+        end
+        local newIds = rebuildGearRun(slotMap)
+        if (type(existing) == "table" and existing.ids == newIds) then
+            existing.t = stamp
+            if (cleanEnch) then existing.ench = cleanEnch end
+            if (cleanGems) then existing.gems = cleanGems end
+            if (cleanIls) then existing.ils = cleanIls end
+            countDiag("gearStored")
+            return true, "stored"
+        end
+
+        if (gearState.entryCount[realmKey] == nil) then
+            local seeded = 0
+            for _ in pairs(db) do
+                seeded = seeded + 1
+            end
+            gearState.entryCount[realmKey] = seeded
+        end
+        local isNewRow = (existing == nil)
+        if (isNewRow) then
+            gearState.entryCount[realmKey] = gearState.entryCount[realmKey] + 1
+        end
+
+        ---@type TacoTipSyncGearSnapshot
+        local rowObj = { t = stamp, ids = newIds }
+        if (cleanEnch) then
+            rowObj.ench = cleanEnch
+        elseif (type(existing) == "table" and type(existing.ench) == "string" and existing.ench ~= "") then
+            rowObj.ench = stripChangedExtraSlots(existing.ench, changedSlots)
+        end
+        if (cleanGems) then
+            rowObj.gems = cleanGems
+        elseif (type(existing) == "table" and type(existing.gems) == "string" and existing.gems ~= "") then
+            rowObj.gems = stripChangedExtraSlots(existing.gems, changedSlots)
+        end
+        if (cleanIls) then
+            rowObj.ils = cleanIls
+        elseif (type(existing) == "table" and type(existing.ils) == "string" and existing.ils ~= "") then
+            rowObj.ils = stripChangedExtraSlots(existing.ils, changedSlots)
+        end
+        db[clean] = rowObj
+
+        if (gearState.entryCount[realmKey] > GEAR_MAX_ENTRIES) then
+            local ownGuid = safeUnitGUID("player")
+            local heapExisted = (gearState.oldestHeap[realmKey] ~= nil)
+            local heap = ensureGearOldestHeap(realmKey, db)
+            if (isNewRow and heapExisted) then
+                heapPush(heap, stamp, clean)
+            end
+            local rebuiltOnce = false
+            local evictedInPass = 0
+            while (gearState.entryCount[realmKey] > GEAR_MAX_ENTRIES) do
+                if (heap.n == 0) then
+                    if (rebuiltOnce and evictedInPass == 0) then
+                        local measured = 0
+                        for _ in pairs(db) do
+                            measured = measured + 1
+                        end
+                        gearState.entryCount[realmKey] = measured
+                        break
+                    end
+                    rebuiltOnce = true
+                    evictedInPass = 0
+                    gearState.oldestHeap[realmKey] = nil
+                    heap = ensureGearOldestHeap(realmKey, db)
+                    if (heap.n == 0) then
+                        local measured = 0
+                        for _ in pairs(db) do
+                            measured = measured + 1
+                        end
+                        gearState.entryCount[realmKey] = measured
+                        break
+                    end
+                end
+                local oldestTs, oldestGuid = heapPop(heap)
+                if (ownGuid and oldestGuid == ownGuid) then
+                    -- Never evict the local player's own gear snapshot on capacity.
+                else
+                    local row = db[oldestGuid]
+                    if (row ~= nil) then
+                        local rowTs = (type(row) == "table" and tonumber(row.t)) or nil
+                        if (rowTs == nil or rowTs == oldestTs) then
+                            db[oldestGuid] = nil
+                            gearState.entryCount[realmKey] = gearState.entryCount[realmKey] - 1
+                            evictedInPass = evictedInPass + 1
+                            countDiag("gearEvicted")
+                        else
+                            heapPush(heap, rowTs, oldestGuid)
+                        end
+                    end
+                end
+            end
+        end
+        countDiag("gearStored")
+        return true, "stored"
+    end
+
+    ---@param guid string?
+    ---@param realm string?
+    ---@return TacoTipSyncGearSnapshot?
+    function SyncDB.GetGear(guid, realm)
+        if (isSecretValue(guid) or type(guid) ~= "string" or guid == "") then
+            return nil
+        end
+        if (yieldedToExtras) then
+            local rankDB = rawget(_G, "TacoTipExtrasRankDB") --[[@as table?]]
+            if (type(rankDB) == "table" and type(rankDB.GetGear) == "function") then
+                local okG, row = pcall(rankDB.GetGear, guid, realm)
+                if (okG and type(row) == "table") then
+                    return row --[[@as TacoTipSyncGearSnapshot]]
+                end
+            end
+            return nil
+        end
+        if (type(TacoTipConfig) ~= "table" or type(TacoTipConfig.syncDB) ~= "table") then
+            return nil
+        end
+        local root = TacoTipConfig.syncDB --[[@as table]]
+        ensureUnpacked(root)
+        local gear = root.gear
+        if (type(gear) ~= "table") then
+            return nil
+        end
+        local realmKey = getRealmKey(realm)
+        migrateLegacyDefaultRealm(root, realmKey)
+        local db = gear[realmKey]
+        if (type(db) ~= "table") then
+            return nil
+        end
+        local row = db[guid]
+        if (type(row) ~= "table" or type(row.ids) ~= "string") then
+            return nil
+        end
+        ---@type TacoTipSyncGearSnapshot
+        local out = { t = tonumber(row.t) or 0, ids = row.ids }
+        if (type(row.ench) == "string" and row.ench ~= "") then out.ench = row.ench end
+        if (type(row.gems) == "string" and row.gems ~= "") then out.gems = row.gems end
+        if (type(row.ils) == "string" and row.ils ~= "") then out.ils = row.ils end
+        return out
+    end
+
+    ---@param items table?
+    ---@param isSelf boolean?
+    ---@return { ids: string, ench: string?, gems: string?, ils: string? }?
+    function SyncDB.BuildGearFromItems(items, isSelf)
+        local src = items
+        if (type(src) ~= "table" and isSelf) then
+            local getLink = rawget(_G, "GetInventoryItemLink") --[[@as function?]]
+            if (type(getLink) ~= "function") then
+                return nil
+            end
+            local selfLinks = {}
+            for i = 1, #SyncDB.GEAR_SLOTS do
+                local slot = SyncDB.GEAR_SLOTS[i]
+                local okL, link = pcall(getLink, "player", slot)
+                if (okL and not isSecretValue(link) and type(link) == "string" and link ~= "") then
+                    selfLinks[slot] = link
+                end
+            end
+            src = selfLinks
+        end
+        if (type(src) ~= "table") then
+            return nil
+        end
+        local cItem = rawget(_G, "C_Item") --[[@as table?]]
+        local isCachedFn = (type(cItem) == "table" and type(cItem.IsItemDataCachedByID) == "function")
+            and cItem.IsItemDataCachedByID or nil
+        local getIlvlFn = (type(cItem) == "table" and type(cItem.GetDetailedItemLevelInfo) == "function")
+            and cItem.GetDetailedItemLevelInfo
+            or (rawget(_G, "GetDetailedItemLevelInfo") --[[@as function?]])
+
+        local idParts, enchParts, gemParts, ilParts = {}, {}, {}, {}
+        for i = 1, #SyncDB.GEAR_SLOTS do
+            local slot = SyncDB.GEAR_SLOTS[i]
+            local link = src[slot]
+            if (not isSecretValue(link) and type(link) == "string" and link ~= "") then
+                local idStr, enchStr, g1, g2, g3, g4 = smatch(link, "item:(%d+):(%d*):(%d*):(%d*):(%d*):(%d*)")
+                local itemID = tonumber(idStr)
+                if (itemID and itemID > 0 and itemID == mfloor(itemID)) then
+                    idParts[#idParts + 1] = slot .. "=" .. itemID
+                    local enchID = tonumber(enchStr)
+                    if (enchID and enchID > 0 and enchID == mfloor(enchID)) then
+                        enchParts[#enchParts + 1] = slot .. "=" .. enchID
+                    end
+                    local gList = {}
+                    local gRaw = { g1, g2, g3, g4 }
+                    for g = 1, 4 do
+                        local gid = tonumber(gRaw[g])
+                        if (gid and gid > 0 and gid == mfloor(gid)) then
+                            gList[#gList + 1] = tostring(gid)
+                        end
+                    end
+                    if (#gList > 0) then
+                        gemParts[#gemParts + 1] = slot .. "=" .. tconcat(gList, ":")
+                    end
+                    if (type(getIlvlFn) == "function") then
+                        local cached = true
+                        if (type(isCachedFn) == "function") then
+                            local okC, isC = pcall(isCachedFn, itemID)
+                            cached = (okC and not isSecretValue(isC) and isC == true)
+                        end
+                        if (cached) then
+                            local okI, effIlvl = pcall(getIlvlFn, link)
+                            if (okI and not isSecretValue(effIlvl) and type(effIlvl) == "number" and effIlvl > 0) then
+                                ilParts[#ilParts + 1] = slot .. "=" .. mfloor(effIlvl)
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        if (#idParts == 0) then
+            return nil
+        end
+        return {
+            ids = tconcat(idParts, ","),
+            ench = (#enchParts > 0) and tconcat(enchParts, ",") or nil,
+            gems = (#gemParts > 0) and tconcat(gemParts, ",") or nil,
+            ils = (#ilParts > 0) and tconcat(ilParts, ",") or nil,
+        }
+    end
+end
+
+---@param realm string
+---@param maxAgeDays number?
+---@param maxCapacity integer?
+---@return integer
+local function pruneGearRealm(realm, maxAgeDays, maxCapacity)
+    if (type(TacoTipConfig) ~= "table" or type(TacoTipConfig.syncDB) ~= "table") then
+        return 0
+    end
+    local root = TacoTipConfig.syncDB --[[@as table]]
+    local gear = root.gear
+    if (type(gear) ~= "table" or type(gear[realm]) ~= "table") then
+        return 0
+    end
+    local db = gear[realm] --[[@as table<string, TacoTipSyncGearSnapshot>]]
+    local ageLimit = (maxAgeDays or MAX_AGE_DAYS) * 24 * 3600
+    local cap = maxCapacity or GEAR_MAX_ENTRIES
+    local now = getServerNow()
+    local cutoff = (now > ageLimit) and (now - ageLimit) or 0
+    local removed = 0
+    local survivingCount = 0
+    local ownGuid = safeUnitGUID("player")
+
+    for guid, entry in pairs(db) do
+        if (type(entry) == "table" and (entry.t or 0) < cutoff) then
+            db[guid] = nil
+            removed = removed + 1
+        else
+            survivingCount = survivingCount + 1
+        end
+    end
+
+    if (survivingCount > cap) then
+        local evictGuids = {}
+        for guid in pairs(db) do
+            if (not ownGuid or guid ~= ownGuid) then
+                evictGuids[#evictGuids + 1] = guid
+            end
+        end
+        ---@param a string
+        ---@param b string
+        ---@return boolean
+        tsort(evictGuids, function(a, b)
+            local ea, eb = db[a], db[b]
+            local ta = (type(ea) == "table" and tonumber(ea.t)) or 0
+            local tb = (type(eb) == "table" and tonumber(eb.t)) or 0
+            if (ta ~= tb) then
+                return ta < tb
+            end
+            return a < b
+        end)
+        local toEvict = survivingCount - cap
+        for i = 1, toEvict do
+            local g = evictGuids[i]
+            if (not g) then
+                break
+            end
+            if (db[g] ~= nil) then
+                db[g] = nil
+                removed = removed + 1
+                survivingCount = survivingCount - 1
+            end
+        end
+    end
+
+    gearState.entryCount[realm] = survivingCount
+    gearState.oldestHeap[realm] = nil
     return removed
 end
 
@@ -1207,54 +2136,87 @@ function SyncDB.PruneAllRealms(maxAgeDays, maxCapacity)
         return 0, 0
     end
     local root = TacoTipConfig.syncDB --[[@as table]]
+    countDiag("pruneRuns")
     ensureUnpacked(root)
-    if (type(root.ranks) ~= "table") then
-        return 0, 0
-    end
-    local realmKeys = {}
-    for key in pairs(root.ranks --[[@as table<string, table>]]) do
-        realmKeys[#realmKeys + 1] = key
-    end
     local removedTotal = 0
     local realmsDeleted = 0
-    for i = 1, #realmKeys do
-        local rk = realmKeys[i]
-        if (type(root.ranks[rk]) ~= "table") then
-            root.ranks[rk] = nil
-            entryCount[rk] = nil
-            oldestHeap[rk] = nil
-            realmsDeleted = realmsDeleted + 1
-        else
-            removedTotal = removedTotal + pruneRealm(rk, maxAgeDays, maxCapacity)
-            if ((entryCount[rk] or 0) == 0) then
+    if (type(root.ranks) == "table") then
+        local realmKeys = {}
+        for key in pairs(root.ranks --[[@as table<string, table>]]) do
+            realmKeys[#realmKeys + 1] = key
+        end
+        for i = 1, #realmKeys do
+            local rk = realmKeys[i]
+            if (type(root.ranks[rk]) ~= "table") then
                 root.ranks[rk] = nil
                 entryCount[rk] = nil
                 oldestHeap[rk] = nil
                 realmsDeleted = realmsDeleted + 1
+            else
+                removedTotal = removedTotal + pruneRealm(rk, maxAgeDays, maxCapacity)
+                if ((entryCount[rk] or 0) == 0) then
+                    root.ranks[rk] = nil
+                    entryCount[rk] = nil
+                    oldestHeap[rk] = nil
+                    realmsDeleted = realmsDeleted + 1
+                end
             end
         end
     end
+    if (type(root.gear) == "table") then
+        local gearCap = maxCapacity and mmax(1, mfloor(maxCapacity * GEAR_MAX_ENTRIES / MAX_CAPACITY)) or GEAR_MAX_ENTRIES
+        local gearKeys = {}
+        for key in pairs(root.gear --[[@as table<string, table>]]) do
+            gearKeys[#gearKeys + 1] = key
+        end
+        for i = 1, #gearKeys do
+            local rk = gearKeys[i]
+            if (type(root.gear[rk]) ~= "table") then
+                root.gear[rk] = nil
+                gearState.entryCount[rk] = nil
+                gearState.oldestHeap[rk] = nil
+                realmsDeleted = realmsDeleted + 1
+            else
+                removedTotal = removedTotal + pruneGearRealm(rk, maxAgeDays, gearCap)
+                if ((gearState.entryCount[rk] or 0) == 0) then
+                    root.gear[rk] = nil
+                    gearState.entryCount[rk] = nil
+                    gearState.oldestHeap[rk] = nil
+                    realmsDeleted = realmsDeleted + 1
+                end
+            end
+        end
+    end
+    syncDiag.lastPruneRemoved = removedTotal
+    syncDiag.lastPruneRealms = realmsDeleted
     return removedTotal, realmsDeleted
 end
 
----@return { yielded: boolean, active: boolean, rows: integer, packedChunks: integer, realms: integer }
+---@return { yielded: boolean, active: boolean, rows: integer, gearRows: integer, packedChunks: integer, gearPackedChunks: integer, realms: integer }
 function SyncDB.GetStats()
-    local rows, chunks, realms = 0, 0, 0
+    local rows, gearRows, chunks, gearChunks, realms = 0, 0, 0, 0, 0
+    local countedRealms = {}
     if (type(TacoTipConfig) == "table" and type(TacoTipConfig.syncDB) == "table") then
         local root = TacoTipConfig.syncDB --[[@as table]]
         if (type(root.ranks) == "table") then
-            for _, realmTbl in pairs(root.ranks --[[@as table<string, table>]]) do
+            for rk, realmTbl in pairs(root.ranks --[[@as table<string, table>]]) do
                 if (type(realmTbl) == "table") then
-                    realms = realms + 1
+                    if (not countedRealms[rk]) then
+                        countedRealms[rk] = true
+                        realms = realms + 1
+                    end
                     for _ in pairs(realmTbl) do
                         rows = rows + 1
                     end
                 end
             end
         elseif (type(root.ranksPacked) == "table" and type(root.ranksPacked.realms) == "table") then
-            for _, chunkArr in pairs(root.ranksPacked.realms --[[@as table<string, string[]>]]) do
+            for rk, chunkArr in pairs(root.ranksPacked.realms --[[@as table<string, string[]>]]) do
                 if (type(chunkArr) == "table") then
-                    realms = realms + 1
+                    if (not countedRealms[rk]) then
+                        countedRealms[rk] = true
+                        realms = realms + 1
+                    end
                     chunks = chunks + #chunkArr
                     for c = 1, #chunkArr do
                         local ch = chunkArr[c]
@@ -1274,12 +2236,52 @@ function SyncDB.GetStats()
                 end
             end
         end
+        if (type(root.gear) == "table") then
+            for rk, realmTbl in pairs(root.gear --[[@as table<string, table>]]) do
+                if (type(realmTbl) == "table") then
+                    if (not countedRealms[rk]) then
+                        countedRealms[rk] = true
+                        realms = realms + 1
+                    end
+                    for _ in pairs(realmTbl) do
+                        gearRows = gearRows + 1
+                    end
+                end
+            end
+        elseif (type(root.gearPacked) == "table" and type(root.gearPacked.realms) == "table") then
+            for rk, chunkArr in pairs(root.gearPacked.realms --[[@as table<string, string[]>]]) do
+                if (type(chunkArr) == "table") then
+                    if (not countedRealms[rk]) then
+                        countedRealms[rk] = true
+                        realms = realms + 1
+                    end
+                    gearChunks = gearChunks + #chunkArr
+                    for c = 1, #chunkArr do
+                        local ch = chunkArr[c]
+                        if (type(ch) == "string" and ch ~= "") then
+                            local pos = 1
+                            local len = #ch
+                            while (pos <= len) do
+                                local nl = sfind(ch, "\n", pos, true)
+                                local lineEnd = nl and (nl - 1) or len
+                                if (lineEnd >= pos) then
+                                    gearRows = gearRows + 1
+                                end
+                                pos = nl and (nl + 1) or (len + 1)
+                            end
+                        end
+                    end
+                end
+            end
+        end
     end
     return {
         yielded = yieldedToExtras,
         active = syncActivated and not yieldedToExtras,
         rows = rows,
+        gearRows = gearRows,
         packedChunks = chunks,
+        gearPackedChunks = gearChunks,
         realms = realms,
     }
 end
@@ -1593,15 +2595,24 @@ local function rawSend(msg, chatType, target)
     local cChat = rawget(_G, "C_ChatInfo") --[[@as table?]]
     if (type(cChat) == "table" and type(cChat.SendAddonMessage) == "function") then
         local ok, res = pcall(cChat.SendAddonMessage, PREFIX, msg, chatType, target)
-        if (not ok) then return -1 end
+        if (not ok) then
+            countDiag("sendFailed")
+            recordSyncError("send", res)
+            return -1
+        end
         return tonumber(res)
     end
     local legacy = rawget(_G, "SendAddonMessage") --[[@as function?]]
     if (type(legacy) == "function") then
         local ok, res = pcall(legacy, PREFIX, msg, chatType, target)
-        if (not ok) then return -1 end
+        if (not ok) then
+            countDiag("sendFailed")
+            recordSyncError("send", res)
+            return -1
+        end
         return tonumber(res)
     end
+    countDiag("sendFailed")
     return -1
 end
 
@@ -1769,23 +2780,32 @@ processQueue = function()
         tremove(sendQueue, chosenIdx)
         if (item.chatType == "CHANNEL" and isChatRestricted()) then
             channel.restricted = true
+            countDiag("queueDroppedChatRestricted")
         elseif (item.chatType == "CHANNEL" and channel.state == "dead") then
-            -- Drop dead channel traffic silently.
+            countDiag("queueDroppedDeadChannel")
         else
             local res = rawSend(item.msg, item.chatType, item.target)
             if (res == nil or res == 0) then
                 tokens = tokens - 1
                 transportRetryAfter[item.chatType] = nil
+                countDiag("sendOk")
+                if (item.isGear) then countDiag("gearChunkSent") end
                 if (item.isProbe) then
                     noteProbeOutcome(res, now)
                 end
             elseif (res == RESULT_THROTTLE or res == RESULT_CHANNEL_THROTTLE or res == lockdownCode) then
+                if (res == lockdownCode) then
+                    countDiag("sendLockdown")
+                else
+                    countDiag("sendThrottled")
+                end
                 if (item.isProbe) then
                     noteProbeOutcome(res, now)
                 end
                 local retries = (item.retries or 0) + 1
                 if (retries <= 4) then
                     item.retries = retries
+                    countDiag("queueRetry")
                     local backoff = 2 ^ retries
                     local retryAt = (now > 0) and (now + backoff) or 0
                     item.retryAfter = retryAt
@@ -1795,11 +2815,17 @@ processQueue = function()
                     if (retryAt > 0 and (not earliestRetry or retryAt < earliestRetry)) then
                         earliestRetry = retryAt
                     end
+                else
+                    countDiag("queueDroppedRetries")
                 end
             elseif (item.chatType == "CHANNEL" and res == RESULT_INVALID_CHANNEL) then
+                countDiag("sendInvalidChannel")
                 noteProbeOutcome(RESULT_INVALID_CHANNEL, now)
-            elseif (item.isProbe) then
-                noteProbeOutcome(res, now)
+            else
+                countDiag("sendFailed")
+                if (item.isProbe) then
+                    noteProbeOutcome(res, now)
+                end
             end
         end
     end
@@ -1837,7 +2863,11 @@ end
 ---@param chatType string
 ---@param target string?
 local function enqueueMessage(msg, chatType, target)
-    if (yieldedToExtras or type(msg) ~= "string" or #msg > MAX_PAYLOAD_BYTES) then
+    if (yieldedToExtras or type(msg) ~= "string") then
+        return
+    end
+    if (#msg > MAX_PAYLOAD_BYTES) then
+        countDiag("enqueueOversize")
         return
     end
     if (#sendQueue >= 40) then
@@ -1854,6 +2884,7 @@ local function enqueueMessage(msg, chatType, target)
             end
         end
         tremove(sendQueue, evictIdx)
+        countDiag("queueEvicted")
     end
     sendQueue[#sendQueue + 1] = { msg = msg, chatType = chatType, target = target, retries = 0 }
     processQueue()
@@ -1949,9 +2980,16 @@ local function broadcastRecord(rec)
     end
     local now = getClock()
     if (wasHeardOrBroadcastRecently(rec.guid, rec.gs, now)) then
+        local h = heardMap[rec.guid]
+        if (now > 0 and h and h.gs == rec.gs and (now - h.at) < HEAR_SUPPRESS_SECONDS) then
+            countDiag("rankHeardSuppressed")
+        else
+            countDiag("rankBroadcastDeduped")
+        end
         return
     end
     noteBroadcast(rec.guid, rec.gs, now)
+    countDiag("rankBroadcasts")
 
     local groupChan = groupChatType()
     if (groupChan) then
@@ -2016,6 +3054,7 @@ local function scheduleBroadcast(rec)
         if (dropped and dropped.guid) then
             deferredMap[dropped.guid] = nil
         end
+        countDiag("rankDeferredDropped")
     end
     local entry = { guid = rec.guid, rec = rec }
     deferredQueue[#deferredQueue + 1] = entry
@@ -2202,7 +3241,8 @@ end
 ---@param gs number?
 ---@param ilvl number?
 ---@param unit string?
-function SyncDB.RecordScore(guid, gs, ilvl, unit)
+---@param items table?
+function SyncDB.RecordScore(guid, gs, ilvl, unit, items)
     if (not syncActivated or yieldedToExtras or isSecretValue(guid) or type(guid) ~= "string" or guid == "") then
         return
     end
@@ -2300,13 +3340,6 @@ function SyncDB.RecordScore(guid, gs, ilvl, unit)
     if (not name) then
         return
     end
-    local existing = SyncDB.GetRecord(guid)
-    if (existing and existing.gs == mfloor(gs + 0.5) and existing.ilvl == mfloor(cleanIlvl * 10 + 0.5) / 10
-            and (getServerNow() - (existing.timestamp or 0)) < 60
-            and not (guild and guild ~= "" and (existing.guild or "") == "")
-            and not (level > 0 and (existing.level or 0) == 0)) then
-        return
-    end
     local rec = {
         guid = guid,
         name = name,
@@ -2322,7 +3355,31 @@ function SyncDB.RecordScore(guid, gs, ilvl, unit)
         pvpRank = 0,
         arena = 0,
     }
-    local stored = recordIsSameRealm(rec, liveUnit) and SyncDB.StoreRecord(rec) or false
+    local sameRealm = recordIsSameRealm(rec, liveUnit)
+    if (sameRealm) then
+        local gearSrc = type(items) == "table" and items or nil
+        if (not gearSrc and not isSelf and CI and type(CI.GetUnitData) == "function") then
+            local okD, cached = pcall(CI.GetUnitData, CI, guid)
+            if (okD and cached and type(cached) == "table" and not cached.incomplete and type(cached.items) == "table") then
+                gearSrc = cached.items
+            end
+        end
+        local gearSnap = (gearSrc or isSelf) and SyncDB.BuildGearFromItems(gearSrc, isSelf) or nil
+        if (gearSnap) then
+            local storedG = SyncDB.StoreGear(guid, rec.timestamp, gearSnap.ids, nil, gearSnap)
+            if (storedG) then
+                countDiag(isSelf and "gearCapturedSelf" or "gearCapturedLocal")
+            end
+        end
+    end
+    local existing = SyncDB.GetRecord(guid)
+    if (existing and existing.gs == mfloor(gs + 0.5) and existing.ilvl == mfloor(cleanIlvl * 10 + 0.5) / 10
+            and (getServerNow() - (existing.timestamp or 0)) < 60
+            and not (guild and guild ~= "" and (existing.guild or "") == "")
+            and not (level > 0 and (existing.level or 0) == 0)) then
+        return
+    end
+    local stored = sameRealm and SyncDB.StoreRecord(rec) or false
     if (stored) then
         local savedRec = SyncDB.GetRecord(guid)
         if (savedRec) then
@@ -2495,7 +3552,15 @@ end
 ---@param chatType string
 ---@param sender string?
 local function handleInboundQuery(requestId, chatType, sender)
-    if (yieldedToExtras or isInCombatLockdown() or not inboundWindowAllows()) then
+    if (yieldedToExtras) then
+        return
+    end
+    if (isInCombatLockdown()) then
+        countDiag("querySkippedCombat")
+        return
+    end
+    if (not inboundWindowAllows()) then
+        countDiag("inboundRateLimited")
         return
     end
     local now = getClock()
@@ -2503,10 +3568,12 @@ local function handleInboundQuery(requestId, chatType, sender)
     local interval = isChannel and RESPOND_INTERVAL_CHANNEL or RESPOND_INTERVAL_GROUP
     local lastAt = isChannel and lastRespondChannelAt or lastRespondGroupAt
     if (now > 0 and lastAt > 0 and (now - lastAt) < interval) then
+        countDiag("querySkippedCooldown")
         return
     end
     local key = (type(sender) == "string" and sender ~= "" and sender or chatType) .. "|" .. requestId
     if (recentQueryKeys[key] and now > 0 and (now - recentQueryKeys[key]) < interval) then
+        countDiag("querySkippedCooldown")
         return
     end
 
@@ -2577,6 +3644,7 @@ local function handleInboundQuery(requestId, chatType, sender)
             end
         end
         if (replied) then
+            countDiag("queryAnswered")
             if (isChannel) then
                 lastRespondChannelAt = replyAt
             else
@@ -2613,87 +3681,430 @@ end
 ---@return boolean
 local function shouldAcceptInboundRecord(rec, cutoff)
     if (not rec) then
+        countDiag("rankInboundInvalid")
         return false
     end
     if (cutoff > 0 and (rec.timestamp or 0) < cutoff) then
+        countDiag("rankInboundRejectedStale")
         return false
     end
-    return recordIsSameRealm(rec, nil)
+    if (not recordIsSameRealm(rec, nil)) then
+        countDiag("rankInboundRejectedRealm")
+        return false
+    end
+    return true
 end
 
----@param payload string
----@param chatType string?
----@param sender string?
----@param senderGUID string?
-local function handleAddonPayload(payload, chatType, sender, senderGUID)
-    if (yieldedToExtras or isSecretValue(payload) or type(payload) ~= "string" or payload == "") then
-        return
+local handleAddonPayload ---@type fun(payload: string, chatType?: string, sender?: string, senderGUID?: string)
+
+do
+    ---@param g any
+    ---@return string?
+    local function cleanGearGuid(g)
+        if (isSecretValue(g) or type(g) ~= "string") then
+            return nil
+        end
+        local trimmed = smatch(sgsub(g, "[%c;]", ""), "^%s*(.-)%s*$")
+        if (not trimmed or trimmed == "" or #trimmed > 128) then
+            return nil
+        end
+        return trimmed
     end
-    if (isOwnSender(sender, senderGUID)) then
-        return
-    end
-    local tag = ssub(payload, 1, 2)
-    if (tag == "P;") then
-        return
-    elseif (tag == "Q;") then
-        if (type(chatType) ~= "string" or chatType == "") then
-            return
-        end
-        local reqId = ssub(smatch(payload, "^Q;([^;]+)") or "", 1, 8)
-        if (reqId ~= "") then
-            handleInboundQuery(reqId, chatType, sender)
-        end
-        return
-    elseif (tag == "R;") then
-        local nowSrv = getServerNow()
-        local cutoff = (nowSrv > MAX_AGE_SECONDS) and (nowSrv - MAX_AGE_SECONDS) or 0
-        local rec = SyncDB.DeserializeRecord(payload)
-        if (rec and shouldAcceptInboundRecord(rec, cutoff)) then
-            local stored, reason = SyncDB.StoreRecord(rec)
-            noteHeard(rec.guid, rec.gs, getClock())
-            if (stored and reason ~= "up-to-date") then
-                scheduleDashboardRefresh()
-            end
-        end
-    elseif (tag == "S;" or tag == "T;") then
-        local parts = splitWireFields(payload)
-        local changed = false
+
+    ---@param guid string
+    ---@return boolean
+    local function gearQueryRecent(guid)
+        local at = gearState.lastQueryAt[guid]
         local now = getClock()
-        local nowSrv = getServerNow()
-        local cutoff = (nowSrv > MAX_AGE_SECONDS) and (nowSrv - MAX_AGE_SECONDS) or 0
-        local index = 3
-        while (index + RECORD_FIELDS - 1 <= #parts) do
-            if (parts[index] ~= "R") then
-                break
-            end
-            if (parts[index + 1] == WIRE_VERSION) then
-                local classID = wireNum(parts[index + 4], 0)
-                local rec = {
-                    guid = wireStr(parts[index + 2]),
-                    name = wireStr(parts[index + 3]),
-                    classID = classID,
-                    class = CLASS_TOKEN_BY_ID[classID] or "UNKNOWN",
-                    specID = wireNum(parts[index + 8], 0),
-                    gs = wireNum(parts[index + 5], 0),
-                    ilvl = wireNum(parts[index + 6], 0),
-                    timestamp = wireNum(parts[index + 7], 0),
-                    guild = wireStr(parts[index + 9]),
-                    level = wireNum(parts[index + 10], 0),
-                    pvpRank = wireNum(parts[index + 11], 0),
-                    arena = wireNum(parts[index + 12], 0),
-                }
-                if (shouldAcceptInboundRecord(rec, cutoff)) then
-                    local stored, reason = SyncDB.StoreRecord(rec)
-                    noteHeard(rec.guid, rec.gs, now)
-                    if (stored and reason ~= "up-to-date") then
-                        changed = true
-                    end
+        return (at ~= nil and now > 0) and ((now - at) < GEAR_COOLDOWN_SECONDS)
+    end
+
+    ---@param guid string
+    local function noteGearQuery(guid)
+        gearState.lastQueryAt[guid] = getClock()
+        gearState.lastQueryOrder[#gearState.lastQueryOrder + 1] = guid
+        if (#gearState.lastQueryOrder > GEAR_RING_BOUND) then
+            local evict = tremove(gearState.lastQueryOrder, 1)
+            local stillListed = false
+            for i = 1, #gearState.lastQueryOrder do
+                if (gearState.lastQueryOrder[i] == evict) then
+                    stillListed = true
+                    break
                 end
             end
-            index = index + RECORD_FIELDS
+            if (evict and not stillListed) then
+                gearState.lastQueryAt[evict] = nil
+            end
         end
-        if (changed) then
-            scheduleDashboardRefresh()
+    end
+
+    ---@param senderKey string
+    ---@param guid string
+    ---@return boolean
+    local function gearAnswerRecent(senderKey, guid)
+        local key = senderKey .. "\0" .. guid
+        local at = gearState.lastAnswerAt[key]
+        local now = getClock()
+        if (at ~= nil and now > 0 and (now - at) < GEAR_COOLDOWN_SECONDS) then
+            return true
+        end
+        for i = 1, #sendQueue do
+            local item = sendQueue[i]
+            if (type(item) == "table" and item.gearSender == senderKey and item.gearGuid == guid) then
+                return true
+            end
+        end
+        return false
+    end
+
+    ---@param senderKey string
+    ---@param guid string
+    local function noteGearAnswer(senderKey, guid)
+        local key = senderKey .. "\0" .. guid
+        gearState.lastAnswerAt[key] = getClock()
+        gearState.lastAnswerOrder[#gearState.lastAnswerOrder + 1] = key
+        if (#gearState.lastAnswerOrder > GEAR_RING_BOUND) then
+            local evict = tremove(gearState.lastAnswerOrder, 1)
+            local stillListed = false
+            for i = 1, #gearState.lastAnswerOrder do
+                if (gearState.lastAnswerOrder[i] == evict) then
+                    stillListed = true
+                    break
+                end
+            end
+            if (evict and not stillListed) then
+                gearState.lastAnswerAt[evict] = nil
+            end
+        end
+    end
+
+    ---@param msg string
+    ---@param chatType string
+    ---@param target string?
+    ---@param senderKey string
+    ---@param guid string
+    ---@return boolean
+    local function enqueueGearChunk(msg, chatType, target, senderKey, guid)
+        if (yieldedToExtras or type(msg) ~= "string") then
+            return false
+        end
+        if (#msg > MAX_PAYLOAD_BYTES) then
+            countDiag("gearChunkRefused")
+            return false
+        end
+        if (#sendQueue >= 40) then
+            countDiag("gearChunkDroppedQueueFull")
+            return false
+        end
+        sendQueue[#sendQueue + 1] = {
+            msg = msg,
+            chatType = chatType,
+            target = target,
+            gearSender = senderKey,
+            gearGuid = guid,
+            isGear = true,
+        }
+        processQueue()
+        return true
+    end
+
+    ---@param headLen integer
+    ---@param pairsList string[]
+    ---@return string[]?
+    local function chunkGearPairs(headLen, pairsList)
+        local chunks = {}
+        local cur = ""
+        for i = 1, #pairsList do
+            local p = pairsList[i]
+            local nextStr = (cur == "") and p or (cur .. "," .. p)
+            if (headLen + #nextStr <= MAX_PAYLOAD_BYTES) then
+                cur = nextStr
+            else
+                if (cur ~= "") then
+                    chunks[#chunks + 1] = cur
+                    if (#chunks >= GEAR_MAX_CHUNKS) then
+                        return nil
+                    end
+                end
+                if (headLen + #p > MAX_PAYLOAD_BYTES) then
+                    return nil
+                end
+                cur = p
+            end
+        end
+        if (cur ~= "") then
+            chunks[#chunks + 1] = cur
+            if (#chunks > GEAR_MAX_CHUNKS) then
+                return nil
+            end
+        end
+        return (#chunks > 0) and chunks or nil
+    end
+
+    ---@param guid string?
+    ---@return boolean
+    function SyncDB.RequestGear(guid)
+        if (yieldedToExtras) then
+            return false
+        end
+        if (isInCombatLockdown()) then
+            countDiag("gearQueryCombatSkipped")
+            return false
+        end
+        local cleanGuid = cleanGearGuid(guid)
+        if (not cleanGuid) then
+            countDiag("gearInvalid")
+            return false
+        end
+        if (gearQueryRecent(cleanGuid)) then
+            countDiag("gearQueryCoalesced")
+            return false
+        end
+        local groupChan = groupChatType()
+        local inGuild = flagIsOn("IsInGuild")
+        local target = channelSendTarget()
+        if (not groupChan and not inGuild and not target) then
+            countDiag("gearQueryNoTransport")
+            return false
+        end
+        requestCounter = (requestCounter + 1) % 65536
+        local msg = "G;" .. WIRE_VERSION .. ";" .. string.format("%04x", requestCounter) .. ";" .. cleanGuid
+        if (#msg > MAX_PAYLOAD_BYTES) then
+            countDiag("gearChunkRefused")
+            return false
+        end
+        noteGearQuery(cleanGuid)
+        countDiag("gearQuerySent")
+        if (groupChan) then enqueueMessage(msg, groupChan, nil) end
+        if (inGuild) then enqueueMessage(msg, "GUILD", nil) end
+        if (target) then enqueueMessage(msg, "CHANNEL", target) end
+        return true
+    end
+
+    ---@param reqId string
+    ---@param chatType string
+    ---@param sender string?
+    ---@param rawGuid string?
+    local function handleInboundGearQuery(reqId, chatType, sender, rawGuid)
+        if (yieldedToExtras) then
+            return
+        end
+        if (isInCombatLockdown()) then
+            countDiag("gearAnswerCombatSkipped")
+            return
+        end
+        if (not inboundWindowAllows()) then
+            countDiag("inboundRateLimited")
+            return
+        end
+        local cleanGuid = cleanGearGuid(rawGuid)
+        if (not cleanGuid) then
+            countDiag("gearInvalid")
+            return
+        end
+        local answerType, answerTarget = nil, nil
+        if (chatType == "CHANNEL") then
+            answerTarget = channelSendTarget()
+            if (answerTarget) then answerType = "CHANNEL" end
+        elseif (chatType == "GUILD" and flagIsOn("IsInGuild")) then
+            answerType = "GUILD"
+        elseif ((chatType == "PARTY" or chatType == "RAID" or chatType == "INSTANCE_CHAT") and flagIsOn("IsInGroup")) then
+            answerType = chatType
+        end
+        if (not answerType) then
+            countDiag("gearAnswerNoTransport")
+            return
+        end
+        local senderKey = (type(sender) == "string" and sender ~= "") and sender or "?"
+        if (gearAnswerRecent(senderKey, cleanGuid)) then
+            countDiag("gearAnswerCoalesced")
+            return
+        end
+        local row = SyncDB.GetGear(cleanGuid)
+        if (not row) then
+            local myGUID = safeUnitGUID("player")
+            if (myGUID and cleanGuid == myGUID) then
+                local selfSnap = SyncDB.BuildGearFromItems(nil, true)
+                if (selfSnap) then
+                    local nowSrv = getServerNow()
+                    SyncDB.StoreGear(myGUID, nowSrv, selfSnap.ids, nil, selfSnap)
+                    row = SyncDB.GetGear(myGUID)
+                end
+            end
+        end
+        if (not row or type(row.ids) ~= "string" or row.ids == "") then
+            countDiag("gearAnswerNoData")
+            return
+        end
+        local ordered, canonical = SyncDB.ParseGearIDs(row.ids)
+        if (not ordered or not canonical or canonical == "") then
+            countDiag("gearAnswerNoData")
+            return
+        end
+        local stampText = tostring(mfloor(tonumber(row.t) or 0))
+        local headLen = 4 + (#reqId + 1) + (#cleanGuid + 1) + (#stampText + 1) + 4
+        local chunks = chunkGearPairs(headLen, ordered)
+        if (not chunks) then
+            countDiag("gearChunkRefused")
+            return
+        end
+        local served = false
+        for seq = 1, #chunks do
+            local msg = "D;" .. WIRE_VERSION .. ";" .. reqId .. ";" .. cleanGuid
+                .. ";" .. stampText .. ";" .. seq .. "/" .. #chunks .. ";" .. chunks[seq]
+            if (enqueueGearChunk(msg, answerType, answerTarget, senderKey, cleanGuid)) then
+                served = true
+            end
+        end
+        if (served) then
+            countDiag("gearAnswered")
+            noteGearAnswer(senderKey, cleanGuid)
+        end
+    end
+
+    ---@param payload string
+    local function handleInboundGearData(payload)
+        local parts = splitWireFields(payload)
+        if (#parts < 7 or parts[1] ~= "D" or parts[2] ~= WIRE_VERSION) then
+            countDiag("gearInboundInvalid")
+            return
+        end
+        local guid = cleanGearGuid(parts[4])
+        if (not guid) then
+            countDiag("gearInboundInvalid")
+            return
+        end
+        local stamp = mfloor(tonumber(parts[5]) or 0)
+        if (stamp ~= stamp or stamp < 0 or stamp == math.huge) then
+            stamp = 0
+        end
+        local nowSrv = getServerNow()
+        local cutoff = (nowSrv > MAX_AGE_SECONDS) and (nowSrv - MAX_AGE_SECONDS) or 0
+        if (cutoff > 0 and stamp < cutoff) then
+            countDiag("gearInboundStale")
+            return
+        end
+        local seqStr, ofStr = (parts[6] or ""):match("^(%d+)/(%d+)$")
+        local seq, of = tonumber(seqStr), tonumber(ofStr)
+        if (not seq or not of or of < 1 or of > GEAR_MAX_CHUNKS or seq < 1 or seq > of) then
+            countDiag("gearChunkRefused")
+            return
+        end
+        if (not recordIsSameRealm({ guid = guid }, nil)) then
+            countDiag("gearInboundRealmRejected")
+            return
+        end
+        local blobParts = {}
+        for i = 7, #parts do
+            blobParts[#blobParts + 1] = parts[i]
+        end
+        local blob = tconcat(blobParts, ";")
+        local ordered, canonical = SyncDB.ParseGearIDs(blob)
+        if (ordered and canonical) then
+            local storedG = SyncDB.StoreGear(guid, stamp, canonical)
+            if (storedG) then
+                countDiag("gearCapturedWire")
+            end
+        else
+            countDiag("gearInboundInvalid")
+        end
+    end
+
+    ---@param payload string
+    ---@param chatType string?
+    ---@param sender string?
+    ---@param senderGUID string?
+    handleAddonPayload = function(payload, chatType, sender, senderGUID)
+        if (yieldedToExtras or isSecretValue(payload) or type(payload) ~= "string" or payload == "") then
+            return
+        end
+        if (isOwnSender(sender, senderGUID)) then
+            countDiag("querySelfSkipped")
+            return
+        end
+        local tag = ssub(payload, 1, 2)
+        if (tag == "P;") then
+            countDiag("probeReceived")
+            return
+        elseif (tag == "Q;") then
+            if (type(chatType) ~= "string" or chatType == "") then
+                return
+            end
+            countDiag("queryReceived")
+            local reqId = ssub(smatch(payload, "^Q;([^;]+)") or "", 1, 8)
+            if (reqId ~= "") then
+                handleInboundQuery(reqId, chatType, sender)
+            end
+            return
+        elseif (tag == "G;") then
+            if (type(chatType) ~= "string" or chatType == "") then
+                return
+            end
+            countDiag("gearQueryReceived")
+            local parts = splitWireFields(payload)
+            if (#parts >= 4 and parts[2] == WIRE_VERSION) then
+                local reqId = ssub(parts[3] or "", 1, 8)
+                if (reqId ~= "") then
+                    handleInboundGearQuery(reqId, chatType, sender, parts[4])
+                end
+            end
+            return
+        elseif (tag == "D;") then
+            handleInboundGearData(payload)
+            return
+        elseif (tag == "R;") then
+            local nowSrv = getServerNow()
+            local cutoff = (nowSrv > MAX_AGE_SECONDS) and (nowSrv - MAX_AGE_SECONDS) or 0
+            local rec = SyncDB.DeserializeRecord(payload)
+            if (rec and shouldAcceptInboundRecord(rec, cutoff)) then
+                local stored, reason = SyncDB.StoreRecord(rec)
+                if (stored) then countDiag("rankInboundAccepted") end
+                noteHeard(rec.guid, rec.gs, getClock())
+                if (stored and reason ~= "up-to-date") then
+                    scheduleDashboardRefresh()
+                end
+            end
+        elseif (tag == "S;" or tag == "T;") then
+            local parts = splitWireFields(payload)
+            local changed = false
+            local now = getClock()
+            local nowSrv = getServerNow()
+            local cutoff = (nowSrv > MAX_AGE_SECONDS) and (nowSrv - MAX_AGE_SECONDS) or 0
+            local index = 3
+            while (index + RECORD_FIELDS - 1 <= #parts) do
+                if (parts[index] ~= "R") then
+                    break
+                end
+                if (parts[index + 1] == WIRE_VERSION) then
+                    local classID = wireNum(parts[index + 4], 0)
+                    local rec = {
+                        guid = wireStr(parts[index + 2]),
+                        name = wireStr(parts[index + 3]),
+                        classID = classID,
+                        class = CLASS_TOKEN_BY_ID[classID] or "UNKNOWN",
+                        specID = wireNum(parts[index + 8], 0),
+                        gs = wireNum(parts[index + 5], 0),
+                        ilvl = wireNum(parts[index + 6], 0),
+                        timestamp = wireNum(parts[index + 7], 0),
+                        guild = wireStr(parts[index + 9]),
+                        level = wireNum(parts[index + 10], 0),
+                        pvpRank = wireNum(parts[index + 11], 0),
+                        arena = wireNum(parts[index + 12], 0),
+                    }
+                    if (shouldAcceptInboundRecord(rec, cutoff)) then
+                        local stored, reason = SyncDB.StoreRecord(rec)
+                        if (stored) then countDiag("rankInboundAccepted") end
+                        noteHeard(rec.guid, rec.gs, now)
+                        if (stored and reason ~= "up-to-date") then
+                            changed = true
+                        end
+                    end
+                end
+                index = index + RECORD_FIELDS
+            end
+            if (changed) then
+                scheduleDashboardRefresh()
+            end
         end
     end
 end
@@ -2765,7 +4176,7 @@ end
 local syncFrame = rawget(_G, "CreateFrame") and _G.CreateFrame("Frame") or nil ---@type Frame?
 
 ---@param extrasRankDB table?
----@return integer imported
+---@return integer importedRanks, integer importedGear
 function SyncDB.DrainIntoExtras(extrasRankDB)
     yieldedToExtras = true
     syncActivated = false
@@ -2777,26 +4188,30 @@ function SyncDB.DrainIntoExtras(extrasRankDB)
         pcall(syncFrame.UnregisterAllEvents, syncFrame)
     end
     if (type(TacoTipConfig) ~= "table" or type(TacoTipConfig.syncDB) ~= "table") then
-        return 0
+        return 0, 0
     end
     if (type(extrasRankDB) ~= "table") then
-        return 0
+        return 0, 0
     end
     if (type(extrasRankDB.StoreRecord) ~= "function") then
-        return 0
+        return 0, 0
     end
     local root = TacoTipConfig.syncDB --[[@as table]]
     ensureUnpacked(root)
     migrateLegacyDefaultRealm(root, getRealmKey())
     local imported = 0
+    local importedGear = 0
     if (type(root.ranks) == "table") then
         for realmKey, realmTbl in pairs(root.ranks --[[@as table<string, table>]]) do
             if (type(realmKey) == "string" and type(realmTbl) == "table") then
                 for _, row in pairs(realmTbl --[[@as table<string, TacoTipSyncRecord>]]) do
                     if (type(row) == "table") then
-                        local ok = pcall(extrasRankDB.StoreRecord, row, realmKey)
+                        local ok, err = pcall(extrasRankDB.StoreRecord, row, realmKey)
                         if (ok) then
                             imported = imported + 1
+                        else
+                            countDiag("drainErrors")
+                            recordSyncError("drainRank", err)
                         end
                     end
                 end
@@ -2804,12 +4219,39 @@ function SyncDB.DrainIntoExtras(extrasRankDB)
         end
         root.ranks = nil
     end
-    if (root.ranksPacked == nil) then
+    if (type(root.gear) == "table" and type(extrasRankDB.StoreGear) == "function") then
+        for realmKey, realmTbl in pairs(root.gear --[[@as table<string, table>]]) do
+            if (type(realmKey) == "string" and type(realmTbl) == "table") then
+                for guid, row in pairs(realmTbl --[[@as table<string, TacoTipSyncGearSnapshot>]]) do
+                    if (type(guid) == "string" and type(row) == "table" and type(row.ids) == "string") then
+                        local okG, storedG = pcall(extrasRankDB.StoreGear, guid, row.t, row.ids, realmKey, {
+                            ench = row.ench,
+                            gems = row.gems,
+                            ils = row.ils,
+                        })
+                        if (okG and storedG) then
+                            importedGear = importedGear + 1
+                        elseif (not okG) then
+                            countDiag("drainErrors")
+                            recordSyncError("drainGear", storedG)
+                        end
+                    end
+                end
+            end
+        end
+        root.gear = nil
+    end
+    if (root.ranksPacked == nil and root.gearPacked == nil) then
         TacoTipConfig.syncDB = nil
     end
     entryCount = {}
     oldestHeap = {}
-    return imported
+    gearState.entryCount = {}
+    gearState.oldestHeap = {}
+    gearState.nameIndex = {}
+    syncDiag.lastDrainRanks = imported
+    syncDiag.lastDrainGear = importedGear
+    return imported, importedGear
 end
 
 function SyncDB.OnPlayerLogout()
@@ -2933,7 +4375,11 @@ if (syncFrame) then
                     and sender --[[@as string]] or nil
                 local safeSenderGUID = (not isSecretValue(senderGUID) and type(senderGUID) == "string" and senderGUID ~= "")
                     and senderGUID --[[@as string]] or nil
-                pcall(SyncDB.HandlePayload, payload, safeChat, safeSender, safeSenderGUID)
+                local okP, errP = pcall(SyncDB.HandlePayload, payload, safeChat, safeSender, safeSenderGUID)
+                if (not okP) then
+                    countDiag("payloadErrors")
+                    recordSyncError("payload", errP)
+                end
             end
         elseif (event == "PLAYER_ENTERING_WORLD") then
             SyncDB.ResetRealmKeyCache()
@@ -2968,6 +4414,7 @@ if (syncFrame) then
         elseif (event == "SAVED_VARIABLES_TOO_LARGE") then
             local tooLargeAddon = ...
             if (tooLargeAddon == addOnName) then
+                countDiag("svTooLargeEvents")
                 SyncDB.PruneAllRealms(3, mfloor(MAX_CAPACITY / 2))
             end
         elseif (event == "PLAYER_EQUIPMENT_CHANGED" or event == "PLAYER_LEVEL_UP") then
@@ -3007,6 +4454,73 @@ if (syncFrame) then
             end
         end
     end)
+end
+
+---@return table
+function SyncDB.GetDiagnostics()
+    local st = SyncDB.GetStats()
+    local now = getClock()
+    local activeBackoffs = 0
+    for _, untilAt in pairs(transportRetryAfter) do
+        if (type(untilAt) == "number" and untilAt > 0 and (now <= 0 or untilAt > now)) then
+            activeBackoffs = activeBackoffs + 1
+        end
+    end
+    local countersCopy = {} ---@type table<string, integer>
+    for k, v in pairs(syncDiag.counters) do
+        countersCopy[k] = v
+    end
+    local lastErr = syncDiag.lastErrors[#syncDiag.lastErrors]
+    local unknownRanks, unknownGear = syncDiag.unknownRanksPacked, syncDiag.unknownGearPacked
+    if (type(TacoTipConfig) == "table" and type(TacoTipConfig.syncDB) == "table") then
+        local root = TacoTipConfig.syncDB --[[@as table]]
+        if (type(root.ranksPacked) == "table" and root.ranksPacked.v ~= PACK_FORMAT_VERSION) then
+            unknownRanks = true
+        end
+        if (type(root.gearPacked) == "table" and root.gearPacked.v ~= PACK_FORMAT_VERSION) then
+            unknownGear = true
+        end
+    end
+    return {
+        mode = st.yielded and "yielded" or (st.active and "active" or "standby"),
+        yielded = st.yielded,
+        active = st.active,
+        prefixRegistered = prefixRegistered,
+        realmKey = getRealmKey(),
+        clientHasArena = clientHasArena(),
+        rows = st.rows,
+        gearRows = st.gearRows,
+        packedChunks = st.packedChunks,
+        gearPackedChunks = st.gearPackedChunks,
+        realms = st.realms,
+        unknownRanksPacked = unknownRanks,
+        unknownGearPacked = unknownGear,
+        channel = {
+            state = channel.state,
+            id = channel.id,
+            restricted = channel.restricted,
+            failures = channel.failures or 0,
+        },
+        queues = {
+            send = #sendQueue,
+            deferred = #deferredQueue,
+            tokens = tokens,
+            activeBackoffs = activeBackoffs,
+        },
+        persistence = {
+            lastPackRanks = syncDiag.lastPackRanks,
+            lastPackGear = syncDiag.lastPackGear,
+            lastUnpackRanks = syncDiag.lastUnpackRanks,
+            lastUnpackGear = syncDiag.lastUnpackGear,
+            lastPruneRemoved = syncDiag.lastPruneRemoved,
+            lastPruneRealms = syncDiag.lastPruneRealms,
+            lastDrainRanks = syncDiag.lastDrainRanks,
+            lastDrainGear = syncDiag.lastDrainGear,
+        },
+        counters = countersCopy,
+        errorCount = syncDiag.errorCount,
+        lastError = lastErr and (tostring(lastErr.sub) .. ": " .. tostring(lastErr.err)) or nil,
+    }
 end
 
 TT.OnGearScoreComputed = SyncDB.RecordScore

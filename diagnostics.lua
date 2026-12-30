@@ -314,6 +314,35 @@ local function collectProblems()
         end
     end
 
+    if (type(TT.SyncDB) == "table" and type(TT.SyncDB.GetDiagnostics) == "function") then
+        local okSD, sd = pcall(TT.SyncDB.GetDiagnostics)
+        if (okSD and type(sd) == "table") then
+            local c = (type(sd.counters) == "table") and sd.counters or {}
+            local errCnt = tonumber(sd.errorCount) or 0
+            if (errCnt > 0) then
+                add("error", string.format("SyncDB recorded %d error(s) (last: '%s')",
+                    errCnt, tostring(sd.lastError or "unknown")))
+            end
+            if (sd.active and not sd.prefixRegistered) then
+                add("warn", "SyncDB is active but addon prefix 'TACO_GS_SYNC' is not registered")
+            end
+            if (sd.unknownRanksPacked or sd.unknownGearPacked) then
+                add("warn", "SyncDB preserved an unrecognized future packed SavedVariables payload")
+            end
+            if ((tonumber(c.unpackDecodeErrors) or 0) > 0) then
+                add("warn", string.format("SyncDB skipped %d malformed row(s) during UnpackOnLoad",
+                    tonumber(c.unpackDecodeErrors) or 0))
+            end
+            if ((tonumber(c.sendFailed) or 0) > 0 or (tonumber(c.queueEvicted) or 0) > 0
+                    or (tonumber(c.gearChunkDroppedQueueFull) or 0) > 0) then
+                add("warn", string.format(
+                    "SyncDB transport drops: sendFailed=%d, queueEvicted=%d, gearChunkDropped=%d",
+                    tonumber(c.sendFailed) or 0, tonumber(c.queueEvicted) or 0,
+                    tonumber(c.gearChunkDroppedQueueFull) or 0))
+            end
+        end
+    end
+
     local portraitFailed = tonumber(TT.ev and TT.ev.portraitSetFailed) or 0
     if (portraitFailed > 0) then
         local attempts = tonumber(TT.ev and TT.ev.portraitSetAttempts) or 0
@@ -1641,14 +1670,79 @@ local function collectSavedVariablesSection()
             string.format("schema=%s, %d rank rows, %d gear rows across %d realm(s)",
                 tostring(extrasDB.schema or "?"), ranks, gearRows, gearRealms), "info")
     end
-    if (type(TT.SyncDB) == "table" and type(TT.SyncDB.GetStats) == "function") then
+    if (type(TT.SyncDB) == "table" and type(TT.SyncDB.GetDiagnostics) == "function") then
+        local okSD, sd = pcall(TT.SyncDB.GetDiagnostics)
+        if (okSD and type(sd) == "table") then
+            local modeText = sd.yielded and "yielded to TacoTip_Extras"
+                or (sd.active and "active" or "standby")
+            diagRow(s, "syncDB",
+                string.format("%s (%d rows, %d gear rows, %d+%d packed chunks, %d realm(s), arena=%s)",
+                    modeText, tonumber(sd.rows) or 0, tonumber(sd.gearRows) or 0,
+                    tonumber(sd.packedChunks) or 0, tonumber(sd.gearPackedChunks) or 0,
+                    tonumber(sd.realms) or 0, sd.clientHasArena and "on" or "off"),
+                "info")
+            local ch = (type(sd.channel) == "table") and sd.channel or {}
+            local q = (type(sd.queues) == "table") and sd.queues or {}
+            local c = (type(sd.counters) == "table") and sd.counters or {}
+            local p = (type(sd.persistence) == "table") and sd.persistence or {}
+            diagRow(s, "syncDB transport",
+                string.format("prefix=%s, chan=%s(id=%s,rest=%s,fail=%d), q=%d/%d, tok=%d, ok=%d, thr=%d, fail=%d, ev=%d",
+                    sd.prefixRegistered and "ok" or "no",
+                    tostring(ch.state or "idle"), tostring(ch.id or "nil"),
+                    ch.restricted and "yes" or "no", tonumber(ch.failures) or 0,
+                    tonumber(q.send) or 0, tonumber(q.deferred) or 0,
+                    tonumber(q.tokens) or 0, tonumber(c.sendOk) or 0,
+                    (tonumber(c.sendThrottled) or 0) + (tonumber(c.sendLockdown) or 0),
+                    tonumber(c.sendFailed) or 0, tonumber(c.queueEvicted) or 0),
+                "info")
+            diagRow(s, "syncDB ranks",
+                string.format("stored=%d, upd=%d, ev=%d, inv=%d, inAcc=%d, inRej=%d, bc=%d, sup=%d, qIn=%d, qAns=%d",
+                    tonumber(c.rankStored) or 0, tonumber(c.rankUpToDate) or 0,
+                    tonumber(c.rankEvicted) or 0, tonumber(c.rankInvalid) or 0,
+                    tonumber(c.rankInboundAccepted) or 0,
+                    (tonumber(c.rankInboundRejectedStale) or 0) + (tonumber(c.rankInboundRejectedRealm) or 0)
+                        + (tonumber(c.rankInboundInvalid) or 0),
+                    tonumber(c.rankBroadcasts) or 0,
+                    (tonumber(c.rankHeardSuppressed) or 0) + (tonumber(c.rankBroadcastDeduped) or 0),
+                    tonumber(c.queryReceived) or 0, tonumber(c.queryAnswered) or 0),
+                "info")
+            diagRow(s, "syncDB gear",
+                string.format("stored=%d, fill=%d, stale=%d, ev=%d, inv=%d, cap=%d/%d/%d, G=%d/%d/%d, D=%d/%d/%d",
+                    tonumber(c.gearStored) or 0, tonumber(c.gearFilled) or 0,
+                    tonumber(c.gearStale) or 0, tonumber(c.gearEvicted) or 0,
+                    tonumber(c.gearInvalid) or 0,
+                    tonumber(c.gearCapturedLocal) or 0, tonumber(c.gearCapturedSelf) or 0,
+                    tonumber(c.gearCapturedWire) or 0,
+                    tonumber(c.gearQuerySent) or 0, tonumber(c.gearQueryReceived) or 0,
+                    tonumber(c.gearAnswered) or 0,
+                    tonumber(c.gearChunkSent) or 0, tonumber(c.gearChunkDroppedQueueFull) or 0,
+                    tonumber(c.gearChunkRefused) or 0),
+                "info")
+            diagRow(s, "syncDB persistence",
+                string.format("pack=%d(%dr/%dg), unpack=%d(%dr/%dg,err=%d), prune=%d(-%d), svLarge=%d, drain=%dr/%dg(err=%d)",
+                    tonumber(c.packRuns) or 0, tonumber(p.lastPackRanks) or 0, tonumber(p.lastPackGear) or 0,
+                    tonumber(c.unpackRuns) or 0, tonumber(p.lastUnpackRanks) or 0, tonumber(p.lastUnpackGear) or 0,
+                    tonumber(c.unpackDecodeErrors) or 0,
+                    tonumber(c.pruneRuns) or 0, tonumber(p.lastPruneRemoved) or 0,
+                    tonumber(c.svTooLargeEvents) or 0,
+                    tonumber(p.lastDrainRanks) or 0, tonumber(p.lastDrainGear) or 0,
+                    tonumber(c.drainErrors) or 0),
+                "info")
+            local errCnt = tonumber(sd.errorCount) or 0
+            diagRow(s, "syncDB errors",
+                errCnt == 0 and "0" or string.format("%d (last: %s)", errCnt, tostring(sd.lastError or "unknown")),
+                errCnt == 0 and "ok" or "error")
+        end
+    elseif (type(TT.SyncDB) == "table" and type(TT.SyncDB.GetStats) == "function") then
         local okSt, st = pcall(TT.SyncDB.GetStats)
         if (okSt and type(st) == "table") then
             local modeText = st.yielded and "yielded to TacoTip_Extras"
                 or (st.active and "active" or "standby")
             diagRow(s, "syncDB",
-                string.format("%s (%d rows, %d packed chunks, %d realm(s))",
-                    modeText, tonumber(st.rows) or 0, tonumber(st.packedChunks) or 0, tonumber(st.realms) or 0),
+                string.format("%s (%d rows, %d gear rows, %d+%d packed chunks, %d realm(s))",
+                    modeText, tonumber(st.rows) or 0, tonumber(st.gearRows) or 0,
+                    tonumber(st.packedChunks) or 0, tonumber(st.gearPackedChunks) or 0,
+                    tonumber(st.realms) or 0),
                 "info")
         end
     end
@@ -1695,6 +1789,8 @@ local function collectSelfCheckSection(problems)
     check("event counters table present", type(TT.ev) == "table", "TT.ev missing")
     check("diagnostics identity captured", type(TT.diagIdentity) == "table",
         "session identity not collected")
+    check("SyncDB module loaded", type(TT.SyncDB) == "table" and type(TT.SyncDB.GetDiagnostics) == "function",
+        "TT.SyncDB missing")
     diagRow(s, "summary", failures == 0 and "all checks passed"
         or (failures .. " failed"), failures == 0 and "ok" or "error")
     return s

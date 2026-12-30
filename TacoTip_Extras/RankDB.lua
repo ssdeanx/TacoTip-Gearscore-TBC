@@ -189,6 +189,31 @@ end
 
 -- Delete one realm key AND forget every cache side it ever built. The dirty
 -- flag goes with it: there is nothing left for an index rebuild to see.
+---@type table<string, table<string, string[]>>
+local nameIndex = {}
+
+---@param realmKey string
+---@param guid string
+---@param name string?
+local function indexRankName(realmKey, guid, name)
+    local idx = nameIndex[realmKey]
+    if not idx or type(name) ~= "string" or name == "" or name == "Unknown" then
+        return
+    end
+    local norm = slower(name)
+    local list = idx[norm]
+    if not list then
+        idx[norm] = { guid }
+        return
+    end
+    for i = 1, #list do
+        if list[i] == guid then
+            return
+        end
+    end
+    list[#list + 1] = guid
+end
+
 ---@param realmKey string
 local function forgetRealm(realmKey)
     dirtyFlags[realmKey] = nil
@@ -196,6 +221,7 @@ local function forgetRealm(realmKey)
     dirtyRebuildScheduled[realmKey] = nil
     cachedIndices[realmKey] = nil
     cachedLookups[realmKey] = nil
+    nameIndex[realmKey] = nil
     removeRealmIndexOrder(realmKey)
     forgetRowBookkeeping(realmKey)
 end
@@ -861,16 +887,23 @@ local function sanitizeString(val, maxLen)
     local s = val:gsub("[%c;]", ""):match("^%s*(.-)%s*$") --[[@as string?]]
     if not s or s == "" then return nil end
     if maxLen and #s > maxLen then
-        s = s:sub(1, maxLen) --[[@as string]]
-        -- Never cut inside a UTF-8 multibyte sequence; drop stray
-        -- continuation bytes from the tail.
-        while #s > 0 do
-            local b = s:byte(#s) --[[@as integer]]
-            if b >= 0x80 and b < 0xC0 then
-                s = s:sub(1, #s - 1) --[[@as string]]
-            else
-                break
+        local nextB = s:byte(maxLen + 1) --[[@as integer?]]
+        if not nextB or nextB < 0x80 or nextB >= 0xC0 then
+            s = s:sub(1, maxLen) --[[@as string]]
+        else
+            local cut = maxLen
+            while cut > 0 do
+                local b = s:byte(cut) --[[@as integer]]
+                if b >= 0x80 and b < 0xC0 then
+                    cut = cut - 1
+                else
+                    break
+                end
             end
+            if cut > 0 and (s:byte(cut) --[[@as integer]]) >= 0xC0 then
+                cut = cut - 1
+            end
+            s = s:sub(1, cut) --[[@as string]]
         end
     end
     return s
@@ -1524,6 +1557,7 @@ function RankDB.StoreRecord(record, realm)
     local isNewRow = existing == nil
 
     db[clean.guid] = clean
+    indexRankName(realmKey, clean.guid, clean.name)
     dirtyFlags[realmKey] = true
     dirtyCount[realmKey] = (dirtyCount[realmKey] or 0) + 1
 
@@ -1916,6 +1950,95 @@ function RankDB.GetRecord(guid, realm)
         return nil
     end
     return entry
+end
+
+-- Read-only by design: resolves a cached/synced leaderboard record by player
+-- name (and optional class token) when a caller such as Guild Roster has no
+-- GUID match or needs Extras leaderboard fallback.
+---@param name string?
+---@param classTok string?
+---@param realm string?
+---@return TacoTipExtrasRankRecord?
+function RankDB.FindRecordByName(name, classTok, realm)
+    if Core.IsSecretValue(name) or type(name) ~= "string" or name == "" then
+        return nil
+    end
+    local g = _G
+    local root = rawget(g, "TacoTipExtrasDB") --[[@as TacoTipExtrasSavedDB?]]
+    if type(root) ~= "table" then
+        return nil
+    end
+    ensureUnpacked(root)
+    local ranks = root.ranks
+    if type(ranks) ~= "table" then
+        return nil
+    end
+    local realmKey = getRealmKey(realm)
+    migrateLegacyDefaultRealm(root, realmKey)
+    local db = ranks[realmKey] --[[@as table<string, TacoTipExtrasRankRecord>?]]
+    if type(db) ~= "table" then
+        return nil
+    end
+    local idx = nameIndex[realmKey]
+    if not idx then
+        idx = {}
+        nameIndex[realmKey] = idx
+        for guid, entry in pairs(db) do
+            if type(entry) == "table" and type(entry.name) == "string"
+                and entry.name ~= "" and entry.name ~= "Unknown" then
+                local norm = slower(entry.name)
+                local list = idx[norm]
+                if not list then
+                    idx[norm] = { guid }
+                else
+                    list[#list + 1] = guid
+                end
+            end
+        end
+    end
+    local normQuery = slower(smatch(name, "^%s*(.-)%s*$") or "")
+    local matchedKey = normQuery
+    local candidates = idx[normQuery]
+    if not candidates and sfind(normQuery, "-", 1, true) then
+        local spaceKey = sgsub(normQuery, "%-", " ")
+        candidates = idx[spaceKey]
+        if candidates then
+            matchedKey = spaceKey
+        else
+            local base = smatch(normQuery, "^([^%-]+)%-")
+            if base and base ~= "" then
+                candidates = idx[base]
+                if candidates then
+                    matchedKey = base
+                end
+            end
+        end
+    end
+    if not candidates then
+        return nil
+    end
+    local cleanClass = (not Core.IsSecretValue(classTok) and type(classTok) == "string" and classTok ~= "")
+        and classTok or nil
+    local best = nil ---@type TacoTipExtrasRankRecord?
+    local bestClassMatch = false
+    for i = 1, #candidates do
+        local row = db[candidates[i]]
+        if type(row) == "table" and (tonumber(row.gs) or 0) > 0
+            and type(row.name) == "string" and slower(row.name) == matchedKey then
+            local rowClassMatch = (cleanClass ~= nil and row.class == cleanClass)
+            if not best then
+                best = row
+                bestClassMatch = rowClassMatch
+            elseif rowClassMatch and not bestClassMatch then
+                best = row
+                bestClassMatch = true
+            elseif rowClassMatch == bestClassMatch
+                and (tonumber(row.timestamp) or 0) > (tonumber(best.timestamp) or 0) then
+                best = row
+            end
+        end
+    end
+    return best
 end
 
 -- The highest-GearScore records we hold, newest first on a tie.
