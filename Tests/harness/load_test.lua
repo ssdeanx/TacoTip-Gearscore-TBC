@@ -2517,19 +2517,42 @@ do
         REALG.UnitGUID = savedUGuid
     end
 
-    -- Future ranksPacked version (v = 99) is preserved untouched without error (including PackForSave)
+    -- Future ranksPacked version (v = 99) is preserved untouched without error (including PackForSave with live rows)
     do
         local prevRanks = TacoTipConfig.syncDB.ranks
-        TacoTipConfig.syncDB.ranks = {}
+        TacoTipConfig.syncDB.ranks = {
+            ["LiveRealm"] = {
+                ["Player-77-LIVE"] = { guid = "Player-77-LIVE", name = "LiveRow", gs = 2000, ilvl = 100, timestamp = 1700000100 },
+            },
+        }
         TacoTipConfig.syncDB.ranksPacked = { v = 99, realms = { ["FutureRealm"] = { "junk" } } }
         local probeFuture = SyncDB.GetRecord("Player-77-NONE")
         local pFutureRows = SyncDB.PackForSave()
-        checks[#checks + 1] = { probeFuture == nil and pFutureRows == 0
+        local keptLiveRow = type(TacoTipConfig.syncDB.ranks) == "table"
+            and type(TacoTipConfig.syncDB.ranks["LiveRealm"]) == "table"
+            and type(TacoTipConfig.syncDB.ranks["LiveRealm"]["Player-77-LIVE"]) == "table"
+        checks[#checks + 1] = { probeFuture == nil and pFutureRows == 0 and keptLiveRow
             and type(TacoTipConfig.syncDB.ranksPacked) == "table"
             and TacoTipConfig.syncDB.ranksPacked.v == 99,
-            "1.4.1 SyncDB: preserves unrecognized future ranksPacked.v untouched" }
+            "1.4.1 SyncDB: preserves unrecognized future ranksPacked.v untouched (with live rows)" }
         TacoTipConfig.syncDB.ranksPacked = nil
         TacoTipConfig.syncDB.ranks = prevRanks
+    end
+
+    -- UTF-8 truncation in StoreRecord drops incomplete multibyte char at boundary and keeps complete chars
+    do
+        local sTime = REALG.GetServerTime
+        REALG.GetServerTime = function() return 1700000500 end
+        local exact24 = string.rep("a", 21) .. "\228\184\173" -- 21 + 3 = 24 bytes (complete UTF-8)
+        local split24 = string.rep("a", 22) .. "\228\184\173" -- 22 + 3 = 25 bytes (splits 3-byte char at 24)
+        SyncDB.StoreRecord({ guid = "Player-77-UTF1", name = "UtfOne", class = "MAGE", gs = 1000, ilvl = 80, timestamp = 1700000490, guild = exact24 })
+        SyncDB.StoreRecord({ guid = "Player-77-UTF2", name = "UtfTwo", class = "MAGE", gs = 1000, ilvl = 80, timestamp = 1700000490, guild = split24 })
+        local rUtf1 = SyncDB.GetRecord("Player-77-UTF1")
+        local rUtf2 = SyncDB.GetRecord("Player-77-UTF2")
+        REALG.GetServerTime = sTime
+        checks[#checks + 1] = { type(rUtf1) == "table" and rUtf1.guild == exact24
+            and type(rUtf2) == "table" and rUtf2.guild == string.rep("a", 22),
+            "1.4.1 SyncDB: UTF-8 truncation keeps complete multibyte chars and strips incomplete leading+continuation bytes" }
     end
 
     -- SyncDB.GetGroupChatType() parity: manual 5-man dungeon stays PARTY, raid inside instance -> INSTANCE_CHAT
@@ -2656,9 +2679,41 @@ do
             sTimer, sChat, sInGuild, sInGroup, sCombat, sUGuid, sTime, sClk
         checks[#checks + 1] = { combatSent == 0 and tCount == 2 and sawBigA and sawBigB,
             "1.4.1 SyncDB: HandlePayload Q; skips combat and splits oversized paired T; into both single-record messages" }
+
+        -- Concurrent Q; timers scheduled inside jitter window recheck response interval in sendReply
+        local delayedCallbacks = {}
+        local sTimer2, sChat2, sInGuild2, sInGroup2, sCombat2, sUGuid2, sTime2, sClk2 =
+            REALG.C_Timer, REALG.C_ChatInfo, REALG.IsInGuild, REALG.IsInGroup,
+            REALG.InCombatLockdown, REALG.UnitGUID, REALG.GetServerTime, REALG.GetTime
+        local delayedSent = {}
+        REALG.GetTime = function() return 600 end
+        REALG.GetServerTime = function() return 1700000500 end
+        REALG.UnitGUID = function(u) if (u == "player") then return "Player-77-SELF" end return nil end
+        REALG.IsInGuild = function() return true end
+        REALG.IsInGroup = function() return false end
+        REALG.InCombatLockdown = function() return false end
+        REALG.C_Timer = { After = function(_, fn) delayedCallbacks[#delayedCallbacks + 1] = fn end }
+        REALG.C_ChatInfo = {
+            RegisterAddonMessagePrefix = function() return true end,
+            SendAddonMessage = function(_, msg) delayedSent[#delayedSent + 1] = msg; return 0 end,
+        }
+        SyncDB.HandlePayload("Q;con1", "GUILD", "PeerA-Realm")
+        SyncDB.HandlePayload("Q;con2", "GUILD", "PeerB-Realm")
+        local cbCount = #delayedCallbacks
+        for i = 1, cbCount do
+            delayedCallbacks[i]()
+        end
+        local sReplyCount = 0
+        for _, m in ipairs(delayedSent) do
+            if (m:sub(1, 2) == "S;") then sReplyCount = sReplyCount + 1 end
+        end
+        REALG.C_Timer, REALG.C_ChatInfo, REALG.IsInGuild, REALG.IsInGroup, REALG.InCombatLockdown, REALG.UnitGUID, REALG.GetServerTime, REALG.GetTime =
+            sTimer2, sChat2, sInGuild2, sInGroup2, sCombat2, sUGuid2, sTime2, sClk2
+        checks[#checks + 1] = { cbCount == 2 and sReplyCount == 1,
+            "1.4.1 SyncDB: delayed sendReply rechecks response interval before sending" }
     end
 
-    -- DrainIntoExtras(nil) preserves syncDB intact until valid RankDB is passed, then drains and clears
+    -- DrainIntoExtras(nil) preserves syncDB intact until valid RankDB is passed, then drains and preserves unknown ranksPacked
     local importedRows = {}
     local mockExtras = {
         StoreRecord = function(r, rk)
@@ -2674,16 +2729,32 @@ do
     -- Put this check last in the SyncDB block.
     local savedExtrasGlobal = REALG.TacoTipExtrasRankDB
     REALG.TacoTipExtrasRankDB = mockExtras
+    TacoTipConfig.syncDB.ranksPacked = { v = 99, realms = { ["FutureDrainRealm"] = { "keep" } } }
     local nilDrained = SyncDB.DrainIntoExtras(nil)
     local keptBeforeValid = (type(TacoTipConfig.syncDB) == "table")
     local drained = SyncDB.DrainIntoExtras(mockExtras)
+    local foundPvpHero = false
+    for _, item in ipairs(importedRows) do
+        if (type(item.rec) == "table" and item.rec.guid == "Player-77-PVP1"
+                and item.rec.name == "PvpHero" and item.rec.pvpRank == 11 and item.rec.arena == 2150
+                and type(item.realm) == "string" and item.realm ~= "") then
+            foundPvpHero = true
+            break
+        end
+    end
+    local keptFuturePacked = (type(TacoTipConfig.syncDB) == "table"
+        and TacoTipConfig.syncDB.ranks == nil
+        and type(TacoTipConfig.syncDB.ranksPacked) == "table"
+        and TacoTipConfig.syncDB.ranksPacked.v == 99)
+    TacoTipConfig.syncDB.ranksPacked = nil
+    TacoTipConfig.syncDB = nil
     local delegated = SyncDB.GetRecord("Player-EXT-1")
     checks[#checks + 1] = { nilDrained == 0 and keptBeforeValid
-        and drained >= 10001 and TacoTipConfig.syncDB == nil
+        and drained >= 10001 and #importedRows == drained and foundPvpHero and keptFuturePacked
         and SyncDB.IsYieldedToExtras() == true
         and TT.OnGearScoreComputed == nil
         and type(delegated) == "table" and delegated.gs == 3333,
-        "1.4.1 SyncDB: DrainIntoExtras(nil) preserves syncDB, then DrainIntoExtras(RankDB) imports rows and yields" }
+        "1.4.1 SyncDB: DrainIntoExtras transfers verified rows (#importedRows == drained) and preserves unknown ranksPacked" }
     REALG.TacoTipExtrasRankDB = savedExtrasGlobal
     TacoTipConfig.syncDB = savedSync
 end

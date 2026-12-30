@@ -722,7 +722,7 @@ end
 local loginPruneDone = false
 local function scheduleLoginPrune()
     return scheduleOneShot(0, function()
-        if loginPruneDone then
+        if loginPruneDone or futureDatabaseSchema then
             return
         end
         loginPruneDone = true
@@ -2220,12 +2220,14 @@ local function initialize(self)
 
     initialized = true
     local root = initializeDatabase()
-    if namespace.RankDB and type(namespace.RankDB.UnpackOnLoad) == "function" then
-        guarded("RankDBUnpack", namespace.RankDB.UnpackOnLoad)
-    end
-    local drainSyncDB = rawget(_G, "TacoTipSyncDBDrainIntoExtras") --[[@as function?]]
-    if type(drainSyncDB) == "function" and namespace.RankDB then
-        guarded("SyncDBImport", drainSyncDB, namespace.RankDB)
+    if not futureDatabaseSchema then
+        if namespace.RankDB and type(namespace.RankDB.UnpackOnLoad) == "function" then
+            guarded("RankDBUnpack", namespace.RankDB.UnpackOnLoad)
+        end
+        local drainSyncDB = rawget(_G, "TacoTipSyncDBDrainIntoExtras") --[[@as function?]]
+        if type(drainSyncDB) == "function" and namespace.RankDB then
+            guarded("SyncDBImport", drainSyncDB, namespace.RankDB)
+        end
     end
     local adapter = namespace.TacoTipAdapter
     local adapterReady = false
@@ -2352,7 +2354,7 @@ local function onEvent(self, event, ...)
         -- under 7 days wins, nothing past half the normal capacity survives,
         -- and realm tables emptied by that shake-up are deleted.
         local tooLargeAddon = ... --[[@as string?]]
-        if tooLargeAddon == addonName and namespace.RankDB
+        if tooLargeAddon == addonName and not futureDatabaseSchema and namespace.RankDB
             and type(namespace.RankDB.PruneAggressive) == "function" then
             pcall(namespace.RankDB.PruneAggressive)
         end
@@ -2370,7 +2372,7 @@ local function onEvent(self, event, ...)
             and type(namespace.TacoTipAdapter.Shutdown) == "function" then
             pcall(namespace.TacoTipAdapter.Shutdown)
         end
-        if namespace.RankDB then
+        if namespace.RankDB and not futureDatabaseSchema then
             if type(namespace.RankDB.PruneAllRealms) == "function" then
                 pcall(namespace.RankDB.PruneAllRealms)
             end

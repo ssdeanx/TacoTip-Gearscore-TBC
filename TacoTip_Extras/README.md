@@ -73,6 +73,7 @@
 * **Chunk-Packed SavedVariables (`ranksPacked` / `gearPacked`):** `RankDB.PackForSave()` / `RankDB.UnpackOnLoad()` (`RankDB.lua`, wired in `Core.lua`) serialize `ranks` and `gear` into 200-row string chunks on `PLAYER_LOGOUT` and unpack on login or first access, reducing 100,000 rank rows + 15,000 gear rows to ~575 Lua string constants so high-population realms never hit Lua 5.1's 262,143 `constant table overflow` limit on reload/login.
 * **Pre-Logout 30-Day Pruning:** `PLAYER_LOGOUT` now runs `RankDB.PruneAllRealms()` before packing so expired >30-day rows are purged before writing `TacoTipExtrasDB` to disk.
 * **TacoTip v1.4.1 Compatibility:** Pairs with **TacoTip v1.4.1** (`diagnostics.lua` packed-format support) while remaining 100% compatible with existing `R;2` / `G` / `D` wire peers and legacy SavedVariables.
+* **Packed-Payload Preservation &amp; Future-Schema Safety:** Unrecognized `ranksPacked`/`gearPacked` versions are never overwritten when live rows exist, and prune/pack/unpack are skipped entirely for a future database schema (`schema > 2`) so a downgrade cannot strip unknown fields.
 
 ## 🆕 <span style="color:#d4a84b">What's New in v1.5.8</span>
 

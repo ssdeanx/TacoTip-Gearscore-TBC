@@ -3619,6 +3619,8 @@ function RankDB.PackForSave()
         return 0, 0
     end
     local root = g["TacoTipExtrasDB"] --[[@as TacoTipExtrasSavedDB]]
+    local hasUnknownRanksPacked = (type(root.ranksPacked) == "table" and root.ranksPacked.v ~= PACK_FORMAT_VERSION)
+    local hasUnknownGearPacked = (type(root.gearPacked) == "table" and root.gearPacked.v ~= PACK_FORMAT_VERSION)
     if (type(root.ranks) == "table" and type(root.ranksPacked) == "table" and root.ranksPacked.v == PACK_FORMAT_VERSION)
         or (type(root.gear) == "table" and type(root.gearPacked) == "table" and root.gearPacked.v == PACK_FORMAT_VERSION) then
         RankDB.UnpackOnLoad()
@@ -3628,7 +3630,7 @@ function RankDB.PackForSave()
     local packedRankRows = 0
     local packedGearRows = 0
 
-    if type(root.ranks) == "table" then
+    if type(root.ranks) == "table" and not hasUnknownRanksPacked then
         local packedRealms = {}
         local realmKeys = {}
         for realmKey, realmTbl in pairs(root.ranks --[[@as table<string, table>]]) do
@@ -3672,7 +3674,7 @@ function RankDB.PackForSave()
         end
     end
 
-    if type(root.gear) == "table" then
+    if type(root.gear) == "table" and not hasUnknownGearPacked then
         local packedGearRealms = {}
         local realmKeys = {}
         for realmKey, realmTbl in pairs(root.gear --[[@as table<string, table>]]) do

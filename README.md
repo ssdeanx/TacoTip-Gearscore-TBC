@@ -103,6 +103,7 @@
 * **Core 10,000-Player `syncdb.lua` &amp; `R;2` Peer Sync:** Added `syncdb.lua` (`TT.SyncDB`) storing up to `10,000` players per realm (`7`-day retention, chunk-packed on logout), broadcasting `R;2` scores over Guild/Group/`ttgssync` across all five client families with hear-and-suppress anti-flooding, hydrating Frame-1 tooltips &amp; Guild roster, and automatically draining into &amp; yielding to `TacoTip_Extras` when loaded.
 * **Packed `TacoTipExtrasDB` &amp; `syncDB` Diagnostics Support (`diagnostics.lua`):** `/tt diag` now counts both plain (`ranks`/`gear`) and chunk-packed (`ranksPacked`/`gearPacked`) SavedVariables tables and reports `syncDB` status.
 * **Companion Addon:** Pairs with **TacoTip Extras v1.5.9** (adds chunk-packed SavedVariables persistence eliminating Lua 5.1 `constant table overflow` errors on 65k–100k+ player realms, pre-logout 30-day pruning, retired unused fields, and `RankDB` hot-path optimizations).
+* **PR Review Fixes — Live-First Scores &amp; SyncDB Preservation:** The Dashboard now prefers a live GearScore calculation over stored companion/SyncDB scores when complete inspect items are available (`dashHydrateGuidScore`, `dashboard.lua`); SyncDB truncates guild/text fields at complete UTF-8 boundaries, rechecks the response interval when a delayed query reply fires, and preserves an unrecognized `ranksPacked` payload across packing and the companion handoff.
 
 ## <span style="color:#a8ff28">What's New in v1.4.0</span>
 
@@ -368,5 +369,5 @@ Full attribution and license notices are available in [THIRD\_PARTY\_NOTICES.md]
 <!--
 release-metadata (verified by Tools/verify_release.sh --worktree)
 version: 1.4.1
-linter: wowlua_ls check . — 0 errors, 28 unused-function warnings (0 non-unused-function warnings), 98.8% type coverage (70 classes, 2,356/2,901 functions annotated, 1,039 hidden hints)
+linter: wowlua_ls check . — 0 errors, 28 unused-function warnings (0 non-unused-function warnings), 98.6% type coverage (72 classes, 2,543/3,106 functions annotated, 1,116 hidden hints)
 -->

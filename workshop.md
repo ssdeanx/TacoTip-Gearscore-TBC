@@ -24,7 +24,7 @@ WoW Forever `16001` / `16002` 1.60.2 PTR).
 offline gates last run 2026-12-30: main 82/82
 (`lua5.1`), Extras 14/14 (`LUA=lua5.1`), `wowlua_ls check .` 0 errors /
 0 non-`unused-function` warnings (28 `unused-function` warnings;
-98.8% type coverage, 70 classes, 2,446/2,991 annotated functions, 1,051 hidden hints), both `--worktree`
+98.6% type coverage, 72 classes, 2,543/3,106 annotated functions, 1,116 hidden hints), both `--worktree`
 verifiers PASS. Slot readout:
 `LibForeverInspector.lua` 177/200, `main.lua` 178/200.
 

@@ -2302,30 +2302,60 @@ local function dashHydrateGuidScore(guid, items)
         end
     end
     local rankDB = rawget(_G, "TacoTipExtrasRankDB") --[[@as table?]]
+    local extrasRec = nil ---@type table?
     if (type(rankDB) == "table" and type(rankDB.GetRecord) == "function") then
         local okR, rec = pcall(rankDB.GetRecord, guid)
         if (okR and type(rec) == "table") then
-            local rGs = tonumber(rec.gs)
-            if (gs == 0 and rGs and rGs > 0) then gs = math.floor(rGs + 0.5) end
-            local rIlvl = tonumber(rec.ilvl)
-            if (ilvl == 0 and rIlvl and rIlvl > 0) then ilvl = rIlvl end
-            local rPeak = tonumber(rec.peakGs)
-            if (rPeak and rPeak > 0) then peakGs = math.floor(rPeak + 0.5) end
-            local rPot = tonumber(rec.potGs)
-            if (rPot and rPot > 0) then potGs = math.floor(rPot + 0.5) end
-            local rComp = tonumber(rec.comp)
-            if (rComp) then comp = math.floor(rComp + 0.5) end
-            if (type(rec.ench) == "string") then ench = rec.ench --[[@as string]] end
-            if (type(rec.gems) == "string") then gems = rec.gems --[[@as string]] end
+            extrasRec = rec --[[@as table]]
         end
+    end
+    if (gs == 0) then
+        local myGuid = playerGUID()
+        local isSelfGuid = (myGuid ~= nil and guid == myGuid)
+        if (isSelfGuid or type(effectiveItems) == "table") then
+            local gsEngine = rawget(_G, "TT_GS") --[[@as TacoTipGearScore?]]
+            if (gsEngine and type(gsEngine.GetScore) == "function") then
+                local liveArg = isSelfGuid and "player" or guid
+                local okS, sVal, iVal = pcall(gsEngine.GetScore, gsEngine, liveArg)
+                if (okS and type(sVal) == "number" and not isSecretValue(sVal) and sVal > 0) then
+                    gs = math.floor(sVal + 0.5)
+                    local iNum = (not isSecretValue(iVal)) and tonumber(iVal) or nil
+                    if (ilvl == 0 and iNum and iNum > 0) then
+                        ilvl = iNum
+                    end
+                    if (type(effectiveItems) == "table" and TT.setGearScoreMemo) then
+                        TT.setGearScoreMemo(guid, effectiveItems, sVal, iNum or 0)
+                    end
+                end
+            end
+        end
+    end
+    if (extrasRec) then
+        local rPeaks = extrasRec --[[@as table]]
+        if (gs == 0) then
+            local rGs = tonumber(rPeaks.gs)
+            if (rGs and rGs > 0) then gs = math.floor(rGs + 0.5) end
+        end
+        local rIlvl = tonumber(rPeaks.ilvl)
+        if (ilvl == 0 and rIlvl and rIlvl > 0) then ilvl = rIlvl end
+        local rPeak = tonumber(rPeaks.peakGs)
+        if (rPeak and rPeak > 0) then peakGs = math.floor(rPeak + 0.5) end
+        local rPot = tonumber(rPeaks.potGs)
+        if (rPot and rPot > 0) then potGs = math.floor(rPot + 0.5) end
+        local rComp = tonumber(rPeaks.comp)
+        if (rComp) then comp = math.floor(rComp + 0.5) end
+        if (type(rPeaks.ench) == "string") then ench = rPeaks.ench --[[@as string]] end
+        if (type(rPeaks.gems) == "string") then gems = rPeaks.gems --[[@as string]] end
     end
     if (gs == 0 and type(TT.SyncDB) == "table" and type(TT.SyncDB.GetRecord) == "function") then
         local okS, sRec = pcall(TT.SyncDB.GetRecord, guid)
         if (okS and type(sRec) == "table") then
             local sGs = tonumber(sRec.gs)
-            if (sGs and sGs > 0) then gs = math.floor(sGs + 0.5) end
-            local sIlvl = tonumber(sRec.ilvl)
-            if (ilvl == 0 and sIlvl and sIlvl > 0) then ilvl = sIlvl end
+            if (sGs and sGs > 0) then
+                gs = math.floor(sGs + 0.5)
+                local sIlvl = tonumber(sRec.ilvl)
+                if (ilvl == 0 and sIlvl and sIlvl > 0) then ilvl = sIlvl end
+            end
         end
     end
     return gs, ilvl, peakGs, comp, ench, gems, potGs
@@ -9348,6 +9378,11 @@ WHATS_NEW_RELEASES = {
                 tag = "COMPANION",
                 title = "TacoTip Extras v1.5.9: Chunk-Packed SavedVariables & Logout Prune",
                 desc = "Serializes ranks and gear into 200-row string chunks on PLAYER_LOGOUT (after 30-day pruning) and unpacks on login, keeping 100,000-player capacity without hitting Lua 5.1's 262,143 constant table limit.",
+            },
+            {
+                tag = "FIX",
+                title = "PR Review Fixes: Live-First Dashboard Scores & SyncDB Hardening",
+                desc = "The Dashboard now prefers a live GearScore over stored fallbacks when inspect data is available, SyncDB truncates at UTF-8 boundaries, delayed query replies recheck the response interval, and unrecognized packed payloads survive packing and the companion handoff.",
             },
         },
     },

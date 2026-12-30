@@ -17280,7 +17280,7 @@ end)()
         dbRoot.ranks[stressRealm] = nil
         dbRoot.gear[stressRealm] = nil
 
-        -- Future ranksPacked/gearPacked versions (v = 99) survive PackForSave when live tables are empty
+        -- Future ranksPacked/gearPacked versions (v = 99) survive PackForSave when live tables are empty AND when live rows exist
         dbRoot.ranks = {}
         dbRoot.gear = {}
         dbRoot.ranksPacked = { v = 99, realms = { FutureRealm = { "row" } } }
@@ -17289,7 +17289,21 @@ end)()
         check(futR == 0 and futG == 0
             and type(dbRoot.ranksPacked) == "table" and dbRoot.ranksPacked.v == 99
             and type(dbRoot.gearPacked) == "table" and dbRoot.gearPacked.v == 99,
-            "PackDB: PackForSave preserves unrecognized future ranksPacked/gearPacked versions")
+            "PackDB: PackForSave preserves unrecognized future ranksPacked/gearPacked versions (empty live tables)")
+
+        dbRoot.ranks = { LiveRealm = { ["Player-99-LIVE1"] = { guid = "Player-99-LIVE1", name = "LiveRow", gs = 2000, ilvl = 100, timestamp = 1700000100 } } }
+        dbRoot.gear = { LiveRealm = { ["Player-99-LIVE1"] = { t = 1700000100, ids = "1=19019" } } }
+        local futRLive, futGLive = RankDB.PackForSave()
+        check(futRLive == 0 and futGLive == 0
+            and type(dbRoot.ranksPacked) == "table" and dbRoot.ranksPacked.v == 99
+            and type(dbRoot.gearPacked) == "table" and dbRoot.gearPacked.v == 99
+            and type(dbRoot.ranks) == "table" and type(dbRoot.ranks.LiveRealm) == "table"
+            and type(dbRoot.ranks.LiveRealm["Player-99-LIVE1"]) == "table"
+            and type(dbRoot.gear) == "table" and type(dbRoot.gear.LiveRealm) == "table"
+            and type(dbRoot.gear.LiveRealm["Player-99-LIVE1"]) == "table",
+            "PackDB: PackForSave preserves unrecognized future ranksPacked/gearPacked versions when live rows exist")
+        dbRoot.ranks = {}
+        dbRoot.gear = {}
         dbRoot.ranksPacked = nil
         dbRoot.gearPacked = nil
 

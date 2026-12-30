@@ -388,14 +388,23 @@ local function sanitizeString(val, maxLen)
         return nil
     end
     if (maxLen and #s > maxLen) then
-        s = ssub(s, 1, maxLen)
-        while (#s > 0) do
-            local b = s:byte(#s) --[[@as integer]]
-            if (b >= 0x80 and b < 0xC0) then
-                s = ssub(s, 1, #s - 1)
-            else
-                break
+        local nextB = s:byte(maxLen + 1) --[[@as integer?]]
+        if (not nextB or nextB < 0x80 or nextB >= 0xC0) then
+            s = ssub(s, 1, maxLen)
+        else
+            local cut = maxLen
+            while (cut > 0) do
+                local b = s:byte(cut) --[[@as integer]]
+                if (b >= 0x80 and b < 0xC0) then
+                    cut = cut - 1
+                else
+                    break
+                end
             end
+            if (cut > 0 and (s:byte(cut) --[[@as integer]]) >= 0xC0) then
+                cut = cut - 1
+            end
+            s = ssub(s, 1, cut)
         end
     end
     return s
@@ -803,6 +812,9 @@ function SyncDB.PackForSave()
         return 0
     end
     local root = TacoTipConfig.syncDB --[[@as table]]
+    if (type(root.ranksPacked) == "table" and root.ranksPacked.v ~= PACK_FORMAT_VERSION) then
+        return 0
+    end
     if (type(root.ranks) ~= "table") then
         return 0
     end
@@ -2516,6 +2528,10 @@ local function handleInboundQuery(requestId, chatType, sender)
     local function sendReply()
         if (yieldedToExtras or isInCombatLockdown()) then return end
         local replyAt = getClock()
+        local latestAt = isChannel and lastRespondChannelAt or lastRespondGroupAt
+        if (replyAt > 0 and latestAt > 0 and (replyAt - latestAt) < interval) then
+            return
+        end
         local replied = false
         local myGUID = safeUnitGUID("player")
         local mine = myGUID and SyncDB.GetRecord(myGUID) or nil
@@ -2786,8 +2802,11 @@ function SyncDB.DrainIntoExtras(extrasRankDB)
                 end
             end
         end
+        root.ranks = nil
     end
-    TacoTipConfig.syncDB = nil
+    if (root.ranksPacked == nil) then
+        TacoTipConfig.syncDB = nil
+    end
     entryCount = {}
     oldestHeap = {}
     return imported

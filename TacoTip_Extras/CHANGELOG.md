@@ -68,6 +68,11 @@ All notable changes to TacoTip Extras are documented in this file.
   - Bumped `TacoTip_Extras` `1.5.8 → 1.5.9` across `TacoTip_Extras.toc`, `Core.lua`, `README.md`, `MEMORY.md`, `CHANGELOG.md`, and `Tests/harness/load_test.lua`.
 - **Verification:** `LUA=lua5.1 bash TacoTip_Extras/Tests/harness/run_all.sh` (`14/14`), `wowlua_ls check .` (`0` errors, `28` baseline `unused-function` warnings), and `bash Tools/verify_release_extras.sh --worktree` PASS. Ships alongside **TacoTip v1.4.1**.
 
+### PR Review Fixes — Packed-Payload Preservation &amp; Future-Schema Gating (`Core.lua`, `RankDB.lua`, `Tests/harness/load_test.lua`, `README.md`, `CHANGELOG.md`)
+
+- **Unrecognized Packed Payload Preservation (`RankDB.lua`):** `RankDB.PackForSave()` now leaves an unrecognized-version `ranksPacked`/`gearPacked` payload unchanged even when live rows exist; those rows stay in the plain `ranks`/`gear` tables for a compatible build to merge instead of overwriting the newer payload with only this build's rows. Added live-row preservation coverage for both packed fields alongside the existing empty-live-table test.
+- **Future Database Schema Gating (`Core.lua`):** When `futureDatabaseSchema` is true (`TacoTipExtrasDB.schema > 2`), the login prune, init-time `RankDB.UnpackOnLoad()` / SyncDB drain, `SAVED_VARIABLES_TOO_LARGE` aggressive prune, and `PLAYER_LOGOUT` `RankDB.PruneAllRealms()` + `RankDB.PackForSave()` are consistently skipped, preserving unknown fields across a downgrade from a newer-schema release. Supported schemas keep their existing behavior.
+
 ## [1.5.8] — 2026-12-28
 
 ### Interactive Gear Inspector Popup, ItemID-First Resolution, `RankDB` Peer Gear Sync Fallback, Broader Scanner Persistence &amp; 98.9% Type Coverage (`RankBrowser.lua`, `RankSync.lua`, `Scanner.lua`, `Options.lua`, `TacoTipAdapter.lua`, `Tooltips.lua`, `Scoring.lua`, `Core.lua`, `Cache.lua`, `Frames.lua`, `RankDB.lua`, `Locale/enUS.lua`, `TacoTip_Extras.toc`, `Tests/harness/load_test.lua`, `Tests/harness/rankbrowser_test.lua`, `README.md`, `MEMORY.md`, `CHANGELOG.md`)

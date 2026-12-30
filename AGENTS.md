@@ -31,8 +31,8 @@ progression defaults, aura-tooltip `RefreshData()` guards), and `v1.3.8` /
 icons, itemID-first resolution, Shift-click linking, Sync Gear button,
 `ITEM_DATA_LOAD_RESULT` async refresh), broader Scanner gear persistence + live
 popup refresh, `RankSync` `RankDB.GetGear` peer fallback, and a `wowlua_ls`
-type-coverage pass (`98.8%` coverage, `70` classes, `2,446/2,991` annotated
-functions, `1,051` hidden hints, `0` errors, `0` non-`unused-function`
+type-coverage pass (`98.6%` coverage, `72` classes, `2,543/3,106` annotated
+functions, `1,116` hidden hints, `0` errors, `0` non-`unused-function`
 warnings). the root doubles
 as the workshop — `desks/`, `bench/`, `Tools/`, `docs/`, `Tests/` are not
 shipped; `OLD/` was removed in 45ea3ca.
@@ -368,7 +368,7 @@ the pre-existing compiler-budget pin inside
 harness and must not be copied into ad-hoc commands or summaries. the gate is
 `wowlua_ls check .`:
 **0 errors, 0 non-`unused-function` warnings, and 28 `unused-function` warnings
-(98.8% type coverage, 70 classes, 2,356/2,911 annotated functions, 1,039 hidden hints;
+(98.6% type coverage, 72 classes, 2,543/3,106 annotated functions, 1,116 hidden hints;
 recorded in `README.md`'s `linter:` line)**. the command exits 1 whenever any diagnostic exists, so
 "green" means 0 errors plus the baseline held — not exit 0. update that
 baseline line when the count legitimately moves; never silence a diagnostic to
