@@ -1918,7 +1918,7 @@ do
     -- TOC (it reads TT members main.lua publishes), and every diagnostic entry
     -- point present after a full load.
     local tocFh = STD.io.open(ROOT .. "TacoTip.toc", "r")
-    local mainIdx, diagIdx, progIdx, profIdx, dashIdx, tocSrc = nil, nil, nil, nil, nil, nil
+    local mainIdx, diagIdx, progIdx, profIdx, dashIdx, syncIdx, tocSrc = nil, nil, nil, nil, nil, nil, nil
     if (tocFh) then
         tocSrc = tocFh:read("*a")
         tocFh:close()
@@ -1931,6 +1931,7 @@ do
                 if (line:match("^progression%.lua%s*$")) then progIdx = idx end
                 if (line:match("^profiles%.lua%s*$")) then profIdx = idx end
                 if (line:match("^dashboard%.lua%s*$")) then dashIdx = idx end
+                if (line:match("^syncdb%.lua%s*$")) then syncIdx = idx end
             end
         end
     end
@@ -1944,6 +1945,9 @@ do
     check("TacoTip.toc loads dashboard.lua after profiles.lua",
         profIdx ~= nil and dashIdx ~= nil and dashIdx == profIdx + 1,
         "prof=" .. describe(profIdx) .. " dash=" .. describe(dashIdx))
+    check("TacoTip.toc loads syncdb.lua after dashboard.lua",
+        dashIdx ~= nil and syncIdx ~= nil and syncIdx == dashIdx + 1,
+        "dash=" .. describe(dashIdx) .. " syncdb=" .. describe(syncIdx))
     -- Every script the TOC lists must exist in the tree. A TOC line that names
     -- a missing file is a silent partial load on the client (Blizzard logs it
     -- and keeps going), and the release verifier cannot catch it: --worktree
@@ -2002,6 +2006,7 @@ do
             { name = "progression.lua",         path = PROG_PATH },
             { name = "profiles.lua",            path = PROF_PATH },
             { name = "dashboard.lua",           path = DASH_PATH },
+            { name = "syncdb.lua",              path = ROOT .. "syncdb.lua" },
             { name = "LibForeverInspector.lua", path = LIB_PATH },
         }
         local UPVAL_LIMIT = 54

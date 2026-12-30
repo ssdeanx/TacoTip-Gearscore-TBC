@@ -2,7 +2,7 @@
 
 <p style="text-align:center;">![tbc-ss1](https://media.forgecdn.net/attachments/2178/795/1-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-1M+!-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.4.0-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-1M+!-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.4.1-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
 <p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01 | 16.0.02-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![wowlua_ls Clean](<https://img.shields.io/badge/Quality-0 Errors-success?style=flat-square&logo=checkmarx&logoColor=white>) ![Automated harness 82/82 (offline pins, not in-game verification)](<https://img.shields.io/badge/Verification-82/82 Automated Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
@@ -96,7 +96,18 @@
 
 ---
 
+## <span style="color:#a8ff28">What's New in v1.4.1</span>
+
+⚡ **<span style="color:#a8ff28">Core 10k `syncdb.lua` (`R;2` Sync + Extras Handoff), Packed Diagnostics &amp; Companion Extras v1.5.9:</span>**
+
+* **Core 10,000-Player `syncdb.lua` &amp; `R;2` Peer Sync:** Added `syncdb.lua` (`TT.SyncDB`) storing up to `10,000` players per realm (`7`-day retention, chunk-packed on logout), broadcasting `R;2` scores over Guild/Group/`ttgssync` across all five client families with hear-and-suppress anti-flooding, hydrating Frame-1 tooltips &amp; Guild roster, and automatically draining into &amp; yielding to `TacoTip_Extras` when loaded.
+* **Packed `TacoTipExtrasDB` &amp; `syncDB` Diagnostics Support (`diagnostics.lua`):** `/tt diag` now counts both plain (`ranks`/`gear`) and chunk-packed (`ranksPacked`/`gearPacked`) SavedVariables tables and reports `syncDB` status.
+* **Companion Addon:** Pairs with **TacoTip Extras v1.5.9** (adds chunk-packed SavedVariables persistence eliminating Lua 5.1 `constant table overflow` errors on 65k–100k+ player realms, pre-logout 30-day pruning, retired unused fields, and `RankDB` hot-path optimizations).
+* **PR Review Fixes — Live-First Scores &amp; SyncDB Preservation:** The Dashboard now prefers a live GearScore calculation over stored companion/SyncDB scores when complete inspect items are available (`dashHydrateGuidScore`, `dashboard.lua`); SyncDB truncates guild/text fields at complete UTF-8 boundaries, rechecks the response interval when a delayed query reply fires, and preserves an unrecognized `ranksPacked` payload across packing and the companion handoff.
+
 ## <span style="color:#a8ff28">What's New in v1.4.0</span>
+
+_Historical build status at its release (2026-12-29): offline verification gates passed (`lua5.1` harness 82/82, `wowlua_ls` 0 errors / 98.8% workspace type coverage across 70 classes); in-game verification on WoW Forever 1.60.2 PTR remained pending. Superseded by v1.4.1 above._
 
 ⚡ **<span style="color:#a8ff28">Forever Unit-Identity Secret Guards, Hover Trace Hardening &amp; Quiet Alert Migration:</span>**
 
@@ -357,6 +368,6 @@ Full attribution and license notices are available in [THIRD\_PARTY\_NOTICES.md]
 
 <!--
 release-metadata (verified by Tools/verify_release.sh --worktree)
-version: 1.4.0
-linter: wowlua_ls check . — 0 errors, 28 unused-function warnings (0 non-unused-function warnings), 98.8% type coverage (70 classes, 2,356/2,901 functions annotated, 1,039 hidden hints)
+version: 1.4.1
+linter: wowlua_ls check . — 0 errors, 28 unused-function warnings (0 non-unused-function warnings), 98.6% type coverage (72 classes, 2,543/3,106 functions annotated, 1,116 hidden hints)
 -->

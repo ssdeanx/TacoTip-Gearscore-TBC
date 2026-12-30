@@ -2,7 +2,7 @@
 
 <p style="text-align:center;">![TacoTip Extras](https://media.forgecdn.net/attachments/2065/485/2-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-30,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Version](https://img.shields.io/badge/Release-v1.5.8-d4a84b?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Dependency](https://img.shields.io/badge/Requires-TacoTip-2ecc71?style=for-the-badge&logo=curseforge&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-30,000+-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Version](https://img.shields.io/badge/Release-v1.5.9-d4a84b?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-extras) [![Dependency](https://img.shields.io/badge/Requires-TacoTip-2ecc71?style=for-the-badge&logo=curseforge&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
 <p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01 | 16.0.02-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![Harness 14/14 Lua 5.1](<https://img.shields.io/badge/Verification-14/14 Lua-5.1 Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
@@ -66,7 +66,18 @@
 
 ---
 
+## 🆕 <span style="color:#d4a84b">What's New in v1.5.9</span>
+
+⚡ **<span style="color:#b4e634">Chunk-Packed SavedVariables (`constant table overflow` Fix) &amp; Pre-Logout 30-Day Pruning:</span>**
+
+* **Chunk-Packed SavedVariables (`ranksPacked` / `gearPacked`):** `RankDB.PackForSave()` / `RankDB.UnpackOnLoad()` (`RankDB.lua`, wired in `Core.lua`) serialize `ranks` and `gear` into 200-row string chunks on `PLAYER_LOGOUT` and unpack on login or first access, reducing 100,000 rank rows + 15,000 gear rows to ~575 Lua string constants so high-population realms never hit Lua 5.1's 262,143 `constant table overflow` limit on reload/login.
+* **Pre-Logout 30-Day Pruning:** `PLAYER_LOGOUT` now runs `RankDB.PruneAllRealms()` before packing so expired >30-day rows are purged before writing `TacoTipExtrasDB` to disk.
+* **TacoTip v1.4.1 Compatibility:** Pairs with **TacoTip v1.4.1** (`diagnostics.lua` packed-format support) while remaining 100% compatible with existing `R;2` / `G` / `D` wire peers and legacy SavedVariables.
+* **Packed-Payload Preservation &amp; Future-Schema Safety:** Unrecognized `ranksPacked`/`gearPacked` versions are never overwritten when live rows exist, and prune/pack/unpack are skipped entirely for a future database schema (`schema > 2`) so a downgrade cannot strip unknown fields.
+
 ## 🆕 <span style="color:#d4a84b">What's New in v1.5.8</span>
+
+_Historical build status at its release (2026-12-28): offline verification gates passed (Lua 5.1 harness 14/14, `wowlua_ls` 0 errors / 98.9% workspace type coverage); in-game verification on WoW Forever 1.60.2 PTR remained pending. Superseded by v1.5.9 above._
 
 ⚡ **<span style="color:#b4e634">Interactive Gear Inspector, ItemID Link Resolution, Easier Gear Sync &amp; 98.9% Type Coverage:</span>**
 
@@ -252,7 +263,7 @@ Character and Inspect windows share one summary mode (`Disabled`, `Basic`, `Deta
 
 ## ⚠️ <span style="color:#d4a84b">Known Limitations &amp; Technical Contracts</span>
 
-* **Release Status:** **v1.5.8** is the current repository build (offline verification passed; in-game verification pending).
+* **Release Status:** **v1.5.9** is the current repository build (offline verification passed; in-game verification pending).
 * **Partial English Status Lines:** While all core UI, columns, tooltips, class names, options controls, and 11 locales are translated, the three Options diagnostic status strings (`TacoTip integration: …`, `Remote enhancement analysis: …`, `Remote enhancement blocker: …`), `Reset summary positions`, `How these scores work`, the `Drag` handle label, and gear panel `Last synced …` notes remain English-only.
 * **`GetItemStats` & Socket Contract:** Classic Era, TBC Anniversary, and Titanforge lack `GetItemStats`, so gem bonuses still score from item links while empty sockets / Potential GS / Completion stay omitted rather than guessed. On Retail & WoW Forever, `C_Item.GetItemNumSockets` is cross-checked in both directions against parsed link gems; contradictory items withhold socket-based metrics instead of guessing.
 * **Capability Gating (`TacoTipAdapter`):** Enforces TacoTip `>= 0.8.0` and probes required `LibForeverInspector` capabilities rather than hardcoding inspector versions (`Adapter.GetCapabilityReport()` exposes every probe).
@@ -306,5 +317,5 @@ TacoTip Extras is released under the **MIT License** — see [LICENSE](LICENSE) 
 
 <!--
 release-metadata (verified by Tools/verify_release_extras.sh --worktree)
-version: 1.5.8
+version: 1.5.9
 -->

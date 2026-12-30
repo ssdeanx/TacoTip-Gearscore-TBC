@@ -35,6 +35,7 @@ local BYTE_EQ = string.byte("=")
 
 local EXCLUDED_KEYS = {
     recentCache = true,
+    syncDB = true,
     progression = true,
     conf_version = true,
     minimap = true,

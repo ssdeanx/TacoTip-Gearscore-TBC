@@ -722,7 +722,7 @@ end
 local loginPruneDone = false
 local function scheduleLoginPrune()
     return scheduleOneShot(0, function()
-        if loginPruneDone then
+        if loginPruneDone or futureDatabaseSchema then
             return
         end
         loginPruneDone = true
@@ -1004,6 +1004,8 @@ end
 ---@field settings TacoTipExtrasSettings
 ---@field ranks? table<string, table<string, TacoTipExtrasRankRecord>>
 ---@field gear? table<string, table<string, TacoTipExtrasGearSnapshot>>
+---@field ranksPacked? { v: integer, realms: table<string, string[]> }
+---@field gearPacked? { v: integer, realms: table<string, string[]> }
 ---@field meta? table<string, table<string, any>>
 ---@field selfProfile? table<string, table<string, any>>
 ---@field tacoTipRecovery? table<string, any>
@@ -1947,7 +1949,7 @@ local function buildExtrasDiagnosticsReport()
         end
     end
 
-    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.5.8") .. ") ===")
+    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.5.9") .. ") ===")
 
     local adapter = namespace.TacoTipAdapter
     if type(adapter) == "table" and type(adapter.GetCapabilityReport) == "function" then
@@ -2218,6 +2220,15 @@ local function initialize(self)
 
     initialized = true
     local root = initializeDatabase()
+    if not futureDatabaseSchema then
+        if namespace.RankDB and type(namespace.RankDB.UnpackOnLoad) == "function" then
+            guarded("RankDBUnpack", namespace.RankDB.UnpackOnLoad)
+        end
+        local drainSyncDB = rawget(_G, "TacoTipSyncDBDrainIntoExtras") --[[@as function?]]
+        if type(drainSyncDB) == "function" and namespace.RankDB then
+            guarded("SyncDBImport", drainSyncDB, namespace.RankDB)
+        end
+    end
     local adapter = namespace.TacoTipAdapter
     local adapterReady = false
     if adapter and type(adapter.Initialize) == "function" then
@@ -2343,7 +2354,7 @@ local function onEvent(self, event, ...)
         -- under 7 days wins, nothing past half the normal capacity survives,
         -- and realm tables emptied by that shake-up are deleted.
         local tooLargeAddon = ... --[[@as string?]]
-        if tooLargeAddon == addonName and namespace.RankDB
+        if tooLargeAddon == addonName and not futureDatabaseSchema and namespace.RankDB
             and type(namespace.RankDB.PruneAggressive) == "function" then
             pcall(namespace.RankDB.PruneAggressive)
         end
@@ -2360,6 +2371,14 @@ local function onEvent(self, event, ...)
         if namespace.TacoTipAdapter
             and type(namespace.TacoTipAdapter.Shutdown) == "function" then
             pcall(namespace.TacoTipAdapter.Shutdown)
+        end
+        if namespace.RankDB and not futureDatabaseSchema then
+            if type(namespace.RankDB.PruneAllRealms) == "function" then
+                pcall(namespace.RankDB.PruneAllRealms)
+            end
+            if type(namespace.RankDB.PackForSave) == "function" then
+                pcall(namespace.RankDB.PackForSave)
+            end
         end
     elseif event == "PLAYER_ENTERING_WORLD" then
         -- The login prune rides the same event; it must never block the scan

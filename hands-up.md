@@ -16,8 +16,13 @@ with a later outcome signal.
   secure aura pipeline. it is not a generic filter for every addon. the
   UnitFrame mover text and the UnitAura secret taint are separate problems;
   the block is not a lever for either.
-- **current tree is TacoTip `v1.4.0` / Extras `v1.5.8` (uncommitted working
-  tree).** Adds `C_Secrets.ShouldUnitIdentityBeSecret`, `primaryInfo.tooltipData.guid`,
+- **current tree is TacoTip `v1.4.1` / Extras `v1.5.9` (uncommitted working
+  tree).** Adds chunk-packed SavedVariables persistence (`RankDB.PackForSave()` /
+  `RankDB.UnpackOnLoad()` storing 200-row string chunks in `ranksPacked` /
+  `gearPacked` on `PLAYER_LOGOUT` after `PruneAllRealms()`) to prevent Lua 5.1
+  `constant table overflow` errors on 65k–100k+ player realms, plus
+  `diagnostics.lua` `ranksPacked`/`gearPacked` row-counting support, building on
+  `v1.4.0` (`C_Secrets.ShouldUnitIdentityBeSecret`, `primaryInfo.tooltipData.guid`,
   and `lines[i].unitToken` guards in `refreshUnitTooltip` (preventing
   `GameTooltip_UnitColor` -> `UnitPlayerControlled` secret-argument taint errors),
   hardens `TT:SampleUnresolvedUnit` `owner:GetName()` with `pcall` + `isSecretValue`,

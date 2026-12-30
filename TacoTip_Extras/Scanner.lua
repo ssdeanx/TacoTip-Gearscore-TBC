@@ -814,18 +814,13 @@ local function capturePvPFields(unit)
             pvpRank = lifetimeRank
         end
         -- v1.4.2 local-only dataset fields from the same documented return
-        -- order (Blizzard InspectHonorFrame.lua): lastweekStanding is the
-        -- 9th return, lifetimeHK the 10th, lifetimeDK the 11th. pcall
-        -- results[1] is the ok flag, so they sit at indices 10/11/12.
+        -- order (Blizzard InspectHonorFrame.lua): lifetimeHK is the 10th
+        -- return. pcall results[1] is the ok flag, so it sits at index 11.
         if honorResults[1] then
-            local standing = plainCountNumber(honorResults[10])
             local lifetimeHK = plainCountNumber(honorResults[11])
-            local lifetimeDK = plainCountNumber(honorResults[12])
-            if standing ~= nil or lifetimeHK ~= nil or lifetimeDK ~= nil then
+            if lifetimeHK ~= nil then
                 stats = {
-                    lastWeekStanding = standing,
                     honorKills = lifetimeHK,
-                    dishonorableKills = lifetimeDK,
                 }
             end
         end
@@ -893,26 +888,6 @@ local function captureHonorLevel(unit)
         return nil
     end
     return level
-end
-
--- The PvP-flag snapshot (UnitIsPVP) as 1/0, or nil when the client cannot
--- answer plainly. Same secrecy shape as UnitHonorLevel: secret argument
--- refused, secret boolean return rejected by the test before any use.
----@param unit string?
----@return integer?
-local function capturePvPFlagged(unit)
-    if type(unit) ~= "string" or isSecretValue(unit) or unit == "" then
-        return nil
-    end
-    local fn = rawget(_G, "UnitIsPVP") --[[@as function?]]
-    if type(fn) ~= "function" then
-        return nil
-    end
-    local ok, value = pcall(fn, unit)
-    if not ok or type(value) ~= "boolean" or isSecretValue(value) then
-        return nil
-    end
-    return value and 1 or 0
 end
 
 ---@param uNameFn (fun(unit: string): string?, string?)?
@@ -996,20 +971,10 @@ local function snapshotRemoteMeta(meta, unit, guid)
             if (tonumber(pStats.honorKills) or 0) > 0 then
                 meta.honorKills = pStats.honorKills
             end
-            if (tonumber(pStats.dishonorableKills) or 0) > 0 then
-                meta.dishonorableKills = pStats.dishonorableKills
-            end
-            if (tonumber(pStats.lastWeekStanding) or 0) > 0 then
-                meta.lastWeekStanding = pStats.lastWeekStanding
-            end
         end
         local honorLevel = captureHonorLevel(liveUnit)
         if honorLevel ~= nil then
             meta.honorLevel = honorLevel
-        end
-        local pvpFlagged = capturePvPFlagged(liveUnit)
-        if pvpFlagged ~= nil then
-            meta.pvpFlagged = pvpFlagged
         end
     end
 
@@ -1250,25 +1215,19 @@ local function queueRankSync(guid, unit, classToken, result, sourceTag, levelCel
         level = math.floor(meta.level)
     end
     local pvpRank, arena = 0, 0
-    local honorLevel, honorKills, dishonorableKills, lastWeekStanding, pvpFlagged
+    local honorLevel, honorKills
     if liveUnit then
         local pStats
         pvpRank, arena, pStats = capturePvPFields(liveUnit)
         if type(pStats) == "table" then
             honorKills = tonumber(pStats.honorKills)
-            dishonorableKills = tonumber(pStats.dishonorableKills)
-            lastWeekStanding = tonumber(pStats.lastWeekStanding)
         end
         honorLevel = captureHonorLevel(liveUnit)
-        pvpFlagged = capturePvPFlagged(liveUnit)
     elseif type(meta) == "table" then
         pvpRank = tonumber(meta.pvpRank) or 0
         arena = tonumber(meta.arena) or 0
         honorLevel = tonumber(meta.honorLevel)
         honorKills = tonumber(meta.honorKills)
-        dishonorableKills = tonumber(meta.dishonorableKills)
-        lastWeekStanding = tonumber(meta.lastWeekStanding)
-        pvpFlagged = tonumber(meta.pvpFlagged)
     end
 
     if type(existing) == "table" then
@@ -1325,8 +1284,8 @@ local function queueRankSync(guid, unit, classToken, result, sourceTag, levelCel
     local enchSummary, gemsSummary
     ---@type integer?, integer[]?, boolean?
     local inspSpecID, talentPoints, talentPointsComplete
-    ---@type integer?, integer[]?, integer?, LibForeverInspectorForeverTalentData?
-    local achievements, talentPoints2, activeGroup, foreverTrees
+    ---@type integer[]?, integer?, LibForeverInspectorForeverTalentData?
+    local talentPoints2, activeGroup, foreverTrees
     if type(result) == "table" and type(result.metrics) == "table" then
         local potMetric = result.metrics.potentialGS
         if type(potMetric) == "table" and potMetric.status == "complete"
@@ -1385,16 +1344,12 @@ local function queueRankSync(guid, unit, classToken, result, sourceTag, levelCel
                     end
                 end
                 -- v1.4.4 Tier-1 local-only dataset (never on the R;2 wire):
-                -- lifetime achievement points, the INACTIVE group's talent
-                -- triple with its active group, and the Forever tree summary,
-                -- all from the same inspector cache record above. Every scalar
-                -- is plain-tested (secrecy first, then the finite-number check
-                -- the slot cells use) before any comparison, floor or store;
-                -- RankDB.ValidateRecord re-sanitizes at the storage door.
-                if type(cached.achievements) == "number" and not isSecretValue(cached.achievements)
-                        and isFiniteNumber(cached.achievements) and cached.achievements > 0 then
-                    achievements = math.floor(cached.achievements)
-                end
+                -- the INACTIVE group's talent triple with its active group,
+                -- and the Forever tree summary, all from the same inspector
+                -- cache record above. Every scalar is plain-tested (secrecy
+                -- first, then the finite-number check the slot cells use)
+                -- before any comparison, floor or store; RankDB.ValidateRecord
+                -- re-sanitizes at the storage door.
                 local plainActiveGroup = 1
                 if type(cached.activeGroup) == "number" and not isSecretValue(cached.activeGroup)
                         and isFiniteNumber(cached.activeGroup) then
@@ -1545,9 +1500,6 @@ local function queueRankSync(guid, unit, classToken, result, sourceTag, levelCel
         arena = arena,
         honorLevel = honorLevel,
         honorKills = honorKills,
-        dishonorableKills = dishonorableKills,
-        lastWeekStanding = lastWeekStanding,
-        pvpFlagged = pvpFlagged,
         gs = gs,
         ilvl = ilvl,
         timestamp = ts,
@@ -1558,7 +1510,6 @@ local function queueRankSync(guid, unit, classToken, result, sourceTag, levelCel
         baseGs = baseGs,
         inspSpecID = inspSpecID and inspSpecID ~= 0 and inspSpecID or nil,
         talentPoints = talentPointsComplete and talentPoints or nil,
-        achievements = achievements,
         talentPoints2 = talentPoints2,
         activeGroup = activeGroup,
         foreverTrees = foreverTrees,
@@ -3937,10 +3888,6 @@ function Scanner.HandleTalentsReady(...)
         and type(cachedForGate.specID) == "number" and cachedForGate.specID > 0
     local foreverTreesPending = existing ~= nil and existing.foreverTrees == nil
         and cachedForGate ~= nil and type(cachedForGate.foreverTalents) == "table"
-    local achievementsPending = existing ~= nil
-        and (tonumber(existing.achievements) or 0) == 0
-        and cachedForGate ~= nil and not isSecretValue(cachedForGate.achievements)
-        and type(cachedForGate.achievements) == "number" and cachedForGate.achievements > 0
     if not existing or seededRecordGUIDs[guid] == true
             or (tonumber(existing.ilvl) or 0) <= 0
             or (tonumber(existing.classID) or 0) == 0
@@ -3950,8 +3897,7 @@ function Scanner.HandleTalentsReady(...)
             -- re-queue while the cache supplies fields the row lacks.
             or talentPending
             or specPending
-            or foreverTreesPending
-            or achievementsPending then
+            or foreverTreesPending then
         clearSeededGUID(guid)
         meta.deferTooltipRefresh = true
         queueRankSync(guid, resolved, revision.classToken, result, "inspect", revision.level, meta, revision)

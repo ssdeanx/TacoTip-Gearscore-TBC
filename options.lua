@@ -8,7 +8,7 @@
 
 local addOnName = ...
 local addOnVersion = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Version")) or
-    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.4.0"
+    (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Version")) or "1.4.1"
 local addOnTitle = (GetAddOnMetadata and GetAddOnMetadata(addOnName, "Title")) or
     (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addOnName, "Title")) or addOnName
 local LoadAddOn = _G.LoadAddOn
@@ -76,6 +76,7 @@ end
 ---@field custom_pos (number|string)[]?
 ---@field conf_version string?
 ---@field recentCache table<string, any>?
+---@field syncDB table<string, any>?
 ---@field progression table<string, any>?
 ---@field minimap table<string, any>?
 ---@field [string] any
@@ -232,6 +233,9 @@ function TT:SafeSanitizeConfig(config)
     end
     if (config.recentCache ~= nil and type(config.recentCache) ~= "table") then
         config.recentCache = nil
+    end
+    if (config.syncDB ~= nil and type(config.syncDB) ~= "table") then
+        config.syncDB = nil
     end
 
     -- Sanitise numeric slider/range keys so out-of-bounds or NaN values from
@@ -394,6 +398,7 @@ local function resetCfg()
     local hadConfig = TacoTipConfig and true or false
     local savedProgression = TacoTipConfig and TacoTipConfig.progression or nil
     local savedRecentCache = TacoTipConfig and TacoTipConfig.recentCache or nil
+    local savedSyncDB = TacoTipConfig and TacoTipConfig.syncDB or nil
     local savedChangelog = (TacoTipConfig and TacoTipConfig.last_seen_changelog or nil) --[[@as string?]]
     local savedLocale = (TacoTipConfig and TacoTipConfig.locale_override or nil) --[[@as string?]]
     local dragBtn = TacoTipDragButton --[[@as TacoTipDragButtonFrame?]]
@@ -417,6 +422,7 @@ local function resetCfg()
     end
     if (savedProgression ~= nil) then TacoTipConfig.progression = savedProgression end
     if (savedRecentCache ~= nil) then TacoTipConfig.recentCache = savedRecentCache end
+    if (savedSyncDB ~= nil) then TacoTipConfig.syncDB = savedSyncDB end
     if (savedChangelog ~= nil) then TacoTipConfig.last_seen_changelog = savedChangelog end
     if (savedLocale ~= nil) then TacoTipConfig.locale_override = savedLocale end
     -- Invalidated here, at the choke point, because the two reset routes do NOT

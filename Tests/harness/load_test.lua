@@ -18,11 +18,32 @@ local usePipeline = (arg[7] == "pipeline")
 MOCKC.setFamily(MOCKC.normaliseFamily(expectFamily))
 
 local REALG = _G
-local STD = { os=os, string=string, pairs=pairs, ipairs=ipairs, next=next, type=type, pcall=pcall,
-    tonumber=tonumber, tostring=tostring, select=select, rawget=rawget, rawset=rawset,
-    setmetatable=setmetatable, getmetatable=getmetatable, unpack=unpack, assert=assert,
-    error=error, math=math, table=table, loadfile=loadfile, print=print, io=io,
-    stringformat=string.format }
+local STD = {
+    os = os,
+    string = string,
+    pairs = pairs,
+    ipairs = ipairs,
+    next = next,
+    type = type,
+    pcall = pcall,
+    tonumber = tonumber,
+    tostring = tostring,
+    loadstring = loadstring,
+    select = select,
+    rawget = rawget,
+    rawset = rawset,
+    setmetatable = setmetatable,
+    getmetatable = getmetatable,
+    unpack = unpack,
+    assert = assert,
+    error = error,
+    math = math,
+    table = table,
+    loadfile = loadfile,
+    print = print,
+    io = io,
+    stringformat = string.format
+}
 
 -- ---- mocked WoW environment ------------------------------------------------
 local hookScriptCalls, postCallRegs, events = {}, {}, {}
@@ -53,8 +74,12 @@ local function newFrame(kind, name, parent, template)
     -- __template is recorded so the template the client was asked for is a
     -- decidable fact, not a detail the mock swallowed. The Extras harness
     -- records it the same way.
-    local f = { GetName = function() return name end, __kind = kind, __name = name,
-        __template = template }
+    local f = {
+        GetName = function() return name end,
+        __kind = kind,
+        __name = name,
+        __template = template
+    }
     -- The backdrop API is TEMPLATE-DEPENDENT, and the client is the authority.
     --
     -- The generic no-op surface below (the __index fallback) answers EVERY key
@@ -87,8 +112,16 @@ local function newFrame(kind, name, parent, template)
     -- OnShow, OnHide, OnLoad, OnTooltipSetDefaultAnchor and OnTooltipCleared.
     -- See SharedTooltipTemplates.xml on the live vs classic_era branches of
     -- wow-ui-source. Tooltip frames get the correct set per family below.
-    f.__scripts = f.__scripts or { OnLoad = true, OnShow = true, OnHide = true,
-        OnEvent = true, OnUpdate = true, OnSizeChanged = true, OnEnter = true, OnLeave = true }
+    f.__scripts = f.__scripts or {
+        OnLoad = true,
+        OnShow = true,
+        OnHide = true,
+        OnEvent = true,
+        OnUpdate = true,
+        OnSizeChanged = true,
+        OnEnter = true,
+        OnLeave = true
+    }
     f.HasScript = function(self, n) return self.__scripts[n] == true end
     f.SetScript = function(self, n, fn)
         if (type(n) ~= "string" or n == "") then
@@ -122,20 +155,28 @@ local function newFrame(kind, name, parent, template)
     mt.__index = function(t, k)
         if k == "SetScript" then return f.SetScript end
         if k == "HasScript" then return f.HasScript end
-        if k == "HookScript" then return function(_, s, fn)
-            -- The real HookScript raises "bad argument #2 to 'HookScript'" when the
-            -- frame does not already declare that script. A permissive mock cannot
-            -- catch an unguarded hook, and that is exactly how the Retail template
-            -- change aborted main.lua at file scope.
-            if (t.HasScript and not t:HasScript(s)) then
-                error("bad argument #2 to 'HookScript' (Usage: self:HookScript(scriptTypeName, script))", 2)
+        if k == "HookScript" then
+            return function(_, s, fn)
+                -- The real HookScript raises "bad argument #2 to 'HookScript'" when the
+                -- frame does not already declare that script. A permissive mock cannot
+                -- catch an unguarded hook, and that is exactly how the Retail template
+                -- change aborted main.lua at file scope.
+                if (t.HasScript and not t:HasScript(s)) then
+                    error("bad argument #2 to 'HookScript' (Usage: self:HookScript(scriptTypeName, script))", 2)
+                end
+                hookScriptCalls[#hookScriptCalls + 1] = tostring(s)
+                t["__hook_" .. tostring(s)] = fn
             end
-            hookScriptCalls[#hookScriptCalls + 1] = tostring(s)
-            t["__hook_" .. tostring(s)] = fn end end
-        if k == "GetScript" then return function(_, s) return t["__hook_" .. tostring(s)] or t["__script_" .. tostring(s)] end end
+        end
+        if k == "GetScript" then return function(_, s) return t["__hook_" .. tostring(s)] or
+                t["__script_" .. tostring(s)] end end
         if k == "RegisterEvent" then return function(_, e) events[#events + 1] = tostring(e) end end
-        if k == "CreateFontString" then return function() local fs = newFrame("FontString"); fs.GetParent = function() return t end; return fs end end
-        if k == "CreateTexture" then return function() local tx = newFrame("Texture"); tx.GetParent = function() return t end; return tx end end
+        if k == "CreateFontString" then return function()
+                local fs = newFrame("FontString"); fs.GetParent = function() return t end; return fs
+            end end
+        if k == "CreateTexture" then return function()
+                local tx = newFrame("Texture"); tx.GetParent = function() return t end; return tx
+            end end
         if k == "CreateAnimationGroup" then return function() return newFrame("AnimationGroup") end end
         if k == "CreateAnimation" then return function() return newFrame("Animation") end end
         -- A real frame simply does not have some methods (no tooltip chain on
@@ -264,7 +305,7 @@ local function baseEnv()
     REALG.GetClassAtlas = function() return nil end
     REALG.GetBuildInfo = layout == "slot4"
         and function() return "1.15.9", "69722", "d", iface, "us", "rel" end
-        or  function() return "1.15.9", "69722", "d", nil, "versionType", "buildType", iface end
+        or function() return "1.15.9", "69722", "d", nil, "versionType", "buildType", iface end
     REALG.RAID_CLASS_COLORS = { WARRIOR = { r = 1, g = .8, b = .5 } }
     REALG.CUSTOM_CLASS_COLORS = nil
     REALG.NORMAL_FONT_COLOR = { r = 1, g = 1, b = 1 }
@@ -323,13 +364,32 @@ local function baseEnv()
     -- declares. Modern tooltips have NO OnTooltipSetUnit / OnTooltipSetItem /
     -- OnTooltipSetSpell; Classic tooltips have all three. Hooking one that does
     -- not exist is exactly what raised on Retail.
-    local TOOLTIP_SCRIPTS_MODERN = { OnLoad = true, OnShow = true, OnHide = true,
-        OnEvent = true, OnUpdate = true, OnTooltipCleared = true,
-        OnTooltipSetDefaultAnchor = true, OnSizeChanged = true, OnEnter = true, OnLeave = true }
-    local TOOLTIP_SCRIPTS_CLASSIC = { OnLoad = true, OnShow = true, OnHide = true,
-        OnEvent = true, OnUpdate = true, OnTooltipCleared = true, OnSizeChanged = true,
-        OnEnter = true, OnLeave = true,
-        OnTooltipSetUnit = true, OnTooltipSetItem = true, OnTooltipSetSpell = true }
+    local TOOLTIP_SCRIPTS_MODERN = {
+        OnLoad = true,
+        OnShow = true,
+        OnHide = true,
+        OnEvent = true,
+        OnUpdate = true,
+        OnTooltipCleared = true,
+        OnTooltipSetDefaultAnchor = true,
+        OnSizeChanged = true,
+        OnEnter = true,
+        OnLeave = true
+    }
+    local TOOLTIP_SCRIPTS_CLASSIC = {
+        OnLoad = true,
+        OnShow = true,
+        OnHide = true,
+        OnEvent = true,
+        OnUpdate = true,
+        OnTooltipCleared = true,
+        OnSizeChanged = true,
+        OnEnter = true,
+        OnLeave = true,
+        OnTooltipSetUnit = true,
+        OnTooltipSetItem = true,
+        OnTooltipSetSpell = true
+    }
     local tooltipScripts = (projectId == 1) and TOOLTIP_SCRIPTS_MODERN or TOOLTIP_SCRIPTS_CLASSIC
 
     local gt = newFrame("GameTooltip", "GameTooltip")
@@ -419,17 +479,26 @@ local function baseEnv()
     REALG.tinsert = table.insert
     REALG.tremove = table.remove
     REALG.wipe = table.wipe
-    REALG.C_Timer = { After = function() end, NewTimer = function() return { Cancel = function() end } end,
-                      NewTicker = function() return { Cancel = function() end } end }
+    REALG.C_Timer = {
+        After = function() end,
+        NewTimer = function() return { Cancel = function() end } end,
+        NewTicker = function() return { Cancel = function() end } end
+    }
     REALG.C_AddOns = { GetAddOnMetadata = function() return nil end, IsAddOnLoaded = function() return false end }
-    REALG.C_Item = { GetItemInfo = function() return nil end, IsEquippableItem = function() return true end,
-                     RequestLoadItemDataByID = function() end, ContinueWithCancelOnItemLoad = function() end,
-                     GetInventoryItemLink = function() return nil end }
+    REALG.C_Item = {
+        GetItemInfo = function() return nil end,
+        IsEquippableItem = function() return true end,
+        RequestLoadItemDataByID = function() end,
+        ContinueWithCancelOnItemLoad = function() end,
+        GetInventoryItemLink = function() return nil end
+    }
     REALG.C_PlayerInfo = { GUIDIsPlayer = function() return false end }
     REALG.C_Map = { GetBestMapForUnit = function() return nil end }
-    REALG.C_SpecializationInfo = { GetSpecializationInfo = function() return nil end,
-                                   GetInspectSpecialization = function() return nil end,
-                                   GetActiveSpecGroup = function() return 1 end }
+    REALG.C_SpecializationInfo = {
+        GetSpecializationInfo = function() return nil end,
+        GetInspectSpecialization = function() return nil end,
+        GetActiveSpecGroup = function() return 1 end
+    }
     REALG.Enum = { TooltipDataType = { Item = 0, Unit = 2 } }
     -- pipeline-less client: no TooltipDataProcessor, no TooltipUtil, no mixin
     if (usePipeline) then
@@ -441,8 +510,10 @@ local function baseEnv()
                 postCallRegs[#postCallRegs + 1] = tostring(typ)
             end,
         }
-        REALG.TooltipUtil = { GetDisplayedUnit = function() return "n", nil, nil end,
-                              GetDisplayedItem = function() return "n", nil end }
+        REALG.TooltipUtil = {
+            GetDisplayedUnit = function() return "n", nil, nil end,
+            GetDisplayedItem = function() return "n", nil end
+        }
         local ttFrame = REALG.GameTooltip
         ttFrame.IsTooltipType = function() return true end
         ttFrame.GetPrimaryTooltipData = function() return nil end
@@ -464,8 +535,8 @@ local function baseEnv()
         REALG[missingGlobal] = nil
     end
     for _, nm in ipairs({ "ShoppingTooltip1", "ShoppingTooltip2", "ItemRefTooltip",
-            "ItemRefShoppingTooltip1", "ItemRefShoppingTooltip2", "WorldMapTooltip",
-            "WorldMapCompareTooltip1", "WorldMapCompareTooltip2", "SmallTextTooltip" }) do
+        "ItemRefShoppingTooltip1", "ItemRefShoppingTooltip2", "WorldMapTooltip",
+        "WorldMapCompareTooltip1", "WorldMapCompareTooltip2", "SmallTextTooltip" }) do
         local f = REALG[nm]
         if (f and f.__scripts) then f.__scripts = tooltipScripts end
     end
@@ -526,7 +597,8 @@ local order = {
     "Locale/deDE.lua", "Locale/esES.lua", "Locale/esMX.lua", "Locale/frFR.lua",
     "Locale/itIT.lua", "Locale/koKR.lua", "Locale/ptBR.lua", "Locale/ruRU.lua",
     "Locale/zhCN.lua", "Locale/zhTW.lua", "Locale/enUS.lua",
-    "gearscore.lua", "pawn.lua", "textures.lua", "options.lua", "main.lua", "diagnostics.lua", "progression.lua", "profiles.lua", "dashboard.lua",
+    "gearscore.lua", "pawn.lua", "textures.lua", "options.lua", "main.lua", "diagnostics.lua", "progression.lua",
+    "profiles.lua", "dashboard.lua", "syncdb.lua",
 }
 
 -- Baseline for the "TacoTip never replaces a GameTooltip method" pin. rawget is
@@ -539,7 +611,9 @@ REALG.__gameTooltipAddDoubleLine = rawget(REALG.GameTooltip, "AddDoubleLine")
 local failed = nil
 for _, rel in ipairs(order) do
     local ok, err = pcall(run, rel)
-    if (not ok) then failed = rel .. ": " .. tostring(err); break end
+    if (not ok) then
+        failed = rel .. ": " .. tostring(err); break
+    end
 end
 
 if failed then
@@ -635,9 +709,9 @@ do
 end
 
 local checks = {
-    { ci and ci.family == expectFamily, string.format("family=%s want=%s", tostring(ci and ci.family), expectFamily) },
+    { ci and ci.family == expectFamily,        string.format("family=%s want=%s", tostring(ci and ci.family), expectFamily) },
     { GS and GS.BRACKET_SIZE == expectBracket, string.format("bracket=%s want=%s", tostring(GS and GS.BRACKET_SIZE), tostring(expectBracket)) },
-    { nlocale > 0, "locale keys=" .. nlocale },
+    { nlocale > 0,                             "locale keys=" .. nlocale },
     { #missingLocaleKeys == 0,
         "unresolved locale keys: " .. (#missingLocaleKeys > 0
             and table.concat(missingLocaleKeys, ", ") or "none") },
@@ -647,15 +721,15 @@ local checks = {
     -- Chinese build of WotLK.
     { REALG.TACOTIP_ACTIVE_LOCALE == (expectFamily == "titanforge" and "zhCN" or "enUS"),
         "active locale " .. tostring(REALG.TACOTIP_ACTIVE_LOCALE)
-            .. " want " .. (expectFamily == "titanforge" and "zhCN" or "enUS") },
-    { TT and type(TT.ApplyTooltipAppearance) == "function", "TT.ApplyTooltipAppearance present" },
+        .. " want " .. (expectFamily == "titanforge" and "zhCN" or "enUS") },
+    { TT and type(TT.ApplyTooltipAppearance) == "function",        "TT.ApplyTooltipAppearance present" },
     -- Load must run to completion. main.lua defines the tooltip mover only at its
     -- very end, so a partial load silently disables the mover and the whole
     -- pipeline while leaving the options frame working -- indistinguishable from
     -- "the button is broken" without this.
     { TT and TT.LOAD_OK == true,
         "main.lua loaded to completion (stage=" .. tostring(TT and TT.LOAD_STAGE) .. ")" },
-    { _G.TacoTip_CustomPosEnable ~= nil, "TacoTip_CustomPosEnable defined" },
+    { _G.TacoTip_CustomPosEnable ~= nil,              "TacoTip_CustomPosEnable defined" },
     -- Mover default geometry. The green drag handle must mark the tooltip's
     -- TOP-LEFT corner (default custom_anchor) while sitting in the screen's
     -- BOTTOM-LEFT, which is where the tooltip is anchored in practice. The
@@ -666,19 +740,19 @@ local checks = {
     -- the wrong corner.
     { _G.TacoTipConfig and _G.TacoTipConfig.custom_anchor == "TOPLEFT",
         "default anchor marks the tooltip's TOPLEFT (got "
-            .. tostring(_G.TacoTipConfig and _G.TacoTipConfig.custom_anchor) .. ")" },
+        .. tostring(_G.TacoTipConfig and _G.TacoTipConfig.custom_anchor) .. ")" },
     { TT and type(TT.PrintDiagnostics) == "function", "TT.PrintDiagnostics present" },
     { TT and TT.HookedDefaultAnchor == (not missingGlobal),
         "GameTooltip_SetDefaultAnchor hook guarded (missingGlobal="
-            .. tostring(missingGlobal) .. ")" },
+        .. tostring(missingGlobal) .. ")" },
 }
 checks[#checks + 1] = {
     rawget(REALG.GameTooltip, "AddLine") == REALG.__gameTooltipAddLine
-        and rawget(REALG.GameTooltip, "AddDoubleLine") == REALG.__gameTooltipAddDoubleLine,
+    and rawget(REALG.GameTooltip, "AddDoubleLine") == REALG.__gameTooltipAddDoubleLine,
     "0.9.5: TacoTip never replaces GameTooltip.AddLine/AddDoubleLine (AddLine own-field="
-        .. tostring(rawget(REALG.GameTooltip, "AddLine"))
-        .. ", AddDoubleLine own-field="
-        .. tostring(rawget(REALG.GameTooltip, "AddDoubleLine")) .. ")",
+    .. tostring(rawget(REALG.GameTooltip, "AddLine"))
+    .. ", AddDoubleLine own-field="
+    .. tostring(rawget(REALG.GameTooltip, "AddDoubleLine")) .. ")",
 }
 
 
@@ -774,10 +848,10 @@ if (usePipeline) then
     checks[#checks + 1] = { not hookUnit and not hookItem,
         "pipeline client installs no Classic tooltip script hooks" }
     checks[#checks + 1] = { TT and TT.HookedTooltipScripts
-        and TT.HookedTooltipScripts.Unit == "postcall",
+    and TT.HookedTooltipScripts.Unit == "postcall",
         "unit tooltip delivered by post-call" }
     checks[#checks + 1] = { TT and TT.HookedTooltipScripts
-        and TT.HookedTooltipScripts.Item == "postcall",
+    and TT.HookedTooltipScripts.Item == "postcall",
         "item tooltip delivered by post-call" }
 else
     checks[#checks + 1] = { hookUnit, "OnTooltipSetUnit script-hook registered" }
@@ -790,7 +864,7 @@ else
     -- worked, so it is pinned here explicitly.
     local itemHooks = (TT and TT.HookedTooltipScripts and TT.HookedTooltipScripts.Item) or ""
     for _, want in ipairs({ "GameTooltip", "ShoppingTooltip1", "ShoppingTooltip2",
-            "ItemRefTooltip" }) do
+        "ItemRefTooltip" }) do
         checks[#checks + 1] = { itemHooks:find(want, 1, true) ~= nil,
             "item hook installed on " .. want .. " (got: " .. itemHooks .. ")" }
     end
@@ -814,7 +888,7 @@ do
         -- exists even if the example-tooltip part of enabling raises on a
         -- partial mock. Surface the error so a real failure is not hidden.
         checks[#checks + 1] = { btn ~= nil, "mover handle created (enable err: "
-            .. tostring(err) .. ")" }
+        .. tostring(err) .. ")" }
         if (btn and btn.GetPoint) then
             -- A saved position wins.
             cfg.custom_pos = { "TOPLEFT", "TOPLEFT", 111, 222 }
@@ -822,14 +896,14 @@ do
             local p, _, _, ox, oy = btn:GetPoint(1)
             checks[#checks + 1] = { p == "TOPLEFT" and ox == 111 and oy == 222,
                 "saved mover position honoured (got " .. tostring(p) .. "/" .. tostring(ox)
-                    .. "/" .. tostring(oy) .. ")" }
+                .. "/" .. tostring(oy) .. ")" }
             -- With nothing saved, the default applies.
             cfg.custom_pos = nil
             TT:SyncTooltipMover()
             local dp, _, _, dx, dy = btn:GetPoint(1)
             checks[#checks + 1] = { dp == "BOTTOMRIGHT" and dx == 0 and dy == 0,
                 "default mover position is the screen's BOTTOMRIGHT (got " .. tostring(dp)
-                    .. "/" .. tostring(dx) .. "/" .. tostring(dy) .. ")" }
+                .. "/" .. tostring(dx) .. "/" .. tostring(dy) .. ")" }
         end
         cfg.custom_pos, cfg.custom_anchor = savedPos, savedAnchor
     end
@@ -875,7 +949,7 @@ do
         -- The assertion that matters: nothing Pawn said went to chat.
         checks[#checks + 1] = { #PAWN.chatOutput == 0,
             "Pawn wrote nothing to the chat frame (" .. #PAWN.chatOutput
-                .. " line(s): " .. tostring(PAWN.chatOutput[1]) .. ")" }
+            .. " line(s): " .. tostring(PAWN.chatOutput[1]) .. ")" }
         checks[#checks + 1] = { #PAWN.visibleQueries == 0,
             "Pawn scale visibility is never probed (probed " .. #PAWN.visibleQueries .. "x)" }
 
@@ -883,7 +957,10 @@ do
         local scales = REALG.PawnCommon and REALG.PawnCommon.Scales
         local unknown
         for _, s in ipairs(PAWN.seenScales) do
-            if (not (scales and scales[s])) then unknown = tostring(s) break end
+            if (not (scales and scales[s])) then
+                unknown = tostring(s)
+                break
+            end
         end
         checks[#checks + 1] = { unknown == nil,
             "every Pawn scale name exists on this client (offender: " .. tostring(unknown) .. ")" }
@@ -950,7 +1027,9 @@ do
         TT.OpenOptionsPanel = function() panelOpened = panelOpened + 1 end
         -- Proxy so the handler's TT:PrintDiagnostics() resolves to the spy.
         local savedDiag = TT.PrintDiagnostics
-        TT.PrintDiagnostics = function(self) printed = printed + 1; return savedDiag(self) end
+        TT.PrintDiagnostics = function(self)
+            printed = printed + 1; return savedDiag(self)
+        end
         for _, arg in ipairs({ "diag", "diag ", "DIAG", "diagnostics" }) do
             local _, err = pcall(cmd, arg)
             if (raised == nil) then raised = err end
@@ -1003,7 +1082,7 @@ do
     local resolved = TT.GetResolvedTooltipBorder and TT:GetResolvedTooltipBorder()
     checks[#checks + 1] = { resolved == want,
         "an unmatched configured value falls back to the verified default (got "
-            .. tostring(resolved) .. ")" }
+        .. tostring(resolved) .. ")" }
     REALG.TacoTipConfig.tooltip_border_texture = savedBorder
 
     -- No fabricated texture path may appear in either media list. This used to be
@@ -1054,7 +1133,7 @@ do
     end
     checks[#checks + 1] = { themedOk,
         "each themed 256x32 border declares edgeSize 32 (first bad: "
-            .. tostring(themedMissing) .. ")" }
+        .. tostring(themedMissing) .. ")" }
 end
 
 -- ---------------------------------------------------------------------------
@@ -1102,7 +1181,7 @@ do
         REALG.UnitExists = function() return false end
         local okIdle, errIdle = pcall(TT.PrintDiagnostics, TT)
         checks[#checks + 1] = { okIdle, "0.8.7: TT:PrintDiagnostics runs without error when idle"
-            .. (errIdle and (" -- " .. tostring(errIdle)) or "") }
+        .. (errIdle and (" -- " .. tostring(errIdle)) or "") }
 
         -- Active unit with distance & inspect telemetry
         REALG.UnitExists = function(u) return u == "mouseover" end
@@ -1114,7 +1193,7 @@ do
 
         local okActive, errActive = pcall(TT.PrintDiagnostics, TT)
         checks[#checks + 1] = { okActive, "0.8.7: TT:PrintDiagnostics runs without error with active unit"
-            .. (errActive and (" -- " .. tostring(errActive)) or "") }
+        .. (errActive and (" -- " .. tostring(errActive)) or "") }
 
         -- Restore
         REALG.UnitExists = prevExists
@@ -1166,8 +1245,8 @@ do
         tocFile:close()
         tocVer = content:match("## Version: ([^\r\n]+)")
     end
-    checks[#checks + 1] = { tocVer == "1.4.0",
-        "1.4.0: TacoTip.toc declares version 1.4.0 (got " .. tostring(tocVer) .. ")" }
+    checks[#checks + 1] = { tocVer == "1.4.1",
+        "1.4.1: TacoTip.toc declares version 1.4.1 (got " .. tostring(tocVer) .. ")" }
 
     -- Pin 5: LibDataBroker-1.1 + LibDBIcon-1.0 minimap launcher wiring
     local LDB = REALG.LibStub and REALG.LibStub("LibDataBroker-1.1", true) or nil
@@ -1181,9 +1260,11 @@ do
         checks[#checks + 1] = { DBIcon:IsRegistered("TacoTip") == true and obj ~= nil and btn ~= nil,
             "1.0.2: LibDBIcon registers TacoTip minimap launcher" }
         TT:SetMinimapIconShown(false)
-        local hiddenFlag = REALG.TacoTipConfig and REALG.TacoTipConfig.minimap and REALG.TacoTipConfig.minimap.hide == true
+        local hiddenFlag = REALG.TacoTipConfig and REALG.TacoTipConfig.minimap and
+        REALG.TacoTipConfig.minimap.hide == true
         TT:SetMinimapIconShown(true)
-        local shownFlag = REALG.TacoTipConfig and REALG.TacoTipConfig.minimap and REALG.TacoTipConfig.minimap.hide == false
+        local shownFlag = REALG.TacoTipConfig and REALG.TacoTipConfig.minimap and
+        REALG.TacoTipConfig.minimap.hide == false
         checks[#checks + 1] = { hiddenFlag and shownFlag,
             "1.0.2: TT:SetMinimapIconShown toggles TacoTipConfig.minimap.hide" }
     end
@@ -1307,7 +1388,7 @@ do
         checks[#checks + 1] = { textA:find("portrait mode: 2D Icon", 1, true) ~= nil,
             "0.8.8: /tt diag reports the real portrait keys (2D Icon, not always Disabled)" }
         checks[#checks + 1] = { textA:find("cached data: yes", 1, true) ~= nil
-            and textA:find("GearScore / iLvl:", 1, true) ~= nil,
+        and textA:find("GearScore / iLvl:", 1, true) ~= nil,
             "0.8.8: /tt diag prints the real cache record and recomputed GS/iLvl" }
         checks[#checks + 1] = { textA:find("pending item data", 1, true) == nil,
             "0.8.8: /tt diag prints no pending-style GearScore placeholder" }
@@ -1457,8 +1538,14 @@ do
         if (ci) then
             ci.GetInspectStats = function()
                 return {
-                    queueLength = 0, cacheCount = 0, staleCount = 0, incompleteCount = 0,
-                    notifies = 0, ready = 0, timeouts = 0, rejected = 0,
+                    queueLength = 0,
+                    cacheCount = 0,
+                    staleCount = 0,
+                    incompleteCount = 0,
+                    notifies = 0,
+                    ready = 0,
+                    timeouts = 0,
+                    rejected = 0,
                 }
             end
         end
@@ -1620,6 +1707,30 @@ do
             gearRow2c ~= nil and gearRow2c.value:find("5 gear rows", 1, true) ~= nil
             and gearRow2c.value:find("2 realm(s)", 1, true) ~= nil,
             "row=" .. tostring(gearRow2c and gearRow2c.value))
+
+        _G.TacoTipExtrasDB = {
+            schema = 2,
+            ranksPacked = {
+                v = 1,
+                realms = {
+                    ["Realm-A"] = { "P-1\tOne\t1000\t60\t100\nP-2\tTwo\t900\t55\t100" },
+                },
+            },
+            gearPacked = {
+                v = 1,
+                realms = {
+                    ["Realm-A"] = { "P-1\t100\t1=19019" },
+                    ["Realm-B"] = { "P-3\t100\t1=19019\nP-4\t100\t1=19019" },
+                },
+            },
+        }
+        local d2d = TT:CollectDiagnostics()
+        local packedRow2d = findRow(findSection(d2d, "saved-variables"), "TacoTipExtrasDB")
+        check("diagnostics counts packed rank and gear rows",
+            packedRow2d ~= nil and packedRow2d.value:find("2 rank rows", 1, true) ~= nil
+            and packedRow2d.value:find("3 gear rows", 1, true) ~= nil
+            and packedRow2d.value:find("2 realm(s)", 1, true) ~= nil,
+            "row=" .. tostring(packedRow2d and packedRow2d.value))
         _G.TacoTipExtrasDB = savedExtrasDB
 
         -- 3. Deterministic teardown ordering for shuffled input.
@@ -1732,7 +1843,7 @@ do
         local text7 = table.concat(lines7, "\n")
         check("0.8.8: collection failure still prints the minimal facts",
             okPrint7 and text7:find("diagnostics collection failed", 1, true) ~= nil
-            and text7:find("version: 1.4.0", 1, true) ~= nil
+            and text7:find("version: 1.4.1", 1, true) ~= nil
             and text7:find("load OK:", 1, true) ~= nil
             and text7:find("client family:", 1, true) ~= nil
             and text7:find("interface:", 1, true) ~= nil,
@@ -1747,10 +1858,18 @@ do
                 verdict = { healthy = true, count = 0, severity = "none", text = "HEALTHY -- test" },
                 problems = {},
                 sections = {
-                    { id = "bad", title = "bad",
-                        rows = { { label = "bad row", value = boom, status = "ok" } }, notes = {} },
-                    { id = "after", title = "after",
-                        rows = { { label = "after row", value = "still here", status = "ok" } }, notes = {} },
+                    {
+                        id = "bad",
+                        title = "bad",
+                        rows = { { label = "bad row", value = boom, status = "ok" } },
+                        notes = {}
+                    },
+                    {
+                        id = "after",
+                        title = "after",
+                        rows = { { label = "after row", value = "still here", status = "ok" } },
+                        notes = {}
+                    },
                 },
             }
         end
@@ -1830,7 +1949,8 @@ do
         local prevIsShown = gt.IsShown
         local prevP3 = rawget(gt, "TacoTipPortrait3D")
         gt.IsShown = function() return false end
-        rawset(gt, "TacoTipPortrait3D", { IsShown = function() return true end, GetNumPoints = function() return 1 end, GetAlpha = function() return 1 end })
+        rawset(gt, "TacoTipPortrait3D",
+            { IsShown = function() return true end, GetNumPoints = function() return 1 end, GetAlpha = function() return 1 end })
         local d12 = TT:CollectDiagnostics()
         local liveRow12 = findRow(findSection(d12, "tooltip"), "portrait live state")
         check("portrait diagnostics detects stale shown portrait while tooltip hidden",
@@ -1899,9 +2019,9 @@ do
     checks[#checks + 1] = { ok1 == true and n1 == 2,
         "0.8.8: warm requests exactly the uncached links (got " .. tostring(n1) .. ")" }
     checks[#checks + 1] = { #requestedIDs == 2 and requestedIDs[1] == 900001
-            and requestedIDs[2] == 900002,
+    and requestedIDs[2] == 900002,
         "0.8.8: warm asks for the uncached item ids only ("
-            .. table.concat(requestedIDs, ",") .. ")" }
+        .. table.concat(requestedIDs, ",") .. ")" }
     local seenShirt = false
     for i = 1, #requestedIDs do
         if (requestedIDs[i] == 900004) then seenShirt = true end
@@ -1951,11 +2071,11 @@ do
     local shownValue = rowValue("InspectFrame shown")
     checks[#checks + 1] = { shownValue == "false",
         "0.8.8: a hidden InspectFrame reports false, not unknown (got "
-            .. tostring(shownValue) .. ")" }
+        .. tostring(shownValue) .. ")" }
     local unitValue = rowValue("InspectFrame.unit")
     checks[#checks + 1] = { unitValue == "target",
         "0.8.8: InspectFrame.unit reports the unit string (got "
-            .. tostring(unitValue) .. ")" }
+        .. tostring(unitValue) .. ")" }
     REALG.InspectFrame = savedInspectFrame
 end
 
@@ -1982,13 +2102,13 @@ do
     local liveStats = (ci and type(ci.GetInspectStats) == "function"
         and ci:GetInspectStats()) or {}
     checks[#checks + 1] = { inspectRowValue("hover preemptions of scan inspects")
-            == tostring(liveStats.hoverPreemptedScan or 0),
+    == tostring(liveStats.hoverPreemptedScan or 0),
         "v1.2.0: diagnostics inspect section surfaces hover preemptions (got "
-            .. tostring(inspectRowValue("hover preemptions of scan inspects")) .. ")" }
+        .. tostring(inspectRowValue("hover preemptions of scan inspects")) .. ")" }
     checks[#checks + 1] = { inspectRowValue("retry-displaced requeues")
-            == tostring(liveStats.retryDisplacedRequeued or 0),
+    == tostring(liveStats.retryDisplacedRequeued or 0),
         "v1.2.0: diagnostics inspect section surfaces retry-displaced requeues (got "
-            .. tostring(inspectRowValue("retry-displaced requeues")) .. ")" }
+        .. tostring(inspectRowValue("retry-displaced requeues")) .. ")" }
 end
 
 -- ---------------------------------------------------------------------------
@@ -2026,17 +2146,19 @@ do
     local failed2 = nil
     for _, rel in ipairs(order) do
         local ok, err = pcall(run, rel)
-        if (not ok) then failed2 = rel .. ": " .. tostring(err); break end
+        if (not ok) then
+            failed2 = rel .. ": " .. tostring(err); break
+        end
     end
     local TT2 = REALG.TacoTip_Forever
     checks[#checks + 1] = {
         failed2 == nil,
         "the whole add-on loads with a standard Pawn version global"
-            .. (failed2 and (" -- " .. tostring(failed2)) or "") }
+        .. (failed2 and (" -- " .. tostring(failed2)) or "") }
     checks[#checks + 1] = {
         TT2 ~= nil and TT2.LOAD_OK == true,
         "...and main.lua reaches the end of the file (stage="
-            .. tostring(TT2 and TT2.LOAD_STAGE) .. ")" }
+        .. tostring(TT2 and TT2.LOAD_STAGE) .. ")" }
     -- The live re-probe (the second of the two compare sites) must not raise
     -- either. It is reached through /tacotip diag -- reportSilentFailures
     -- calls isPawnAvailableNow() -- so driving the diagnostic exercises the
@@ -2051,7 +2173,7 @@ do
     checks[#checks + 1] = {
         probeOK,
         "the live Pawn probe does not raise on a standard version"
-            .. (probeErr and (" -- " .. tostring(probeErr)) or "") }
+        .. (probeErr and (" -- " .. tostring(probeErr)) or "") }
 end
 
 -- The unit render must not decide from screen geometry.
@@ -2089,7 +2211,7 @@ do
     end
     checks[#checks + 1] = { okScan,
         "the unit render does not decide from screen geometry"
-            .. (problem and (" -- " .. problem) or "") }
+        .. (problem and (" -- " .. problem) or "") }
 end
 
 -- v1.2.3: shared 2s item-load deduplication (MarkGearItemsWarmed +
@@ -2107,7 +2229,8 @@ do
 
     local marked, sentDup, sentShirt, sentAfter = 0, nil, nil, nil
     if (type(TT.MarkGearItemsWarmed) == "function" and type(TT.RequestItemDataThrottled) == "function") then
-        marked = TT.MarkGearItemsWarmed({ [1] = "|cffffffff|Hitem:910001:0|h[A]|h|r", [4] = "|cffffffff|Hitem:910004:0|h[Shirt]|h|r" })
+        marked = TT.MarkGearItemsWarmed({ [1] = "|cffffffff|Hitem:910001:0|h[A]|h|r", [4] =
+        "|cffffffff|Hitem:910004:0|h[Shirt]|h|r" })
         sentDup = TT.RequestItemDataThrottled(910001)
         sentShirt = TT.RequestItemDataThrottled(910004)
         REALG.GetTime = function() return 2003 end
@@ -2115,9 +2238,9 @@ do
     end
 
     checks[#checks + 1] = { marked == 1 and sentDup == false and sentShirt == true and sentAfter == true and #reqLog == 2
-            and type(_G.TacoTip_RequestItemDataThrottled) == "function",
+    and type(_G.TacoTip_RequestItemDataThrottled) == "function",
         "1.2.3: MarkGearItemsWarmed + TacoTip_RequestItemDataThrottled deduplicate 2s bursts (marked="
-            .. tostring(marked) .. " reqs=" .. tostring(#reqLog) .. ")" }
+        .. tostring(marked) .. " reqs=" .. tostring(#reqLog) .. ")" }
 
     -- InitInspectFrame source check: return true is at function end, not in OnHide
     local fhInit = STD.io.open("main.lua", "r")
@@ -2158,7 +2281,7 @@ do
     if (type(coalAfterCb) == "function") then coalAfterCb() end
     checks[#checks + 1] = { coalAfterCalls == 1 and type(coalAfterCb) == "function",
         "1.2.3: off-hover TacoTip_GSCallback burst coalesces within 0.08s (timers="
-            .. tostring(coalAfterCalls) .. ")" }
+        .. tostring(coalAfterCalls) .. ")" }
     REALG.GetTime = savedGetTime
     if (REALG.C_Timer) then REALG.C_Timer.After = savedCAfter end
     if (TT.ev) then TT.ev.gsOffHoverCoalesced = savedCoal end
@@ -2191,10 +2314,457 @@ do
     if (TacoTipConfig) then TacoTipConfig.anchor_mouse = savedAnchorMouse end
 end
 
+-- v1.4.1: Core TacoTip SyncDB (10,000-player chunk-packed DB + R;2 wire + Extras drain/yield)
+do
+    local SyncDB = TT.SyncDB
+    local savedSync = TacoTipConfig and TacoTipConfig.syncDB
+    TacoTipConfig.syncDB = nil
+    local nowS = (REALG.GetServerTime and REALG.GetServerTime()) or 1767000000
+    local testRealm = "SyncDBPinRealm-1"
+
+    checks[#checks + 1] = { type(SyncDB) == "table" and SyncDB.MAX_CAPACITY == 10000
+        and SyncDB.MAX_AGE_DAYS == 7 and SyncDB.PACK_CHUNK_SIZE == 200
+        and TT.OnGearScoreComputed == SyncDB.RecordScore,
+        "1.4.1 SyncDB: exposes 10,000-player cap, 7-day TTL, 200-row chunk size, and OnGearScoreComputed hook" }
+
+    local okS1 = SyncDB.StoreRecord({
+        guid = "Player-77-SYNC1",
+        name = "SyncHero",
+        class = "PALADIN",
+        classID = 2,
+        gs = 2450,
+        ilvl = 120.5,
+        timestamp = nowS,
+        faction = "Alliance",
+        guild = "CoreGuild",
+        level = 60,
+        pvpRank = 7,
+        arena = 1600,
+    }, testRealm)
+    local got1 = SyncDB.GetRecord("Player-77-SYNC1", testRealm)
+    checks[#checks + 1] = { okS1 and type(got1) == "table" and got1.gs == 2450
+        and got1.ilvl == 120.5 and got1.guild == "CoreGuild" and got1.faction == "Alliance",
+        "1.4.1 SyncDB: StoreRecord + GetRecord persists core record" }
+
+    -- R;2 wire parity
+    local wire = SyncDB.SerializeRecord(got1)
+    local dec = SyncDB.DeserializeRecord(wire)
+    checks[#checks + 1] = { type(wire) == "string" and wire:sub(1, 4) == "R;2;"
+        and type(dec) == "table" and dec.guid == "Player-77-SYNC1"
+        and dec.gs == 2450 and dec.classID == 2 and dec.guild == "CoreGuild",
+        "1.4.1 SyncDB: SerializeRecord / DeserializeRecord matches 13-field R;2 wire" }
+
+    -- 10,000-row pack + Lua 5.1 loadstring compile (no constant table overflow)
+    local stressRealm = "SyncDBStress-1"
+    TacoTipConfig.syncDB.ranks[stressRealm] = {}
+    local sTbl = TacoTipConfig.syncDB.ranks[stressRealm]
+    for i = 1, 10000 do
+        local g = ("Player-77-%06X"):format(i)
+        sTbl[g] = {
+            guid = g, name = "Core" .. i, gs = 1000 + (i % 3000), ilvl = 70.5,
+            timestamp = nowS - (i % 5000), class = "MAGE", classID = 8,
+            specID = 0, guild = "G" .. (i % 200), level = 60, pvpRank = 0, arena = 0,
+        }
+    end
+    local packedCount = SyncDB.PackForSave()
+    local rp = TacoTipConfig.syncDB.ranksPacked
+    local chunkCount = (type(rp) == "table" and type(rp.realms) == "table"
+        and type(rp.realms[stressRealm]) == "table") and #rp.realms[stressRealm] or 0
+    local buf = { "return { v = 1, realms = {\n" }
+    for rk, chs in pairs(rp.realms) do
+        buf[#buf + 1] = ("[%q] = {\n"):format(rk)
+        for i = 1, #chs do
+            buf[#buf + 1] = ("%q,\n"):format(chs[i])
+        end
+        buf[#buf + 1] = "},\n"
+    end
+    buf[#buf + 1] = "} }"
+    local compiledFn, compErr = STD.loadstring(table.concat(buf))
+    checks[#checks + 1] = { packedCount >= 10001 and chunkCount == 50
+        and TacoTipConfig.syncDB.ranks == nil and compiledFn ~= nil,
+        "1.4.1 SyncDB: 10,000 rows pack into 50 chunks and compile in Lua 5.1 (" .. tostring(compErr) .. ")" }
+    if (compiledFn) then
+        TacoTipConfig.syncDB.ranksPacked = compiledFn()
+        local unp = SyncDB.UnpackOnLoad()
+        local spot = SyncDB.GetRecord("Player-77-002710", stressRealm) -- 10000
+        local diagRep = TT:CollectDiagnostics()
+        local foundSyncDiag = false
+        for _, sec in ipairs(diagRep.sections or {}) do
+            for _, row in ipairs(sec.rows or {}) do
+                if (row.label == "syncDB") then foundSyncDiag = true end
+            end
+        end
+        checks[#checks + 1] = { unp >= 10001 and type(spot) == "table"
+            and spot.name == "Core10000" and foundSyncDiag,
+            "1.4.1 SyncDB: UnpackOnLoad restores 10,000 rows and diagnostics reports syncDB" }
+    end
+
+    -- 7-day prune check (8-day-old row pruned, 5-day-old row preserved)
+    local savedServerTime = REALG.GetServerTime
+    REALG.GetServerTime = function() return nowS end
+    local pruneRealm = "SyncDBPrune7d-1"
+    SyncDB.StoreRecord({
+        guid = "Player-77-OLD8D", name = "OldEight", gs = 900, ilvl = 60,
+        timestamp = nowS - (8 * 24 * 3600), class = "MAGE", classID = 8,
+    }, pruneRealm)
+    SyncDB.StoreRecord({
+        guid = "Player-77-NEW5D", name = "FreshFive", gs = 1100, ilvl = 70,
+        timestamp = nowS - (5 * 24 * 3600), class = "MAGE", classID = 8,
+    }, pruneRealm)
+    SyncDB.PruneAllRealms()
+    REALG.GetServerTime = savedServerTime
+    checks[#checks + 1] = { SyncDB.GetRecord("Player-77-OLD8D", pruneRealm) == nil
+        and SyncDB.GetRecord("Player-77-NEW5D", pruneRealm) ~= nil,
+        "1.4.1 SyncDB: 7-day PruneAllRealms drops 8-day-old row and keeps 5-day-old row" }
+
+    -- Forever two-name & non-Forever single-name IsOwnSender + IsSameRealm + DefaultRealm migration
+    do
+        local savedReg = REALG.RegionalUniqueNamesEnabled
+        local savedUName = REALG.UnitName
+        local savedNorm = REALG.GetNormalizedRealmName
+        local savedGetByGUID = REALG.GetPlayerInfoByGUID
+
+        REALG.RegionalUniqueNamesEnabled = function() return true end
+        REALG.UnitName = function(u)
+            if (u == "player") then return "First", "Last" end
+            return nil
+        end
+        checks[#checks + 1] = { SyncDB.IsOwnSender("First Last") == true
+            and SyncDB.IsOwnSender("First-Last") == true
+            and SyncDB.IsOwnSender("First Last-ForeverPvE") == true
+            and SyncDB.IsOwnSender("First-Last-ForeverPvE") == true
+            and SyncDB.IsOwnSender("Other Last") == false,
+            "1.4.1 SyncDB: IsOwnSender handles Forever two-part names (space/dash/realm)" }
+
+        REALG.RegionalUniqueNamesEnabled = function() return false end
+        REALG.UnitName = function(u)
+            if (u == "player") then return "SoloHero", "LocalRealm" end
+            return nil
+        end
+        REALG.GetNormalizedRealmName = function() return "LocalRealm" end
+        checks[#checks + 1] = { SyncDB.IsOwnSender("SoloHero") == true
+            and SyncDB.IsOwnSender("SoloHero-LocalRealm") == true
+            and SyncDB.IsOwnSender("SoloHero-OtherRealm") == false,
+            "1.4.1 SyncDB: IsOwnSender handles single-name + realm clients" }
+
+        REALG.GetPlayerInfoByGUID = function(g)
+            if (g == "Player-999-FOREIGN") then
+                return "Mage", "MAGE", "Human", "Human", 2, "Foreign", "OtherRealm"
+            end
+            return "Mage", "MAGE", "Human", "Human", 2, "Local", "LocalRealm"
+        end
+        local sameLocal = SyncDB.IsSameRealm({ guid = "Player-999-LOCAL" })
+        local sameForeign = SyncDB.IsSameRealm({ guid = "Player-999-FOREIGN" })
+        checks[#checks + 1] = { (expectFamily == "forever" and sameForeign == true)
+            or (expectFamily ~= "forever" and sameLocal == true and sameForeign == false),
+            "1.4.1 SyncDB: IsSameRealm accepts Forever shards and filters foreign realms on other clients" }
+
+        -- DefaultRealm -> Realm-<id> migration
+        TacoTipConfig.syncDB.ranks["DefaultRealm"] = {
+            ["Player-4620-MIG1"] = {
+                guid = "Player-4620-MIG1", name = "MigOne", gs = 1500, ilvl = 80,
+                timestamp = nowS, class = "WARRIOR", classID = 1, specID = 0,
+                guild = "", level = 60, pvpRank = 0, arena = 0,
+            },
+        }
+        TacoTipConfig.syncDB.ranks["Realm-4620"] = {
+            ["Player-4620-MIG1"] = {
+                guid = "Player-4620-MIG1", name = "OldMig", gs = 1200, ilvl = 70,
+                timestamp = nowS - 100, class = "WARRIOR", classID = 1, specID = 0,
+                guild = "", level = 60, pvpRank = 0, arena = 0,
+            },
+        }
+        local migGot = SyncDB.GetRecord("Player-4620-MIG1", "Realm-4620")
+        checks[#checks + 1] = { type(migGot) == "table" and migGot.gs == 1500
+            and TacoTipConfig.syncDB.ranks["DefaultRealm"] == nil,
+            "1.4.1 SyncDB: migrates DefaultRealm into Realm-<serverID> keeping newer timestamp" }
+
+        REALG.RegionalUniqueNamesEnabled = savedReg
+        REALG.UnitName = savedUName
+        REALG.GetNormalizedRealmName = savedNorm
+        REALG.GetPlayerInfoByGUID = savedGetByGUID
+    end
+
+    -- HandlePayload T; multi-record stride, 8d stale rejection, and self-echo senderGUID skip
+    do
+        local savedServerTimeH = REALG.GetServerTime
+        local savedUGuid = REALG.UnitGUID
+        REALG.GetServerTime = function() return nowS end
+        REALG.UnitGUID = function(u)
+            if (u == "player") then return "Player-77-ME999" end
+            return savedUGuid and savedUGuid(u) or nil
+        end
+        local freshWire = SyncDB.SerializeRecord({
+            guid = "Player-77-WIRE1", name = "WireFresh", class = "ROGUE", classID = 4,
+            gs = 2150, ilvl = 105.0, timestamp = nowS - 60, guild = "WireGuild", level = 60,
+        })
+        local staleWire = SyncDB.SerializeRecord({
+            guid = "Player-77-WIRE2", name = "WireStale", class = "ROGUE", classID = 4,
+            gs = 1900, ilvl = 95.0, timestamp = nowS - (8 * 24 * 3600), guild = "OldGuild", level = 60,
+        })
+        local echoWire = SyncDB.SerializeRecord({
+            guid = "Player-77-WIRE3", name = "WireEcho", class = "ROGUE", classID = 4,
+            gs = 2200, ilvl = 110.0, timestamp = nowS - 30, guild = "EchoGuild", level = 60,
+        })
+        SyncDB.HandlePayload("T;abc123;" .. freshWire .. ";" .. staleWire, "GUILD", "OtherSender", "Player-77-OTHER")
+        SyncDB.HandlePayload("R;2;" .. echoWire:sub(5), "GUILD", "OtherName", "Player-77-ME999")
+        local gotFresh = SyncDB.GetRecord("Player-77-WIRE1")
+        checks[#checks + 1] = { type(gotFresh) == "table" and gotFresh.gs == 2150
+            and SyncDB.GetRecord("Player-77-WIRE2") == nil
+            and SyncDB.GetRecord("Player-77-WIRE3") == nil,
+            "1.4.1 SyncDB: HandlePayload ingests fresh T; stride, drops >7d stale, and skips self senderGUID" }
+        REALG.GetServerTime = savedServerTimeH
+        REALG.UnitGUID = savedUGuid
+    end
+
+    -- Future ranksPacked version (v = 99) is preserved untouched without error (including PackForSave with live rows)
+    do
+        local prevRanks = TacoTipConfig.syncDB.ranks
+        TacoTipConfig.syncDB.ranks = {
+            ["LiveRealm"] = {
+                ["Player-77-LIVE"] = { guid = "Player-77-LIVE", name = "LiveRow", gs = 2000, ilvl = 100, timestamp = 1700000100 },
+            },
+        }
+        TacoTipConfig.syncDB.ranksPacked = { v = 99, realms = { ["FutureRealm"] = { "junk" } } }
+        local probeFuture = SyncDB.GetRecord("Player-77-NONE")
+        local pFutureRows = SyncDB.PackForSave()
+        local keptLiveRow = type(TacoTipConfig.syncDB.ranks) == "table"
+            and type(TacoTipConfig.syncDB.ranks["LiveRealm"]) == "table"
+            and type(TacoTipConfig.syncDB.ranks["LiveRealm"]["Player-77-LIVE"]) == "table"
+        checks[#checks + 1] = { probeFuture == nil and pFutureRows == 0 and keptLiveRow
+            and type(TacoTipConfig.syncDB.ranksPacked) == "table"
+            and TacoTipConfig.syncDB.ranksPacked.v == 99,
+            "1.4.1 SyncDB: preserves unrecognized future ranksPacked.v untouched (with live rows)" }
+        TacoTipConfig.syncDB.ranksPacked = nil
+        TacoTipConfig.syncDB.ranks = prevRanks
+    end
+
+    -- UTF-8 truncation in StoreRecord drops incomplete multibyte char at boundary and keeps complete chars
+    do
+        local sTime = REALG.GetServerTime
+        REALG.GetServerTime = function() return 1700000500 end
+        local exact24 = string.rep("a", 21) .. "\228\184\173" -- 21 + 3 = 24 bytes (complete UTF-8)
+        local split24 = string.rep("a", 22) .. "\228\184\173" -- 22 + 3 = 25 bytes (splits 3-byte char at 24)
+        SyncDB.StoreRecord({ guid = "Player-77-UTF1", name = "UtfOne", class = "MAGE", gs = 1000, ilvl = 80, timestamp = 1700000490, guild = exact24 })
+        SyncDB.StoreRecord({ guid = "Player-77-UTF2", name = "UtfTwo", class = "MAGE", gs = 1000, ilvl = 80, timestamp = 1700000490, guild = split24 })
+        local rUtf1 = SyncDB.GetRecord("Player-77-UTF1")
+        local rUtf2 = SyncDB.GetRecord("Player-77-UTF2")
+        REALG.GetServerTime = sTime
+        checks[#checks + 1] = { type(rUtf1) == "table" and rUtf1.guild == exact24
+            and type(rUtf2) == "table" and rUtf2.guild == string.rep("a", 22),
+            "1.4.1 SyncDB: UTF-8 truncation keeps complete multibyte chars and strips incomplete leading+continuation bytes" }
+    end
+
+    -- SyncDB.GetGroupChatType() parity: manual 5-man dungeon stays PARTY, raid inside instance -> INSTANCE_CHAT
+    do
+        local sGrp, sRaid, sInst = REALG.IsInGroup, REALG.IsInRaid, REALG.IsInInstance
+        REALG.IsInGroup = function() return true end
+        REALG.IsInRaid = function() return false end
+        REALG.IsInInstance = function() return true, "party" end
+        local gParty = SyncDB.GetGroupChatType()
+        REALG.IsInRaid = function() return true end
+        REALG.IsInInstance = function() return true, "raid" end
+        local gRaidInst = SyncDB.GetGroupChatType()
+        REALG.IsInInstance = function() return false, "none" end
+        local gRaidWorld = SyncDB.GetGroupChatType()
+        REALG.IsInGroup = function() return false end
+        local gSolo = SyncDB.GetGroupChatType()
+        REALG.IsInGroup, REALG.IsInRaid, REALG.IsInInstance = sGrp, sRaid, sInst
+        checks[#checks + 1] = { gParty == "PARTY" and gRaidInst == "INSTANCE_CHAT"
+            and gRaidWorld == "RAID" and gSolo == nil,
+            "1.4.1 SyncDB: GetGroupChatType matches RankSync (5-man PARTY, raid instance INSTANCE_CHAT, world RAID)" }
+    end
+
+    -- Apostrophe realm normalization ("Mal'Ganis" vs "MalGanis") in IsOwnSender and IsSameRealm
+    do
+        local sReg, sUName, sNorm, sGInfo, sUGuid = REALG.RegionalUniqueNamesEnabled, REALG.UnitName,
+            REALG.GetNormalizedRealmName, REALG.GetPlayerInfoByGUID, REALG.UnitGUID
+        REALG.RegionalUniqueNamesEnabled = function() return false end
+        REALG.UnitName = function(u) if (u == "player") then return "Thrall", "Mal'Ganis" end return nil end
+        REALG.GetNormalizedRealmName = function() return "MalGanis" end
+        REALG.UnitGUID = function(u) if (u == "player") then return "Player-3684-0001" end return nil end
+        REALG.GetPlayerInfoByGUID = function() return "Mage", "MAGE", "Human", "Human", 2, "Peer", "Mal'Ganis" end
+        local ownApos = SyncDB.IsOwnSender("Thrall-MalGanis")
+        local sameApos = SyncDB.IsSameRealm({ guid = "Player-9999-0002", name = "Peer" })
+        REALG.RegionalUniqueNamesEnabled, REALG.UnitName, REALG.GetNormalizedRealmName, REALG.GetPlayerInfoByGUID, REALG.UnitGUID =
+            sReg, sUName, sNorm, sGInfo, sUGuid
+        checks[#checks + 1] = { ownApos == true and sameApos == true,
+            "1.4.1 SyncDB: handles apostrophe realms (Mal'Ganis vs MalGanis) in IsOwnSender and IsSameRealm" }
+    end
+
+    -- StoreRecord preserves existing pvpRank and arena when updated with 0
+    do
+        local sTime = REALG.GetServerTime
+        REALG.GetServerTime = function() return 1700000500 end
+        SyncDB.StoreRecord({
+            guid = "Player-77-PVP1",
+            name = "PvpHero",
+            class = "WARRIOR",
+            gs = 2500,
+            ilvl = 120,
+            timestamp = 1700000100,
+            pvpRank = 11,
+            arena = 2150,
+        })
+        SyncDB.StoreRecord({
+            guid = "Player-77-PVP1",
+            name = "PvpHero",
+            class = "WARRIOR",
+            gs = 2550,
+            ilvl = 122,
+            timestamp = 1700000200,
+            pvpRank = 0,
+            arena = 0,
+        })
+        local mergedPvp = SyncDB.GetRecord("Player-77-PVP1")
+        REALG.GetServerTime = sTime
+        checks[#checks + 1] = { type(mergedPvp) == "table" and mergedPvp.pvpRank == 11 and mergedPvp.arena == 2150,
+            "1.4.1 SyncDB: StoreRecord preserves existing pvpRank and arena on newer 0 update" }
+    end
+
+    -- HandlePayload Q; combat skip and oversized paired T; split (sends both records)
+    do
+        local sTimer, sChat, sInGuild, sInGroup, sCombat, sUGuid, sTime, sClk =
+            REALG.C_Timer, REALG.C_ChatInfo, REALG.IsInGuild, REALG.IsInGroup,
+            REALG.InCombatLockdown, REALG.UnitGUID, REALG.GetServerTime, REALG.GetTime
+        local sentMsgs = {}
+        local clk = 500
+        REALG.GetTime = function() return clk end
+        REALG.GetServerTime = function() return 1700000500 end
+        REALG.UnitGUID = function(u) if (u == "player") then return "Player-77-SELF" end return nil end
+        REALG.IsInGuild = function() return true end
+        REALG.IsInGroup = function() return false end
+        REALG.C_Timer = { After = function(_, fn) fn() end }
+        REALG.C_ChatInfo = {
+            RegisterAddonMessagePrefix = function() return true end,
+            SendAddonMessage = function(_, msg) sentMsgs[#sentMsgs + 1] = msg; return 0 end,
+        }
+        SyncDB.StoreRecord({ guid = "Player-77-SELF", name = "SelfHero", class = "MAGE", gs = 1000, ilvl = 80, timestamp = 1700000490 })
+        SyncDB.StoreRecord({
+            guid = "Player-77-" .. string.rep("A", 20),
+            name = string.rep("A", 55),
+            class = "WARRIOR",
+            gs = 9999,
+            ilvl = 200,
+            timestamp = 1700000490,
+            guild = string.rep("G", 24),
+            level = 80,
+        })
+        SyncDB.StoreRecord({
+            guid = "Player-77-" .. string.rep("B", 20),
+            name = string.rep("B", 55),
+            class = "ROGUE",
+            gs = 9998,
+            ilvl = 199,
+            timestamp = 1700000490,
+            guild = string.rep("H", 24),
+            level = 80,
+        })
+        REALG.InCombatLockdown = function() return true end
+        SyncDB.HandlePayload("Q;cbt1", "GUILD", "OtherPeer-Realm")
+        local combatSent = #sentMsgs
+        REALG.InCombatLockdown = function() return false end
+        clk = 530
+        SyncDB.HandlePayload("Q;spl1", "GUILD", "OtherPeer-Realm")
+        local tCount = 0
+        local sawBigA, sawBigB = false, false
+        for _, m in ipairs(sentMsgs) do
+            if (m:sub(1, 2) == "T;") then
+                tCount = tCount + 1
+                if (m:find("Player%-77%-AAAA")) then sawBigA = true end
+                if (m:find("Player%-77%-BBBB")) then sawBigB = true end
+            end
+        end
+        REALG.C_Timer, REALG.C_ChatInfo, REALG.IsInGuild, REALG.IsInGroup, REALG.InCombatLockdown, REALG.UnitGUID, REALG.GetServerTime, REALG.GetTime =
+            sTimer, sChat, sInGuild, sInGroup, sCombat, sUGuid, sTime, sClk
+        checks[#checks + 1] = { combatSent == 0 and tCount == 2 and sawBigA and sawBigB,
+            "1.4.1 SyncDB: HandlePayload Q; skips combat and splits oversized paired T; into both single-record messages" }
+
+        -- Concurrent Q; timers scheduled inside jitter window recheck response interval in sendReply
+        local delayedCallbacks = {}
+        local sTimer2, sChat2, sInGuild2, sInGroup2, sCombat2, sUGuid2, sTime2, sClk2 =
+            REALG.C_Timer, REALG.C_ChatInfo, REALG.IsInGuild, REALG.IsInGroup,
+            REALG.InCombatLockdown, REALG.UnitGUID, REALG.GetServerTime, REALG.GetTime
+        local delayedSent = {}
+        REALG.GetTime = function() return 600 end
+        REALG.GetServerTime = function() return 1700000500 end
+        REALG.UnitGUID = function(u) if (u == "player") then return "Player-77-SELF" end return nil end
+        REALG.IsInGuild = function() return true end
+        REALG.IsInGroup = function() return false end
+        REALG.InCombatLockdown = function() return false end
+        REALG.C_Timer = { After = function(_, fn) delayedCallbacks[#delayedCallbacks + 1] = fn end }
+        REALG.C_ChatInfo = {
+            RegisterAddonMessagePrefix = function() return true end,
+            SendAddonMessage = function(_, msg) delayedSent[#delayedSent + 1] = msg; return 0 end,
+        }
+        SyncDB.HandlePayload("Q;con1", "GUILD", "PeerA-Realm")
+        SyncDB.HandlePayload("Q;con2", "GUILD", "PeerB-Realm")
+        local cbCount = #delayedCallbacks
+        for i = 1, cbCount do
+            delayedCallbacks[i]()
+        end
+        local sReplyCount = 0
+        for _, m in ipairs(delayedSent) do
+            if (m:sub(1, 2) == "S;") then sReplyCount = sReplyCount + 1 end
+        end
+        REALG.C_Timer, REALG.C_ChatInfo, REALG.IsInGuild, REALG.IsInGroup, REALG.InCombatLockdown, REALG.UnitGUID, REALG.GetServerTime, REALG.GetTime =
+            sTimer2, sChat2, sInGuild2, sInGroup2, sCombat2, sUGuid2, sTime2, sClk2
+        checks[#checks + 1] = { cbCount == 2 and sReplyCount == 1,
+            "1.4.1 SyncDB: delayed sendReply rechecks response interval before sending" }
+    end
+
+    -- DrainIntoExtras(nil) preserves syncDB intact until valid RankDB is passed, then drains and preserves unknown ranksPacked
+    local importedRows = {}
+    local mockExtras = {
+        StoreRecord = function(r, rk)
+            importedRows[#importedRows + 1] = { rec = r, realm = rk }
+            return true
+        end,
+        GetRecord = function(g)
+            if (g == "Player-EXT-1") then return { guid = g, gs = 3333, ilvl = 140 } end
+            return nil
+        end,
+    }
+    -- Note: DrainIntoExtras sets module-local yieldedToExtras=true for the rest of this VM.
+    -- Put this check last in the SyncDB block.
+    local savedExtrasGlobal = REALG.TacoTipExtrasRankDB
+    REALG.TacoTipExtrasRankDB = mockExtras
+    TacoTipConfig.syncDB.ranksPacked = { v = 99, realms = { ["FutureDrainRealm"] = { "keep" } } }
+    local nilDrained = SyncDB.DrainIntoExtras(nil)
+    local keptBeforeValid = (type(TacoTipConfig.syncDB) == "table")
+    local drained = SyncDB.DrainIntoExtras(mockExtras)
+    local foundPvpHero = false
+    for _, item in ipairs(importedRows) do
+        if (type(item.rec) == "table" and item.rec.guid == "Player-77-PVP1"
+                and item.rec.name == "PvpHero" and item.rec.pvpRank == 11 and item.rec.arena == 2150
+                and type(item.realm) == "string" and item.realm ~= "") then
+            foundPvpHero = true
+            break
+        end
+    end
+    local keptFuturePacked = (type(TacoTipConfig.syncDB) == "table"
+        and TacoTipConfig.syncDB.ranks == nil
+        and type(TacoTipConfig.syncDB.ranksPacked) == "table"
+        and TacoTipConfig.syncDB.ranksPacked.v == 99)
+    TacoTipConfig.syncDB.ranksPacked = nil
+    TacoTipConfig.syncDB = nil
+    local delegated = SyncDB.GetRecord("Player-EXT-1")
+    checks[#checks + 1] = { nilDrained == 0 and keptBeforeValid
+        and drained >= 10001 and #importedRows == drained and foundPvpHero and keptFuturePacked
+        and SyncDB.IsYieldedToExtras() == true
+        and TT.OnGearScoreComputed == nil
+        and type(delegated) == "table" and delegated.gs == 3333,
+        "1.4.1 SyncDB: DrainIntoExtras transfers verified rows (#importedRows == drained) and preserves unknown ranksPacked" }
+    REALG.TacoTipExtrasRankDB = savedExtrasGlobal
+    TacoTipConfig.syncDB = savedSync
+end
+
 print("PROBE_MARKER_REACHED")
 local bad = 0
 for _, c in ipairs(checks) do
-    if not c[1] then bad = bad + 1; STD.io.write("    FAIL " .. c[2] .. "\n") end
+    if not c[1] then
+        bad = bad + 1; STD.io.write("    FAIL " .. c[2] .. "\n")
+    end
 end
 STD.io.write(string.format("%-8s layout=%-6s family=%-12s bracket=%-5s localeKeys=%-4d %s\n",
     label, layout, tostring(ci and ci.family), tostring(GS and GS.BRACKET_SIZE),
