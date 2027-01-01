@@ -1933,12 +1933,14 @@ function Frames.Initialize(runtimeSettings)
     if type(addOns) == "table" and type(addOns.IsAddOnLoaded) == "function" then
         local ok, first, second = pcall(addOns.IsAddOnLoaded, "Blizzard_InspectUI")
         if ok then
-            inspectLoaded = (second ~= nil and second or first) == true
+            local loaded = (type(second) == "boolean") and second or first
+            inspectLoaded = (loaded == true)
         end
     elseif type(_G.IsAddOnLoaded) == "function" then
         local ok, first, second = pcall(_G.IsAddOnLoaded, "Blizzard_InspectUI")
         if ok then
-            inspectLoaded = (second ~= nil and second or first) == true
+            local loaded = (type(second) == "boolean") and second or first
+            inspectLoaded = (loaded == true)
         end
     end
     if inspectLoaded or type(_G.InspectFrame) == "table" then

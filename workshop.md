@@ -18,15 +18,16 @@ blizzard truth lives outside the repo at `/home/sam/wow-ui-source`, one
 api claims.
 
 current version state lives in `README.md`, `CHANGELOG.md`, both TOCs, the
-`main.lua`/`options.lua` fallbacks and the `load_test.lua` pins (`v1.4.2` /
-Extras `v1.6.0`, uncommitted working tree, in-game verification pending on
+`main.lua`/`options.lua` fallbacks and the `load_test.lua` pins (`v1.4.3` /
+Extras `v1.6.1`, uncommitted working tree, in-game verification pending on
 WoW Forever `16001` / `16002` 1.60.2 PTR).
-offline gates last run 2026-12-30: main 82/82
+offline gates last run 2026-12-31: main 82/82
 (`lua5.1`), Extras 14/14 (`LUA=lua5.1`), `wowlua_ls check .` 0 errors /
 0 non-`unused-function` warnings (29 `unused-function` warnings;
-98.4% type coverage, 79 classes, 2,640/3,204 annotated functions, 1,171 hidden hints), both `--worktree`
+98.2% type coverage, 79 classes, 2,700/3,262 annotated functions, 1,250 hidden hints), both `--worktree`
 verifiers PASS. Slot readout:
-`LibForeverInspector.lua` 177/200, `main.lua` 178/200, `syncdb.lua` 171/200.
+`LibForeverInspector.lua` 177/200, `main.lua` 182/200, `syncdb.lua` 167/200,
+`RankDB.lua` 133/200, `RankSync.lua` 173/200, `RankBrowser.lua` 177/200.
 
 **Planned next version — WoW Forever LFG Integration (`origin/forever` verified):**
 - Forever loads `Blizzard_GroupFinder_VanillaStyle` (`## AllowLoadGameType: classic, camelot`, not `Blizzard_GroupFinder`); tooltip hook is `LFGBrowseSearchEntryTooltip_UpdateAndShow(self, resultID)` on custom `LFGBrowseSearchEntryTooltip` (not `GameTooltip`) and row hook is `LFGBrowseSearchEntry_Update(self)`.

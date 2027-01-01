@@ -5,13 +5,27 @@ edit. this file is an index, not a second copy.
 
 ## what this repo is
 
-two addons, one repo: **TacoTip** (root, v1.4.2) and **TacoTip Extras**
-(`TacoTip_Extras/`, v1.6.0), for five client families (era 11509, tbc
+two addons, one repo: **TacoTip** (root, v1.4.3) and **TacoTip Extras**
+(`TacoTip_Extras/`, v1.6.1), for five client families (era 11509, tbc
 20506, titanforge 38002, forever 16001 / 16002 (1.60.2 PTR), retail
 120105 / 120107).
 both READMEs carry a pending in-game verification status on WoW Forever
-(`16001` / `16002` 1.60.2 PTR); the 2026-12-30 `v1.4.2` / `v1.6.0` tree extends
-core `syncdb.lua` with bounded `2,500`-player chunk-packed gear persistence
+(`16001` / `16002` 1.60.2 PTR); the 2026-12-31 `v1.4.3` / `v1.6.1` tree hardens
+`LibForeverInspector` (cross-unit inspect buffer contamination fixes, manual
+`InspectFrame_Show` / `PlayerSpellsFrame:IsInspecting()` isolation, Retail
+`GetSpecialization` index fix, `isSecretValue` guards), `main.lua`
+(`TT.safeIsUnitTooltip`, `TT.canSafelyRefreshTooltip`, `safeCall` wrappers,
+`C_Secrets.CanCompareUnitTokens`), `syncdb.lua` (`167/200` Lua 5.1 local slots,
+`LE_PARTY_CATEGORY_INSTANCE` `groupChatType`, taint-safe
+`ChannelFrame.ChannelList:Update` post-hook, `StoreGear` partial merge,
+`isFutureSchema` yield), and `TacoTip_Extras` (`Core.IsFutureDatabaseSchema`,
+`Cache` 3-tier eviction, `RankDB` partial `StoreGear` & `O(1)` `nameIndex`
+eviction, `RankSync` `LE_PARTY_CATEGORY_INSTANCE` & inbound `R`/`S`/`T`/`D`
+self/realm/epoch guards, `Scanner` incomplete-snapshot rejection, `Tooltips`
+fail-closed `IsTooltipType(Unit)`, `RankBrowser` in-place 100k optimizations),
+with `wowlua_ls check .` at 0 errors and 29 baseline `unused-function` warnings
+(`98.2%` coverage, `79` classes, `2,700/3,262` annotated functions, `1,250`
+hidden hints), building on `v1.4.2` / `v1.6.0` (core `syncdb.lua` bounded `2,500`-player chunk-packed gear persistence
 (`gearPacked`, `StoreGear`, `GetGear`, `BuildGearFromItems`, `PruneAllRealms`
 gear pruning, `G;`/`D;` wire sync + `RequestGear`, `DrainIntoExtras` gear
 transfer), gates `arena` persistence off on Forever and Classic Era

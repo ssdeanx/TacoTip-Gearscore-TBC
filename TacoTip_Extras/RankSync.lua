@@ -297,29 +297,68 @@ local function filterChannelChat(...)
     return false
 end
 
-if type(_G.ChatFrame_AddMessageEventFilter) == "function" then
-    _G.ChatFrame_AddMessageEventFilter("CHAT_MSG_CHANNEL_NOTICE", filterChannelNotice)
-    _G.ChatFrame_AddMessageEventFilter("CHAT_MSG_CHANNEL_NOTICE_USER", filterChannelNotice)
-    _G.ChatFrame_AddMessageEventFilter("CHAT_MSG_CHANNEL", filterChannelChat)
+local cfUtil = rawget(_G, "ChatFrameUtil") --[[@as table?]]
+local addMsgFilter = (type(cfUtil) == "table" and type(cfUtil.AddMessageEventFilter) == "function"
+    and cfUtil.AddMessageEventFilter)
+    or (rawget(_G, "ChatFrame_AddMessageEventFilter") --[[@as function?]])
+if type(addMsgFilter) == "function" then
+    pcall(addMsgFilter, "CHAT_MSG_CHANNEL_NOTICE", filterChannelNotice)
+    pcall(addMsgFilter, "CHAT_MSG_CHANNEL_NOTICE_USER", filterChannelNotice)
+    pcall(addMsgFilter, "CHAT_MSG_CHANNEL", filterChannelChat)
 end
 
-if type(_G.ChannelListMixin) == "table" and type(_G.ChannelListMixin.AddChatSystemButton) == "function" then
-    local origAddBtn = _G.ChannelListMixin.AddChatSystemButton
-    ---@param self table
-    ---@param channelID integer|string?
-    ---@return TacoTipExtrasValue?
-    local function guardedAddChatSystemButton(self, channelID)
-        local getInfo = _G.GetChannelDisplayInfo
-        if type(getInfo) == "function" and type(channelID) == "number" then
-            local name = getInfo(channelID)
-            if name and not Core.IsSecretValue(name) and type(name) == "string"
-                and name:lower() == CHANNEL_NAME:lower() then
-                return nil
+local function hideSyncChannelFromList(listFrame)
+    if type(listFrame) ~= "table" then
+        return
+    end
+    local targetLower = CHANNEL_NAME:lower()
+    ---@param btn table?
+    local function maybeHideButton(btn)
+        if type(btn) ~= "table" then
+            return
+        end
+        if type(btn.IsForbidden) == "function" then
+            local okF, fVal = pcall(btn.IsForbidden, btn)
+            if not okF or Core.IsSecretValue(fVal) or fVal == true then
+                return
             end
         end
-        return origAddBtn(self, channelID) --[[@as TacoTipExtrasValue?]]
+        local name = btn.channelName
+        if (type(name) ~= "string" or Core.IsSecretValue(name)) and type(btn.GetChannelName) == "function" then
+            local okN, n = pcall(btn.GetChannelName, btn)
+            if okN then name = n end
+        end
+        if type(name) == "string" and not Core.IsSecretValue(name) and name:lower() == targetLower then
+            if type(btn.Hide) == "function" then
+                pcall(btn.Hide, btn)
+            end
+        end
     end
-    rawset(_G.ChannelListMixin, "AddChatSystemButton", guardedAddChatSystemButton)
+    local pool = rawget(listFrame, "textChannelButtonPool")
+    if type(pool) == "table" and type(pool.EnumerateActive) == "function" then
+        local okEnum, iter, state, init = pcall(pool.EnumerateActive, pool)
+        if okEnum and type(iter) == "function" then
+            for btn in iter, state, init do
+                maybeHideButton(btn)
+            end
+            return
+        end
+    end
+    if type(listFrame.GetChildren) == "function" then
+        local okChildren, children = pcall(function() return { listFrame:GetChildren() } end)
+        if okChildren and type(children) == "table" then
+            for i = 1, #children do
+                maybeHideButton(children[i])
+            end
+        end
+    end
+end
+
+if type(_G.hooksecurefunc) == "function"
+    and type(_G.ChannelFrame) == "table"
+    and type(_G.ChannelFrame.ChannelList) == "table"
+    and type(_G.ChannelFrame.ChannelList.Update) == "function" then
+    pcall(_G.hooksecurefunc, _G.ChannelFrame.ChannelList, "Update", hideSyncChannelFromList)
 end
 
 if type(_G.SlashCmdList) == "table" then
@@ -442,15 +481,15 @@ local function removeSyncChannelIfMade()
         local okSlot, slotId, slotName = pcall(getChan, slot)
         if okSlot then
             local isTtg = false
-            if type(slotName) == "string" and slotName:lower():find(CHANNEL_NAME:lower(), 1, true) then
+            if type(slotName) == "string" and not Core.IsSecretValue(slotName) and slotName:lower():find(CHANNEL_NAME:lower(), 1, true) then
                 isTtg = true
-            elseif type(slotId) == "string" and slotId:lower():find(CHANNEL_NAME:lower(), 1, true) then
+            elseif type(slotId) == "string" and not Core.IsSecretValue(slotId) and slotId:lower():find(CHANNEL_NAME:lower(), 1, true) then
                 isTtg = true
             end
             if isTtg then
                 if type(leaveByName) == "function" then
                     pcall(leaveByName, CHANNEL_NAME)
-                    if type(slotName) == "string" and slotName ~= "" then
+                    if type(slotName) == "string" and not Core.IsSecretValue(slotName) and slotName ~= "" then
                         pcall(leaveByName, slotName)
                     end
                 end
@@ -579,7 +618,7 @@ local function joinSyncChannel()
     local resolved = nil
     if type(getChan) == "function" then
         local ok, id = pcall(getChan, CHANNEL_NAME)
-        if ok and type(id) == "number" and id > 0 then
+        if ok and not Core.IsSecretValue(id) and type(id) == "number" and id > 0 then
             resolved = id
         end
     end
@@ -937,25 +976,26 @@ end
 local function groupChatType()
     local g = _G
     local inGroup = rawget(g, "IsInGroup") --[[@as function?]]
-    if not inGroup or type(inGroup) ~= "function" or not inGroup() then return nil end
-    local inRaid = rawget(g, "IsInRaid") --[[@as function?]]
-    if not (type(inRaid) == "function" and inRaid()) then
-        return "PARTY"
-    end
-    ---@type string?
-    local instanceType
-    local inInstance = rawget(g, "IsInInstance") --[[@as function?]]
-    if type(inInstance) == "function" then
-        ---@type boolean, boolean?, string?
-        local ok, inInst, kind = pcall(inInstance)
-        if ok and inInst and type(kind) == "string" then
-            instanceType = kind
+    if not inGroup or type(inGroup) ~= "function" then return nil end
+    local leInst = rawget(g, "LE_PARTY_CATEGORY_INSTANCE") --[[@as number?]]
+    if type(leInst) == "number" then
+        local okInst, inInst = pcall(inGroup, leInst)
+        if okInst and not Core.IsSecretValue(inInst) and inInst == true then
+            return "INSTANCE_CHAT"
         end
     end
-    if instanceType == "raid" or instanceType == "pvp" or instanceType == "arena" then
-        return "INSTANCE_CHAT"
+    local okGrp, isGrp = pcall(inGroup)
+    if not (okGrp and not Core.IsSecretValue(isGrp) and isGrp == true) then
+        return nil
     end
-    return "RAID"
+    local inRaid = rawget(g, "IsInRaid") --[[@as function?]]
+    if type(inRaid) == "function" then
+        local okRaid, isRaid = pcall(inRaid)
+        if okRaid and not Core.IsSecretValue(isRaid) and isRaid == true then
+            return "RAID"
+        end
+    end
+    return "PARTY"
 end
 
 -- The once-per-session self re-broadcast. Guards: only while armed, only once,
@@ -1006,9 +1046,13 @@ local function noteProbeOutcome(outcome, now)
         if channel.failures >= PROBE_MAX_THROTTLE_STRIKES then
             markChannelDead(now)
         end
+    else
+        -- Terminal non-success/non-throttle outcome (e.g. sendError): clear
+        -- "probing" so a later sync can retry instead of staying stuck.
+        if channel.state == "probing" then
+            channel.state = "unknown"
+        end
     end
-    -- Any other outcome proves nothing either way; leave the state as-is and
-    -- let the next join re-probe.
 end
 
 -- A probe rides the same queue as real traffic but is inert to peers: any
@@ -1094,10 +1138,11 @@ local function queueItemPriority(item)
     return 1
 end
 
+---@return boolean
 local function enqueueChannelProbe()
     probeCounter = probeCounter + 1
     countOutcome("probes")
-    if #sendQueue >= 50 then return end
+    if #sendQueue >= 50 then return false end
     sendQueue[#sendQueue + 1] = {
         msg = "P;" .. tostring(probeCounter),
         chatType = "CHANNEL",
@@ -1105,15 +1150,19 @@ local function enqueueChannelProbe()
         isProbe = true,
     }
     scheduleQueueWakeup(0.05)
+    return true
 end
 
 local function armChannelProbe()
     if not (channel.id and channel.id > 0) then return end
-    if channel.state == "active" then return end
+    if channel.state == "active" or channel.state == "probing" then return end
     local now = getClock()
     if channel.state == "dead" and now < channel.nextProbeAt then return end
+    local prevState = channel.state
     channel.state = "probing"
-    enqueueChannelProbe()
+    if not enqueueChannelProbe() then
+        channel.state = prevState
+    end
 end
 
 processQueue = function()
@@ -1159,6 +1208,16 @@ processQueue = function()
         end
         local item = sendQueue[chosenIdx]
         local ct = item.chatType or "GUILD"
+        if ct == "CHANNEL" and (channel.state == "dead" or isChatRestricted()) then
+            table.remove(sendQueue, chosenIdx)
+            countOutcome("dropped")
+            if item.isProbe and channel.state == "probing" then
+                channel.state = "unknown"
+            end
+            if item.gearQueryGuid then
+                releaseGearQuery(item.gearQueryGuid, false)
+            end
+        else
         local countsAsQuery = not (item.isProbe or item.isGear)
         local outcome = rawSend(item.msg, item.chatType, item.target, countsAsQuery)
         if outcome == "sendThrottle" or outcome == "sendChannelThrottle" then
@@ -1169,6 +1228,9 @@ processQueue = function()
             if retries >= 6 then
                 table.remove(sendQueue, chosenIdx)
                 countOutcome("dropped")
+                if item.isProbe and channel.state == "probing" then
+                    channel.state = "unknown"
+                end
                 if item.gearQueryGuid then
                     releaseGearQuery(item.gearQueryGuid, false)
                 end
@@ -1197,6 +1259,7 @@ processQueue = function()
                 and outcome == "sendInvalidChannel" then
                 markChannelDead(now)
             end
+        end
         end
     end
 
@@ -1610,13 +1673,16 @@ local function scheduleLiveLeaderboardRefresh()
                 end
             end
         end
-        pcall(cTimer.After, delay, function()
+        local okRefresh = pcall(cTimer.After, delay, function()
             liveRefreshPending = false
             if syncSession.active then
                 return
             end
             refreshAllLeaderboardUI()
         end)
+        if not okRefresh then
+            liveRefreshPending = false
+        end
     else
         refreshAllLeaderboardUI()
     end
@@ -1680,7 +1746,7 @@ local function scheduleDeferredInspectFlush(delayOverride)
         return
     end
     deferredInspectScheduled = true
-    pcall(cTimer.After, delayOverride or DEFERRED_INSPECT_INTERVAL, function()
+    local okDefFlush = pcall(cTimer.After, delayOverride or DEFERRED_INSPECT_INTERVAL, function()
         deferredInspectScheduled = false
         if #deferredInspectBroadcasts == 0 then
             return
@@ -1700,6 +1766,9 @@ local function scheduleDeferredInspectFlush(delayOverride)
             scheduleDeferredInspectFlush()
         end
     end)
+    if not okDefFlush then
+        deferredInspectScheduled = false
+    end
 end
 
 ---@param guid string?
@@ -1751,7 +1820,9 @@ function RankSync.QueueInspectRecord(record)
                     countOutcome("inspectBroadcastCombatSkipped")
                     return
                 elseif #sendQueue >= 12 then
-                    countOutcome("inspectBroadcastDeferred")
+                    if not isSelfRecord then
+                        enqueueDeferredInspectBroadcast(guid, record)
+                    end
                     return
                 end
                 if guid then
@@ -2049,8 +2120,8 @@ end
 local function isOwnSender(sender, senderGUID)
     if type(senderGUID) == "string" and not Core.IsSecretValue(senderGUID) and senderGUID ~= "" then
         local selfGuid = ownGUID()
-        if selfGuid and senderGUID == selfGuid then
-            return true
+        if selfGuid then
+            return senderGUID == selfGuid
         end
     end
     if type(sender) ~= "string" or Core.IsSecretValue(sender) or sender == "" then
@@ -2115,6 +2186,13 @@ local function isOwnSender(sender, senderGUID)
     end
     local getNormRealm = rawget(_G, "GetNormalizedRealmName") --[[@as function?]]
     local localRealm = (type(getNormRealm) == "function" and getNormRealm() or nil) --[[@as string?]]
+    if (type(localRealm) ~= "string" or Core.IsSecretValue(localRealm) or localRealm == "") then
+        local getRealm = rawget(_G, "GetRealmName") --[[@as function?]]
+        local r = (type(getRealm) == "function" and getRealm() or nil) --[[@as string?]]
+        if type(r) == "string" and not Core.IsSecretValue(r) and r ~= "" then
+            localRealm = r
+        end
+    end
     if type(localRealm) == "string" and not Core.IsSecretValue(localRealm) and localRealm ~= "" then
         local normS = normalizeRealmKey(senderRealm)
         local normL = normalizeRealmKey(localRealm)
@@ -2176,9 +2254,11 @@ local combatReplayScheduled = false
 ---@param requestId string?
 ---@param chatType string?
 ---@param sender string?
-local function enqueuePendingCombatQuery(requestId, chatType, sender)
+---@param senderGUID string?
+local function enqueuePendingCombatQuery(requestId, chatType, sender, senderGUID)
     local reqKey = (type(requestId) == "string" and not Core.IsSecretValue(requestId)) and requestId or ""
     local senderKey = (type(sender) == "string" and not Core.IsSecretValue(sender)) and sender or ""
+    local guidKey = (type(senderGUID) == "string" and not Core.IsSecretValue(senderGUID)) and senderGUID or ""
     for i = 1, #pendingCombatQueries do
         local item = pendingCombatQueries[i]
         if item.requestId == reqKey and item.sender == senderKey then
@@ -2192,6 +2272,7 @@ local function enqueuePendingCombatQuery(requestId, chatType, sender)
         requestId = reqKey,
         chatType = chatType,
         sender = senderKey,
+        senderGUID = guidKey ~= "" and guidKey or nil,
         queuedAt = getClock(),
     }
 end
@@ -2235,7 +2316,7 @@ local function respondToQuery(requestId, chatType, sender, senderGUID)
         return false, "disabled"
     end
     if isInCombatLockdown() then
-        enqueuePendingCombatQuery(requestId, chatType, sender)
+        enqueuePendingCombatQuery(requestId, chatType, sender, senderGUID)
         return false, "combat"
     end
     if isOwnSender(sender, senderGUID) then
@@ -2701,6 +2782,13 @@ local function ingestGearMessage(parsed)
         or type(db.StoreGear) ~= "function" then
         return
     end
+    local nowSrv = (type(Core.SafeServerTime) == "function" and Core.SafeServerTime())
+        or (type(_G.GetServerTime) == "function" and _G.GetServerTime()) or 0
+    if type(nowSrv) == "number" and not Core.IsSecretValue(nowSrv) and nowSrv > 2592000
+        and type(parsed.t) == "number" and parsed.t >= 1000000000 and (nowSrv - parsed.t) > 2592000 then
+        countOutcome("gearStale")
+        return
+    end
     local ordered, canonical = db.ParseGearIDs(parsed.blob)
     if not ordered then
         return
@@ -2912,6 +3000,9 @@ end
 local function ingestRecords(payload)
     local parts = splitFields(payload)
     local stored, seen, validSeen = 0, 0, 0
+    local nowSrv = (type(Core.SafeServerTime) == "function" and Core.SafeServerTime())
+        or (type(_G.GetServerTime) == "function" and _G.GetServerTime()) or 0
+    local hasCutoff = type(nowSrv) == "number" and not Core.IsSecretValue(nowSrv) and nowSrv > 2592000
     local index = 3
     while index + RECORD_FIELDS - 1 <= #parts do
         if parts[index] ~= "R" then
@@ -2924,20 +3015,23 @@ local function ingestRecords(payload)
         end
         if record and namespace.RankDB
             and type(namespace.RankDB.StoreRecord) == "function" then
-            local storedOK, storeReason = namespace.RankDB.StoreRecord(record)
-            if storedOK then
-                if storeReason ~= "up-to-date" then
-                    stored = stored + 1
-                    notifyTooltipsForGUID(record.guid)
-                end
-            else
-                -- M-5: a record that fails RankDB.ValidateRecord used to be
-                -- dropped with nothing said and nothing counted -- while the
-                -- VERSION mismatch on the very same path WAS counted. A peer
-                -- whose records are all refused was undiagnosable. Counted
-                -- here, with the refusal reason kept.
+            if not recordIsSameRealm(record) then
                 countOutcome("recordRejected")
-                lastRecordRejectedReason = tostring(storeReason or "unknown")
+                lastRecordRejectedReason = "foreign-realm"
+            elseif hasCutoff and type(record.timestamp) == "number" and record.timestamp >= 1000000000 and (nowSrv - record.timestamp) > 2592000 then
+                countOutcome("recordRejected")
+                lastRecordRejectedReason = "expired"
+            else
+                local storedOK, storeReason = namespace.RankDB.StoreRecord(record)
+                if storedOK then
+                    if storeReason ~= "up-to-date" then
+                        stored = stored + 1
+                        notifyTooltipsForGUID(record.guid)
+                    end
+                else
+                    countOutcome("recordRejected")
+                    lastRecordRejectedReason = tostring(storeReason or "unknown")
+                end
             end
         end
         index = index + RECORD_FIELDS
@@ -2970,10 +3064,31 @@ end
 ---@param sender string?
 ---@param senderGUID string?
 local function handlePayload(payload, chatType, sender, senderGUID)
+    if type(payload) ~= "string" or Core.IsSecretValue(payload) then
+        return
+    end
     local kind = payload:sub(1, 1)
 
     if kind == "R" then
+        if isOwnSender(sender, senderGUID) then
+            return
+        end
         local rec = RankSync.DeserializeRecord(payload)
+        if rec then
+            if not recordIsSameRealm(rec) then
+                countOutcome("recordRejected")
+                lastRecordRejectedReason = "foreign-realm"
+                return
+            end
+            local nowSrv = (type(Core.SafeServerTime) == "function" and Core.SafeServerTime())
+                or (type(_G.GetServerTime) == "function" and _G.GetServerTime()) or 0
+            if type(nowSrv) == "number" and not Core.IsSecretValue(nowSrv) and nowSrv > 2592000
+                and type(rec.timestamp) == "number" and rec.timestamp >= 1000000000 and (nowSrv - rec.timestamp) > 2592000 then
+                countOutcome("recordRejected")
+                lastRecordRejectedReason = "expired"
+                return
+            end
+        end
         if rec and namespace.RankDB
             and type(namespace.RankDB.StoreRecord) == "function" then
             local storedOK, storeReason = namespace.RankDB.StoreRecord(rec)
@@ -3030,6 +3145,9 @@ local function handlePayload(payload, chatType, sender, senderGUID)
     end
 
     if kind == "S" or kind == "T" then
+        if isOwnSender(sender, senderGUID) then
+            return
+        end
         ingestRecords(payload)
         return
     end
@@ -3071,6 +3189,9 @@ local function handlePayload(payload, chatType, sender, senderGUID)
     end
 
     if kind == "D" then
+        if isOwnSender(sender, senderGUID) then
+            return
+        end
         local parsed = parseGearMessage(payload)
         if parsed then
             -- F4: a D chunk is gear DETAIL, not a rank record. Routing it through
@@ -3433,11 +3554,17 @@ local function onEvent(...)
             syncNow()
         end
     elseif event == "GROUP_ROSTER_UPDATE" then
-        local inGroup = type(_G.IsInGroup) == "function" and _G.IsInGroup()
+        local inGroup = false
+        if type(_G.IsInGroup) == "function" then
+            local okGrp, grpVal = pcall(_G.IsInGroup)
+            if okGrp and not Core.IsSecretValue(grpVal) and grpVal == true then
+                inGroup = true
+            end
+        end
         local groupCount = 0
         if inGroup and type(_G.GetNumGroupMembers) == "function" then
             local okCount, count = pcall(_G.GetNumGroupMembers)
-            if okCount and type(count) == "number" then
+            if okCount and not Core.IsSecretValue(count) and type(count) == "number" then
                 groupCount = count
             end
         elseif inGroup then
@@ -3448,7 +3575,14 @@ local function onEvent(...)
         end
         lastKnownGroupSize = groupCount
     elseif event == "PLAYER_GUILD_UPDATE" then
-        if isAddonEnabled() and type(_G.IsInGuild) == "function" and _G.IsInGuild() then
+        local inGuild = false
+        if type(_G.IsInGuild) == "function" then
+            local okGuild, guildVal = pcall(_G.IsInGuild)
+            if okGuild and not Core.IsSecretValue(guildVal) and guildVal == true then
+                inGuild = true
+            end
+        end
+        if isAddonEnabled() and inGuild then
             syncNow()
         end
     elseif event == "PLAYER_REGEN_ENABLED" then
@@ -3474,7 +3608,7 @@ local function onEvent(...)
                     local q = qs[i]
                     local age = (now > 0 and q.queuedAt and q.queuedAt > 0) and (now - q.queuedAt) or 0
                     if age <= PENDING_COMBAT_MAX_AGE then
-                        local _, reason = respondToQuery(q.requestId, q.chatType, q.sender)
+                        local _, reason = respondToQuery(q.requestId, q.chatType, q.sender, q.senderGUID)
                         if reason == "cooldown" then
                             keepQ[#keepQ + 1] = q
                             local rem = (lastRespondAt > 0 and now > 0)
@@ -3555,6 +3689,9 @@ local function onEvent(...)
             suppressChannelFromChat(CHANNEL_NAME)
         end
     elseif event == "ADDON_RESTRICTION_STATE_CHANGED" then
+        if channel.state ~= "chat_restricted" and not channel.restricted then
+            return
+        end
         -- The client documents IsAddOnRestrictionActive as ALWAYS FALSE while
         -- this event is dispatching, so the answer must be read after the
         -- dispatch completes. A zero-delay timer is enough: by the time it
@@ -3563,9 +3700,13 @@ local function onEvent(...)
         if not cTimer or type(cTimer) ~= "table" or type(cTimer.After) ~= "function" then
             return
         end
-        cTimer.After(0, function()
+        pcall(cTimer.After, 0, function()
             if (not isAddonEnabled() or isChatRestricted()) then
                 return
+            end
+            channel.restricted = nil
+            if channel.state == "chat_restricted" then
+                channel.state = "idle"
             end
             -- lastSyncAt was cleared when the session paused, so this is not
             -- held back by the ordinary 30 s re-broadcast throttle.
@@ -3629,6 +3770,8 @@ function RankSync.ApplySettings()
         syncSession.status = "idle"
         syncSession.message = ""
         notifySyncProgress(false)
+    elseif not isGuildOnlySync() and (channel.state == "dead" or channel.state == "unknown") then
+        channel.state = "idle"
     end
     return enabled
 end

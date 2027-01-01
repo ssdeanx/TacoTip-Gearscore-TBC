@@ -3544,13 +3544,13 @@ end
 local function GetActiveSpecGroupFor(isInspect)
     if (C_SpecializationInfo and C_SpecializationInfo.GetActiveSpecGroup) then
         local ok, g = pcall(C_SpecializationInfo.GetActiveSpecGroup, isInspect and true or false, false)
-        if (ok and type(g) == "number" and g > 0) then
+        if (ok and not isSecretValue(g) and type(g) == "number" and g > 0) then
             return g
         end
     end
     if (_G.GetActiveTalentGroup) then
         local ok, g = pcall(_G.GetActiveTalentGroup, isInspect and true or false, nil)
-        if (ok and type(g) == "number" and g > 0) then
+        if (ok and not isSecretValue(g) and type(g) == "number" and g > 0) then
             return g
         end
     end
@@ -3634,59 +3634,45 @@ local function getModernSpecData(unit, groupIndex)
     local activeSpecID = nil
     ---@type integer?
     local activeSpecIndex = nil
-    local specOk, specId = pcall(C_SpecializationInfo.GetSpecialization, not isSelf, false, groupIndex, 1)
-    if (specOk and not isSecretValue(specId)) then
-        if (isForever) then
-            -- Forever returns a 1-based specialization INDEX here. Blizzard
-            -- passes it straight to GetSpecializationInfo, which takes an index
-            -- (Blizzard_Collections/Mainline/Blizzard_HeirloomCollection.lua:
-            -- 29-33; AzeriteUtil.lua:60 does the same). Reading it as a specID
-            -- left every unit on spec 1.
+    if (not isForever and not isSelf and C_SpecializationInfo.GetInspectSpecialization) then
+        local iOk, iId = pcall(C_SpecializationInfo.GetInspectSpecialization, unit)
+        if (iOk and not isSecretValue(iId) and type(iId) == "number") then
+            if (iId > 0) then
+                activeSpecID = iId --[[@as integer]]
+            end
+        end
+    end
+    if (isForever or isSelf or not activeSpecID) then
+        local specOk, specId = pcall(C_SpecializationInfo.GetSpecialization, not isSelf, false, groupIndex, 1)
+        if (specOk and not isSecretValue(specId)) then
+            -- Both Forever and Retail return a 1-based specialization INDEX here.
+            -- Blizzard passes it straight to GetSpecializationInfo, which takes an index
+            -- (Blizzard_Collections/Mainline/Blizzard_HeirloomCollection.lua:29-33).
             if (type(specId) == "number" and specId >= 1) then
                 activeSpecIndex = specId
             end
-        else
-            activeSpecID = specId
         end
     end
 
     -- Fallbacks for clients where the group-aware call returns nothing.
-    -- Forever is excluded: its group-aware call answers with an index, while
-    -- both legacy fallbacks answer with an ID.
-    if (not isForever and (not activeSpecID or activeSpecID <= 0) and isSelf) then
+    if (not activeSpecIndex and (not activeSpecID or activeSpecID <= 0) and isSelf) then
         if (_G.GetSpecialization) then
-            local gOk, gId = pcall(function()
-                local id = _G.GetSpecialization(false, nil, groupIndex)
-                if (not isSecretValue(id) and type(id) == "number" and id > 0) then return id end
-                return nil
-            end)
-            if (gOk and gId) then activeSpecID = gId --[[@as integer]] end
+            local gOk, gId = pcall(_G.GetSpecialization, false, nil, groupIndex)
+            if (gOk and not isSecretValue(gId) and type(gId) == "number" and gId > 0) then
+                activeSpecIndex = gId --[[@as integer]]
+            end
         end
     end
-    if (not isForever and (not activeSpecID or activeSpecID <= 0)
+    if (not activeSpecIndex and (not activeSpecID or activeSpecID <= 0)
             and C_SpecializationInfo.GetInspectSpecialization) then
-        local iOk, iId = pcall(function()
-            local id = C_SpecializationInfo.GetInspectSpecialization(unit)
-            if (not isSecretValue(id) and type(id) == "number" and id > 0) then return id end
-            return nil
-        end)
-        if (iOk and iId) then activeSpecID = iId --[[@as integer]] end
-    end
-    if (isForever and not activeSpecIndex
-            and (not activeSpecID or activeSpecID <= 0)
-            and C_SpecializationInfo.GetInspectSpecialization) then
-        local iOk, iId = pcall(function()
-            local id = C_SpecializationInfo.GetInspectSpecialization(unit)
-            if (not isSecretValue(id) and type(id) == "number" and id > 0) then return id end
-            return nil
-        end)
-        if (iOk and iId) then activeSpecID = iId --[[@as integer]] end
-    end
-    if (isForever) then
-        if (not activeSpecIndex and (not activeSpecID or activeSpecID <= 0)) then
-            return nil
+        local iOk, iId = pcall(C_SpecializationInfo.GetInspectSpecialization, unit)
+        if (iOk and not isSecretValue(iId) and type(iId) == "number") then
+            if (iId > 0) then
+                activeSpecID = iId --[[@as integer]]
+            end
         end
-    elseif (not activeSpecID or activeSpecID <= 0) then
+    end
+    if (not activeSpecIndex and (not activeSpecID or activeSpecID <= 0)) then
         return nil
     end
 
@@ -3698,7 +3684,7 @@ local function getModernSpecData(unit, groupIndex)
         local ok, id = pcall(C_SpecializationInfo.GetClassIDFromSpecID, activeSpecID)
         if (ok and not isSecretValue(id) and type(id) == "number") then classID = id end
     end
-    if (isForever and not classID and type(_G.UnitClass) == "function") then
+    if (not classID and type(_G.UnitClass) == "function") then
         local okClass, _, _, unitClassID = pcall(_G.UnitClass, unit)
         if (okClass and not isSecretValue(unitClassID) and type(unitClassID) == "number") then
             classID = unitClassID
@@ -3727,7 +3713,7 @@ local function getModernSpecData(unit, groupIndex)
             groupIndex, classID)
         if (info) then
             points[i] = info.points
-            if (isForever and activeSpecIndex) then
+            if (activeSpecIndex and (not activeSpecID or activeSpecID <= 0)) then
                 if (i == activeSpecIndex) then
                     specIndex = i
                     specName = info.name
@@ -4027,7 +4013,7 @@ local function buildPlayerForeverTalents()
     local groups = 1
     if (type(GetNumSpecGroups) == "function") then
         local okGroups, groupCount = pcall(GetNumSpecGroups)
-        if (okGroups and type(groupCount) == "number" and groupCount > 0) then
+        if (okGroups and not isSecretValue(groupCount) and type(groupCount) == "number" and groupCount > 0) then
             groups = math.min(groupCount, 2)
         end
     end
@@ -4057,7 +4043,7 @@ local function buildInspectForeverTalents(unit)
     if (not isForever or not foreverTraitsAvailable()) then return nil end
     if (type(C_Traits.HasValidInspectData) == "function") then
         local ok, valid = pcall(C_Traits.HasValidInspectData)
-        if (not ok or not valid) then return nil end
+        if (not ok or isSecretValue(valid) or valid ~= true) then return nil end
     end
     -- The inspect trait config ID is the documented Camelot constant; a missing
     -- or invalid value means the config cannot be read, so return nil rather
@@ -4078,7 +4064,7 @@ local function buildInspectForeverTalents(unit)
     -- show it; if it does not answer, no second line is drawn at all.
     if (type(GetNumSpecGroups) == "function") then
         local ok, total = pcall(GetNumSpecGroups, true)
-        if (ok and type(total) == "number" and total > 1) then
+        if (ok and not isSecretValue(total) and type(total) == "number" and total > 1) then
             for g = 1, math.min(total, 2) do
                 if (g ~= active) then
                     local points = readInspectGroupPoints(unit, g, #trees)
@@ -4111,7 +4097,7 @@ local function readForeverInspectTalentData()
     if (type(ctraits) ~= "table") then return nil end
     if (type(ctraits.HasValidInspectData) == "function") then
         local okValid, valid = pcall(ctraits.HasValidInspectData)
-        if (not okValid or not valid) then return nil end
+        if (not okValid or isSecretValue(valid) or valid ~= true) then return nil end
     end
     local trees = readForeverConfig(inspectID)
     if (not trees or #trees == 0) then return nil end
@@ -4256,7 +4242,7 @@ local function queryTalentIcon(specIndex, groupIndex, isInspect, target)
         end
     end
 
-    -- Form A: by linear talent index.
+    -- Form A: by linear talent index (reusing a single query table).
     local function linearPass()
         local count = MAX_LINEAR_TALENTS
         if (_G.GetNumTalents) then
@@ -4265,31 +4251,36 @@ local function queryTalentIcon(specIndex, groupIndex, isInspect, target)
                 count = n
             end
         end
+        local q = {
+            specializationIndex = specIndex,
+            talentIndex = 1,
+            isInspect = isInspect and true or false,
+            isPet = false,
+            groupIndex = groupIndex,
+        }
         for i = 1, count do
-            run({
-                specializationIndex = specIndex,
-                talentIndex = i,
-                isInspect = isInspect and true or false,
-                isPet = false,
-                groupIndex = groupIndex,
-            })
+            q.talentIndex = i
+            run(q)
         end
     end
 
-    -- Form B: by tier and column.
+    -- Form B: by tier and column (reusing a single query table).
     local function gridPass()
+        local q = {
+            tier = 1,
+            column = 1,
+            groupIndex = groupIndex,
+            isInspect = isInspect and true or false,
+            target = target,
+            specializationIndex = specIndex,
+        }
         for tier = 1, MAX_GRID_TIERS do
             local rowHit = false
+            q.tier = tier
             for column = 1, MAX_GRID_COLUMNS do
                 local before = bestIcon
-                run({
-                    tier = tier,
-                    column = column,
-                    groupIndex = groupIndex,
-                    isInspect = isInspect and true or false,
-                    target = target,
-                    specializationIndex = specIndex,
-                })
+                q.column = column
+                run(q)
                 if (bestIcon ~= before) then
                     rowHit = true
                 end
@@ -4900,15 +4891,8 @@ local function cacheUnitData(unit, guid, isRetry)
     -- The GUID the client's single inspect trait config belongs to right now.
     -- GetForeverTalentData uses it to retry the talent read when the trait
     -- data was not yet loaded at INSPECT_READY, without ever reading a
-    -- different unit's config. A late background scan INSPECT_READY must not
-    -- clobber an active interactive inspect.
-    local activeInteractiveDifferent = (inspectPendingUnit ~= nil
-        and not isBackgroundScanUnit(inspectPendingUnit)
-        and inspectPendingGUID ~= nil
-        and not safeEquals(inspectPendingGUID, guid))
-    if (not activeInteractiveDifferent) then
-        lib.lastInspectGUID = guid
-    end
+    -- different unit's config.
+    lib.lastInspectGUID = guid
     -- Every call supersedes any retry scheduled by an older call. A timer
     -- cannot be cancelled on every client, so the closure checks this and
     -- no-ops instead of resurrecting an incomplete read over newer data.
@@ -4961,7 +4945,11 @@ local function cacheUnitData(unit, guid, isRetry)
     -- follows the same retry ladder as a texture-without-link slot.
     if (isForever and not anyMissingEquipped) then
         local stagedCount = 0
-        for _ in pairs(staged) do stagedCount = stagedCount + 1 end
+        for slot in pairs(staged) do
+            if (slot ~= 4) then
+                stagedCount = stagedCount + 1
+            end
+        end
         if (stagedCount == 0) then
             anyMissingEquipped = true
         end
@@ -5022,7 +5010,7 @@ local function cacheUnitData(unit, guid, isRetry)
                             local alreadyCached = false
                             if (isCachedByID) then
                                 local okCached, cached = pcall(isCachedByID, itemID)
-                                alreadyCached = (okCached and cached == true)
+                                alreadyCached = (okCached and not isSecretValue(cached) and cached == true)
                             end
                             if (not alreadyCached) then
                                 reqItem(itemID)
@@ -5034,7 +5022,7 @@ local function cacheUnitData(unit, guid, isRetry)
         end
         if (type(_G.C_Timer) == "table" and type(_G.C_Timer.After) == "function") then
             local delay = CACHE_RETRY_DELAYS[data.retryCount] or CACHE_RETRY_DELAYS[CACHE_RETRY_LIMIT]
-            if (not activeInteractiveDifferent and now > 0
+            if (now > 0
                     and (data.retryCount == 1 or (data.retryCount == 2 and (unit == "mouseover" or unit == "target")))) then
                 local holdUntil = now + math.min(delay + 0.05, 0.35)
                 if (holdUntil > inspectBufferHoldUntil) then
@@ -5107,7 +5095,7 @@ local function cacheUnitData(unit, guid, isRetry)
                 data.specName = modern.specName
                 data.specIcon = modern.specIcon
                 data.specIndex = modern.specIndex
-                if (isForever) then
+                if (isForever or isRetail) then
                     data.talentPoints = {
                         [1] = {
                             modern.points[1] or 0,
@@ -5139,7 +5127,8 @@ local function cacheUnitData(unit, guid, isRetry)
         -- nil-guarded, and the tooltip row is Retail-gated in main.lua. Classic
         -- Era / Anniversary have no achievement system at all. Do not "fix"
         -- Forever by assuming Retail behaviour: it is a different system.
-        if (GetComparisonAchievementPoints) then
+        if (GetComparisonAchievementPoints and guid and lib.lastInspectGUID
+            and safeEquals(lib.lastInspectGUID, guid)) then
             ---@type boolean, number?
             local ok, pts = pcall(GetComparisonAchievementPoints)
             if (ok and not isSecretValue(pts) and type(pts) == "number" and pts > 0) then
@@ -5227,6 +5216,27 @@ local ensureBlizzardInspectHooks
 -- watchdog gives up.
 local pendingRefusal
 
+-- errGuard holds ALL of the inspect-error suppressor and manual-inspect guard
+-- state in one table instead of nine file-scope locals (declared before the
+-- frame OnEvent and DoInspect callbacks so they close over the local table
+-- rather than an uninitialized global).
+local errGuard = {
+    probeDepth = 0,
+    probeUnit = nil,
+    guardUnit = nil,
+    guardUntil = 0,
+    swallowedVoiceID = nil,
+    swallowedSoundKitID = nil,
+    familyUnsupported = false,
+    WINDOW = 0.5,
+    RANGE_ERROR_NAME = "ERR_OUT_OF_RANGE",
+    SUPPRESSIBLE_NAMES = {
+        ERR_UNIT_NOT_FOUND = true,
+        ERR_INVALID_INSPECT_TARGET = true,
+        ERR_OUT_OF_RANGE = true,
+    },
+}
+
 -- UnitExists, UnitIsPlayer, UnitIsUnit and C_Timer.After are all declared with
 -- no parameters by the workspace stub, so each of the calls below is reported
 -- as a redundant-parameter warning even though the arguments are required by
@@ -5248,6 +5258,9 @@ frame:SetScript("OnEvent", function(_, event, ...)
         if (guid and not isSecretValue(guid) and lib.inspectTimedOut) then
             lib.inspectTimedOut[guid] = nil
         end
+        -- Blizzard's single inspect buffer now belongs to this GUID (even if
+        -- we cannot resolve a live unit token for it).
+        lib.lastInspectGUID = (type(guid) == "string" and not isSecretValue(guid) and guid ~= "") and guid or nil
         local unit = inspectPendingUnit
         -- OUTER boundary. On an active encounter the INSPECT_READY payload and the
         -- tokens this handler resolves are themselves secret (SecretWhenUnitIdentity
@@ -5288,6 +5301,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
             inspectPendingUnit = nil
             inspectPendingGUID = nil
             inspectPendingSince = 0
+            if (type(errGuard) == "table") then errGuard.inspectPendingIsManual = nil end
         end
         -- Same rule for the guard's attribution: cleared for its own answer, for a
         -- unit that is gone, or for a GUID-less event -- never for someone else's.
@@ -5337,6 +5351,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
             inspectPendingGUID = nil
             inspectPendingSince = 0
             pendingRefusal = nil
+            if (type(errGuard) == "table") then errGuard.inspectPendingIsManual = nil end
             if (not deadPending) then
                 if (timedOutGUID) then
                     noteInspectTimeout(timedOutGUID)
@@ -5364,6 +5379,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
         inspectPendingSince = 0
         inspectBufferHoldUntil = 0
         pendingRefusal = nil
+        if (type(errGuard) == "table") then errGuard.inspectPendingIsManual = nil end
         nextInspectTime = 0
         nextBackgroundInspectTime = 0
         lastInteractiveInspectTime = 0
@@ -5378,6 +5394,11 @@ frame:SetScript("OnEvent", function(_, event, ...)
         if (type(lib.inspectTimedOut) == "table") then
             for k in pairs(lib.inspectTimedOut) do
                 lib.inspectTimedOut[k] = nil
+            end
+        end
+        if (type(lib.inspectRejected) == "table") then
+            for k in pairs(lib.inspectRejected) do
+                lib.inspectRejected[k] = nil
             end
         end
         if (inspectQueueTick) then
@@ -5432,7 +5453,6 @@ frame:RegisterEvent("UNIT_INVENTORY_CHANGED")
 frame:RegisterEvent("ADDON_LOADED")
 
 local CACHE_REFRESH_DELAY = 300
-queue = {}
 
 -- Piggyback Blizzard's own InspectFrame_Show / InspectUnit manual inspects so
 -- manual /inspect or portrait right-clicks clear stale failure parks and feed
@@ -5500,6 +5520,7 @@ local function onBlizzardInspectTrigger(unit)
                 inspectPendingGUID = nil
                 inspectPendingSince = 0
                 pendingRefusal = nil
+                if (type(errGuard) == "table") then errGuard.inspectPendingIsManual = nil end
                 safeCacheUnitData(targetUnit, guid)
                 return
             end
@@ -5508,6 +5529,7 @@ local function onBlizzardInspectTrigger(unit)
     inspectPendingUnit = targetUnit
     inspectPendingGUID = guid
     inspectPendingSince = now
+    if (type(errGuard) == "table") then errGuard.inspectPendingIsManual = true end
 end
 
 ensureBlizzardInspectHooks = function()
@@ -5519,6 +5541,14 @@ ensureBlizzardInspectHooks = function()
     if (not hookedInspectUnit and type(_G.InspectUnit) == "function") then
         hookedInspectUnit = true
         _G.hooksecurefunc("InspectUnit", onBlizzardInspectTrigger)
+    end
+    if (type(errGuard) == "table" and not errGuard.hookedClearInspectPlayer
+            and type(_G.ClearInspectPlayer) == "function") then
+        errGuard.hookedClearInspectPlayer = true
+        _G.hooksecurefunc("ClearInspectPlayer", function()
+            lib.lastInspectGUID = nil
+            inspectBufferHoldUntil = 0
+        end)
     end
 end
 
@@ -5590,6 +5620,29 @@ end
 local isInspectCoolingDown, exceedsLearnedRange, noteInspectRejected
 local probeCanInspect, probeInteractDistance, requestNotifyInspect
 
+---@return boolean
+local function isBlizzardInspectActive()
+    local insFrame = rawget(_G, "InspectFrame") --[[@as table?]]
+    if (type(insFrame) == "table" and type(insFrame.IsShown) == "function") then
+        local okI, shownI = pcall(insFrame.IsShown, insFrame)
+        if (okI and not isSecretValue(shownI) and shownI == true) then
+            return true
+        end
+    end
+    local psFrame = rawget(_G, "PlayerSpellsFrame") --[[@as table?]]
+    if (type(psFrame) == "table" and type(psFrame.IsShown) == "function"
+            and type(psFrame.IsInspecting) == "function") then
+        local okP, shownP = pcall(psFrame.IsShown, psFrame)
+        if (okP and not isSecretValue(shownP) and shownP == true) then
+            local okInsp, isInsp = pcall(psFrame.IsInspecting, psFrame)
+            if (okInsp and not isSecretValue(isInsp) and isInsp == true) then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 ---@param unit string?
 ---@return boolean
 function lib:CanInspect(unit)
@@ -5623,8 +5676,7 @@ function lib:CanInspect(unit)
     if (safeUnitIsDeadOrGhost(unit)) then return false end
     if (not safeUnitIsPlayer(unit)) then return false end
     if (safeUnitIsUnit(unit, "player")) then return false end
-    local insFrame = rawget(_G, "InspectFrame") --[[@as table?]]
-    if (insFrame and insFrame.IsShown and insFrame:IsShown()) then return false end
+    if (isBlizzardInspectActive()) then return false end
     -- ORDER MATTERS HERE, and it is the whole reason this branch was rewritten.
     --
     -- The distance signal is read FIRST and the `CanInspect` query only if it
@@ -6072,29 +6124,33 @@ local function isInspectCoolingDownImpl(unit)
     if (outOfRange) then
         -- Back-compat: older entries were stored as a bare timestamp (number).
         local storedDist = nil
+        local storedTime = 0
         if (type(outOfRange) == "table") then
             storedDist = outOfRange.dist
+            storedTime = tonumber(outOfRange.time) or 0
+        elseif (type(outOfRange) == "number") then
+            storedTime = outOfRange
         end
         local dist = inspectDistance(unit)
-        local inInteract = true
-        local distSignal = probeInteractDistance(unit)
-        if (distSignal ~= nil) then
-            inInteract = distSignal
-        end
-        -- Lift only when the unit has actually moved closer than when it was
-        -- refused (or was unmeasurable and is now measurable), AND the
-        -- interact-distance signal agrees. A refused unit sitting still at 15yd
-        -- no longer lifts, which is what stops the repeat NotifyInspect.
         local movedCloser
         if (storedDist == nil) then
             movedCloser = true
         elseif (dist == nil) then
-            movedCloser = false
+            movedCloser = (storedTime > 0 and (now - storedTime) >= 120)
         else
             movedCloser = (dist < storedDist)
         end
-        if (movedCloser and inInteract) then
-            lib.inspectOutOfRange[guid] = nil
+        if (movedCloser) then
+            local inInteract = true
+            local distSignal = probeInteractDistance(unit)
+            if (distSignal ~= nil) then
+                inInteract = distSignal
+            end
+            if (inInteract) then
+                lib.inspectOutOfRange[guid] = nil
+            else
+                return true
+            end
         else
             return true
         end
@@ -6373,22 +6429,7 @@ end
 --     and must not teach a range limit -- see noteSuppressedRefusal.
 -- Whether a given refusal is delivered synchronously or by event dispatch is
 -- NOT IN MIRROR, so the guard covers both and does not depend on the answer.
-local errGuard = {
-    probeDepth = 0,
-    probeUnit = nil,
-    guardUnit = nil,
-    guardUntil = 0,
-    swallowedVoiceID = nil,
-    swallowedSoundKitID = nil,
-    familyUnsupported = false,
-    WINDOW = 0.5,
-    RANGE_ERROR_NAME = "ERR_OUT_OF_RANGE",
-    SUPPRESSIBLE_NAMES = {
-        ERR_UNIT_NOT_FOUND = true,
-        ERR_INVALID_INSPECT_TARGET = true,
-        ERR_OUT_OF_RANGE = true,
-    },
-}
+-- (`errGuard` itself is declared above the frame OnEvent / DoInspect callbacks.)
 ---@type function?
 local inspectErrorAddMessage
 ---@type function?
@@ -6417,12 +6458,6 @@ end
 ---@return boolean
 local function isInspectRefusalName(name)
     return (type(name) == "string" and errGuard.SUPPRESSIBLE_NAMES[name] == true) and true or false
-end
-
----@return boolean
-local function playerIsInspecting()
-    local insFrame = rawget(_G, "InspectFrame") --[[@as table?]]
-    return (insFrame and type(insFrame.IsShown) == "function" and insFrame:IsShown() == true) and true or false
 end
 
 ---@return boolean
@@ -6515,9 +6550,9 @@ local function inspectErrorSink(self, message, ...)
         noteSuppressedRefusal(messageType, nil)
         return nil
     end
-    if (type(messageType) == "number" and guardWindowOpen() and not playerIsInspecting()) then
+    if (type(messageType) == "number" and guardWindowOpen() and not isBlizzardInspectActive()) then
         local name = gameMessageInfo(messageType)
-        if (isInspectRefusalName(name) or name == nil) then
+        if (name == nil or isInspectRefusalName(name)) then
             noteSuppressedRefusal(messageType, name)
             return nil
         end
@@ -6784,8 +6819,15 @@ end
 ---@param newGUID string?
 ---@return boolean
 local function isScanPendingPreemptable(newGUID)
+    if (type(errGuard) == "table" and errGuard.inspectPendingIsManual) then
+        return false
+    end
     local p = inspectPendingUnit
     if (type(p) ~= "string" or isSecretValue(p)) then return false end
+    local insFrame = rawget(_G, "InspectFrame") --[[@as table?]]
+    if (type(insFrame) == "table" and insFrame.unit ~= nil and safeEquals(insFrame.unit, p)) then
+        return false
+    end
     if (not (p:find("^nameplate") or p:find("^party%d+$") or p:find("^raid%d+$"))) then
         return false
     end
@@ -6854,17 +6896,20 @@ local function doInspectInternal(unitorguid, gateAlreadyChecked)
             inspectPendingGUID = nil
             inspectPendingSince = 0
             pendingRefusal = nil
+            if (type(errGuard) == "table") then errGuard.inspectPendingIsManual = nil end
         elseif (unit == "mouseover" and inspectPendingUnit == "mouseover"
                 and inspectPendingGUID and not safeEquals(guid, inspectPendingGUID)) then
             inspectPendingUnit = nil
             inspectPendingGUID = nil
             inspectPendingSince = 0
             pendingRefusal = nil
+            if (type(errGuard) == "table") then errGuard.inspectPendingIsManual = nil end
         elseif (unit == "mouseover" and isScanPendingPreemptable(guid)) then
             inspectPendingUnit = nil
             inspectPendingGUID = nil
             inspectPendingSince = 0
             pendingRefusal = nil
+            if (type(errGuard) == "table") then errGuard.inspectPendingIsManual = nil end
             if (lib.inspectStats) then
                 lib.inspectStats.hoverPreemptedScan = (lib.inspectStats.hoverPreemptedScan or 0) + 1
             end
@@ -6874,6 +6919,7 @@ local function doInspectInternal(unitorguid, gateAlreadyChecked)
             inspectPendingGUID = nil
             inspectPendingSince = 0
             pendingRefusal = nil
+            if (type(errGuard) == "table") then errGuard.inspectPendingIsManual = nil end
             if (timedOutGUID) then
                 noteInspectTimeout(timedOutGUID)
             end
@@ -6939,8 +6985,7 @@ local function inspectQueueTickImpl()
     if (type(UnitExists) == "function" and (not UnitExists("player") or not UnitIsConnected("player") or UnitIsDeadOrGhost("player"))) then
         return
     end
-    local insFrame = rawget(_G, "InspectFrame") --[[@as table?]]
-    if (insFrame and insFrame.IsShown and insFrame:IsShown()) then
+    if (isBlizzardInspectActive()) then
         return
     end
     local now = type(GetTime) == "function" and GetTime() or 0
@@ -6961,6 +7006,7 @@ local function inspectQueueTickImpl()
             inspectPendingGUID = nil
             inspectPendingSince = 0
             pendingRefusal = nil
+            if (type(errGuard) == "table") then errGuard.inspectPendingIsManual = nil end
             if (not deadPending) then
                 if (timedOutGUID) then
                     noteInspectTimeout(timedOutGUID)
@@ -7265,9 +7311,12 @@ end
 ---@param startIndex integer
 ---@param maxSteps integer
 ---@param budget integer
----@return integer scanned, integer platesWithUnit, integer nextIndex
+---@return integer platesWithUnit, integer scanned, integer nextIndex
 local function runScanSlice(plates, startIndex, maxSteps, budget)
     local totalPlates = #plates
+    if (totalPlates > 0 and lib.inspectStats) then
+        lib.inspectStats.scanTicksWithPlates = (lib.inspectStats.scanTicksWithPlates or 0) + 1
+    end
     if (totalPlates == 0) then
         return 0, 0, startIndex
     end
@@ -7333,8 +7382,7 @@ local function scanNearbySlice(remaining)
     scanNearbyContinuePending = false
     if (not lib.scanEnabled) then return end
     if (type(InCombatLockdown) == "function" and InCombatLockdown()) then return end
-    local insFrame = rawget(_G, "InspectFrame") --[[@as table?]]
-    if (type(insFrame) == "table" and type(insFrame.IsShown) == "function" and insFrame:IsShown()) then return end
+    if (isBlizzardInspectActive()) then return end
     if (isHoldingRetryBuffer(uptimeSeconds())) then return end
     local nowSlice = uptimeSeconds()
     if (lastInteractiveInspectTime > 0 and (nowSlice - lastInteractiveInspectTime) < HOVER_GRACE_WINDOW) then return end
@@ -7344,6 +7392,9 @@ local function scanNearbySlice(remaining)
     local ok, plates = pcall(getPlates)
     if (not ok or type(plates) ~= "table") then return end
     local totalPlates = #plates
+    if (totalPlates > 0 and lib.inspectStats) then
+        lib.inspectStats.scanTicksWithPlates = (lib.inspectStats.scanTicksWithPlates or 0) + 1
+    end
     if (totalPlates == 0) then return end
     if (lib.inspectStats) then
         lib.inspectStats.scanTicksWithPlates = (lib.inspectStats.scanTicksWithPlates or 0) + 1
@@ -7372,8 +7423,7 @@ local function scanNearby()
         lib.inspectStats.scanTicks = (lib.inspectStats.scanTicks or 0) + 1
     end
     if (type(InCombatLockdown) == "function" and InCombatLockdown()) then return end
-    local insFrame = rawget(_G, "InspectFrame") --[[@as table?]]
-    if (type(insFrame) == "table" and type(insFrame.IsShown) == "function" and insFrame:IsShown()) then
+    if (isBlizzardInspectActive()) then
         if (lib.inspectStats) then
             lib.inspectStats.scanGuarded = (lib.inspectStats.scanGuarded or 0) + 1
         end
@@ -7404,6 +7454,9 @@ local function scanNearby()
     local baseBudget = type(lib.scanBudget) == "number" and lib.scanBudget or 1
     if (baseBudget < 1) then baseBudget = 1 end
     local totalPlates = #plates
+    if (totalPlates > 0 and lib.inspectStats) then
+        lib.inspectStats.scanTicksWithPlates = (lib.inspectStats.scanTicksWithPlates or 0) + 1
+    end
     local effBudget, sliceLimit, sliceDelay, isAdaptive = adaptiveScanParams(totalPlates, baseBudget)
     if (isAdaptive and lib.inspectStats) then
         lib.inspectStats.cityAdaptiveSlices = (lib.inspectStats.cityAdaptiveSlices or 0) + 1
@@ -7837,6 +7890,22 @@ function lib:GetInventoryItemMixin(unitorguid, slot)
         return nil
     end
     if (link) then
+        if (safeEquals(guid, safeUnitGUID("player")) and type(errGuard) == "table") then
+            local pMixins = errGuard.playerItemMixins
+            if (type(pMixins) ~= "table") then
+                pMixins = {}
+                errGuard.playerItemMixins = pMixins
+            end
+            local prev = pMixins[slot]
+            if (type(prev) == "table" and prev.link == link and prev.mixin) then
+                return prev.mixin
+            end
+            local w = createItemWrapper(link)
+            if (w) then
+                pMixins[slot] = { link = link, mixin = w }
+            end
+            return w
+        end
         return createItemWrapper(link)
     end
     return nil
@@ -7955,13 +8024,13 @@ end
 ---@param localized boolean?
 ---@return string?
 function lib:GetSpecializationName(class, specIndex, localized)
-    if (not class or not specIndex) then return nil end
+    if (isSecretValue(class) or isSecretValue(specIndex) or not class or not specIndex) then return nil end
     if (localized) then
         if (_G.GetSpecializationInfoForClassID) then
             local classID = CLASS_IDS[class]
             if (classID) then
                 local ok, _, name = pcall(_G.GetSpecializationInfoForClassID, classID, specIndex)
-                if (ok and name and name ~= "") then
+                if (ok and not isSecretValue(name) and type(name) == "string" and name ~= "") then
                     return name
                 end
             end
@@ -8161,7 +8230,8 @@ function lib:GetTotalAchievementPoints(unitorguid)
     if (cached and cached.achievements) then
         return cached.achievements
     end
-    if (GetComparisonAchievementPoints) then
+    if (GetComparisonAchievementPoints and guid and lib.lastInspectGUID
+            and safeEquals(lib.lastInspectGUID, guid)) then
         ---@type boolean, number?
         local ok, pts = pcall(GetComparisonAchievementPoints)
         if (ok and not isSecretValue(pts) and type(pts) == "number" and pts > 0) then

@@ -40,6 +40,7 @@ local STD = {
     math = math,
     table = table,
     loadfile = loadfile,
+    setfenv = setfenv,
     print = print,
     io = io,
     stringformat = string.format
@@ -1245,8 +1246,8 @@ do
         tocFile:close()
         tocVer = content:match("## Version: ([^\r\n]+)")
     end
-    checks[#checks + 1] = { tocVer == "1.4.2",
-        "1.4.2: TacoTip.toc declares version 1.4.2 (got " .. tostring(tocVer) .. ")" }
+    checks[#checks + 1] = { tocVer == "1.4.3",
+        "1.4.3: TacoTip.toc declares version 1.4.3 (got " .. tostring(tocVer) .. ")" }
 
     -- Pin 5: LibDataBroker-1.1 + LibDBIcon-1.0 minimap launcher wiring
     local LDB = REALG.LibStub and REALG.LibStub("LibDataBroker-1.1", true) or nil
@@ -1843,7 +1844,7 @@ do
         local text7 = table.concat(lines7, "\n")
         check("0.8.8: collection failure still prints the minimal facts",
             okPrint7 and text7:find("diagnostics collection failed", 1, true) ~= nil
-            and text7:find("version: 1.4.2", 1, true) ~= nil
+            and text7:find("version: 1.4.3", 1, true) ~= nil
             and text7:find("load OK:", 1, true) ~= nil
             and text7:find("client family:", 1, true) ~= nil
             and text7:find("interface:", 1, true) ~= nil,
@@ -2555,24 +2556,32 @@ do
             "1.4.1 SyncDB: UTF-8 truncation keeps complete multibyte chars and strips incomplete leading+continuation bytes" }
     end
 
-    -- SyncDB.GetGroupChatType() parity: manual 5-man dungeon stays PARTY, raid inside instance -> INSTANCE_CHAT
+    -- SyncDB.GetGroupChatType() parity: manual 5-man dungeon stays PARTY, instance-group -> INSTANCE_CHAT, home raid -> RAID
     do
-        local sGrp, sRaid, sInst = REALG.IsInGroup, REALG.IsInRaid, REALG.IsInInstance
-        REALG.IsInGroup = function() return true end
+        local sGrp, sRaid, sInst, sLe = REALG.IsInGroup, REALG.IsInRaid, REALG.IsInInstance, REALG.LE_PARTY_CATEGORY_INSTANCE
+        REALG.LE_PARTY_CATEGORY_INSTANCE = 2
+        REALG.IsInGroup = function(cat)
+            if cat == 2 then return false end
+            return true
+        end
         REALG.IsInRaid = function() return false end
         REALG.IsInInstance = function() return true, "party" end
         local gParty = SyncDB.GetGroupChatType()
         REALG.IsInRaid = function() return true end
         REALG.IsInInstance = function() return true, "raid" end
-        local gRaidInst = SyncDB.GetGroupChatType()
-        REALG.IsInInstance = function() return false, "none" end
-        local gRaidWorld = SyncDB.GetGroupChatType()
+        local gHomeRaid = SyncDB.GetGroupChatType()
+        REALG.IsInGroup = function(cat)
+            if cat == 2 then return true end
+            return true
+        end
+        local gInstGroup = SyncDB.GetGroupChatType()
         REALG.IsInGroup = function() return false end
+        REALG.IsInRaid = function() return false end
         local gSolo = SyncDB.GetGroupChatType()
-        REALG.IsInGroup, REALG.IsInRaid, REALG.IsInInstance = sGrp, sRaid, sInst
-        checks[#checks + 1] = { gParty == "PARTY" and gRaidInst == "INSTANCE_CHAT"
-            and gRaidWorld == "RAID" and gSolo == nil,
-            "1.4.1 SyncDB: GetGroupChatType matches RankSync (5-man PARTY, raid instance INSTANCE_CHAT, world RAID)" }
+        REALG.IsInGroup, REALG.IsInRaid, REALG.IsInInstance, REALG.LE_PARTY_CATEGORY_INSTANCE = sGrp, sRaid, sInst, sLe
+        checks[#checks + 1] = { gParty == "PARTY" and gInstGroup == "INSTANCE_CHAT"
+            and gHomeRaid == "RAID" and gSolo == nil,
+            "1.4.3 SyncDB: GetGroupChatType uses LE_PARTY_CATEGORY_INSTANCE (5-man PARTY, instance-group INSTANCE_CHAT, home raid RAID)" }
     end
 
     -- Apostrophe realm normalization ("Mal'Ganis" vs "MalGanis") in IsOwnSender and IsSameRealm
@@ -2780,6 +2789,20 @@ do
                 .. tostring(okSG1) .. "/" .. tostring(rSG1) .. "," .. tostring(staleReason) .. ","
                 .. tostring(okChangedSG) .. "/" .. tostring(rChangedSG) .. ","
                 .. tostring(gotSG and gotSG.ids) .. "," .. tostring(gotSG and gotSG.ench) .. ")" }
+
+        SyncDB.StoreGear("Player-1-PARTG", 1700000000, "1=100,5=500", "GearRealm")
+        local okMerge, stMerge = SyncDB.StoreGear("Player-1-PARTG", 1700000050, "2=200", "GearRealm")
+        local mergedPart = SyncDB.GetGear("Player-1-PARTG", "GearRealm")
+        checks[#checks + 1] = { okMerge and stMerge == "stored" and mergedPart
+            and mergedPart.ids == "1=100,2=200,5=500",
+            "1.4.3 SyncDB: StoreGear partial update merges slots without clobbering existing slots" }
+
+        SyncDB.StoreGear("Player-1-STRIP", 1700000000, "1=100,5=500", "GearRealm", { ench = "1=10" })
+        SyncDB.StoreGear("Player-1-STRIP", 1700000050, "1=101,5=500", "GearRealm", { ench = "5=20" })
+        local strippedPart = SyncDB.GetGear("Player-1-STRIP", "GearRealm")
+        checks[#checks + 1] = { strippedPart and strippedPart.ids == "1=101,5=500"
+            and strippedPart.ench == "5=20",
+            "1.4.3 SyncDB: StoreGear changed-slot strip preserves nil and drops old enchant 1=10" }
 
         -- PackForSave / UnpackOnLoad round-trip for ranks + gear & unknown gearPacked preservation
         local pR, pG = SyncDB.PackForSave()
@@ -3036,6 +3059,116 @@ do
         "1.4.1/1.4.2 SyncDB: DrainIntoExtras transfers verified rank & gear rows, retains failed gear, delegates GetGear/FindRecordByName, and clearPowerBarPadding preserves blocked markers" }
     REALG.TacoTipExtrasRankDB = savedExtrasGlobal
     TacoTipConfig.syncDB = savedSync
+
+    -- v1.4.3: fresh SyncDB activation yields cleanly when Extras reports future schema
+    do
+        local savedExtras = REALG.TacoTipExtrasRankDB
+        local liveTT = REALG.TacoTip_Forever or TT
+        local savedSyncTT = liveTT.SyncDB
+        local savedTacoCfg = REALG.TacoTipConfig
+        local savedCreateFrame = REALG.CreateFrame
+        local schemaChecked = false
+        local storeCalls, gearCalls = 0, 0
+        local capturedSyncFrame = nil
+        local freshCfg = {
+            syncDB = {
+                ranks = {
+                    ["KeepRealm"] = {
+                        ["Player-1-KEEP"] = {
+                            guid = "Player-1-KEEP", name = "KeepRow", gs = 2100, ilvl = 100,
+                            timestamp = 1700000100, class = "MAGE", classID = 8, specID = 0,
+                            guild = "", level = 60, pvpRank = 0, arena = 0,
+                        },
+                    },
+                },
+            },
+        }
+        REALG.TacoTipConfig = freshCfg
+        REALG.TacoTipExtrasRankDB = {
+            IsFutureDatabaseSchema = function()
+                schemaChecked = true
+                return true
+            end,
+            StoreRecord = function()
+                storeCalls = storeCalls + 1
+                return true
+            end,
+            StoreGear = function()
+                gearCalls = gearCalls + 1
+                return true
+            end,
+        }
+        REALG.CreateFrame = function(...)
+            local f = savedCreateFrame(...)
+            capturedSyncFrame = f
+            return f
+        end
+        liveTT.SyncDB = nil
+        local syncChunk = assert(STD.loadfile(ROOT .. "syncdb.lua"))
+        STD.setfenv(syncChunk, REALG)
+        syncChunk("TacoTip_Forever", liveTT)
+        REALG.CreateFrame = savedCreateFrame
+        local freshSync = liveTT.SyncDB
+        if type(capturedSyncFrame) == "table" and type(capturedSyncFrame.__script_OnEvent) == "function" then
+            capturedSyncFrame.__script_OnEvent(capturedSyncFrame, "PLAYER_LOGIN")
+        end
+        local keptRow = type(freshCfg.syncDB.ranks["KeepRealm"]) == "table"
+            and freshCfg.syncDB.ranks["KeepRealm"]["Player-1-KEEP"] ~= nil
+        REALG.TacoTipExtrasRankDB = savedExtras
+        REALG.TacoTipConfig = savedTacoCfg
+        liveTT.SyncDB = savedSyncTT
+        checks[#checks + 1] = { schemaChecked == true
+            and type(freshSync) == "table" and freshSync.IsYieldedToExtras() == true
+            and storeCalls == 0 and gearCalls == 0 and keptRow,
+            "1.4.3 SyncDB: fresh activation checks IsFutureDatabaseSchema, yields without calling drain writers, and preserves core DB" }
+    end
+
+    -- v1.4.3: LibForeverInspector ClearInspectPlayer hook clears lastInspectGUID
+    do
+        local savedClear = REALG.ClearInspectPlayer
+        local savedHook = REALG.hooksecurefunc
+        local savedLibStub = REALG.LibStub
+        local clearCalled = false
+        local freshLib = {}
+        REALG.ClearInspectPlayer = function() clearCalled = true end
+        REALG.hooksecurefunc = function(a, b, c)
+            if type(a) == "string" and type(b) == "function" and a == "ClearInspectPlayer" then
+                local orig = REALG.ClearInspectPlayer
+                REALG.ClearInspectPlayer = function(...)
+                    orig(...)
+                    b(...)
+                end
+            elseif type(savedHook) == "function" then
+                return savedHook(a, b, c)
+            end
+        end
+        REALG.LibStub = setmetatable({
+            NewLibrary = function(_, name)
+                if name == "LibForeverInspector" then return freshLib end
+                return nil
+            end,
+            GetLibrary = function(_, name, silent)
+                if name == "LibForeverInspector" then return freshLib end
+                return savedLibStub and savedLibStub:GetLibrary(name, silent) or nil
+            end,
+        }, {
+            __call = function(_, name, silent)
+                if name == "LibForeverInspector" then return freshLib end
+                return savedLibStub and savedLibStub(name, silent) or nil
+            end,
+        })
+        local libChunk = assert(STD.loadfile(ROOT .. "Libs/LibForeverInspector/LibForeverInspector.lua"))
+        STD.setfenv(libChunk, REALG)
+        libChunk()
+        freshLib.lastInspectGUID = "Player-1-CLEARME"
+        REALG.ClearInspectPlayer()
+        local clearedOK = clearCalled and freshLib.lastInspectGUID == nil
+        REALG.ClearInspectPlayer = savedClear
+        REALG.hooksecurefunc = savedHook
+        REALG.LibStub = savedLibStub
+        checks[#checks + 1] = { clearedOK,
+            "1.4.3 LibForeverInspector: ClearInspectPlayer hook clears lastInspectGUID" }
+    end
 end
 
 print("PROBE_MARKER_REACHED")

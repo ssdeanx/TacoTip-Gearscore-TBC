@@ -2,7 +2,7 @@
 
 <p style="text-align:center;">![tbc-ss1](https://media.forgecdn.net/attachments/2178/795/1-png.png) ![language](https://media.forgecdn.net/attachments/2285/633/language-support-png.png)</p>
 
-<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-1M+!-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.4.2-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
+<p style="text-align:center;">[![Downloads](<https://img.shields.io/badge/Downloads-1M+!-brightgreen?style=for-the-badge&logo=curseforge&logoColor=white>)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![Version](https://img.shields.io/badge/Release-v1.4.3-brightgreen?style=for-the-badge&logo=worldofwarcraft&logoColor=white)](https://www.curseforge.com/wow/addons/tacotip-gearscore) [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE) [![Discord](<https://img.shields.io/badge/Discord-Join Community-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/JuVJBwXqv)</p>
 
 <p style="text-align:center;">![Classic Era](<https://img.shields.io/badge/Classic Era | SoD-1.15.9-f39c12?style=flat-square&logo=battledotnet&logoColor=white>) ![TBC Anniversary](<https://img.shields.io/badge/TBC Anniversary-2.05.06-2ecc71?style=flat-square&logo=battledotnet&logoColor=white>) ![Titanforge](<https://img.shields.io/badge/WotLK Titanforge-3.80.02-3498db?style=flat-square&logo=battledotnet&logoColor=white>) ![WoW Forever](<https://img.shields.io/badge/WoW Forever-16.0.01 | 16.0.02-9b59b6?style=flat-square&logo=battledotnet&logoColor=white>) ![Retail](<https://img.shields.io/badge/Retail Live-12.01.07-e74c3c?style=flat-square&logo=battledotnet&logoColor=white>) ![wowlua_ls Clean](<https://img.shields.io/badge/Quality-0 Errors-success?style=flat-square&logo=checkmarx&logoColor=white>) ![Automated harness 82/82 (offline pins, not in-game verification)](<https://img.shields.io/badge/Verification-82/82 Automated Harness-brightgreen?style=flat-square&logo=githubactions&logoColor=white>)</p>
 
@@ -96,7 +96,18 @@
 
 ---
 
+## <span style="color:#a8ff28">What's New in v1.4.3</span>
+
+⚡ **<span style="color:#a8ff28">Inspect Pipeline Hardening, `syncdb.lua` Optimization &amp; Cross-Client PTR Reliability:</span>**
+
+* **Inspect Pipeline &amp; Retail Specialization Fixes (`LibForeverInspector.lua`):** Eliminated cross-unit inspect buffer contamination (`INSPECT_READY` unconditionally updates `lastInspectGUID`, `ClearInspectPlayer` hook clears stale buffers, manual `InspectFrame_Show` / `PlayerSpellsFrame:IsInspecting()` isolation, 120s `inspectOutOfRange` TTL, shirt slot 4 excluded from `stagedCount`, cached `"player"` `ItemMixin`, reused talent-icon query table), fixed Retail `GetSpecialization()` index handling, and added `isSecretValue` guards on modern inspect/item APIs.
+* **Tooltip, Secret &amp; Layout Guards (`main.lua`, `gearscore.lua`, `pawn.lua`, `diagnostics.lua`):** Added `TT.safeIsUnitTooltip` + `TT.canSafelyRefreshTooltip` (`infoList`, `pairs(getterArgs)`, `GetLoot*`/`GetUnitAura*` blocking), `safeCall` wrappers on `TooltipDataProcessor` and `GameTooltip_SetDefaultAnchor`, `C_Secrets.CanCompareUnitTokens` in `TT.safeUnitIsUnit`, `TT.setGearScoreMemo` secret-nil guard, `guardBlizzardInspectGuildFrame` on Retail + Forever, `PLAYER_SPECIALIZATION_CHANGED` tracking, and zero-closure `applyLineFont`/`isForeverLootTooltip`.
+* **SyncDB Optimization &amp; Protocol Parity (`syncdb.lua`, `dashboard.lua`):** Reduced `syncdb.lua` to `167/200` Lua 5.1 local slots, fixed `LE_PARTY_CATEGORY_INSTANCE` `INSTANCE_CHAT` routing, replaced `ChannelListMixin` mutation with a taint-safe `ChannelFrame.ChannelList:Update` post-hook, added `StoreGear` partial slot merging, `O(1)` `removeSyncName` eviction, `channel.topCache`, `isFutureSchema` yield, and `isOwnSender` `senderGUID` fast-false.
+* **Companion Addon:** Pairs with **TacoTip Extras v1.6.1** (future-schema guards, 3-tier `Cache` eviction, `RankSync` `LE_PARTY_CATEGORY_INSTANCE` &amp; `ChannelFrame.ChannelList:Update` parity, `Scanner`/`Tooltips`/`Frames` hardening, and in-place `RankBrowser` 100k-player optimizations).
+
 ## <span style="color:#a8ff28">What's New in v1.4.2</span>
+
+_Historical build status at its release (2026-12-30): offline verification gates passed (`lua5.1` harness 82/82, `wowlua_ls` 0 errors / 98.4% workspace type coverage across 79 classes); in-game verification on WoW Forever 1.60.2 PTR remained pending. Superseded by v1.4.3 above._
 
 ⚡ **<span style="color:#a8ff28">SyncDB Gear Persistence &amp; `G;`/`D;` Sync, Updated `wowlua_ls` Clean Sweep &amp; Cross-Client PTR Hardening:</span>**
 
@@ -380,6 +391,6 @@ Full attribution and license notices are available in [THIRD\_PARTY\_NOTICES.md]
 
 <!--
 release-metadata (verified by Tools/verify_release.sh --worktree)
-version: 1.4.2
-linter: wowlua_ls check . — 0 errors, 29 unused-function warnings (0 non-unused-function warnings), 98.4% type coverage (79 classes, 2,640/3,204 functions annotated, 1,171 hidden hints)
+version: 1.4.3
+linter: wowlua_ls check . — 0 errors, 29 unused-function warnings (0 non-unused-function warnings), 98.2% type coverage (79 classes, 2,700/3,262 functions annotated, 1,250 hidden hints)
 -->

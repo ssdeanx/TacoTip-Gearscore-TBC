@@ -105,6 +105,10 @@ Scoring.SOCKET_POSITIONS = SOCKET_POSITIONS
 ---@param value TacoTipExtrasValue?
 ---@return boolean
 local function isFiniteNumber(value)
+    local core = type(namespace) == "table" and namespace.Core
+    if type(core) == "table" and type(core.IsSecretValue) == "function" and core.IsSecretValue(value) then
+        return false
+    end
     return type(value) == "number"
         and value == value
         and value ~= math.huge
@@ -138,16 +142,6 @@ local function isRetailClient()
             return val
         end
     end
-    local libStub = rawget(_G, "LibStub") --[[@as function|table?]]
-    if libStub then
-        local okLib, ci = pcall(libStub --[[@as function]], "LibForeverInspector", true)
-        if okLib and type(ci) == "table" and type(ci.IsRetail) == "function" then
-            local okAns, res = pcall(ci.IsRetail, ci)
-            if okAns and type(res) == "boolean" then
-                return res
-            end
-        end
-    end
     if type(_G.GetBuildInfo) == "function" then
         local _, _, _, ret4 = _G.GetBuildInfo()
         local iface = (type(ret4) == "number" and ret4) or 0
@@ -168,16 +162,6 @@ local function isForeverClient()
         local ok, val = pcall(core.IsForeverClient)
         if ok and type(val) == "boolean" then
             return val
-        end
-    end
-    local libStub = rawget(_G, "LibStub") --[[@as function|table?]]
-    if libStub then
-        local okLib, ci = pcall(libStub --[[@as function]], "LibForeverInspector", true)
-        if okLib and type(ci) == "table" and type(ci.IsForever) == "function" then
-            local okAns, res = pcall(ci.IsForever, ci)
-            if okAns and res == true then
-                return true
-            end
         end
     end
     if type(_G.GetBuildInfo) == "function" then
@@ -1196,7 +1180,7 @@ function Scoring.Evaluate(revision, policy)
                     "main-hand-effective-item-level",
                     ---@param value TacoTipExtrasValue?
                     ---@return boolean
-                    function(value) return isFiniteNumber(value) and value >= 0 end
+                    function(value) return isFiniteNumber(value) and (value --[[@as number]]) >= 0 end
                 )
                 averageBlocker = mergeBlocker(averageBlocker, mainLevelBlocker)
                 if not mainLevelBlocker then

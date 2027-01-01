@@ -364,6 +364,24 @@ local function safeUnitGUID(unit)
     return nil
 end
 
+local function isFutureSchema()
+    return Core and type(Core.IsFutureDatabaseSchema) == "function" and Core.IsFutureDatabaseSchema() == true
+end
+
+---@return integer
+local function safeServerTime()
+    local fn = rawget(_G, "GetServerTime") --[[@as function?]]
+    if type(fn) == "function" then
+        local ok, t = pcall(fn)
+        if ok and not Core.IsSecretValue(t) and type(t) == "number" and t > 0 then
+            return math.floor(t)
+        end
+    end
+    return 0
+end
+
+local realmKeyFromShard = false
+
 ---@param needGUID boolean?
 ---@return string, string?
 local function getForeverFallbackRealmKey(needGUID)
@@ -379,6 +397,7 @@ local function getForeverFallbackRealmKey(needGUID)
     if type(getRealmID) == "function" then
         local okID, id = pcall(getRealmID)
         if okID and not Core.IsSecretValue(id) and type(id) == "number" and id > 0 then
+            realmKeyFromShard = false
             lastForeverRealmKey = "Realm-" .. tostring(math.floor(id))
             return lastForeverRealmKey, myGUID
         end
@@ -389,6 +408,7 @@ local function getForeverFallbackRealmKey(needGUID)
     if myGUID and not lastForeverRealmKey then
         local serverID = myGUID:match("^Player%-(%d+)%-")
         if serverID and serverID ~= "" then
+            realmKeyFromShard = true
             lastForeverRealmKey = "Realm-" .. serverID
             return lastForeverRealmKey, myGUID
         end
@@ -813,6 +833,9 @@ end
 ---@param realm string?
 ---@return table meta
 function RankDB.TouchRealmMeta(realm)
+    if isFutureSchema() then
+        return {}
+    end
     local realmKey = getRealmKey(realm)
     local g = _G
     if type(g["TacoTipExtrasDB"]) ~= "table" then
@@ -905,7 +928,9 @@ local function sanitizeString(val, maxLen)
             end
             s = s:sub(1, cut) --[[@as string]]
         end
+        s = s:match("^%s*(.-)%s*$") --[[@as string?]]
     end
+    if not s or s == "" then return nil end
     return s
 end
 
@@ -1125,8 +1150,8 @@ function RankDB.ValidateRecord(record)
     end
 
     local ilvl = sanitizeNumber(record.ilvl, 0.1, MAX_ILVL) or 0
-    local now = GetServerTime and GetServerTime() or 0
-    local timestamp = sanitizeNumber(record.timestamp, 0, now + 300) or now
+    local now = safeServerTime()
+    local timestamp = sanitizeNumber(record.timestamp, 0, now > 0 and (now + 300) or nil) or now
 
     local factionRaw = sanitizeString(record.faction, 16)
     -- Faction is storage-only and optional. A local scan writes it from
@@ -1381,6 +1406,9 @@ end
 ---@param realm string?
 ---@return boolean stored, string? reason
 function RankDB.StoreRecord(record, realm)
+    if isFutureSchema() then
+        return false, "future-schema"
+    end
     local clean, err = RankDB.ValidateRecord(record)
     if not clean then
         return false, err
@@ -1407,6 +1435,7 @@ function RankDB.StoreRecord(record, realm)
         if (tonumber(existing.ilvl) or 0) <= 0 and clean.ilvl > 0 and existing.gs == clean.gs then
             existing.ilvl = clean.ilvl
             dirtyFlags[realmKey] = true
+            dirtyCount[realmKey] = (dirtyCount[realmKey] or 0) + 1
         end
         if (tonumber(existing.classID) or 0) == 0 and clean.classID > 0 then
             existing.class = clean.class
@@ -1515,7 +1544,11 @@ function RankDB.StoreRecord(record, realm)
     end
 
     if existing and recordsHaveSameRankingState(existing, clean) then
-        existing.timestamp = clean.timestamp
+        if existing.timestamp ~= clean.timestamp then
+            existing.timestamp = clean.timestamp
+            dirtyFlags[realmKey] = true
+            dirtyCount[realmKey] = (dirtyCount[realmKey] or 0) + 1
+        end
         if clean.race ~= nil then existing.race = clean.race end
         if clean.sex ~= nil then existing.sex = clean.sex end
         if clean.guildRank ~= nil then existing.guildRank = clean.guildRank end
@@ -1641,6 +1674,19 @@ function RankDB.StoreRecord(record, realm)
                     -- live timestamp rather than evicting newer data.
                     heapPush(heap, rowTs, oldestGuid)
                 else
+                    local row = db[oldestGuid]
+                    if type(row) == "table" and type(row.name) == "string" and row.name ~= "" and row.name ~= "Unknown" then
+                        local idx = nameIndex[realmKey]
+                        local list = idx and idx[slower(row.name)]
+                        if list then
+                            for ni = #list, 1, -1 do
+                                if list[ni] == oldestGuid then
+                                    table.remove(list, ni)
+                                end
+                            end
+                            if #list == 0 then idx[slower(row.name)] = nil end
+                        end
+                    end
                     db[oldestGuid] = nil
                     entryCount[realmKey] = entryCount[realmKey] - 1
                     evictedInPass = evictedInPass + 1
@@ -1648,9 +1694,6 @@ function RankDB.StoreRecord(record, realm)
             end
             -- row == nil: a stale entry -- the row already left the table
             -- through a prune or a purge. Nothing to do but keep popping.
-        end
-        if evictedInPass > 0 then
-            nameIndex[realmKey] = nil
         end
     end
 
@@ -2046,18 +2089,18 @@ function RankDB.FindRecordByName(name, classTok, realm)
         if type(suffix) ~= "string" or suffix == "" then
             return false
         end
-        local normSuffix = slower(sgsub(suffix, "%s+", ""))
+        local normSuffix = slower(sgsub(suffix, "[%s%-']", ""))
         if normSuffix == "" then
             return false
         end
-        if normSuffix == slower(sgsub(realmKey, "%s+", "")) then
+        if normSuffix == slower(sgsub(realmKey, "[%s%-']", "")) then
             return true
         end
         local gNorm = rawget(_G, "GetNormalizedRealmName") --[[@as function?]]
         if type(gNorm) == "function" then
             local okN, nr = pcall(gNorm)
             if okN and not Core.IsSecretValue(nr) and type(nr) == "string" and nr ~= ""
-                and normSuffix == slower(sgsub(nr, "%s+", "")) then
+                and normSuffix == slower(sgsub(nr, "[%s%-']", "")) then
                 return true
             end
         end
@@ -2065,7 +2108,7 @@ function RankDB.FindRecordByName(name, classTok, realm)
         if type(gRealm) == "function" then
             local okR, rn = pcall(gRealm)
             if okR and not Core.IsSecretValue(rn) and type(rn) == "string" and rn ~= ""
-                and normSuffix == slower(sgsub(rn, "%s+", "")) then
+                and normSuffix == slower(sgsub(rn, "[%s%-']", "")) then
                 return true
             end
         end
@@ -2079,6 +2122,45 @@ function RankDB.FindRecordByName(name, classTok, realm)
             best = searchBucket(base)
             if not best and sfind(base, "-", 1, true) then
                 best = searchBucket(sgsub(base, "%-", " "))
+            end
+        end
+        if not best and sfind(normQuery, "-", 1, true) then
+            local firstBase, restSuffix = smatch(normQuery, "^([^%-]+)%-(.+)$")
+            if firstBase and firstBase ~= "" and restSuffix and suffixMatchesRealm(restSuffix) then
+                best = searchBucket(firstBase)
+            end
+        end
+        if not best and type(Core.IsForeverClient) == "function" and Core.IsForeverClient() then
+            local regFn = rawget(_G, "RegionalUniqueNamesEnabled") --[[@as function?]]
+            local okReg, isReg = false, false
+            if type(regFn) == "function" then
+                okReg, isReg = pcall(regFn)
+            end
+            if okReg and not Core.IsSecretValue(isReg) and isReg == true then
+                local f1, f2, fRest = smatch(normQuery, "^([^%-]+)%-([^%-]+)%-(.+)$")
+                if f1 and f2 and fRest and suffixMatchesRealm(fRest) then
+                    best = searchBucket(f1 .. " " .. f2)
+                elseif not best then
+                    local spaceLeft, spaceRealm = smatch(normQuery, "^([^%-]+%s+[^%-]+)%-(.+)$")
+                    if spaceLeft and spaceRealm then
+                        local hasRealm = false
+                        local gNorm = rawget(_G, "GetNormalizedRealmName") --[[@as function?]]
+                        if type(gNorm) == "function" then
+                            local okN, nr = pcall(gNorm)
+                            if okN and not Core.IsSecretValue(nr) and type(nr) == "string" and nr ~= "" then hasRealm = true end
+                        end
+                        if not hasRealm then
+                            local gRealm = rawget(_G, "GetRealmName") --[[@as function?]]
+                            if type(gRealm) == "function" then
+                                local okR, rn = pcall(gRealm)
+                                if okR and not Core.IsSecretValue(rn) and type(rn) == "string" and rn ~= "" then hasRealm = true end
+                            end
+                        end
+                        if suffixMatchesRealm(spaceRealm) or not hasRealm then
+                            best = searchBucket(spaceLeft)
+                        end
+                    end
+                end
             end
         end
         if not best and smatch(normQuery, "^[^%-]+%-[^%-]+$") then
@@ -2107,12 +2189,15 @@ function RankDB.GetTopRecords(limit, realm)
     end
     local db, realmKey = getDB(realm)
     local cachedIdx = cachedIndices[realmKey]
+    local now = safeServerTime()
+    local cutoff = now > MAX_AGE_SECONDS and (now - MAX_AGE_SECONDS) or 0
     if cachedIdx and (not dirtyFlags[realmKey] or (cachedIdx.total or 0) > LARGE_REALM_THRESHOLD) then
         local allList = cachedIdx.all or {}
         local top = {}
         for index = 1, #allList do
             local entry = allList[index]
-            if type(entry) == "table" and entry.guid and db[entry.guid] == entry then
+            if type(entry) == "table" and entry.guid and db[entry.guid] == entry
+                and (cutoff == 0 or (entry.timestamp or 0) >= cutoff) then
                 top[#top + 1] = entry
                 if #top >= count then
                     break
@@ -2121,8 +2206,6 @@ function RankDB.GetTopRecords(limit, realm)
         end
         return top
     end
-    local now = GetServerTime and GetServerTime() or 0
-    local cutoff = now > MAX_AGE_SECONDS and (now - MAX_AGE_SECONDS) or 0
     local top = {}
     for _, entry in pairs(db) do
         if type(entry) == "table" and type(entry.gs) == "number" and (entry.timestamp or 0) >= cutoff then
@@ -2246,17 +2329,20 @@ end
 ---@param maxCapacity integer?
 ---@return integer
 function RankDB.PruneStaleRecords(realm, maxAgeDays, maxCapacity)
+    if isFutureSchema() then
+        return 0
+    end
     local db, realmKey = getDB(realm)
     local ageLimit = (maxAgeDays or MAX_AGE_DAYS) * 24 * 3600
     local cap = maxCapacity or MAX_CAPACITY
-    local now = GetServerTime and GetServerTime() or 0
+    local now = safeServerTime()
     local cutoff = now > ageLimit and (now - ageLimit) or 0
 
     local removed = 0
     local survivingCount = 0
 
     for guid, entry in pairs(db) do
-        if type(entry) == "table" and (entry.timestamp or 0) < cutoff then
+        if type(entry) ~= "table" or (entry.timestamp or 0) < cutoff then
             db[guid] = nil
             removed = removed + 1
         else
@@ -2294,6 +2380,7 @@ function RankDB.PruneStaleRecords(realm, maxAgeDays, maxCapacity)
     if removed > 0 then
         dirtyFlags[realmKey] = true
         dirtyCount[realmKey] = (dirtyCount[realmKey] or 0) + removed
+        nameIndex[realmKey] = nil
     end
 
     -- Keep the amortized bookkeeping exact. The survivors of this pass are
@@ -2658,6 +2745,9 @@ end
 ---@param profile table?
 ---@return boolean ok, string? err
 function RankDB.StoreSelfProfile(realmKey, guid, profile)
+    if isFutureSchema() then
+        return false, "future-schema"
+    end
     if Core.IsSecretValue(guid) or type(guid) ~= "string" then
         return false, "bad-guid"
     end
@@ -2880,6 +2970,9 @@ end
 ---@param extras table?
 ---@return boolean stored, string? reason
 function RankDB.StoreGear(guid, t, ids, realm, extras)
+    if isFutureSchema() then
+        return false, "future-schema"
+    end
     if Core.IsSecretValue(guid) or type(guid) ~= "string" then
         return false, "bad-guid"
     end
@@ -2897,8 +2990,8 @@ function RankDB.StoreGear(guid, t, ids, realm, extras)
     -- collects, count eviction takes it last). Values past now+300 file as
     -- now, so a later honest D is equal-or-newer, never permanently stale.
     do
-        local now = GetServerTime and GetServerTime() or 0
-        if stamp > now + 300 then
+        local now = safeServerTime()
+        if now > 0 and stamp > now + 300 then
             stamp = now
         end
     end
@@ -2971,9 +3064,34 @@ function RankDB.StoreGear(guid, t, ids, realm, extras)
                 if #kept == 0 then return nil end
                 return table.concat(kept, ",")
             end
-            local nextEnch = cleanEnch or stripSameStampExtras(existing.ench)
-            local nextGems = cleanGems or stripSameStampExtras(existing.gems)
-            local nextIls = cleanIls or stripSameStampExtras(existing.ils)
+            local function mergeExtraRun(existingStr, incomingStr)
+                local baseStr = stripSameStampExtras(existingStr)
+                if type(incomingStr) ~= "string" or incomingStr == "" then
+                    return baseStr
+                end
+                if type(baseStr) ~= "string" or baseStr == "" then
+                    return incomingStr
+                end
+                local merged = {}
+                for part in baseStr:gmatch("[^,]+") do
+                    local sText, vText = part:match("^(%d+)=(.+)$")
+                    local sNum = sText and tonumber(sText)
+                    if sNum and vText then merged[sNum] = vText end
+                end
+                for part in incomingStr:gmatch("[^,]+") do
+                    local sText, vText = part:match("^(%d+)=(.+)$")
+                    local sNum = sText and tonumber(sText)
+                    if sNum and vText then merged[sNum] = vText end
+                end
+                local out = {}
+                for _, s in ipairs(RankDB.GEAR_SLOTS) do
+                    if merged[s] then out[#out + 1] = s .. "=" .. merged[s] end
+                end
+                return #out > 0 and table.concat(out, ",") or nil
+            end
+            local nextEnch = cleanEnch and mergeExtraRun(existing.ench, cleanEnch) or stripSameStampExtras(existing.ench)
+            local nextGems = cleanGems and mergeExtraRun(existing.gems, cleanGems) or stripSameStampExtras(existing.gems)
+            local nextIls = cleanIls and mergeExtraRun(existing.ils, cleanIls) or stripSameStampExtras(existing.ils)
             local extrasChanged = (nextEnch ~= existing.ench)
                 or (nextGems ~= existing.gems)
                 or (nextIls ~= existing.ils)
@@ -3032,9 +3150,46 @@ function RankDB.StoreGear(guid, t, ids, realm, extras)
             existing.gems = cleanGems
             existing.ils = cleanIls
         else
-            if cleanEnch then existing.ench = cleanEnch end
-            if cleanGems then existing.gems = cleanGems end
-            if cleanIls then existing.ils = cleanIls end
+            local function mergeExtraRun2(existingStr, incomingStr)
+                local baseStr = stripChangedExtraSlots(existingStr, changedSlots)
+                if type(incomingStr) ~= "string" or incomingStr == "" then
+                    return baseStr
+                end
+                if type(baseStr) ~= "string" or baseStr == "" then
+                    return incomingStr
+                end
+                local merged = {}
+                for part in baseStr:gmatch("[^,]+") do
+                    local sText, vText = part:match("^(%d+)=(.+)$")
+                    local sNum = sText and tonumber(sText)
+                    if sNum and vText then merged[sNum] = vText end
+                end
+                for part in incomingStr:gmatch("[^,]+") do
+                    local sText, vText = part:match("^(%d+)=(.+)$")
+                    local sNum = sText and tonumber(sText)
+                    if sNum and vText then merged[sNum] = vText end
+                end
+                local out = {}
+                for _, s in ipairs(RankDB.GEAR_SLOTS) do
+                    if merged[s] then out[#out + 1] = s .. "=" .. merged[s] end
+                end
+                return #out > 0 and table.concat(out, ",") or nil
+            end
+            if cleanEnch then
+                existing.ench = mergeExtraRun2(existing.ench, cleanEnch)
+            elseif next(changedSlots) ~= nil then
+                existing.ench = stripChangedExtraSlots(existing.ench, changedSlots)
+            end
+            if cleanGems then
+                existing.gems = mergeExtraRun2(existing.gems, cleanGems)
+            elseif next(changedSlots) ~= nil then
+                existing.gems = stripChangedExtraSlots(existing.gems, changedSlots)
+            end
+            if cleanIls then
+                existing.ils = mergeExtraRun2(existing.ils, cleanIls)
+            elseif next(changedSlots) ~= nil then
+                existing.ils = stripChangedExtraSlots(existing.ils, changedSlots)
+            end
         end
         return true, "stored"
     end
@@ -3416,11 +3571,15 @@ function RankDB.GetMemoryStats()
     local root = rawget(_G, "TacoTipExtrasDB") --[[@as table?]]
     ensureUnpacked(root)
     if type(root) == "table" and type(root.ranks) == "table" then
-        for _, db in pairs(root.ranks --[[@as table<string, table>]]) do
+        for rk, db in pairs(root.ranks --[[@as table<string, table>]]) do
             if type(db) == "table" then
                 trackedRealms = trackedRealms + 1
-                for _ in pairs(db --[[@as table<string, any>]]) do
-                    totalRows = totalRows + 1
+                if type(entryCount[rk]) == "number" then
+                    totalRows = totalRows + entryCount[rk]
+                else
+                    for _ in pairs(db --[[@as table<string, any>]]) do
+                        totalRows = totalRows + 1
+                    end
                 end
             end
         end
@@ -3710,7 +3869,7 @@ local function encodeRankRow(guid, entry, f)
     f[24] = entry.talentPoints ~= nil and encodeTripleStr(entry.talentPoints) or ""
     f[25] = entry.talentPoints2 ~= nil and encodeTripleStr(entry.talentPoints2) or ""
     f[26] = entry.activeGroup ~= nil and tostring(entry.activeGroup) or ""
-    f[27] = entry.foreverTrees ~= nil and encodeForeverTreesStr(entry.foreverTrees) or ""
+    f[27] = entry.foreverTrees ~= nil and escapePackStr(encodeForeverTreesStr(entry.foreverTrees)) or ""
     f[28] = entry.comp ~= nil and tostring(entry.comp) or ""
     f[29] = (type(entry.ench) == "string" and entry.ench ~= "") and escapePackStr(entry.ench) or ""
     f[30] = (type(entry.gems) == "string" and entry.gems ~= "") and escapePackStr(entry.gems) or ""
@@ -3780,7 +3939,7 @@ local function decodeRankRow(line, f, hasEsc)
     if n >= 24 and f[24] ~= "" then row.talentPoints = decodeTripleStr(f[24]) end
     if n >= 25 and f[25] ~= "" then row.talentPoints2 = decodeTripleStr(f[25]) end
     if n >= 26 and f[26] ~= "" then row.activeGroup = tonumber(f[26]) end
-    if n >= 27 and f[27] ~= "" then row.foreverTrees = decodeForeverTreesStr(f[27]) end
+    if n >= 27 and f[27] ~= "" then row.foreverTrees = decodeForeverTreesStr(hasEsc and unescapePackStr(f[27]) or f[27]) end
     if n >= 28 and f[28] ~= "" then row.comp = tonumber(f[28]) end
     if n >= 29 and f[29] ~= "" then row.ench = hasEsc and unescapePackStr(f[29]) or f[29] end
     if n >= 30 and f[30] ~= "" then row.gems = hasEsc and unescapePackStr(f[30]) or f[30] end
@@ -3949,6 +4108,9 @@ end
 --- into live `ranks` / `gear` tables on login or first access.
 ---@return integer unpackedRankRows, integer unpackedGearRows
 function RankDB.UnpackOnLoad()
+    if isFutureSchema() then
+        return 0, 0
+    end
     local g = _G
     if type(g["TacoTipExtrasDB"]) ~= "table" then
         return 0, 0
@@ -4062,7 +4224,7 @@ function RankDB.UnpackOnLoad()
 end
 
 ensureUnpacked = function(root)
-    if type(root) ~= "table" then
+    if isFutureSchema() or type(root) ~= "table" then
         return
     end
     local rp = root.ranksPacked
@@ -4074,6 +4236,7 @@ ensureUnpacked = function(root)
 end
 
 function RankDB.ResetRealmKeyCache()
+    realmKeyFromShard = false
     resetRealmKeyCache()
 end
 

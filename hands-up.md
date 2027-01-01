@@ -16,25 +16,31 @@ with a later outcome signal.
   secure aura pipeline. it is not a generic filter for every addon. the
   UnitFrame mover text and the UnitAura secret taint are separate problems;
   the block is not a lever for either.
-- **current tree is TacoTip `v1.4.2` / Extras `v1.6.0` (uncommitted working
-  tree).** Extends core `syncdb.lua` with bounded `2,500`-player chunk-packed
-  gear persistence (`gearPacked`, `StoreGear`, `GetGear`, `BuildGearFromItems`,
-  `G;`/`D;` wire sync + `RequestGear`, `PruneAllRealms` gear pruning, and
-  `DrainIntoExtras` gear transfer), gates `arena` persistence off on Forever and
-  Classic Era (`SyncDB.ClientHasArena()`), adds zero-sink `SyncDB.GetDiagnostics()`
-  telemetry surfaced in `diagnostics.lua` (`/tt diag`), wires `/tt guild` to
-  Extras `RankDB.FindRecordByName` + `SyncDB.FindRecordByName`, resolves all `79` updated `wowlua_ls`
-  errors and `5` warnings with zero suppressions, adds `TT.CanMutateTooltipLayout`
-  for Retail `12.2.0` PTR `IsProtectedFunction` forward compatibility, and adds
-  Extras `v1.6.0` `canSafelyRefreshUnitTooltip` (`C_Secrets`/`canaccesstable`
-  /`getterName` guards before `RefreshData()`), UTF-8 boundary truncation in
-  `RankDB.sanitizeString`, and `senderGUID` threading in `RankSync.respondToQuery`,
-  building on `v1.4.1` / `v1.5.9` (chunk-packed SavedVariables persistence
-  (`RankDB.PackForSave()` / `RankDB.UnpackOnLoad()` storing 200-row string
-  chunks in `ranksPacked` / `gearPacked` on `PLAYER_LOGOUT` after
-  `PruneAllRealms()`) to prevent Lua 5.1 `constant table overflow` errors on
-  65k–100k+ player realms, core `syncdb.lua`, and `diagnostics.lua`
-  `ranksPacked`/`gearPacked` row-counting support), building on
+- **current tree is TacoTip `v1.4.3` / Extras `v1.6.1` (uncommitted working
+  tree).** Hardens `LibForeverInspector` (cross-unit inspect buffer
+  contamination fixes, manual `InspectFrame_Show` /
+  `PlayerSpellsFrame:IsInspecting()` isolation, Retail `GetSpecialization`
+  index fix, `isSecretValue` guards), `main.lua` (`TT.safeIsUnitTooltip`,
+  `TT.canSafelyRefreshTooltip`, `safeCall` wrappers,
+  `C_Secrets.CanCompareUnitTokens`), `syncdb.lua` (`167/200` Lua 5.1 local
+  slots, `LE_PARTY_CATEGORY_INSTANCE` `groupChatType`, taint-safe
+  `ChannelFrame.ChannelList:Update` post-hook, `StoreGear` partial merge,
+  `isFutureSchema` yield), and `TacoTip_Extras` (`Core.IsFutureDatabaseSchema`,
+  `Cache` 3-tier eviction, `RankDB` partial `StoreGear` & `O(1)` `nameIndex`
+  eviction, `RankSync` `LE_PARTY_CATEGORY_INSTANCE` & inbound `R`/`S`/`T`/`D`
+  self/realm/epoch guards, `Scanner` incomplete-snapshot rejection, `Tooltips`
+  fail-closed `IsTooltipType(Unit)`, `RankBrowser` in-place 100k optimizations),
+  building on `v1.4.2` / `v1.6.0` (core `syncdb.lua` bounded `2,500`-player
+  chunk-packed gear persistence, `G;`/`D;` wire sync + `RequestGear`,
+  `DrainIntoExtras` gear transfer, `arena` gating, `/tt diag` `syncDB`
+  telemetry, `/tt guild` Extras leaderboard fallback, `79`-error `wowlua_ls`
+  cleanup, `TT.CanMutateTooltipLayout`, and Extras `v1.6.0`
+  `canSafelyRefreshUnitTooltip`), building on `v1.4.1` / `v1.5.9` (chunk-packed
+  SavedVariables persistence (`RankDB.PackForSave()` / `RankDB.UnpackOnLoad()`
+  storing 200-row string chunks in `ranksPacked` / `gearPacked` on
+  `PLAYER_LOGOUT` after `PruneAllRealms()`) to prevent Lua 5.1 `constant table
+  overflow` errors on 65k–100k+ player realms, core `syncdb.lua`, and
+  `diagnostics.lua` `ranksPacked`/`gearPacked` row-counting support), building on
   `v1.4.0` (`C_Secrets.ShouldUnitIdentityBeSecret`, `primaryInfo.tooltipData.guid`,
   and `lines[i].unitToken` guards in `refreshUnitTooltip` (preventing
   `GameTooltip_UnitColor` -> `UnitPlayerControlled` secret-argument taint errors),
