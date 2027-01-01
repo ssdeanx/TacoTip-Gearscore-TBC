@@ -392,5 +392,5 @@ Full attribution and license notices are available in [THIRD\_PARTY\_NOTICES.md]
 <!--
 release-metadata (verified by Tools/verify_release.sh --worktree)
 version: 1.4.3
-linter: wowlua_ls check . — 0 errors, 29 unused-function warnings (0 non-unused-function warnings), 98.2% type coverage (79 classes, 2,699/3,262 functions annotated, 1,245 hidden hints)
+linter: wowlua_ls check . — 0 errors, 29 unused-function warnings (0 non-unused-function warnings), 98.2% type coverage (79 classes, 2,700/3,262 functions annotated, 1,250 hidden hints)
 -->

@@ -1898,7 +1898,10 @@ do
     ---@param changedSlots table<integer, boolean>?
     ---@return string?
     local function mergeGearExtraRun(existingStr, incomingStr, changedSlots)
-        local baseStr = changedSlots and stripChangedExtraSlots(existingStr, changedSlots) or existingStr
+        local baseStr = existingStr
+        if (changedSlots) then
+            baseStr = stripChangedExtraSlots(existingStr, changedSlots)
+        end
         if (type(incomingStr) ~= "string" or incomingStr == "") then
             return baseStr
         end

@@ -36,7 +36,7 @@ Strictly decoupled standalone companion addon (`TacoTip_Extras/`). Shares a work
 4. **Preserve Wire & SavedVariables Compatibility:** Maintain `TacoTipExtrasDB` (`settings`, `ranks`, `gear`) and `ttgssync` protocol (`<= 255` byte payloads, `20s` per-peer response cooldown, token-bucket throttling). Never answer on Core TacoTip's `/tt` slash prefix directly.
 5. **Nil-Firewall & `GetBuildInfo` Arity:** Equipment leases/scorers return explicit reason strings or `false` on unloaded frames/missing specs (`GetBuildInfo` read as 4 returns in `Core`/`Scanner`/`Scoring`, 6 in `Tooltips`).
 6. **Static Analysis & Lua 5.1 Harness:**
-   - `wowlua_ls check .` — **0 errors, 0 non-`unused-function` warnings** (`29` workspace `unused-function` warnings, `98.2%` type coverage, `79` classes, `2,699/3,262` annotated functions, `1,245` hidden hints; `0` first-party `lua-language-server` warnings). `luacheck` is retired.
+   - `wowlua_ls check .` — **0 errors, 0 non-`unused-function` warnings** (`29` workspace `unused-function` warnings, `98.2%` type coverage, `79` classes, `2,700/3,262` annotated functions, `1,250` hidden hints; `0` first-party `lua-language-server` warnings). `luacheck` is retired.
    - `LUA=lua5.1 bash TacoTip_Extras/Tests/harness/run_all.sh` — **14 / 14 passed, 0 failed** across all 5 client families, edge variants, and classic/retail leaderboard suites.
    - `bash Tools/verify_release_extras.sh --worktree` — Validates the Extras-only archive (single `TacoTip_Extras.toc`, `154`-key locales, `tt-2.tga`, `README`/`CHANGELOG`/`LICENSE`/`THIRD_PARTY_NOTICES`, excluding `Tests/`, `.luacheckrc`, `.gitattributes`, `MEMORY.md`, `*.png`).
 7. **WoW Forever Two-Name & Multi-Ruleset Realm Keys (`v1.4.8`):**

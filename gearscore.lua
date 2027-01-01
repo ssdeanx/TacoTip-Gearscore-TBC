@@ -712,18 +712,8 @@ function TT_GS:GetScore(unitorguid, useCallback)
             LevelTotal = LevelTotal + ItemLevel
         end
 
-        if (mainHandLink and not isSecretValue(mainHandLink)) then
-            local TempScore, ItemLevel = TT_GS:GetItemScore(mainHandLink)
-            if (PlayerEnglishClass == "HUNTER") then
-                TempScore = TempScore * hunterMeleeWeight
-            end
-            GearScore = GearScore + TempScore * TitanGrip
-            ItemCount = ItemCount + 1
-            LevelTotal = LevelTotal + ItemLevel
-        end
-
         for i = 1, 18 do
-            if (i ~= 4) and (i ~= 16) and (i ~= 17) then
+            if (i ~= 4) and (i ~= 17) then
                 local item = CI:GetInventoryItemMixin(guid, i)
                 if (item and not isSecretValue(item)) then
                     local okC, isC = false, false
@@ -738,8 +728,15 @@ function TT_GS:GetScore(unitorguid, useCallback)
                         end
                         if (link and not isSecretValue(link)) then
                             local TempScore, ItemLevel = TT_GS:GetItemScore(link)
-                            if (PlayerEnglishClass == "HUNTER" and i == 18) then
-                                TempScore = TempScore * 5.3224
+                            if (PlayerEnglishClass == "HUNTER") then
+                                if (i == 16) then
+                                    TempScore = TempScore * hunterMeleeWeight
+                                elseif (i == 18) then
+                                    TempScore = TempScore * 5.3224
+                                end
+                            end
+                            if (i == 16) then
+                                TempScore = TempScore * TitanGrip
                             end
                             GearScore = GearScore + TempScore
                             ItemCount = ItemCount + 1

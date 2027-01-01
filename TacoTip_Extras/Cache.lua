@@ -226,15 +226,18 @@ local function publishState(guid, entry)
 end
 
 ---@param tier "expired"|"complete"|"pending"
+---@param excludeGUID string?
 ---@return string?
-local function findOldestEvictionCandidate(tier)
+local function findOldestEvictionCandidate(tier, excludeGUID)
     ---@type string?
     local evictedGUID = nil
     ---@type integer?
     local evictedOrder = nil
     for guid, entry in pairs(entries) do
         local eligible
-        if tier == "expired" then
+        if excludeGUID ~= nil and guid == excludeGUID then
+            eligible = false
+        elseif tier == "expired" then
             eligible = (entry.state == "stale" or entry.state == "unavailable")
         elseif tier == "complete" then
             eligible = (entry.state ~= "pending")
@@ -254,8 +257,9 @@ local function findOldestEvictionCandidate(tier)
     return evictedGUID
 end
 
+---@param excludeGUID string?
 ---@return string?
-local function evictIfNeeded()
+local function evictIfNeeded(excludeGUID)
     if entryCount <= MAX_ENTRIES then
         return nil
     end
@@ -264,9 +268,9 @@ local function evictIfNeeded()
     while entryCount > MAX_ENTRIES do
         -- Evict dead stale/unavailable entries first, then complete entries,
         -- and active "pending" inspections only as a last resort.
-        local evictedGUID = findOldestEvictionCandidate("expired")
-            or findOldestEvictionCandidate("complete")
-            or findOldestEvictionCandidate("pending")
+        local evictedGUID = findOldestEvictionCandidate("expired", excludeGUID)
+            or findOldestEvictionCandidate("complete", excludeGUID)
+            or findOldestEvictionCandidate("pending", excludeGUID)
         if not evictedGUID then
             break
         end
@@ -353,7 +357,8 @@ function Cache.Begin(guid, generation, reason)
     entry.result = nil
     entry.pendingItemIDs = {}
     entry.reason = reason or "scan-requested"
-    local evicted = evictIfNeeded()
+    touch(entry)
+    local evicted = evictIfNeeded(guid)
     publishState(guid, entry)
     return true, evicted
 end

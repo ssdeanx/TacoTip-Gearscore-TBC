@@ -9463,9 +9463,24 @@ WHATS_NEW_RELEASES = {
         summary =
         "Eliminated cross-unit inspect buffer contamination, fixed Retail specialization detection, and added comprehensive secret-value/restriction guards in LibForeverInspector and main.lua; optimized syncdb.lua (167/200 Lua 5.1 local slots), fixed LE_PARTY_CATEGORY_INSTANCE chat routing, added taint-safe ChannelFrame.ChannelList hiding, and hardened RankDB/RankSync/Scanner/Tooltips/RankBrowser alongside TacoTip Extras v1.6.1.",
         items = {
-            "Inspect Pipeline: Clear stale inspect GUIDs on ClearInspectPlayer, isolate manual Blizzard inspect sessions from hover probes, and fix Retail GetSpecialization index handling.",
-            "Tooltip & Secret Guards: Added safeIsUnitTooltip and canSafelyRefreshTooltip guards across main.lua and Tooltips.lua, and wrapped TooltipDataProcessor callbacks in safeCall.",
-            "SyncDB & Extras Parity: Fixed LE_PARTY_CATEGORY_INSTANCE routing for INSTANCE_CHAT, added future-schema yield guards, incremental O(1) name-index eviction, and in-place RankBrowser 100k-player optimizations.",
+            {
+                tag = "INSPECT",
+                title = "Inspect Pipeline Isolation & Retail Specialization Fix",
+                desc =
+                "Clears stale inspect GUIDs on ClearInspectPlayer, isolates manual InspectFrame_Show and PlayerSpellsFrame:IsInspecting() sessions from hover probes, fixes Retail GetSpecialization() index handling, and guards modern inspect/item APIs.",
+            },
+            {
+                tag = "HARDENING",
+                title = "Safe Tooltip Refresh, Secret Guards & Extras Consumer Hardening",
+                desc =
+                "Adds TT.safeIsUnitTooltip and TT.canSafelyRefreshTooltip guards across main.lua and Tooltips.lua, wraps TooltipDataProcessor callbacks in safeCall, and hardens Scanner/Cache/Frames/RankBrowser.",
+            },
+            {
+                tag = "SYNC",
+                title = "SyncDB Optimization (167/200 Slots), INSTANCE_CHAT & Extras v1.6.1",
+                desc =
+                "Fixes LE_PARTY_CATEGORY_INSTANCE chat routing, replaces ChannelListMixin mutation with a taint-safe ChannelFrame.ChannelList:Update post-hook, adds StoreGear partial slot merging and future-schema yield guards, and pairs with TacoTip Extras v1.6.1.",
+            },
         },
     },
     {

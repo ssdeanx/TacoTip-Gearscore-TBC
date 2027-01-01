@@ -24,7 +24,7 @@ eviction, `RankSync` `LE_PARTY_CATEGORY_INSTANCE` & inbound `R`/`S`/`T`/`D`
 self/realm/epoch guards, `Scanner` incomplete-snapshot rejection, `Tooltips`
 fail-closed `IsTooltipType(Unit)`, `RankBrowser` in-place 100k optimizations),
 with `wowlua_ls check .` at 0 errors and 29 baseline `unused-function` warnings
-(`98.2%` coverage, `79` classes, `2,699/3,262` annotated functions, `1,245`
+(`98.2%` coverage, `79` classes, `2,700/3,262` annotated functions, `1,250`
 hidden hints), building on `v1.4.2` / `v1.6.0` (core `syncdb.lua` bounded `2,500`-player chunk-packed gear persistence
 (`gearPacked`, `StoreGear`, `GetGear`, `BuildGearFromItems`, `PruneAllRealms`
 gear pruning, `G;`/`D;` wire sync + `RequestGear`, `DrainIntoExtras` gear

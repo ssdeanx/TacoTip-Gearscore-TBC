@@ -1046,9 +1046,13 @@ local function noteProbeOutcome(outcome, now)
         if channel.failures >= PROBE_MAX_THROTTLE_STRIKES then
             markChannelDead(now)
         end
+    else
+        -- Terminal non-success/non-throttle outcome (e.g. sendError): clear
+        -- "probing" so a later sync can retry instead of staying stuck.
+        if channel.state == "probing" then
+            channel.state = "unknown"
+        end
     end
-    -- Any other outcome proves nothing either way; leave the state as-is and
-    -- let the next join re-probe.
 end
 
 -- A probe rides the same queue as real traffic but is inert to peers: any
@@ -1134,10 +1138,11 @@ local function queueItemPriority(item)
     return 1
 end
 
+---@return boolean
 local function enqueueChannelProbe()
     probeCounter = probeCounter + 1
     countOutcome("probes")
-    if #sendQueue >= 50 then return end
+    if #sendQueue >= 50 then return false end
     sendQueue[#sendQueue + 1] = {
         msg = "P;" .. tostring(probeCounter),
         chatType = "CHANNEL",
@@ -1145,6 +1150,7 @@ local function enqueueChannelProbe()
         isProbe = true,
     }
     scheduleQueueWakeup(0.05)
+    return true
 end
 
 local function armChannelProbe()
@@ -1152,8 +1158,11 @@ local function armChannelProbe()
     if channel.state == "active" or channel.state == "probing" then return end
     local now = getClock()
     if channel.state == "dead" and now < channel.nextProbeAt then return end
+    local prevState = channel.state
     channel.state = "probing"
-    enqueueChannelProbe()
+    if not enqueueChannelProbe() then
+        channel.state = prevState
+    end
 end
 
 processQueue = function()
@@ -1202,6 +1211,9 @@ processQueue = function()
         if ct == "CHANNEL" and (channel.state == "dead" or isChatRestricted()) then
             table.remove(sendQueue, chosenIdx)
             countOutcome("dropped")
+            if item.isProbe and channel.state == "probing" then
+                channel.state = "unknown"
+            end
             if item.gearQueryGuid then
                 releaseGearQuery(item.gearQueryGuid, false)
             end
@@ -1216,6 +1228,9 @@ processQueue = function()
             if retries >= 6 then
                 table.remove(sendQueue, chosenIdx)
                 countOutcome("dropped")
+                if item.isProbe and channel.state == "probing" then
+                    channel.state = "unknown"
+                end
                 if item.gearQueryGuid then
                     releaseGearQuery(item.gearQueryGuid, false)
                 end

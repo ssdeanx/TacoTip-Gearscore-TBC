@@ -5216,6 +5216,27 @@ local ensureBlizzardInspectHooks
 -- watchdog gives up.
 local pendingRefusal
 
+-- errGuard holds ALL of the inspect-error suppressor and manual-inspect guard
+-- state in one table instead of nine file-scope locals (declared before the
+-- frame OnEvent and DoInspect callbacks so they close over the local table
+-- rather than an uninitialized global).
+local errGuard = {
+    probeDepth = 0,
+    probeUnit = nil,
+    guardUnit = nil,
+    guardUntil = 0,
+    swallowedVoiceID = nil,
+    swallowedSoundKitID = nil,
+    familyUnsupported = false,
+    WINDOW = 0.5,
+    RANGE_ERROR_NAME = "ERR_OUT_OF_RANGE",
+    SUPPRESSIBLE_NAMES = {
+        ERR_UNIT_NOT_FOUND = true,
+        ERR_INVALID_INSPECT_TARGET = true,
+        ERR_OUT_OF_RANGE = true,
+    },
+}
+
 -- UnitExists, UnitIsPlayer, UnitIsUnit and C_Timer.After are all declared with
 -- no parameters by the workspace stub, so each of the calls below is reported
 -- as a redundant-parameter warning even though the arguments are required by
@@ -6408,22 +6429,7 @@ end
 --     and must not teach a range limit -- see noteSuppressedRefusal.
 -- Whether a given refusal is delivered synchronously or by event dispatch is
 -- NOT IN MIRROR, so the guard covers both and does not depend on the answer.
-local errGuard = {
-    probeDepth = 0,
-    probeUnit = nil,
-    guardUnit = nil,
-    guardUntil = 0,
-    swallowedVoiceID = nil,
-    swallowedSoundKitID = nil,
-    familyUnsupported = false,
-    WINDOW = 0.5,
-    RANGE_ERROR_NAME = "ERR_OUT_OF_RANGE",
-    SUPPRESSIBLE_NAMES = {
-        ERR_UNIT_NOT_FOUND = true,
-        ERR_INVALID_INSPECT_TARGET = true,
-        ERR_OUT_OF_RANGE = true,
-    },
-}
+-- (`errGuard` itself is declared above the frame OnEvent / DoInspect callbacks.)
 ---@type function?
 local inspectErrorAddMessage
 ---@type function?

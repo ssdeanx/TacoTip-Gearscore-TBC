@@ -17605,6 +17605,48 @@ end)()
 
             check(type(Core.IsFutureDatabaseSchema) == "function" and Core.IsFutureDatabaseSchema() == false,
                 "v1.6.1 Core: IsFutureDatabaseSchema reports false on current schema")
+
+            -- Cache.Begin at 128 pending entries evicts oldest pending, never the newly admitted entry
+            local Cache = namespace.Cache
+            local maxCap = (Cache and Cache.MAX_ENTRIES) or 128
+            for idx = 1, maxCap do
+                Cache.Begin("Player-99-PEND" .. tostring(idx), 9000 + idx, "test-fill")
+            end
+            local okNew, evictedNew = Cache.Begin("Player-99-NEWEST", 99999, "test-new")
+            local okPub = Cache.PublishComplete("Player-99-NEWEST", 99999, { slots = {} }, { metrics = {} }, "test-complete")
+            check(okNew and evictedNew ~= "Player-99-NEWEST" and okPub
+                and Cache.Peek("Player-99-NEWEST") ~= nil,
+                "v1.6.1 Cache: Begin at 128 pending entries evicts oldest pending and retains newly admitted entry")
+
+            -- RankSync probe terminal sendError clears 'probing' so a later sync retries and reaches 'active'
+            if type(RankSync.GetDebugState) == "function" and type(RankSync.SyncNow) == "function" then
+                local dbg = RankSync.GetDebugState()
+                local savedChanName = REALG.GetChannelName
+                local savedJoinChan = REALG.JoinChannelByName
+                local savedSendAddon = savedChatInfo and savedChatInfo.SendAddonMessage
+                REALG.GetChannelName = function() return 7, "ttgssync" end
+                REALG.JoinChannelByName = function() return 7 end
+                if savedChatInfo then
+                    savedChatInfo.SendAddonMessage = function() error("probe-send-boom") end
+                end
+                RankSync.SyncNow(true)
+                -- Flush queue once (noteProbeOutcome receives sendError)
+                if type(RankSync.Enqueue) == "function" then
+                    RankSync.Enqueue(";-flush", "GUILD")
+                end
+                if savedChatInfo then
+                    savedChatInfo.SendAddonMessage = function() return 0 end
+                end
+                local stAfterErr = RankSync.GetDebugState().channelState
+                REALG.GetChannelName = savedChanName
+                REALG.JoinChannelByName = savedJoinChan
+                if savedChatInfo then
+                    savedChatInfo.SendAddonMessage = savedSendAddon
+                end
+                check(stAfterErr ~= "probing",
+                    "v1.6.1 RankSync: terminal probe failure clears 'probing' state so later probes can retry",
+                    "state=" .. tostring(stAfterErr))
+            end
         end
 
         if dbRoot.meta and dbRoot.meta.realms then

@@ -40,6 +40,7 @@ local STD = {
     math = math,
     table = table,
     loadfile = loadfile,
+    setfenv = setfenv,
     print = print,
     io = io,
     stringformat = string.format
@@ -2796,6 +2797,13 @@ do
             and mergedPart.ids == "1=100,2=200,5=500",
             "1.4.3 SyncDB: StoreGear partial update merges slots without clobbering existing slots" }
 
+        SyncDB.StoreGear("Player-1-STRIP", 1700000000, "1=100,5=500", "GearRealm", { ench = "1=10" })
+        SyncDB.StoreGear("Player-1-STRIP", 1700000050, "1=101,5=500", "GearRealm", { ench = "5=20" })
+        local strippedPart = SyncDB.GetGear("Player-1-STRIP", "GearRealm")
+        checks[#checks + 1] = { strippedPart and strippedPart.ids == "1=101,5=500"
+            and strippedPart.ench == "5=20",
+            "1.4.3 SyncDB: StoreGear changed-slot strip preserves nil and drops old enchant 1=10" }
+
         -- PackForSave / UnpackOnLoad round-trip for ranks + gear & unknown gearPacked preservation
         local pR, pG = SyncDB.PackForSave()
         local hasPackedGear = (type(TacoTipConfig.syncDB.gearPacked) == "table"
@@ -3052,14 +3060,114 @@ do
     REALG.TacoTipExtrasRankDB = savedExtrasGlobal
     TacoTipConfig.syncDB = savedSync
 
-    -- v1.4.3: future-schema yield
+    -- v1.4.3: fresh SyncDB activation yields cleanly when Extras reports future schema
     do
         local savedExtras = REALG.TacoTipExtrasRankDB
-        REALG.TacoTipExtrasRankDB = { IsFutureDatabaseSchema = function() return true end }
-        local yieldedFuture = SyncDB.IsYieldedToExtras()
+        local liveTT = REALG.TacoTip_Forever or TT
+        local savedSyncTT = liveTT.SyncDB
+        local savedTacoCfg = REALG.TacoTipConfig
+        local savedCreateFrame = REALG.CreateFrame
+        local schemaChecked = false
+        local storeCalls, gearCalls = 0, 0
+        local capturedSyncFrame = nil
+        local freshCfg = {
+            syncDB = {
+                ranks = {
+                    ["KeepRealm"] = {
+                        ["Player-1-KEEP"] = {
+                            guid = "Player-1-KEEP", name = "KeepRow", gs = 2100, ilvl = 100,
+                            timestamp = 1700000100, class = "MAGE", classID = 8, specID = 0,
+                            guild = "", level = 60, pvpRank = 0, arena = 0,
+                        },
+                    },
+                },
+            },
+        }
+        REALG.TacoTipConfig = freshCfg
+        REALG.TacoTipExtrasRankDB = {
+            IsFutureDatabaseSchema = function()
+                schemaChecked = true
+                return true
+            end,
+            StoreRecord = function()
+                storeCalls = storeCalls + 1
+                return true
+            end,
+            StoreGear = function()
+                gearCalls = gearCalls + 1
+                return true
+            end,
+        }
+        REALG.CreateFrame = function(...)
+            local f = savedCreateFrame(...)
+            capturedSyncFrame = f
+            return f
+        end
+        liveTT.SyncDB = nil
+        local syncChunk = assert(STD.loadfile(ROOT .. "syncdb.lua"))
+        STD.setfenv(syncChunk, REALG)
+        syncChunk("TacoTip_Forever", liveTT)
+        REALG.CreateFrame = savedCreateFrame
+        local freshSync = liveTT.SyncDB
+        if type(capturedSyncFrame) == "table" and type(capturedSyncFrame.__script_OnEvent) == "function" then
+            capturedSyncFrame.__script_OnEvent(capturedSyncFrame, "PLAYER_LOGIN")
+        end
+        local keptRow = type(freshCfg.syncDB.ranks["KeepRealm"]) == "table"
+            and freshCfg.syncDB.ranks["KeepRealm"]["Player-1-KEEP"] ~= nil
         REALG.TacoTipExtrasRankDB = savedExtras
-        checks[#checks + 1] = { yieldedFuture == true,
-            "1.4.3 SyncDB: yields to Extras when Extras reports future database schema" }
+        REALG.TacoTipConfig = savedTacoCfg
+        liveTT.SyncDB = savedSyncTT
+        checks[#checks + 1] = { schemaChecked == true
+            and type(freshSync) == "table" and freshSync.IsYieldedToExtras() == true
+            and storeCalls == 0 and gearCalls == 0 and keptRow,
+            "1.4.3 SyncDB: fresh activation checks IsFutureDatabaseSchema, yields without calling drain writers, and preserves core DB" }
+    end
+
+    -- v1.4.3: LibForeverInspector ClearInspectPlayer hook clears lastInspectGUID
+    do
+        local savedClear = REALG.ClearInspectPlayer
+        local savedHook = REALG.hooksecurefunc
+        local savedLibStub = REALG.LibStub
+        local clearCalled = false
+        local freshLib = {}
+        REALG.ClearInspectPlayer = function() clearCalled = true end
+        REALG.hooksecurefunc = function(a, b, c)
+            if type(a) == "string" and type(b) == "function" and a == "ClearInspectPlayer" then
+                local orig = REALG.ClearInspectPlayer
+                REALG.ClearInspectPlayer = function(...)
+                    orig(...)
+                    b(...)
+                end
+            elseif type(savedHook) == "function" then
+                return savedHook(a, b, c)
+            end
+        end
+        REALG.LibStub = setmetatable({
+            NewLibrary = function(_, name)
+                if name == "LibForeverInspector" then return freshLib end
+                return nil
+            end,
+            GetLibrary = function(_, name, silent)
+                if name == "LibForeverInspector" then return freshLib end
+                return savedLibStub and savedLibStub:GetLibrary(name, silent) or nil
+            end,
+        }, {
+            __call = function(_, name, silent)
+                if name == "LibForeverInspector" then return freshLib end
+                return savedLibStub and savedLibStub(name, silent) or nil
+            end,
+        })
+        local libChunk = assert(STD.loadfile(ROOT .. "Libs/LibForeverInspector/LibForeverInspector.lua"))
+        STD.setfenv(libChunk, REALG)
+        libChunk()
+        freshLib.lastInspectGUID = "Player-1-CLEARME"
+        REALG.ClearInspectPlayer()
+        local clearedOK = clearCalled and freshLib.lastInspectGUID == nil
+        REALG.ClearInspectPlayer = savedClear
+        REALG.hooksecurefunc = savedHook
+        REALG.LibStub = savedLibStub
+        checks[#checks + 1] = { clearedOK,
+            "1.4.3 LibForeverInspector: ClearInspectPlayer hook clears lastInspectGUID" }
     end
 end
 
