@@ -375,8 +375,16 @@ local function collectProblems()
         if (type(p3) ~= "table") then p3 = nil end
         local p2 = rawget(GameTooltip, "TacoTipPortrait") --[[@as Texture?]]
         if (type(p2) ~= "table") then p2 = nil end
-        local p3Shown = ((p3 and p3.IsShown and pcall(p3.IsShown, p3) and p3:IsShown() == true) or false) == true
-        local p2Shown = ((p2 and p2.IsShown and pcall(p2.IsShown, p2) and p2:IsShown() == true) or false) == true
+        local p3Shown = false
+        if (p3 and p3.IsShown) then
+            local ok3, v3 = pcall(p3.IsShown, p3)
+            p3Shown = (ok3 and not isSecretValue(v3) and v3 == true) and true or false
+        end
+        local p2Shown = false
+        if (p2 and p2.IsShown) then
+            local ok2, v2 = pcall(p2.IsShown, p2)
+            p2Shown = (ok2 and not isSecretValue(v2) and v2 == true) and true or false
+        end
         if ((p3Shown or p2Shown) and not isShown) then
             add("warn", "Portrait frame is still shown while GameTooltip is hidden (stale reset state)")
         end
@@ -507,25 +515,47 @@ local function collectActiveUnitSection()
             if (type(regFn) == "function") then
                 local okReg, regEnabled = pcall(regFn)
                 local cleanSurname = (type(rawSurname) == "string" and not isSecretValue(rawSurname)) and rawSurname or nil
-                if (okReg and regEnabled == true and cleanSurname and cleanSurname ~= "") then
+                if (okReg and not isSecretValue(regEnabled) and regEnabled == true and cleanSurname and cleanSurname ~= "") then
                     local sep = (_G.Constants and _G.Constants.CharacterNameSeparatorConsts
                         and _G.Constants.CharacterNameSeparatorConsts.CHARACTERNAME_SURNAME_SEPARATOR) or " "
                     name = cleanN .. sep .. cleanSurname
                 end
             end
+        elseif (isSecretValue(rawN)) then
+            name = "<secret>"
         end
     end
     if (not name) then name = "?" end
     if (isSecretValue(name)) then name = "<secret>" end
-    local guid = (type(fnUnitGUID) == "function" and fnUnitGUID(activeUnit)) or "?"
-    if (isSecretValue(guid)) then guid = "<secret>" end
+    local guid = "?"
+    if (type(fnUnitGUID) == "function") then
+        local rawG = fnUnitGUID(activeUnit)
+        if (rawG ~= nil) then
+            guid = isSecretValue(rawG) and "<secret>" or tostring(rawG)
+        end
+    end
     local isPlayer = safeUnitIsPlayer(activeUnit)
-    local level = (type(fnUnitLevel) == "function" and fnUnitLevel(activeUnit)) or "?"
-    if (isSecretValue(level)) then level = "<secret>" end
-    local class = (type(fnUnitClass) == "function" and fnUnitClass(activeUnit)) or "?"
-    if (isSecretValue(class)) then class = "<secret>" end
-    local race = (type(fnUnitRace) == "function" and fnUnitRace(activeUnit)) or ""
-    if (isSecretValue(race)) then race = "<secret>" end
+    local level = "?"
+    if (type(fnUnitLevel) == "function") then
+        local rawL = fnUnitLevel(activeUnit)
+        if (rawL ~= nil) then
+            level = isSecretValue(rawL) and "<secret>" or tostring(rawL)
+        end
+    end
+    local class = "?"
+    if (type(fnUnitClass) == "function") then
+        local rawC = fnUnitClass(activeUnit)
+        if (rawC ~= nil) then
+            class = isSecretValue(rawC) and "<secret>" or tostring(rawC)
+        end
+    end
+    local race = ""
+    if (type(fnUnitRace) == "function") then
+        local rawR = fnUnitRace(activeUnit)
+        if (rawR ~= nil) then
+            race = isSecretValue(rawR) and "<secret>" or tostring(rawR)
+        end
+    end
     diagRow(s, "unit", string.format("%s (%slevel %s, %s%s)",
         name,
         isPlayer and "Player, " or "NPC, ",
@@ -538,8 +568,16 @@ local function collectActiveUnitSection()
         local fnCheckInteractDistance = _G.CheckInteractDistance or CheckInteractDistance
         local fnUnitIsConnected = _G.UnitIsConnected or UnitIsConnected
         local fnUnitCanAttack = _G.UnitCanAttack or UnitCanAttack
-        local okCan, rawCan = pcall(fnCanInspect, activeUnit)
-        local canInspect = ((type(fnCanInspect) == "function" and okCan) and rawCan or false) --[[@as TacoTipValue?]]
+        local canInspect = false --[[@as TacoTipValue?]]
+        if (activeUnit and not isSecretValue(activeUnit)) then
+            if (CI and type(CI.CanInspect) == "function") then
+                local okCan, rawCan = pcall(CI.CanInspect, CI, activeUnit)
+                if (okCan) then canInspect = rawCan end
+            elseif (type(fnCanInspect) == "function") then
+                local okCan, rawCan = pcall(fnCanInspect, activeUnit)
+                if (okCan) then canInspect = rawCan end
+            end
+        end
         local canInspectStr = isSecretValue(canInspect) and "<secret>" or tostring(canInspect)
         local interactDist = "n/a"
         if (type(fnCheckInteractDistance) == "function" and activeUnit and not isSecretValue(activeUnit)) then
@@ -900,9 +938,23 @@ local function collectTooltipSection()
         if (type(p3) ~= "table") then p3 = nil end
         local p2 = rawget(GameTooltip, "TacoTipPortrait") --[[@as Texture?]]
         if (type(p2) ~= "table") then p2 = nil end
-        local p3Shown = ((p3 and p3.IsShown and pcall(p3.IsShown, p3) and p3:IsShown() == true) and true or false) --[[@as boolean]]
-        local p2Shown = ((p2 and p2.IsShown and pcall(p2.IsShown, p2) and p2:IsShown() == true) and true or false) --[[@as boolean]]
-        local p3Pts = (p3 and p3.GetNumPoints and pcall(p3.GetNumPoints, p3)) and tostring(p3:GetNumPoints()) or "?"
+        local p3Shown = false
+        if (p3 and p3.IsShown) then
+            local ok3, v3 = pcall(p3.IsShown, p3)
+            p3Shown = (ok3 and not isSecretValue(v3) and v3 == true) and true or false
+        end
+        local p2Shown = false
+        if (p2 and p2.IsShown) then
+            local ok2, v2 = pcall(p2.IsShown, p2)
+            p2Shown = (ok2 and not isSecretValue(v2) and v2 == true) and true or false
+        end
+        local p3Pts = "?"
+        if (p3 and p3.GetNumPoints) then
+            local okPts, ptsVal = pcall(p3.GetNumPoints, p3)
+            if (okPts and not isSecretValue(ptsVal)) then
+                p3Pts = tostring(ptsVal)
+            end
+        end
         local p3Alpha = "?"
         if (p3 and p3.GetAlpha) then
             local okA, rawA = pcall(p3.GetAlpha, p3)

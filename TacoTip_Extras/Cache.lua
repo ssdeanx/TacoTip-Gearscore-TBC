@@ -27,6 +27,10 @@ Cache.FRESHNESS_SECONDS = FRESHNESS_SECONDS
 ---@param value TacoTipExtrasValue?
 ---@return boolean
 local function isPositiveInteger(value)
+    local Core = namespace.Core
+    if Core and type(Core.IsSecretValue) == "function" and Core.IsSecretValue(value) then
+        return false
+    end
     return type(value) == "number"
         and value == value
         and value > 0
@@ -169,10 +173,16 @@ local function notify(guid, entry)
     if next(listeners) == nil then
         return
     end
+    local listenerSnapshot = {}
+    for listener, mode in pairs(listeners) do
+        listenerSnapshot[#listenerSnapshot + 1] = { listener = listener, mode = mode }
+    end
     local readOnlyView
     local snapshot
     local lastCloneListener
-    for listener, mode in pairs(listeners) do
+    for i = 1, #listenerSnapshot do
+        local listener = listenerSnapshot[i].listener
+        local mode = listenerSnapshot[i].mode
         if mode == "readonly" then
             if not readOnlyView then
                 readOnlyView = makeReadOnlyView(entry)
@@ -215,21 +225,21 @@ local function publishState(guid, entry)
     notify(guid, entry)
 end
 
----@param pendingOnly boolean?
+---@param tier "expired"|"complete"|"pending"
 ---@return string?
-local function findOldestEvictionCandidate(pendingOnly)
+local function findOldestEvictionCandidate(tier)
     ---@type string?
     local evictedGUID = nil
     ---@type integer?
     local evictedOrder = nil
     for guid, entry in pairs(entries) do
         local eligible
-        if pendingOnly then
-            eligible = true
+        if tier == "expired" then
+            eligible = (entry.state == "stale" or entry.state == "unavailable")
+        elseif tier == "complete" then
+            eligible = (entry.state ~= "pending")
         else
-            -- First pass skips active inspections: a "pending" entry is in
-            -- flight, and evicting it strips the scan that will publish next.
-            eligible = entry.state ~= "pending"
+            eligible = true
         end
         if eligible then
             local order = entry.accessOrder or 0
@@ -250,18 +260,20 @@ local function evictIfNeeded()
         return nil
     end
 
-    -- Never evict an active "pending" inspection ahead of idle/complete/stale/unavailable
-    -- entries when dense hubs churn past MAX_ENTRIES. The pendingOnly fallback is
-    -- reachable only when every entry is pending, so eviction stays bounded.
-    local evictedGUID = findOldestEvictionCandidate(false)
-    if not evictedGUID then
-        evictedGUID = findOldestEvictionCandidate(true)
-    end
-
-    if evictedGUID then
+    local lastEvictedGUID = nil
+    while entryCount > MAX_ENTRIES do
+        -- Evict dead stale/unavailable entries first, then complete entries,
+        -- and active "pending" inspections only as a last resort.
+        local evictedGUID = findOldestEvictionCandidate("expired")
+            or findOldestEvictionCandidate("complete")
+            or findOldestEvictionCandidate("pending")
+        if not evictedGUID then
+            break
+        end
         local evicted = entries[evictedGUID]
         entries[evictedGUID] = nil
         entryCount = entryCount - 1
+        lastEvictedGUID = evictedGUID
         notify(evictedGUID, {
             state = "unavailable",
             generation = evicted.generation,
@@ -271,7 +283,7 @@ local function evictIfNeeded()
             reason = "cache-entry-evicted",
         })
     end
-    return evictedGUID
+    return lastEvictedGUID
 end
 
 ---@param guid string
@@ -290,7 +302,9 @@ local function expireIfNeeded(guid, entry)
     entry.updatedAt = now
     entry.reason = "freshness-expired"
     entry.pendingItemIDs = {}
-    publishState(guid, entry)
+    -- Deliberately notify WITHOUT touch(entry): expiring a dead entry must
+    -- never bump it to MRU ahead of fresh complete entries.
+    notify(guid, entry)
     return true
 end
 
@@ -313,7 +327,7 @@ end
 ---@param reason string?
 ---@return boolean ok, string? evicted
 function Cache.Begin(guid, generation, reason)
-    if not guid or not validGUID(guid) or not isPositiveInteger(generation) then
+    if (not guid or not validGUID(guid) or type(generation) ~= "number" or not isPositiveInteger(generation)) then
         return false
     end
 
@@ -339,8 +353,9 @@ function Cache.Begin(guid, generation, reason)
     entry.result = nil
     entry.pendingItemIDs = {}
     entry.reason = reason or "scan-requested"
+    local evicted = evictIfNeeded()
     publishState(guid, entry)
-    return true, evictIfNeeded()
+    return true, evicted
 end
 
 ---@param guid string?
@@ -543,14 +558,20 @@ function Cache.ReevaluateAll(evaluator)
         return 0
     end
     local replaced = 0
-    for guid, entry in pairs(entries) do
-        if entry.state == "complete" and type(entry.revision) == "table" then
+    local keys = {}
+    for guid in pairs(entries) do
+        keys[#keys + 1] = guid
+    end
+    for i = 1, #keys do
+        local guid = keys[i]
+        local entry = entries[guid]
+        if entry and entry.state == "complete" and type(entry.revision) == "table" then
             -- Re-scoring changes the policy result, not the inspection's age.
             -- Expire first so an overdue entry leaves the complete set here
             -- rather than being renewed by a settings change.
             expireIfNeeded(guid, entry)
         end
-        if entry.state == "complete" and type(entry.revision) == "table" then
+        if entry and entry.state == "complete" and type(entry.revision) == "table" then
             local ok, result = pcall(evaluator, entry.revision)
             if ok and type(result) == "table" then
                 revisionSequence = revisionSequence + 1

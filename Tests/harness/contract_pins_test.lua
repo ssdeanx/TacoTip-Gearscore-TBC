@@ -2157,6 +2157,21 @@ do
         maxSlots > 0 and maxSlots <= 185,
         "maxSlots=" .. describe(maxSlots))
 
+    -- syncdb.lua Lua 5.1 simultaneous local budget pin (<= 175/200)
+    local pSync = STD.io.popen('luac5.1 -l -p "syncdb.lua" 2>&1')
+    local syncSlots = 0
+    if pSync then
+        local outSync = pSync:read("*a") or ""
+        pSync:close()
+        for slotCount in outSync:gmatch("(%d+) slots") do
+            local n = STD.tonumber(slotCount) or 0
+            if n > syncSlots then syncSlots = n end
+        end
+    end
+    check("v1.4.3 syncdb.lua stays within Lua 5.1 slot budget (<= 175/200)",
+        syncSlots > 0 and syncSlots <= 175,
+        "syncSlots=" .. describe(syncSlots))
+
     -- v1.3.7 PR #20: refreshUnitTooltip returns after GameTooltip:UpdateTooltip()
     -- without falling through to RefreshData() or SetUnit().
     if (type(TT.schedulePendingUnitRefresh) == "function" and GT) then

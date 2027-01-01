@@ -328,7 +328,7 @@ function TT_PAWN:GetScore(unitorguid, useCallback, specGroup)
                                         if (not alreadyPending) then
                                             cb_table.queuedAny = true
                                             table.insert(cb_table.items, itemID)
-                                            item:ContinueOnItemLoad(function()
+                                            pcall(item.ContinueOnItemLoad, item, function()
                                                 itemcacheCB(cb_table, itemID)
                                             end)
                                         end

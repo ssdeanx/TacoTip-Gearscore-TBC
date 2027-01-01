@@ -47,25 +47,28 @@ local WIRE_VERSION = "2"
 local RECORD_FIELDS = 13
 local MAX_PAYLOAD_BYTES = 240
 
-local HEAR_SUPPRESS_SECONDS = 900
-local HEAR_MAP_MAX = 1024
-local BROADCAST_DEDUP_SECONDS = 600
-local BROADCAST_MAP_MAX = 512
-local DEFERRED_CAP = 32
-local DEFERRED_INTERVAL = 3.0
-local THROTTLE_INTERVAL = 1.5
-local MAX_BURST = 3
-
-local RESPOND_INTERVAL_GROUP = 20
-local RESPOND_INTERVAL_CHANNEL = 60
-local QUERY_THROTTLE = 30
-local INBOUND_WINDOW_SECONDS = 10
-local INBOUND_WINDOW_MAX = 48
-
-local RESULT_THROTTLE = 3
-local RESULT_INVALID_CHANNEL = 7
-local RESULT_CHANNEL_THROTTLE = 8
-local RESULT_LOCKDOWN = 11
+local CFG = {
+    HEAR_SUPPRESS_SECONDS = 900,
+    HEAR_MAP_MAX = 1024,
+    BROADCAST_DEDUP_SECONDS = 600,
+    BROADCAST_MAP_MAX = 512,
+    DEFERRED_CAP = 32,
+    DEFERRED_INTERVAL = 3.0,
+    THROTTLE_INTERVAL = 1.5,
+    MAX_BURST = 3,
+    RESPOND_INTERVAL_GROUP = 20,
+    RESPOND_INTERVAL_CHANNEL = 60,
+    QUERY_THROTTLE = 30,
+    INBOUND_WINDOW_SECONDS = 10,
+    INBOUND_WINDOW_MAX = 48,
+    RESULT_THROTTLE = 3,
+    RESULT_INVALID_CHANNEL = 7,
+    RESULT_CHANNEL_THROTTLE = 8,
+    RESULT_LOCKDOWN = 11,
+    PROBE_RECHECK_SECONDS = 120,
+    PROBE_MAX_THROTTLE_STRIKES = 3,
+    FACTION_MEMO_MAX = 1024,
+}
 
 SyncDB.MAX_CAPACITY = MAX_CAPACITY
 SyncDB.MAX_AGE_DAYS = MAX_AGE_DAYS
@@ -186,7 +189,6 @@ end
 ---@type table<string, string|false>
 local factionMemo = {}
 local factionMemoCount = 0
-local FACTION_MEMO_MAX = 1024
 
 ---@type string?
 local cachedDefaultRealmKey = nil
@@ -209,13 +211,15 @@ local channel = {
     selfBroadcastDone = false,
     selfCaptureRetried = false,
     lastChannelSuppressAt = 0,
+    realmKeyFromShard = false,
+    selfCaptureScheduled = false,
+    pewGen = 0,
+    topCache = nil, ---@type { realm: string, cutoff: integer, rows: TacoTipSyncRecord[] }?
 }
 local probeCounter = 0
-local PROBE_RECHECK_SECONDS = 120
-local PROBE_MAX_THROTTLE_STRIKES = 3
 
 local sendQueue = {} ---@type table[]
-local tokens = MAX_BURST
+local tokens = CFG.MAX_BURST
 local lastTokenTime = 0
 local transportRetryAfter = {} ---@type table<string, number>
 local queueWakeupScheduled = false
@@ -382,6 +386,7 @@ local function getRealmKey(customRealm)
     if (type(getNorm) == "function") then
         local ok, r = pcall(getNorm)
         if (ok and not isSecretValue(r) and type(r) == "string" and r ~= "") then
+            channel.realmKeyFromShard = false
             cachedDefaultRealmKey = r
             return r
         end
@@ -390,6 +395,7 @@ local function getRealmKey(customRealm)
     if (type(getRealm) == "function") then
         local ok, r = pcall(getRealm)
         if (ok and not isSecretValue(r) and type(r) == "string" and r ~= "") then
+            channel.realmKeyFromShard = false
             cachedDefaultRealmKey = r
             return r
         end
@@ -399,6 +405,7 @@ local function getRealmKey(customRealm)
         if (type(getRealmID) == "function") then
             local okID, id = pcall(getRealmID)
             if (okID and not isSecretValue(id) and type(id) == "number" and id > 0) then
+                channel.realmKeyFromShard = false
                 lastForeverRealmKey = "Realm-" .. tostring(mfloor(id))
                 cachedDefaultRealmKey = lastForeverRealmKey
                 return lastForeverRealmKey
@@ -408,6 +415,7 @@ local function getRealmKey(customRealm)
         if (myGUID) then
             local serverID = smatch(myGUID, "^Player%-(%d+)%-")
             if (serverID and serverID ~= "") then
+                channel.realmKeyFromShard = true
                 lastForeverRealmKey = "Realm-" .. serverID
                 cachedDefaultRealmKey = lastForeverRealmKey
                 return lastForeverRealmKey
@@ -423,6 +431,7 @@ end
 function SyncDB.ResetRealmKeyCache()
     cachedDefaultRealmKey = nil
     lastForeverRealmKey = nil
+    channel.realmKeyFromShard = false
 end
 
 ---@param guid string?
@@ -444,7 +453,7 @@ local function resolveFactionForGUID(guid)
         return nil
     end
     local faction = RACE_FACTION_BY_ENGLISH[engRace] or false
-    if (factionMemoCount >= FACTION_MEMO_MAX) then
+    if (factionMemoCount >= CFG.FACTION_MEMO_MAX) then
         factionMemo = {}
         factionMemoCount = 0
     end
@@ -483,6 +492,10 @@ local function sanitizeString(val, maxLen)
             end
             s = ssub(s, 1, cut)
         end
+        s = smatch(s, "^%s*(.-)%s*$") --[[@as string?]]
+    end
+    if (not s or s == "") then
+        return nil
     end
     return s
 end
@@ -879,7 +892,7 @@ end
 ---@param root table?
 ---@param realmKey string
 local function migrateLegacyDefaultRealm(root, realmKey)
-    if (type(root) ~= "table" or not smatch(realmKey, "^Realm%-%d+$")) then
+    if (type(root) ~= "table" or realmKey == "DefaultRealm") then
         return
     end
     local ranksRaw = root.ranks --[[@as table<string, table<string, TacoTipSyncRecord>>?]]
@@ -1237,6 +1250,29 @@ end
 
 ---@param realmKey string
 ---@param guid string
+---@param oldName string?
+local function removeSyncName(realmKey, guid, oldName)
+    local idx = gearState.nameIndex[realmKey]
+    if (not idx or type(oldName) ~= "string" or oldName == "" or oldName == "Unknown") then
+        return
+    end
+    local norm = slower(oldName)
+    local list = idx[norm]
+    if (not list) then
+        return
+    end
+    for i = #list, 1, -1 do
+        if (list[i] == guid) then
+            tremove(list, i)
+        end
+    end
+    if (#list == 0) then
+        idx[norm] = nil
+    end
+end
+
+---@param realmKey string
+---@param guid string
 ---@param name string
 local function indexSyncName(realmKey, guid, name)
     local idx = gearState.nameIndex[realmKey]
@@ -1384,6 +1420,9 @@ function SyncDB.StoreRecord(record, realm)
                 elseif (rowTs ~= oldestTs) then
                     heapPush(heap, rowTs, oldestGuid)
                 else
+                    if (type(row) == "table" and type(row.name) == "string") then
+                        removeSyncName(realmKey, oldestGuid, row.name)
+                    end
                     db[oldestGuid] = nil
                     entryCount[realmKey] = entryCount[realmKey] - 1
                     evictedInPass = evictedInPass + 1
@@ -1391,8 +1430,19 @@ function SyncDB.StoreRecord(record, realm)
                 end
             end
         end
-        if (evictedInPass > 0) then
-            gearState.nameIndex[realmKey] = nil
+    end
+    if (channel.topCache and channel.topCache.realm == realmKey) then
+        local tc = channel.topCache.rows
+        local minTop = (#tc > 0 and tc[#tc] and tc[#tc].gs) or 0
+        if (#tc < 3 or clean.gs >= minTop) then
+            channel.topCache = nil
+        else
+            for ti = 1, #tc do
+                if (tc[ti].guid == clean.guid) then
+                    channel.topCache = nil
+                    break
+                end
+            end
         end
     end
     countDiag("rankStored")
@@ -1530,18 +1580,18 @@ function SyncDB.FindRecordByName(name, classTok, realm)
         if (type(suffix) ~= "string" or suffix == "") then
             return false
         end
-        local normSuffix = slower(sgsub(suffix, "%s+", ""))
+        local normSuffix = slower(sgsub(suffix, "[%s%-']", ""))
         if (normSuffix == "") then
             return false
         end
-        if (normSuffix == slower(sgsub(realmKey, "%s+", ""))) then
+        if (normSuffix == slower(sgsub(realmKey, "[%s%-']", ""))) then
             return true
         end
         local gNorm = rawget(_G, "GetNormalizedRealmName") --[[@as function?]]
         if (type(gNorm) == "function") then
             local okN, nr = pcall(gNorm)
             if (okN and not isSecretValue(nr) and type(nr) == "string" and nr ~= ""
-                    and normSuffix == slower(sgsub(nr, "%s+", ""))) then
+                    and normSuffix == slower(sgsub(nr, "[%s%-']", ""))) then
                 return true
             end
         end
@@ -1549,7 +1599,7 @@ function SyncDB.FindRecordByName(name, classTok, realm)
         if (type(gRealm) == "function") then
             local okR, rn = pcall(gRealm)
             if (okR and not isSecretValue(rn) and type(rn) == "string" and rn ~= ""
-                    and normSuffix == slower(sgsub(rn, "%s+", ""))) then
+                    and normSuffix == slower(sgsub(rn, "[%s%-']", ""))) then
                 return true
             end
         end
@@ -1563,6 +1613,45 @@ function SyncDB.FindRecordByName(name, classTok, realm)
             best = searchBucket(base)
             if (not best and sfind(base, "-", 1, true)) then
                 best = searchBucket(sgsub(base, "%-", " "))
+            end
+        end
+        if (not best and sfind(normQuery, "-", 1, true)) then
+            local firstBase, restSuffix = smatch(normQuery, "^([^%-]+)%-(.+)$")
+            if (firstBase and firstBase ~= "" and restSuffix and suffixMatchesRealm(restSuffix)) then
+                best = searchBucket(firstBase)
+            end
+        end
+        if (not best and isForeverClient()) then
+            local regFn = rawget(_G, "RegionalUniqueNamesEnabled") --[[@as function?]]
+            local okReg, isReg = false, false
+            if (type(regFn) == "function") then
+                okReg, isReg = pcall(regFn)
+            end
+            if (okReg and not isSecretValue(isReg) and isReg == true) then
+                local f1, f2, fRest = smatch(normQuery, "^([^%-]+)%-([^%-]+)%-(.+)$")
+                if (f1 and f2 and fRest and suffixMatchesRealm(fRest)) then
+                    best = searchBucket(f1 .. " " .. f2)
+                elseif (not best) then
+                    local spaceLeft, spaceRealm = smatch(normQuery, "^([^%-]+%s+[^%-]+)%-(.+)$")
+                    if (spaceLeft and spaceRealm) then
+                        local hasRealm = false
+                        local gNorm = rawget(_G, "GetNormalizedRealmName") --[[@as function?]]
+                        if (type(gNorm) == "function") then
+                            local okN, nr = pcall(gNorm)
+                            if (okN and not isSecretValue(nr) and type(nr) == "string" and nr ~= "") then hasRealm = true end
+                        end
+                        if (not hasRealm) then
+                            local gRealm = rawget(_G, "GetRealmName") --[[@as function?]]
+                            if (type(gRealm) == "function") then
+                                local okR, rn = pcall(gRealm)
+                                if (okR and not isSecretValue(rn) and type(rn) == "string" and rn ~= "") then hasRealm = true end
+                            end
+                        end
+                        if (suffixMatchesRealm(spaceRealm) or not hasRealm) then
+                            best = searchBucket(spaceLeft)
+                        end
+                    end
+                end
             end
         end
         if (not best and smatch(normQuery, "^[^%-]+%-[^%-]+$")) then
@@ -1589,7 +1678,7 @@ local function pruneRealm(realm, maxAgeDays, maxCapacity)
     local survivingCount = 0
 
     for guid, entry in pairs(db) do
-        if (type(entry) == "table" and (entry.timestamp or 0) < cutoff) then
+        if (type(entry) ~= "table" or (entry.timestamp or 0) < cutoff) then
             db[guid] = nil
             removed = removed + 1
         else
@@ -1628,6 +1717,9 @@ local function pruneRealm(realm, maxAgeDays, maxCapacity)
     entryCount[realmKey] = survivingCount
     oldestHeap[realmKey] = nil
     gearState.nameIndex[realmKey] = nil
+    if (channel.topCache and channel.topCache.realm == realmKey) then
+        channel.topCache = nil
+    end
     return removed
 end
 
@@ -1801,6 +1893,46 @@ do
         return tconcat(kept, ",")
     end
 
+    ---@param existingStr string?
+    ---@param incomingStr string?
+    ---@param changedSlots table<integer, boolean>?
+    ---@return string?
+    local function mergeGearExtraRun(existingStr, incomingStr, changedSlots)
+        local baseStr = changedSlots and stripChangedExtraSlots(existingStr, changedSlots) or existingStr
+        if (type(incomingStr) ~= "string" or incomingStr == "") then
+            return baseStr
+        end
+        if (type(baseStr) ~= "string" or baseStr == "") then
+            return incomingStr
+        end
+        local merged = {}
+        for part in baseStr:gmatch("[^,]+") do
+            local sText, vText = part:match("^(%d+)=(.+)$")
+            local sNum = sText and tonumber(sText)
+            if (sNum and vText) then
+                merged[sNum] = vText
+            end
+        end
+        for part in incomingStr:gmatch("[^,]+") do
+            local sText, vText = part:match("^(%d+)=(.+)$")
+            local sNum = sText and tonumber(sText)
+            if (sNum and vText) then
+                merged[sNum] = vText
+            end
+        end
+        local ordered = {}
+        for i = 1, #SyncDB.GEAR_SLOTS do
+            local slot = SyncDB.GEAR_SLOTS[i]
+            if (merged[slot]) then
+                ordered[#ordered + 1] = slot .. "=" .. merged[slot]
+            end
+        end
+        if (#ordered == 0) then
+            return nil
+        end
+        return tconcat(ordered, ",")
+    end
+
     ---@param guid string?
     ---@param t number?
     ---@param ids string?
@@ -1886,9 +2018,12 @@ do
                         end
                     end
                 end
-                local nextEnch = cleanEnch or stripChangedExtraSlots(existing.ench, changedSlots)
-                local nextGems = cleanGems or stripChangedExtraSlots(existing.gems, changedSlots)
-                local nextIls = cleanIls or stripChangedExtraSlots(existing.ils, changedSlots)
+                local nextEnch = cleanEnch and mergeGearExtraRun(existing.ench, cleanEnch, changedSlots)
+                    or stripChangedExtraSlots(existing.ench, changedSlots)
+                local nextGems = cleanGems and mergeGearExtraRun(existing.gems, cleanGems, changedSlots)
+                    or stripChangedExtraSlots(existing.gems, changedSlots)
+                local nextIls = cleanIls and mergeGearExtraRun(existing.ils, cleanIls, changedSlots)
+                    or stripChangedExtraSlots(existing.ils, changedSlots)
                 local extrasChanged = (nextEnch ~= existing.ench)
                     or (nextGems ~= existing.gems)
                     or (nextIls ~= existing.ils)
@@ -1928,9 +2063,21 @@ do
                 existing.gems = cleanGems
                 existing.ils = cleanIls
             else
-                if (cleanEnch) then existing.ench = cleanEnch end
-                if (cleanGems) then existing.gems = cleanGems end
-                if (cleanIls) then existing.ils = cleanIls end
+                if (cleanEnch) then
+                    existing.ench = mergeGearExtraRun(existing.ench, cleanEnch, changedSlots)
+                elseif (next(changedSlots) ~= nil) then
+                    existing.ench = stripChangedExtraSlots(existing.ench, changedSlots)
+                end
+                if (cleanGems) then
+                    existing.gems = mergeGearExtraRun(existing.gems, cleanGems, changedSlots)
+                elseif (next(changedSlots) ~= nil) then
+                    existing.gems = stripChangedExtraSlots(existing.gems, changedSlots)
+                end
+                if (cleanIls) then
+                    existing.ils = mergeGearExtraRun(existing.ils, cleanIls, changedSlots)
+                elseif (next(changedSlots) ~= nil) then
+                    existing.ils = stripChangedExtraSlots(existing.ils, changedSlots)
+                end
             end
             countDiag("gearStored")
             return true, "stored"
@@ -1950,20 +2097,17 @@ do
 
         ---@type TacoTipSyncGearSnapshot
         local rowObj = { t = stamp, ids = newIds }
-        if (cleanEnch) then
+        if (not replaceMode and type(existing) == "table") then
+            rowObj.ench = cleanEnch and mergeGearExtraRun(existing.ench, cleanEnch, changedSlots)
+                or stripChangedExtraSlots(existing.ench, changedSlots)
+            rowObj.gems = cleanGems and mergeGearExtraRun(existing.gems, cleanGems, changedSlots)
+                or stripChangedExtraSlots(existing.gems, changedSlots)
+            rowObj.ils = cleanIls and mergeGearExtraRun(existing.ils, cleanIls, changedSlots)
+                or stripChangedExtraSlots(existing.ils, changedSlots)
+        else
             rowObj.ench = cleanEnch
-        elseif (not replaceMode and type(existing) == "table" and type(existing.ench) == "string" and existing.ench ~= "") then
-            rowObj.ench = stripChangedExtraSlots(existing.ench, changedSlots)
-        end
-        if (cleanGems) then
             rowObj.gems = cleanGems
-        elseif (not replaceMode and type(existing) == "table" and type(existing.gems) == "string" and existing.gems ~= "") then
-            rowObj.gems = stripChangedExtraSlots(existing.gems, changedSlots)
-        end
-        if (cleanIls) then
             rowObj.ils = cleanIls
-        elseif (not replaceMode and type(existing) == "table" and type(existing.ils) == "string" and existing.ils ~= "") then
-            rowObj.ils = stripChangedExtraSlots(existing.ils, changedSlots)
         end
         db[clean] = rowObj
 
@@ -2109,16 +2253,16 @@ do
                     if (enchID and enchID > 0 and enchID == mfloor(enchID)) then
                         enchParts[#enchParts + 1] = slot .. "=" .. enchID
                     end
-                    local gList = {}
-                    local gRaw = { g1, g2, g3, g4 }
-                    for g = 1, 4 do
-                        local gid = tonumber(gRaw[g])
-                        if (gid and gid > 0 and gid == mfloor(gid)) then
-                            gList[#gList + 1] = tostring(gid)
+                    if (g1 ~= "" or g2 ~= "" or g3 ~= "" or g4 ~= "") then
+                        local gList = {}
+                        local g1n, g2n, g3n, g4n = tonumber(g1), tonumber(g2), tonumber(g3), tonumber(g4)
+                        if (g1n and g1n > 0 and g1n == mfloor(g1n)) then gList[#gList + 1] = tostring(g1n) end
+                        if (g2n and g2n > 0 and g2n == mfloor(g2n)) then gList[#gList + 1] = tostring(g2n) end
+                        if (g3n and g3n > 0 and g3n == mfloor(g3n)) then gList[#gList + 1] = tostring(g3n) end
+                        if (g4n and g4n > 0 and g4n == mfloor(g4n)) then gList[#gList + 1] = tostring(g4n) end
+                        if (#gList > 0) then
+                            gemParts[#gemParts + 1] = slot .. "=" .. tconcat(gList, ":")
                         end
-                    end
-                    if (#gList > 0) then
-                        gemParts[#gemParts + 1] = slot .. "=" .. tconcat(gList, ":")
                     end
                     if (type(getIlvlFn) == "function") then
                         local cached = true
@@ -2171,7 +2315,7 @@ local function pruneGearRealm(realm, maxAgeDays, maxCapacity)
     local ownGuid = safeUnitGUID("player")
 
     for guid, entry in pairs(db) do
-        if (type(entry) == "table" and (entry.t or 0) < cutoff) then
+        if (type(entry) ~= "table" or (entry.t or 0) < cutoff) then
             db[guid] = nil
             removed = removed + 1
         else
@@ -2240,6 +2384,7 @@ function SyncDB.PruneAllRealms(maxAgeDays, maxCapacity)
                 root.ranks[rk] = nil
                 entryCount[rk] = nil
                 oldestHeap[rk] = nil
+                gearState.nameIndex[rk] = nil
                 realmsDeleted = realmsDeleted + 1
             else
                 removedTotal = removedTotal + pruneRealm(rk, maxAgeDays, maxCapacity)
@@ -2299,7 +2444,8 @@ function SyncDB.GetStats()
                     end
                 end
             end
-        elseif (type(root.ranksPacked) == "table" and type(root.ranksPacked.realms) == "table") then
+        end
+        if (type(root.ranksPacked) == "table" and type(root.ranksPacked.realms) == "table") then
             for rk, chunkArr in pairs(root.ranksPacked.realms --[[@as table<string, string[]>]]) do
                 if (type(chunkArr) == "table") then
                     if (not countedRealms[rk]) then
@@ -2307,18 +2453,20 @@ function SyncDB.GetStats()
                         realms = realms + 1
                     end
                     chunks = chunks + #chunkArr
-                    for c = 1, #chunkArr do
-                        local ch = chunkArr[c]
-                        if (type(ch) == "string" and ch ~= "") then
-                            local pos = 1
-                            local len = #ch
-                            while (pos <= len) do
-                                local nl = sfind(ch, "\n", pos, true)
-                                local lineEnd = nl and (nl - 1) or len
-                                if (lineEnd >= pos) then
-                                    rows = rows + 1
+                    if (type(root.ranks) ~= "table") then
+                        for c = 1, #chunkArr do
+                            local ch = chunkArr[c]
+                            if (type(ch) == "string" and ch ~= "") then
+                                local pos = 1
+                                local len = #ch
+                                while (pos <= len) do
+                                    local nl = sfind(ch, "\n", pos, true)
+                                    local lineEnd = nl and (nl - 1) or len
+                                    if (lineEnd >= pos) then
+                                        rows = rows + 1
+                                    end
+                                    pos = nl and (nl + 1) or (len + 1)
                                 end
-                                pos = nl and (nl + 1) or (len + 1)
                             end
                         end
                     end
@@ -2531,7 +2679,7 @@ local function flagIsOn(fnName)
         return false
     end
     local ok, v = pcall(fn)
-    return ok and not isSecretValue(v) and v == true
+    return ok and not isSecretValue(v) and (v == true or v == 1)
 end
 
 ---@return string?
@@ -2544,6 +2692,9 @@ end
 
 ---@param cName string
 local function suppressChannelFromChat(cName)
+    if (isChatRestricted()) then
+        return
+    end
     local g = _G
     local removeChan = rawget(g, "ChatFrame_RemoveChannel") --[[@as function?]]
     local removeGroup = rawget(g, "ChatFrame_RemoveChannelGroup") --[[@as function?]]
@@ -2557,7 +2708,7 @@ local function suppressChannelFromChat(cName)
             if (type(removeGroup) == "function") then pcall(removeGroup, cf, cName) end
             if (type(cf.channelList) == "table") then
                 for idx, val in pairs(cf.channelList --[[@as table<integer, string>]]) do
-                    if (type(val) == "string" and slower(val) == lowerC) then
+                    if (not isSecretValue(val) and type(val) == "string" and slower(val) == lowerC) then
                         cf.channelList[idx] = nil
                         if (type(cf.zoneChannelList) == "table") then
                             cf.zoneChannelList[idx] = nil
@@ -2588,10 +2739,10 @@ local function removeSyncChannelIfMade()
     end
     local removed = false
     local okName, idByName, nameByName = pcall(getChan, CHANNEL_NAME)
-    if (okName and type(idByName) == "number" and idByName > 0 and idByName <= 4) then
+    if (okName and not isSecretValue(idByName) and type(idByName) == "number" and idByName > 0 and idByName <= 4) then
         if (type(leaveByName) == "function") then
             pcall(leaveByName, CHANNEL_NAME)
-            if (type(nameByName) == "string" and nameByName ~= "") then
+            if (not isSecretValue(nameByName) and type(nameByName) == "string" and nameByName ~= "") then
                 pcall(leaveByName, nameByName)
             end
         end
@@ -2611,7 +2762,7 @@ local function removeSyncChannelIfMade()
             if (isTtg) then
                 if (type(leaveByName) == "function") then
                     pcall(leaveByName, CHANNEL_NAME)
-                    if (type(slotName) == "string" and slotName ~= "") then
+                    if (not isSecretValue(slotName) and type(slotName) == "string" and slotName ~= "") then
                         pcall(leaveByName, slotName)
                     end
                 end
@@ -2638,8 +2789,15 @@ local function joinSyncChannel()
         return false
     end
     channel.restricted = false
-    if (removeSyncChannelIfMade() or channelRemovedByUser or channel.state == "dead") then
+    if (removeSyncChannelIfMade() or channelRemovedByUser) then
         return true
+    end
+    if (channel.state == "dead") then
+        local now = getClock()
+        if (now <= 0 or (channel.nextProbeAt or 0) <= 0 or now < channel.nextProbeAt) then
+            return true
+        end
+        channel.state = "idle"
     end
     local g = _G
     local joinFunc = rawget(g, "JoinChannelByName") --[[@as function?]]
@@ -2684,9 +2842,9 @@ local function rawSend(msg, chatType, target)
     local cChat = rawget(_G, "C_ChatInfo") --[[@as table?]]
     if (type(cChat) == "table" and type(cChat.SendAddonMessage) == "function") then
         local ok, res = pcall(cChat.SendAddonMessage, PREFIX, msg, chatType, target)
-        if (not ok) then
+        if (not ok or isSecretValue(res) or res == false) then
             countDiag("sendFailed")
-            recordSyncError("send", res)
+            recordSyncError("send", isSecretValue(res) and "<secret>" or res)
             return -1
         end
         return tonumber(res)
@@ -2694,9 +2852,9 @@ local function rawSend(msg, chatType, target)
     local legacy = rawget(_G, "SendAddonMessage") --[[@as function?]]
     if (type(legacy) == "function") then
         local ok, res = pcall(legacy, PREFIX, msg, chatType, target)
-        if (not ok) then
+        if (not ok or isSecretValue(res) or res == false) then
             countDiag("sendFailed")
-            recordSyncError("send", res)
+            recordSyncError("send", isSecretValue(res) and "<secret>" or res)
             return -1
         end
         return tonumber(res)
@@ -2715,30 +2873,33 @@ local function scheduleQueueWakeup(delay)
     local cTimer = rawget(_G, "C_Timer") --[[@as table?]]
     if (type(cTimer) == "table" and type(cTimer.After) == "function") then
         queueWakeupScheduled = true
-        pcall(cTimer.After, delay > 0 and delay or 0.25, function()
+        local ok = pcall(cTimer.After, delay > 0 and delay or 0.25, function()
             queueWakeupScheduled = false
             processQueue()
         end)
+        if (not ok) then
+            queueWakeupScheduled = false
+        end
     end
 end
 
 ---@return string?
 local function groupChatType()
-    if (not flagIsOn("IsInGroup")) then
-        return nil
-    end
-    if (not flagIsOn("IsInRaid")) then
-        return "PARTY"
-    end
-    local inInstFn = rawget(_G, "IsInInstance") --[[@as function?]]
-    if (type(inInstFn) == "function") then
-        local ok, inInst, kind = pcall(inInstFn)
-        if (ok and not isSecretValue(inInst) and inInst == true
-                and not isSecretValue(kind) and (kind == "raid" or kind == "pvp" or kind == "arena")) then
+    local catInst = rawget(_G, "LE_PARTY_CATEGORY_INSTANCE")
+    local inGroupFn = rawget(_G, "IsInGroup") --[[@as function?]]
+    if (catInst ~= nil and type(inGroupFn) == "function") then
+        local okI, inInstGroup = pcall(inGroupFn, catInst)
+        if (okI and not isSecretValue(inInstGroup) and inInstGroup == true) then
             return "INSTANCE_CHAT"
         end
     end
-    return "RAID"
+    if (flagIsOn("IsInRaid")) then
+        return "RAID"
+    end
+    if (flagIsOn("IsInGroup")) then
+        return "PARTY"
+    end
+    return nil
 end
 
 local function flushSelfBroadcast()
@@ -2768,12 +2929,14 @@ end
 
 ---@param now number
 local function armChannelProbe(now)
-    local target = channelSendTarget()
-    if (not target or channel.state == "active" or channel.state == "probing") then
+    if (not channel.id or channel.id <= 0 or channelRemovedByUser
+            or channel.state == "active" or channel.state == "probing") then
         return
     end
-    if (channel.state == "dead" and now > 0 and now < (channel.nextProbeAt or 0)) then
-        return
+    if (channel.state == "dead") then
+        if (now <= 0 or (channel.nextProbeAt or 0) <= 0 or now < channel.nextProbeAt) then
+            return
+        end
     end
     if (#sendQueue >= 40) then
         return
@@ -2783,7 +2946,7 @@ local function armChannelProbe(now)
     sendQueue[#sendQueue + 1] = {
         msg = "P;" .. tostring(probeCounter),
         chatType = "CHANNEL",
-        target = target,
+        target = tostring(channel.id),
         isProbe = true,
         retries = 0,
     }
@@ -2797,23 +2960,23 @@ local function noteProbeOutcome(res, now)
         channel.state = "active"
         channel.failures = 0
         flushSelfBroadcast()
-    elseif (res == RESULT_INVALID_CHANNEL) then
+    elseif (res == CFG.RESULT_INVALID_CHANNEL) then
         channel.state = "dead"
         channel.failures = 0
-        channel.nextProbeAt = (now > 0) and (now + PROBE_RECHECK_SECONDS) or 0
-    elseif (res == RESULT_CHANNEL_THROTTLE or res == RESULT_THROTTLE) then
+        channel.nextProbeAt = (now > 0) and (now + CFG.PROBE_RECHECK_SECONDS) or 0
+    elseif (res == CFG.RESULT_CHANNEL_THROTTLE or res == CFG.RESULT_THROTTLE) then
         channel.failures = (channel.failures or 0) + 1
-        if (channel.failures >= PROBE_MAX_THROTTLE_STRIKES) then
+        if (channel.failures >= CFG.PROBE_MAX_THROTTLE_STRIKES) then
             channel.state = "dead"
             channel.failures = 0
-            channel.nextProbeAt = (now > 0) and (now + PROBE_RECHECK_SECONDS) or 0
+            channel.nextProbeAt = (now > 0) and (now + CFG.PROBE_RECHECK_SECONDS) or 0
         else
             channel.state = "idle"
-            channel.nextProbeAt = (now > 0) and (now + PROBE_RECHECK_SECONDS) or 0
+            channel.nextProbeAt = (now > 0) and (now + CFG.PROBE_RECHECK_SECONDS) or 0
         end
     else
         channel.state = "idle"
-        channel.nextProbeAt = (now > 0) and (now + PROBE_RECHECK_SECONDS) or 0
+        channel.nextProbeAt = (now > 0) and (now + CFG.PROBE_RECHECK_SECONDS) or 0
     end
 end
 
@@ -2827,13 +2990,13 @@ processQueue = function()
         lastTokenTime = now
     elseif (now > lastTokenTime) then
         local elapsed = now - lastTokenTime
-        local gained = mfloor(elapsed / THROTTLE_INTERVAL)
+        local gained = mfloor(elapsed / CFG.THROTTLE_INTERVAL)
         if (gained > 0) then
-            tokens = math.min(MAX_BURST, tokens + gained)
-            lastTokenTime = lastTokenTime + gained * THROTTLE_INTERVAL
+            tokens = math.min(CFG.MAX_BURST, tokens + gained)
+            lastTokenTime = lastTokenTime + gained * CFG.THROTTLE_INTERVAL
         end
     end
-    local lockdownCode = RESULT_LOCKDOWN
+    local lockdownCode = CFG.RESULT_LOCKDOWN
     local enums = rawget(_G, "Enum") --[[@as table?]]
     local samResult = (type(enums) == "table" and enums.SendAddonMessageResult or nil) --[[@as table?]]
     if (type(samResult) == "table" and type(samResult.AddOnMessageLockdown) == "number") then
@@ -2842,6 +3005,7 @@ processQueue = function()
 
     local earliestRetry = nil ---@type number?
     local blockedTypes = {} ---@type table<string, boolean>
+    local chatLockdown = isChatRestricted()
     while (tokens > 0 and #sendQueue > 0) do
         local chosenIdx = nil ---@type integer?
         for i = 1, #sendQueue do
@@ -2867,10 +3031,16 @@ processQueue = function()
         end
         local item = sendQueue[chosenIdx]
         tremove(sendQueue, chosenIdx)
-        if (item.chatType == "CHANNEL" and isChatRestricted()) then
+        if (chatLockdown) then
             channel.restricted = true
+            if (item.isProbe and channel.state == "probing") then
+                channel.state = "idle"
+            end
             countDiag("queueDroppedChatRestricted")
         elseif (item.chatType == "CHANNEL" and channel.state == "dead") then
+            if (item.isProbe and channel.state == "probing") then
+                channel.state = "idle"
+            end
             countDiag("queueDroppedDeadChannel")
         else
             local res = rawSend(item.msg, item.chatType, item.target)
@@ -2882,7 +3052,7 @@ processQueue = function()
                 if (item.isProbe) then
                     noteProbeOutcome(res, now)
                 end
-            elseif (res == RESULT_THROTTLE or res == RESULT_CHANNEL_THROTTLE or res == lockdownCode) then
+            elseif (res == CFG.RESULT_THROTTLE or res == CFG.RESULT_CHANNEL_THROTTLE or res == lockdownCode) then
                 if (res == lockdownCode) then
                     countDiag("sendLockdown")
                 else
@@ -2890,26 +3060,27 @@ processQueue = function()
                 end
                 if (item.isProbe) then
                     noteProbeOutcome(res, now)
-                end
-                local retries = (item.retries or 0) + 1
-                if (retries <= 4) then
-                    item.retries = retries
-                    countDiag("queueRetry")
-                    local backoff = 2 ^ retries
-                    local retryAt = (now > 0) and (now + backoff) or 0
-                    item.retryAfter = retryAt
-                    transportRetryAfter[item.chatType] = retryAt
-                    blockedTypes[item.chatType] = true
-                    table.insert(sendQueue, chosenIdx, item)
-                    if (retryAt > 0 and (not earliestRetry or retryAt < earliestRetry)) then
-                        earliestRetry = retryAt
-                    end
                 else
-                    countDiag("queueDroppedRetries")
+                    local retries = (item.retries or 0) + 1
+                    if (retries <= 4) then
+                        item.retries = retries
+                        countDiag("queueRetry")
+                        local backoff = 2 ^ retries
+                        local retryAt = (now > 0) and (now + backoff) or 0
+                        item.retryAfter = retryAt
+                        transportRetryAfter[item.chatType] = retryAt
+                        blockedTypes[item.chatType] = true
+                        table.insert(sendQueue, chosenIdx, item)
+                        if (retryAt > 0 and (not earliestRetry or retryAt < earliestRetry)) then
+                            earliestRetry = retryAt
+                        end
+                    else
+                        countDiag("queueDroppedRetries")
+                    end
                 end
-            elseif (item.chatType == "CHANNEL" and res == RESULT_INVALID_CHANNEL) then
+            elseif (item.chatType == "CHANNEL" and res == CFG.RESULT_INVALID_CHANNEL) then
                 countDiag("sendInvalidChannel")
-                noteProbeOutcome(RESULT_INVALID_CHANNEL, now)
+                noteProbeOutcome(CFG.RESULT_INVALID_CHANNEL, now)
             else
                 countDiag("sendFailed")
                 if (item.isProbe) then
@@ -2920,7 +3091,7 @@ processQueue = function()
     end
     inProcessQueue = false
     if (#sendQueue > 0) then
-        local delay = THROTTLE_INTERVAL
+        local delay = CFG.THROTTLE_INTERVAL
         if (earliestRetry and now > 0 and earliestRetry > now) then
             delay = math.max(0.25, earliestRetry - now)
         end
@@ -2935,7 +3106,7 @@ local function queueItemPriority(item)
         return 1
     end
     if (item.isProbe) then
-        return 3
+        return 4
     end
     local ct = item.chatType or "GUILD"
     local kind = type(item.msg) == "string" and ssub(item.msg, 1, 1) or ""
@@ -2972,7 +3143,10 @@ local function enqueueMessage(msg, chatType, target)
                 end
             end
         end
-        tremove(sendQueue, evictIdx)
+        local evicted = tremove(sendQueue, evictIdx)
+        if (type(evicted) == "table" and evicted.isProbe and channel.state == "probing") then
+            channel.state = "idle"
+        end
         countDiag("queueEvicted")
     end
     sendQueue[#sendQueue + 1] = { msg = msg, chatType = chatType, target = target, retries = 0 }
@@ -2987,16 +3161,16 @@ local function noteHeard(guid, gs, now)
         return
     end
     if (not heardMap[guid]) then
-        if (heardCount >= HEAR_MAP_MAX) then
+        if (heardCount >= CFG.HEAR_MAP_MAX) then
             local pruned = {}
             local kept = 0
             for k, v in pairs(heardMap) do
-                if ((now - v.at) < HEAR_SUPPRESS_SECONDS) then
+                if ((now - v.at) < CFG.HEAR_SUPPRESS_SECONDS) then
                     pruned[k] = v
                     kept = kept + 1
                 end
             end
-            if (kept >= HEAR_MAP_MAX) then
+            if (kept >= CFG.HEAR_MAP_MAX) then
                 heardMap = {}
                 heardCount = 0
             else
@@ -3018,11 +3192,11 @@ local function wasHeardOrBroadcastRecently(guid, gs, now)
         return false
     end
     local h = heardMap[guid]
-    if (h and h.gs == gs and (now - h.at) < HEAR_SUPPRESS_SECONDS) then
+    if (h and h.gs == gs and (now - h.at) < CFG.HEAR_SUPPRESS_SECONDS) then
         return true
     end
     local b = broadcastMap[guid]
-    if (b and b.gs == gs and (now - b.at) < BROADCAST_DEDUP_SECONDS) then
+    if (b and b.gs == gs and (now - b.at) < CFG.BROADCAST_DEDUP_SECONDS) then
         return true
     end
     return false
@@ -3036,16 +3210,16 @@ local function noteBroadcast(guid, gs, now)
         return
     end
     if (not broadcastMap[guid]) then
-        if (broadcastCount >= BROADCAST_MAP_MAX) then
+        if (broadcastCount >= CFG.BROADCAST_MAP_MAX) then
             local pruned = {}
             local kept = 0
             for k, v in pairs(broadcastMap) do
-                if ((now - v.at) < BROADCAST_DEDUP_SECONDS) then
+                if ((now - v.at) < CFG.BROADCAST_DEDUP_SECONDS) then
                     pruned[k] = v
                     kept = kept + 1
                 end
             end
-            if (kept >= BROADCAST_MAP_MAX) then
+            if (kept >= CFG.BROADCAST_MAP_MAX) then
                 broadcastMap = {}
                 broadcastCount = 0
             else
@@ -3070,7 +3244,7 @@ local function broadcastRecord(rec)
     local now = getClock()
     if (wasHeardOrBroadcastRecently(rec.guid, rec.gs, now)) then
         local h = heardMap[rec.guid]
-        if (now > 0 and h and h.gs == rec.gs and (now - h.at) < HEAR_SUPPRESS_SECONDS) then
+        if (now > 0 and h and h.gs == rec.gs and (now - h.at) < CFG.HEAR_SUPPRESS_SECONDS) then
             countDiag("rankHeardSuppressed")
         else
             countDiag("rankBroadcastDeduped")
@@ -3088,7 +3262,7 @@ local function broadcastRecord(rec)
         enqueueMessage(payload, "GUILD", nil)
     end
     local target = channelSendTarget()
-    if (target) then
+    if (target and channel.state == "active") then
         if (rec.guid == safeUnitGUID("player")) then
             channel.selfBroadcastDone = true
             channel.pendingSelfBroadcast = false
@@ -3108,7 +3282,8 @@ local function flushDeferredBroadcasts()
     if (isInCombatLockdown() or #sendQueue >= 8) then
         if (type(cTimer) == "table" and type(cTimer.After) == "function") then
             deferredScheduled = true
-            pcall(cTimer.After, 5.0, flushDeferredBroadcasts)
+            local ok = pcall(cTimer.After, 5.0, flushDeferredBroadcasts)
+            if (not ok) then deferredScheduled = false end
         end
         return
     end
@@ -3121,13 +3296,14 @@ local function flushDeferredBroadcasts()
     end
     if (#deferredQueue > 0 and type(cTimer) == "table" and type(cTimer.After) == "function") then
         deferredScheduled = true
-        pcall(cTimer.After, DEFERRED_INTERVAL, flushDeferredBroadcasts)
+        local ok = pcall(cTimer.After, CFG.DEFERRED_INTERVAL, flushDeferredBroadcasts)
+        if (not ok) then deferredScheduled = false end
     end
 end
 
 ---@param rec TacoTipSyncRecord
 local function scheduleBroadcast(rec)
-    if (yieldedToExtras or isInCombatLockdown() or #sendQueue >= 8) then
+    if (yieldedToExtras) then
         return
     end
     local now = getClock()
@@ -3138,7 +3314,7 @@ local function scheduleBroadcast(rec)
         deferredMap[rec.guid].rec = rec
         return
     end
-    if (#deferredQueue >= DEFERRED_CAP) then
+    if (#deferredQueue >= CFG.DEFERRED_CAP) then
         local dropped = tremove(deferredQueue, 1)
         if (dropped and dropped.guid) then
             deferredMap[dropped.guid] = nil
@@ -3148,10 +3324,13 @@ local function scheduleBroadcast(rec)
     local entry = { guid = rec.guid, rec = rec }
     deferredQueue[#deferredQueue + 1] = entry
     deferredMap[rec.guid] = entry
-    local cTimer = rawget(_G, "C_Timer") --[[@as table?]]
-    if (not deferredScheduled and type(cTimer) == "table" and type(cTimer.After) == "function") then
-        deferredScheduled = true
-        pcall(cTimer.After, DEFERRED_INTERVAL, flushDeferredBroadcasts)
+    if (not isInCombatLockdown() and not deferredScheduled) then
+        local cTimer = rawget(_G, "C_Timer") --[[@as table?]]
+        if (type(cTimer) == "table" and type(cTimer.After) == "function") then
+            deferredScheduled = true
+            local ok = pcall(cTimer.After, CFG.DEFERRED_INTERVAL, flushDeferredBroadcasts)
+            if (not ok) then deferredScheduled = false end
+        end
     end
 end
 
@@ -3290,7 +3469,12 @@ local function recordIsSameRealm(record, liveUnit)
         if (type(cPlayerInfo) == "table" and type(cPlayerInfo.UnitIsSameServer) == "function"
                 and type(plObj) == "table" and type(plObj.CreateFromUnit) == "function") then
             local okLoc, loc = pcall(plObj.CreateFromUnit, plObj, unit)
-            if (okLoc and loc and type(loc.IsValid) == "function" and loc:IsValid()) then
+            local locValid = false
+            if (okLoc and loc and type(loc.IsValid) == "function") then
+                local okV, vVal = pcall(loc.IsValid, loc)
+                locValid = (okV and not isSecretValue(vVal) and vVal == true)
+            end
+            if (locValid) then
                 local okSame, isSame = pcall(cPlayerInfo.UnitIsSameServer, loc)
                 if (okSame and type(isSame) == "boolean" and not isSecretValue(isSame)) then
                     return isSame == true
@@ -3387,9 +3571,11 @@ function SyncDB.RecordScore(guid, gs, ilvl, unit, items)
         end
     end
 
+    local cachedData = nil ---@type table?
     if (CI and type(CI.GetUnitData) == "function") then
         local okD, cached = pcall(CI.GetUnitData, CI, guid)
         if (okD and type(cached) == "table") then
+            cachedData = cached
             if (not name and not isSecretValue(cached.name) and type(cached.name) == "string" and cached.name ~= "") then
                 name = cached.name
             end
@@ -3429,12 +3615,13 @@ function SyncDB.RecordScore(guid, gs, ilvl, unit, items)
     if (not name) then
         return
     end
+    local nowSrv = getServerNow()
     local rec = {
         guid = guid,
         name = name,
         gs = gs,
         ilvl = cleanIlvl,
-        timestamp = getServerNow(),
+        timestamp = nowSrv,
         class = classTok or "UNKNOWN",
         classID = classTok and CLASS_ID_BY_TOKEN[classTok] or 0,
         specID = 0,
@@ -3446,14 +3633,16 @@ function SyncDB.RecordScore(guid, gs, ilvl, unit, items)
     }
     local sameRealm = recordIsSameRealm(rec, liveUnit)
     if (sameRealm) then
-        local gearSrc = type(items) == "table" and items or nil
-        if (not gearSrc and not isSelf and CI and type(CI.GetUnitData) == "function") then
-            local okD, cached = pcall(CI.GetUnitData, CI, guid)
-            if (okD and cached and type(cached) == "table" and not cached.incomplete and type(cached.items) == "table") then
-                gearSrc = cached.items
+        local gearSnap = nil ---@type { ids: string, ench: string?, gems: string?, ils: string?, replace: boolean? }?
+        if (type(items) == "table" and type(items.ids) == "string") then
+            gearSnap = items
+        else
+            local gearSrc = type(items) == "table" and items or nil
+            if (not gearSrc and not isSelf and cachedData and not cachedData.incomplete and type(cachedData.items) == "table") then
+                gearSrc = cachedData.items
             end
+            gearSnap = (gearSrc or isSelf) and SyncDB.BuildGearFromItems(gearSrc, isSelf) or nil
         end
-        local gearSnap = (gearSrc or isSelf) and SyncDB.BuildGearFromItems(gearSrc, isSelf) or nil
         if (gearSnap) then
             (gearSnap --[[@as table]]).replace = true
             local storedG = SyncDB.StoreGear(guid, rec.timestamp, gearSnap.ids, nil, gearSnap)
@@ -3464,7 +3653,7 @@ function SyncDB.RecordScore(guid, gs, ilvl, unit, items)
     end
     local existing = SyncDB.GetRecord(guid)
     if (existing and existing.gs == mfloor(gs + 0.5) and existing.ilvl == mfloor(cleanIlvl * 10 + 0.5) / 10
-            and (getServerNow() - (existing.timestamp or 0)) < 60
+            and (nowSrv - (existing.timestamp or 0)) < 60
             and not (guild and guild ~= "" and (existing.guild or "") == "")
             and not (level > 0 and (existing.level or 0) == 0)) then
         return
@@ -3479,6 +3668,7 @@ function SyncDB.RecordScore(guid, gs, ilvl, unit, items)
 end
 
 local function captureSelfScore()
+    channel.selfCaptureScheduled = false
     if (yieldedToExtras) then
         return
     end
@@ -3499,7 +3689,7 @@ local function captureSelfScore()
         local sig = tostring(gsFloor) .. ":" .. tostring(iNum) .. ":" .. gearSig
         if (sig ~= lastSelfSig) then
             lastSelfSig = sig
-            SyncDB.RecordScore(myGUID, gsFloor, iNum, "player")
+            SyncDB.RecordScore(myGUID, gsFloor, iNum, "player", selfGear)
         end
     elseif (not channel.selfCaptureRetried) then
         channel.selfCaptureRetried = true
@@ -3517,7 +3707,7 @@ local function scheduleDashboardRefresh()
     local cTimer = rawget(_G, "C_Timer") --[[@as table?]]
     if (type(cTimer) == "table" and type(cTimer.After) == "function") then
         dashRefreshScheduled = true
-        pcall(cTimer.After, 1.0, function()
+        local ok = pcall(cTimer.After, 1.0, function()
             dashRefreshScheduled = false
             if (type(TT.RefreshGuildDashboard) == "function") then
                 pcall(TT.RefreshGuildDashboard)
@@ -3526,6 +3716,9 @@ local function scheduleDashboardRefresh()
                 pcall(TT.RefreshRaidAuditDashboard)
             end
         end)
+        if (not ok) then
+            dashRefreshScheduled = false
+        end
     end
 end
 
@@ -3535,11 +3728,11 @@ local function inboundWindowAllows()
     if (now <= 0) then
         return true
     end
-    if ((now - inboundWindowStart) >= INBOUND_WINDOW_SECONDS) then
+    if ((now - inboundWindowStart) >= CFG.INBOUND_WINDOW_SECONDS) then
         inboundWindowStart = now
         inboundWindowCount = 0
     end
-    if (inboundWindowCount >= INBOUND_WINDOW_MAX) then
+    if (inboundWindowCount >= CFG.INBOUND_WINDOW_MAX) then
         return false
     end
     inboundWindowCount = inboundWindowCount + 1
@@ -3551,8 +3744,8 @@ end
 ---@return boolean
 local function isOwnSender(sender, senderGUID)
     local myGUID = safeUnitGUID("player")
-    if (myGUID and type(senderGUID) == "string" and not isSecretValue(senderGUID) and senderGUID == myGUID) then
-        return true
+    if (myGUID and type(senderGUID) == "string" and not isSecretValue(senderGUID) and senderGUID ~= "") then
+        return senderGUID == myGUID
     end
     if (type(sender) ~= "string" or isSecretValue(sender) or sender == "") then
         return false
@@ -3586,7 +3779,17 @@ local function isOwnSender(sender, senderGUID)
             return false
         end
         local left = smatch(sender, "^([^%-]+)%-.+$")
-        return sender == myName or left == myName
+        if (sender == myName or left == myName) then
+            return true
+        end
+        if (sfind(myName, sep, 1, true)) then
+            local myDash = sgsub(myName, sep, "-")
+            local leftDash = smatch(sender, "^([^%-]+%-[^%-]+)%-.+$")
+            if (sender == myDash or leftDash == myDash) then
+                return true
+            end
+        end
+        return false
     end
     local shortSender = smatch(sender, "^([^%-]+)") or sender
     if (shortSender ~= myName) then
@@ -3615,12 +3818,16 @@ end
 ---@param limit integer
 ---@return TacoTipSyncRecord[]
 local function getTopRecords(limit)
-    local db = getDB()
+    local db, realmKey = getDB()
     if (not db or limit <= 0) then
         return {}
     end
     local now = getServerNow()
     local cutoff = (now > MAX_AGE_SECONDS) and (now - MAX_AGE_SECONDS) or 0
+    local tc = channel.topCache
+    if (limit == 3 and tc and tc.realm == realmKey and tc.cutoff == cutoff) then
+        return tc.rows
+    end
     local top = {} ---@type TacoTipSyncRecord[]
     for _, entry in pairs(db) do
         if (type(entry) == "table" and type(entry.gs) == "number" and (entry.timestamp or 0) >= cutoff) then
@@ -3636,6 +3843,9 @@ local function getTopRecords(limit)
                 end
             end
         end
+    end
+    if (limit == 3) then
+        channel.topCache = { realm = realmKey, cutoff = cutoff, rows = top }
     end
     return top
 end
@@ -3657,7 +3867,7 @@ local function handleInboundQuery(requestId, chatType, sender)
     end
     local now = getClock()
     local isChannel = (chatType == "CHANNEL")
-    local interval = isChannel and RESPOND_INTERVAL_CHANNEL or RESPOND_INTERVAL_GROUP
+    local interval = isChannel and CFG.RESPOND_INTERVAL_CHANNEL or CFG.RESPOND_INTERVAL_GROUP
     local lastAt = isChannel and lastRespondChannelAt or lastRespondGroupAt
     if (now > 0 and lastAt > 0 and (now - lastAt) < interval) then
         countDiag("querySkippedCooldown")
@@ -3697,8 +3907,11 @@ local function handleInboundQuery(requestId, chatType, sender)
         if (mine) then
             local p = SyncDB.SerializeRecord(mine)
             if (p) then
-                enqueueMessage("S;" .. requestId .. ";" .. p, answerType, answerTarget)
-                replied = true
+                local sMsg = "S;" .. requestId .. ";" .. p
+                if (#sMsg <= MAX_PAYLOAD_BYTES) then
+                    enqueueMessage(sMsg, answerType, answerTarget)
+                    replied = true
+                end
             end
         end
         if (not isChannel) then
@@ -4111,7 +4324,9 @@ do
         if (yieldedToExtras or isSecretValue(payload) or type(payload) ~= "string" or payload == "") then
             return
         end
-        if (isOwnSender(sender, senderGUID)) then
+        local safeChat = (not isSecretValue(chatType) and type(chatType) == "string") and chatType --[[@as string]] or nil
+        local safeSender = (not isSecretValue(sender) and type(sender) == "string") and sender --[[@as string]] or nil
+        if (isOwnSender(safeSender, senderGUID)) then
             countDiag("querySelfSkipped")
             return
         end
@@ -4120,33 +4335,43 @@ do
             countDiag("probeReceived")
             return
         elseif (tag == "Q;") then
-            if (type(chatType) ~= "string" or chatType == "") then
+            if (not safeChat or safeChat == "") then
                 return
             end
             countDiag("queryReceived")
             local reqId = ssub(smatch(payload, "^Q;([^;]+)") or "", 1, 8)
             if (reqId ~= "") then
-                handleInboundQuery(reqId, chatType, sender)
+                handleInboundQuery(reqId, safeChat, safeSender)
             end
             return
         elseif (tag == "G;") then
-            if (type(chatType) ~= "string" or chatType == "") then
+            if (not safeChat or safeChat == "") then
                 return
             end
             countDiag("gearQueryReceived")
+            if (isInCombatLockdown()) then
+                countDiag("gearAnswerCombatSkipped")
+                return
+            end
             local parts = splitWireFields(payload)
             if (#parts >= 4 and parts[2] == WIRE_VERSION) then
                 local reqId = ssub(parts[3] or "", 1, 8)
                 local rawGuid = parts[4]
                 if (reqId ~= "") then
+                    local cleanG = cleanGearGuid(rawGuid)
+                    local sKey = (safeSender and safeSender ~= "") and safeSender or "?"
+                    if (cleanG and gearAnswerRecent(sKey, cleanG)) then
+                        countDiag("gearAnswerCoalesced")
+                        return
+                    end
                     local cTimer = rawget(_G, "C_Timer") --[[@as table?]]
                     if (type(cTimer) == "table" and type(cTimer.After) == "function") then
                         local delay = 1.0 + math.random() * 3.0
                         pcall(cTimer.After, delay, function()
-                            pcall(handleInboundGearQuery, reqId, chatType, sender, rawGuid)
+                            pcall(handleInboundGearQuery, reqId, safeChat, safeSender, rawGuid)
                         end)
                     else
-                        handleInboundGearQuery(reqId, chatType, sender, rawGuid)
+                        handleInboundGearQuery(reqId, safeChat, safeSender, rawGuid)
                     end
                 end
             end
@@ -4216,7 +4441,7 @@ local function requestSyncNow()
         return
     end
     local now = getClock()
-    if (now > 0 and lastQueryAt > 0 and (now - lastQueryAt) < QUERY_THROTTLE) then
+    if (now > 0 and lastQueryAt > 0 and (now - lastQueryAt) < CFG.QUERY_THROTTLE) then
         return
     end
     lastQueryAt = now
@@ -4230,10 +4455,15 @@ local function requestSyncNow()
 end
 
 ---@param retries integer?
-local function joinThenQuery(retries)
+---@param expectedGen integer?
+local function joinThenQuery(retries, expectedGen)
     if (yieldedToExtras or not syncActivated) then
         return
     end
+    if (expectedGen ~= nil and expectedGen ~= channel.pewGen) then
+        return
+    end
+    local gen = expectedGen or channel.pewGen
     local r = retries or 0
     local getChan = rawget(_G, "GetChannelName") --[[@as function?]]
     local cTimer = rawget(_G, "C_Timer") --[[@as table?]]
@@ -4241,7 +4471,7 @@ local function joinThenQuery(retries)
         local ok1, id1 = pcall(getChan, 1)
         if (not (ok1 and not isSecretValue(id1) and type(id1) == "number" and id1 > 0)) then
             pcall(cTimer.After, 5.0, function()
-                joinThenQuery(r + 1)
+                joinThenQuery(r + 1, gen)
             end)
             return
         end
@@ -4258,7 +4488,7 @@ local function joinThenQuery(retries)
     end
     if (type(cTimer) == "table" and type(cTimer.After) == "function") then
         pcall(cTimer.After, 4.0, function()
-            if (yieldedToExtras or not syncActivated) then
+            if (yieldedToExtras or not syncActivated or gen ~= channel.pewGen) then
                 return
             end
             if (joinSyncChannel() == false) then
@@ -4277,6 +4507,8 @@ end
 
 local syncFrame = rawget(_G, "CreateFrame") and _G.CreateFrame("Frame") or nil ---@type Frame?
 
+local filterChannelEvent ---@type function?
+
 ---@param extrasRankDB table?
 ---@return integer importedRanks, integer importedGear
 function SyncDB.DrainIntoExtras(extrasRankDB)
@@ -4286,8 +4518,31 @@ function SyncDB.DrainIntoExtras(extrasRankDB)
     sendQueue = {}
     deferredQueue = {}
     deferredMap = {}
+    heardMap = {}
+    heardCount = 0
+    broadcastMap = {}
+    broadcastCount = 0
+    factionMemo = {}
+    factionMemoCount = 0
+    recentQueryKeys = {}
+    recentQueryOrder = {}
+    gearState.lastQueryAt = {}
+    gearState.lastQueryOrder = {}
+    gearState.lastAnswerAt = {}
+    gearState.lastAnswerOrder = {}
     if (syncFrame) then
         pcall(syncFrame.UnregisterAllEvents, syncFrame)
+    end
+    if (type(filterChannelEvent) == "function") then
+        local cfUtil = rawget(_G, "ChatFrameUtil") --[[@as table?]]
+        local remFilter = (type(cfUtil) == "table" and type(cfUtil.RemoveMessageEventFilter) == "function"
+            and cfUtil.RemoveMessageEventFilter)
+            or (rawget(_G, "ChatFrame_RemoveMessageEventFilter") --[[@as function?]])
+        if (type(remFilter) == "function") then
+            pcall(remFilter, "CHAT_MSG_CHANNEL_NOTICE", filterChannelEvent)
+            pcall(remFilter, "CHAT_MSG_CHANNEL_NOTICE_USER", filterChannelEvent)
+            pcall(remFilter, "CHAT_MSG_CHANNEL", filterChannelEvent)
+        end
     end
     if (type(TacoTipConfig) ~= "table" or type(TacoTipConfig.syncDB) ~= "table") then
         return 0, 0
@@ -4320,13 +4575,16 @@ function SyncDB.DrainIntoExtras(extrasRankDB)
                     local guid = rGuids[j]
                     local row = realmTbl[guid]
                     if (type(row) == "table") then
-                        local ok, err = pcall(extrasRankDB.StoreRecord, row, realmKey)
-                        if (ok) then
+                        local copy = {}
+                        for rk, rv in pairs(row) do copy[rk] = rv end
+                        copy.source = "sync"
+                        local ok, stored, reason = pcall(extrasRankDB.StoreRecord, copy, realmKey)
+                        if (ok and (stored ~= false or reason == "up-to-date")) then
                             imported = imported + 1
                             realmTbl[guid] = nil
                         else
                             countDiag("drainErrors")
-                            recordSyncError("drainRank", err)
+                            recordSyncError("drainRank", ok and tostring(reason) or stored)
                         end
                     end
                 end
@@ -4356,13 +4614,15 @@ function SyncDB.DrainIntoExtras(extrasRankDB)
                     local guid = gGuids[j]
                     local row = realmTbl[guid]
                     if (type(guid) == "string" and type(row) == "table" and type(row.ids) == "string") then
+                        local hasExtras = (row.ench ~= nil or row.gems ~= nil or row.ils ~= nil)
                         local okG, storedG, reasonG = pcall(extrasRankDB.StoreGear, guid, row.t, row.ids, realmKey, {
                             ench = row.ench,
                             gems = row.gems,
                             ils = row.ils,
-                            replace = true,
+                            replace = hasExtras and true or nil,
                         })
-                        if (okG and (storedG == true or reasonG == "stale" or reasonG == "unchanged")) then
+                        if (okG and (storedG == true or reasonG == "stale" or reasonG == "unchanged"
+                                or reasonG == "empty" or reasonG == "bad-guid")) then
                             if (storedG == true) then
                                 importedGear = importedGear + 1
                             end
@@ -4405,7 +4665,7 @@ end
 
 ---@param ... any
 ---@return boolean
-local function filterChannelEvent(...)
+filterChannelEvent = function(...)
     local msg = select(3, ...)
     local chanName = select(11, ...)
     if (type(chanName) == "string" and not isSecretValue(chanName)
@@ -4425,6 +4685,16 @@ local function activateSync()
     end
     if (isExtrasLoaded()) then
         local extrasDB = rawget(_G, "TacoTipExtrasRankDB") --[[@as table?]]
+        if (type(extrasDB) == "table" and type(extrasDB.IsFutureDatabaseSchema) == "function"
+                and extrasDB.IsFutureDatabaseSchema() == true) then
+            yieldedToExtras = true
+            syncActivated = false
+            TT.OnGearScoreComputed = nil
+            if (syncFrame) then
+                pcall(syncFrame.UnregisterAllEvents, syncFrame)
+            end
+            return
+        end
         SyncDB.DrainIntoExtras(extrasDB)
         return
     end
@@ -4440,30 +4710,43 @@ local function activateSync()
     end
     removeSyncChannelIfMade()
 
-    local addFilter = rawget(_G, "ChatFrame_AddMessageEventFilter") --[[@as function?]]
+    local cfUtil = rawget(_G, "ChatFrameUtil") --[[@as table?]]
+    local addFilter = (type(cfUtil) == "table" and type(cfUtil.AddMessageEventFilter) == "function"
+        and cfUtil.AddMessageEventFilter)
+        or (rawget(_G, "ChatFrame_AddMessageEventFilter") --[[@as function?]])
     if (type(addFilter) == "function") then
         pcall(addFilter, "CHAT_MSG_CHANNEL_NOTICE", filterChannelEvent)
         pcall(addFilter, "CHAT_MSG_CHANNEL_NOTICE_USER", filterChannelEvent)
         pcall(addFilter, "CHAT_MSG_CHANNEL", filterChannelEvent)
     end
-    local clMixin = rawget(_G, "ChannelListMixin") --[[@as table?]]
-    if (type(clMixin) == "table" and type(clMixin.AddChatSystemButton) == "function") then
-        local origAddBtn = clMixin.AddChatSystemButton
-        ---@param self table
-        ---@param channelID integer|string?
-        ---@return any
-        local function guardedAddChatSystemButton(self, channelID)
-            local getInfo = rawget(_G, "GetChannelDisplayInfo") --[[@as function?]]
-            if (type(getInfo) == "function" and type(channelID) == "number") then
-                local okI, cName = pcall(getInfo, channelID)
-                if (okI and not isSecretValue(cName) and type(cName) == "string"
-                        and slower(cName) == CHANNEL_NAME) then
-                    return nil
+    local chanFrame = rawget(_G, "ChannelFrame") --[[@as table?]]
+    local chanList = (type(chanFrame) == "table" and rawget(chanFrame, "ChannelList")) --[[@as table?]]
+    if (type(chanList) == "table" and type(chanList.Update) == "function"
+            and type(_G.hooksecurefunc) == "function") then
+        _G.hooksecurefunc(chanList, "Update", function(listObj)
+            local pool = type(listObj) == "table" and rawget(listObj, "textChannelButtonPool") or nil
+            if (type(pool) == "table" and type(pool.EnumerateActive) == "function") then
+                local okEnum, iter, state, init = pcall(pool.EnumerateActive, pool)
+                if (okEnum and type(iter) == "function") then
+                    for btn in iter, state, init do
+                        if (type(btn) == "table") then
+                            local forbidden = false
+                            if (type(btn.IsForbidden) == "function") then
+                                local okF, fVal = pcall(btn.IsForbidden, btn)
+                                forbidden = (not okF or isSecretValue(fVal) or fVal == true)
+                            end
+                            if (not forbidden and type(btn.GetChannelName) == "function") then
+                                local okN, cName = pcall(btn.GetChannelName, btn)
+                                if (okN and not isSecretValue(cName) and type(cName) == "string"
+                                        and slower(cName) == CHANNEL_NAME and type(btn.Hide) == "function") then
+                                    pcall(btn.Hide, btn)
+                                end
+                            end
+                        end
+                    end
                 end
             end
-            return origAddBtn(self, channelID)
-        end
-        rawset(clMixin, "AddChatSystemButton", guardedAddChatSystemButton)
+        end)
     end
 
     if (syncFrame) then
@@ -4524,13 +4807,15 @@ if (syncFrame) then
             end
         elseif (event == "PLAYER_ENTERING_WORLD") then
             SyncDB.ResetRealmKeyCache()
+            channel.pewGen = (channel.pewGen or 0) + 1
+            local myGen = channel.pewGen
             removeSyncChannelIfMade()
             suppressChannelFromChat(CHANNEL_NAME)
             local cTimer = rawget(_G, "C_Timer") --[[@as table?]]
             if (type(cTimer) == "table" and type(cTimer.After) == "function") then
                 pcall(cTimer.After, 5.0, function()
-                    if (yieldedToExtras) then return end
-                    joinThenQuery(0)
+                    if (yieldedToExtras or myGen ~= channel.pewGen) then return end
+                    joinThenQuery(0, myGen)
                 end)
             end
         elseif (event == "ZONE_CHANGED_NEW_AREA") then
@@ -4554,14 +4839,21 @@ if (syncFrame) then
             end
         elseif (event == "SAVED_VARIABLES_TOO_LARGE") then
             local tooLargeAddon = ...
-            if (tooLargeAddon == addOnName) then
+            if (not isSecretValue(tooLargeAddon) and tooLargeAddon == addOnName) then
                 countDiag("svTooLargeEvents")
                 SyncDB.PruneAllRealms(3, mfloor(MAX_CAPACITY / 2))
+                SyncDB.PackForSave()
             end
         elseif (event == "PLAYER_EQUIPMENT_CHANGED" or event == "PLAYER_LEVEL_UP") then
-            local cTimer = rawget(_G, "C_Timer") --[[@as table?]]
-            if (type(cTimer) == "table" and type(cTimer.After) == "function") then
-                pcall(cTimer.After, 1.0, captureSelfScore)
+            if (not channel.selfCaptureScheduled) then
+                local cTimer = rawget(_G, "C_Timer") --[[@as table?]]
+                if (type(cTimer) == "table" and type(cTimer.After) == "function") then
+                    channel.selfCaptureScheduled = true
+                    local ok = pcall(cTimer.After, 1.0, captureSelfScore)
+                    if (not ok) then
+                        channel.selfCaptureScheduled = false
+                    end
+                end
             end
         elseif (event == "GROUP_ROSTER_UPDATE") then
             local getNum = rawget(_G, "GetNumGroupMembers") --[[@as function?]]
@@ -4588,6 +4880,7 @@ if (syncFrame) then
                         if (not yieldedToExtras and not isChatRestricted()) then
                             channel.restricted = false
                             joinSyncChannel()
+                            armChannelProbe(getClock())
                             requestSyncNow()
                         end
                     end)

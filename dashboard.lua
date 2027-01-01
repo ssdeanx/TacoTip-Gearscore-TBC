@@ -2390,7 +2390,11 @@ local function dashHydrateGuidScore(guid, items, memberName, memberClass)
         if (not ench and type(rPeaks.ench) == "string") then ench = rPeaks.ench --[[@as string]] end
         if (not gems and type(rPeaks.gems) == "string") then gems = rPeaks.gems --[[@as string]] end
     end
-    if (hasGuid and gs == 0 and type(TT.SyncDB) == "table" and type(TT.SyncDB.GetRecord) == "function") then
+    local syncYielded = (type(TT.SyncDB) == "table"
+        and type(TT.SyncDB.IsYieldedToExtras) == "function"
+        and TT.SyncDB.IsYieldedToExtras() == true)
+    if (hasGuid and gs == 0 and not syncYielded
+            and type(TT.SyncDB) == "table" and type(TT.SyncDB.GetRecord) == "function") then
         local okS, sRec = pcall(TT.SyncDB.GetRecord, guid)
         if (okS and type(sRec) == "table") then
             local sGs = tonumber(sRec.gs)
@@ -2401,9 +2405,6 @@ local function dashHydrateGuidScore(guid, items, memberName, memberClass)
             end
         end
     end
-    local syncYielded = (type(TT.SyncDB) == "table"
-        and type(TT.SyncDB.IsYieldedToExtras) == "function"
-        and TT.SyncDB.IsYieldedToExtras() == true)
     if (gs == 0 and cleanName and not (extrasNameChecked and syncYielded)
             and type(TT.SyncDB) == "table" and type(TT.SyncDB.FindRecordByName) == "function") then
         local okSN, sRecN = pcall(TT.SyncDB.FindRecordByName, cleanName, cleanClass)
@@ -9455,6 +9456,18 @@ local function createDashboard()
 end
 
 WHATS_NEW_RELEASES = {
+    {
+        version = "1.4.3",
+        date = "2026-12-31",
+        headline = "Inspect Pipeline Hardening, SyncDB Optimization & Forever Reliability",
+        summary =
+        "Eliminated cross-unit inspect buffer contamination, fixed Retail specialization detection, and added comprehensive secret-value/restriction guards in LibForeverInspector and main.lua; optimized syncdb.lua (167/200 Lua 5.1 local slots), fixed LE_PARTY_CATEGORY_INSTANCE chat routing, added taint-safe ChannelFrame.ChannelList hiding, and hardened RankDB/RankSync/Scanner/Tooltips/RankBrowser alongside TacoTip Extras v1.6.1.",
+        items = {
+            "Inspect Pipeline: Clear stale inspect GUIDs on ClearInspectPlayer, isolate manual Blizzard inspect sessions from hover probes, and fix Retail GetSpecialization index handling.",
+            "Tooltip & Secret Guards: Added safeIsUnitTooltip and canSafelyRefreshTooltip guards across main.lua and Tooltips.lua, and wrapped TooltipDataProcessor callbacks in safeCall.",
+            "SyncDB & Extras Parity: Fixed LE_PARTY_CATEGORY_INSTANCE routing for INSTANCE_CHAT, added future-schema yield guards, incremental O(1) name-index eviction, and in-place RankBrowser 100k-player optimizations.",
+        },
+    },
     {
         version = "1.4.2",
         date = "2026-12-30",

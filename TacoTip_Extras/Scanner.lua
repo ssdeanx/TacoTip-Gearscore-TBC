@@ -2254,26 +2254,33 @@ local function captureTemporaryEffects()
             getWeaponEnchantInfo = cItem.GetWeaponEnchantInfo --[[@as function]]
         end
     end
-    if type(getWeaponEnchantInfo) ~= "function" then
-        return unavailable, unavailable
+    if type(getWeaponEnchantInfo) == "function" then
+        ---@type boolean, boolean?, number?, number?, number?, boolean?
+        local ok, mainHas, _, _, _, offHas = pcall(getWeaponEnchantInfo)
+        if not ok then
+            return unavailable, unavailable
+        end
+        local mainCell = unavailable
+        local offCell = unavailable
+        if not isSecretValue(mainHas) and type(mainHas) == "boolean" then
+            mainCell = complete(mainHas)
+        end
+        if not isSecretValue(offHas) and type(offHas) == "boolean" then
+            offCell = complete(offHas)
+        end
+        return mainCell, offCell
     end
 
-    ---@type boolean, boolean?, number?, number?, number?, boolean?
-    local ok, mainHas, _, _, _, offHas =
-        pcall(getWeaponEnchantInfo)
-    if not ok then
-        return unavailable, unavailable
+    local cPaper = rawget(_G, "C_PaperDollInfo") --[[@as table?]]
+    if type(cPaper) == "table" and type(cPaper.GetTemporaryEnchantmentInfo) == "function" then
+        local okM, mHas = pcall(cPaper.GetTemporaryEnchantmentInfo, 16)
+        local okO, oHas = pcall(cPaper.GetTemporaryEnchantmentInfo, 17)
+        local mainCell = (okM and not isSecretValue(mHas) and type(mHas) == "boolean") and complete(mHas) or unavailable
+        local offCell = (okO and not isSecretValue(oHas) and type(oHas) == "boolean") and complete(oHas) or unavailable
+        return mainCell, offCell
     end
 
-    local mainCell = unavailable
-    local offCell = unavailable
-    if type(mainHas) == "boolean" then
-        mainCell = complete(mainHas)
-    end
-    if type(offHas) == "boolean" then
-        offCell = complete(offHas)
-    end
-    return mainCell, offCell
+    return unavailable, unavailable
 end
 
 local function clientHasSockets()
@@ -2282,21 +2289,6 @@ local function clientHasSockets()
         local ok, val = pcall(core.ClientHasSockets)
         if ok and type(val) == "boolean" then
             return val
-        end
-    end
-    local libStub = rawget(_G, "LibStub") --[[@as function?]]
-    if libStub then
-        local okLib, ci = pcall(libStub, "LibForeverInspector", true)
-        if okLib and type(ci) == "table" then
-            if (type(ci.IsForever) == "function" and ci:IsForever() == true)
-                or (type(ci.IsClassic) == "function" and ci:IsClassic() == true) then
-                return false
-            end
-            if (type(ci.IsTBC) == "function" and ci:IsTBC() == true)
-                or (type(ci.IsWotlk) == "function" and ci:IsWotlk() == true)
-                or (type(ci.IsRetail) == "function" and ci:IsRetail() == true) then
-                return true
-            end
         end
     end
     if type(_G.GetBuildInfo) == "function" then
@@ -2321,16 +2313,6 @@ isRetailClient = function()
         local ok, val = pcall(core.IsRetailClient)
         if ok and type(val) == "boolean" then
             return val
-        end
-    end
-    local adapter = namespace.TacoTipAdapter
-    if type(adapter) == "table" and type(adapter.GetInspector) == "function" then
-        local ok, insp = pcall(adapter.GetInspector)
-        if ok and insp and type(insp) == "table" and type(insp.IsRetail) == "function" then
-            local ans, res = pcall(insp.IsRetail, insp)
-            if ans and res == true then
-                return true
-            end
         end
     end
     if type(_G.GetBuildInfo) == "function" then
@@ -2752,6 +2734,12 @@ local function captureSlot(
     end
 
     local effectiveItemID = isPositiveInteger(rawItemID) and rawItemID or nil
+    if effectiveItemID ~= nil and type(nativeLink) == "string" then
+        local linkID = tonumber(string.match(nativeLink, "item:(%d+)"))
+        if linkID and linkID ~= effectiveItemID then
+            nativeLink = nil
+        end
+    end
     if effectiveItemID == nil and type(nativeLink) == "string" then
         local extracted = string.match(nativeLink, "item:(%d+)")
         local parsedID = extracted and tonumber(extracted) or nil
@@ -3704,10 +3692,9 @@ function Scanner.HandleInventoryReady(event, guid, isInspect, unit)
         if okData and type(cachedData) == "table" then
             -- LibForeverInspector fires INVENTORY_READY even on incomplete reads while its
             -- 0.15s retry timer is actively in flight -- and again with retryPending=false
-            -- when retries are exhausted without items. Never score an empty incomplete
-            -- snapshot into a "complete" 0-GS cache entry.
-            if cachedData.incomplete == true
-                and (type(cachedData.items) ~= "table" or next(cachedData.items) == nil) then
+            -- when retries are exhausted without items. Never score an incomplete
+            -- snapshot into a "complete" 0/low-GS cache entry.
+            if cachedData.incomplete == true then
                 return false
             end
             if type(cachedData._itemsRev) == "number" and cachedData._itemsRev > 0 then
@@ -3764,6 +3751,10 @@ function Scanner.HandleInventoryReady(event, guid, isInspect, unit)
                 local specPending = existingRec ~= nil and existingRec.inspSpecID == nil
                     and cachedForGate ~= nil and not isSecretValue(cachedForGate.specID)
                     and type(cachedForGate.specID) == "number" and cachedForGate.specID > 0
+                local core = namespace.Core
+                local foreverTreesPending = existingRec ~= nil and existingRec.foreverTrees == nil
+                    and type(core) == "table" and type(core.IsForeverClient) == "function" and core.IsForeverClient()
+                    and cachedForGate ~= nil and type(cachedForGate.foreverTrees) == "table"
                 local missingGear = namespace.RankDB ~= nil
                     and type(namespace.RankDB.GetGear) == "function"
                     and namespace.RankDB.GetGear(guid) == nil
@@ -3777,6 +3768,7 @@ function Scanner.HandleInventoryReady(event, guid, isInspect, unit)
                     or (type(skipMeta.arena) == "number" and skipMeta.arena > 0 and (tonumber(existingRec.arena) or 0) == 0)
                     or talentPending
                     or specPending
+                    or foreverTreesPending
                     or missingGear
                 if needsUpgrade then
                     clearSeededGUID(guid)
@@ -4349,23 +4341,26 @@ function Scanner.SeedFromInspectorCache(maxSlice)
             }
             snapshotRemoteMeta(meta, entry.guid, entry.guid)
 
-            local existingRev = seededItemRevs[entry.guid]
-            if existingRev == nil then
-                if seededItemRevCount >= SEEDED_ITEM_REVS_MAX then
-                    local evict = seededItemRevOrder[seededItemRevCursor]
-                    if type(evict) == "string" and seededItemRevs[evict] ~= nil then
-                        seededItemRevs[evict] = nil
-                        seededItemRevCount = seededItemRevCount - 1
+            local function stampSeededRev()
+                local existingRev = seededItemRevs[entry.guid]
+                if existingRev == nil then
+                    if seededItemRevCount >= SEEDED_ITEM_REVS_MAX then
+                        local evict = seededItemRevOrder[seededItemRevCursor]
+                        if type(evict) == "string" and seededItemRevs[evict] ~= nil then
+                            seededItemRevs[evict] = nil
+                            seededItemRevCount = seededItemRevCount - 1
+                        end
                     end
+                    seededItemRevOrder[seededItemRevCursor] = entry.guid
+                    seededItemRevCursor = (seededItemRevCursor % SEEDED_ITEM_REVS_MAX) + 1
+                    seededItemRevCount = seededItemRevCount + 1
                 end
-                seededItemRevOrder[seededItemRevCursor] = entry.guid
-                seededItemRevCursor = (seededItemRevCursor % SEEDED_ITEM_REVS_MAX) + 1
-                seededItemRevCount = seededItemRevCount + 1
+                seededItemRevs[entry.guid] = entry.itemsRev
             end
-            seededItemRevs[entry.guid] = entry.itemsRev
 
             local freshEntry = (entry.needsCachedRevision and (Cache.PeekFresh or Cache.GetFresh)(entry.guid) or nil) --[[@as table?]]
             if type(freshEntry) == "table" and type(freshEntry.revision) == "table" then
+                stampSeededRev()
                 markSeededGUID(entry.guid)
                 queueRankSync(
                     entry.guid,
@@ -4426,6 +4421,7 @@ function Scanner.SeedFromInspectorCache(maxSlice)
                         clearQueuedAsync(evictedGUID)
                     end
                     if began then
+                        stampSeededRev()
                         clearQueuedAsync(entry.guid)
                         captureRemote(context)
                         seeded = seeded + 1
@@ -4552,11 +4548,17 @@ function Scanner.RetryUnavailableRemote(guid, unit, requireFresh)
         end
     end
     local count = 0
-    for k, ts in pairs(retryCooldownAt) do
-        if type(ts) == "number" and now > 0 and now >= ts then
-            retryCooldownAt[k] = nil
-        else
-            count = count + 1
+    if next(retryCooldownAt) ~= nil then
+        local expired = {}
+        for k, ts in pairs(retryCooldownAt) do
+            if type(ts) == "number" and now > 0 and now >= ts then
+                expired[#expired + 1] = k
+            else
+                count = count + 1
+            end
+        end
+        for i = 1, #expired do
+            retryCooldownAt[expired[i]] = nil
         end
     end
     if count >= RETRY_COOLDOWN_CAP then

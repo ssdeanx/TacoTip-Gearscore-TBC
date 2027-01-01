@@ -447,12 +447,10 @@ local function tooltipUnit(target, data)
     local tooltipTypeConfirmedUnit = false
     if unitDataType ~= nil and type(target.IsTooltipType) == "function" then
         local okType, isUnitType = pcall(target.IsTooltipType, target, unitDataType)
-        if okType and not Core.IsSecretValue(isUnitType) then
-            if isUnitType ~= true then
-                return nil
-            end
-            tooltipTypeConfirmedUnit = true
+        if not okType or Core.IsSecretValue(isUnitType) or isUnitType ~= true then
+            return nil
         end
+        tooltipTypeConfirmedUnit = true
     end
 
     local tooltipUtil = _G.TooltipUtil
@@ -856,13 +854,6 @@ local function isForeverClient()
         local ok, val = pcall(core.IsForeverClient)
         if ok and type(val) == "boolean" then
             return val --[[@as boolean]]
-        end
-    end
-    local libStub = rawget(_G, "LibStub") --[[@as function?]]
-    if libStub then
-        local okLib, ci = pcall(libStub, "LibForeverInspector", true)
-        if okLib and type(ci) == "table" and type(ci.IsForever) == "function" then
-            return (ci:IsForever() and true or false) --[[@as boolean]]
         end
     end
     if type(_G.GetBuildInfo) == "function" then
@@ -2216,8 +2207,8 @@ local function canSafelyRefreshUnitTooltip(tooltip, unit)
             if Core.IsSecretValue(getterArgs) or type(getterArgs) ~= "table" or not tooltipDataReadable(getterArgs) then
                 return false
             end
-            for i = 1, #getterArgs do
-                if Core.IsSecretValue(getterArgs[i]) then
+            for _, arg in pairs(getterArgs) do
+                if Core.IsSecretValue(arg) then
                     return false
                 end
             end
@@ -2273,7 +2264,7 @@ local function refreshBinding()
     end
     if type(tooltip.IsForbidden) == "function" then
         local okForb, forbidden = pcall(tooltip.IsForbidden, tooltip)
-        if okForb and forbidden == true then
+        if not okForb or Core.IsSecretValue(forbidden) or forbidden == true then
             clearBinding()
             return false
         end
@@ -2295,15 +2286,21 @@ local function refreshBinding()
     refreshing = true
     local okCall, okRefresh = pcall(function()
         local owner = type(tooltip.GetOwner) == "function" and tooltip:GetOwner() or nil
+        if owner and type(owner.IsForbidden) == "function" then
+            local okOF, oForb = pcall(owner.IsForbidden, owner)
+            if not okOF or Core.IsSecretValue(oForb) or oForb == true then
+                owner = nil
+            end
+        end
         local ownerUnit = owner and (rawget(owner, "unit") --[[@as string?]]) or nil
         local unitUpdater = rawget(_G, "UnitFrame_UpdateTooltip") --[[@as function?]]
+        if not canSafelyRefreshUnitTooltip(tooltip, current.unit) then
+            return false
+        end
         if owner and Core.SafeEquals(ownerUnit, current.unit)
             and type(unitUpdater) == "function" and owner.UpdateTooltip == unitUpdater then
             return pcall(unitUpdater, owner)
         elseif type(tooltip.RefreshData) == "function" then
-            if not canSafelyRefreshUnitTooltip(tooltip, current.unit) then
-                return false
-            end
             return pcall(tooltip.RefreshData, tooltip)
         elseif type(tooltip.SetUnit) == "function" then
             return pcall(tooltip.SetUnit, tooltip, current.unit)
@@ -2796,13 +2793,17 @@ function Tooltips.Initialize(runtimeSettings)
                 if not initialized or tip ~= tooltip then
                     return
                 end
-                if tooltipDataReadable(data) and data and data.type ~= nil and data.type ~= unitDataType then
-                    clearBinding()
-                    return
+                if tooltipDataReadable(data) and data then
+                    if Core.IsSecretValue(data.type) or (data.type ~= nil and data.type ~= unitDataType) then
+                        postCallRenderedThisShow = false
+                        clearBinding()
+                        return
+                    end
                 end
                 if type(tip.IsTooltipType) == "function" then
                     local okType, isUnitType = pcall(tip.IsTooltipType, tip, unitDataType)
-                    if okType and not Core.IsSecretValue(isUnitType) and isUnitType ~= true then
+                    if not okType or Core.IsSecretValue(isUnitType) or isUnitType ~= true then
+                        postCallRenderedThisShow = false
                         clearBinding()
                     end
                 end

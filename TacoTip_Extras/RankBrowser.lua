@@ -876,24 +876,24 @@ local function sortEntries(data, mode, asc)
     local function compare(a, b)
         local ka, kb
         if mode == "ilvl" then
-            ka, kb = tonumber(a.ilvl) or 0, tonumber(b.ilvl) or 0
+            ka, kb = a.ilvl or 0, b.ilvl or 0
             if ka ~= kb then return kb - ka end
-            ka, kb = tonumber(a.gs) or 0, tonumber(b.gs) or 0
+            ka, kb = a.gs or 0, b.gs or 0
             if ka ~= kb then return kb - ka end
         elseif mode == "level" then
-            ka, kb = tonumber(a.level) or 0, tonumber(b.level) or 0
+            ka, kb = a.level or 0, b.level or 0
             if ka ~= kb then return kb - ka end
-            ka, kb = tonumber(a.gs) or 0, tonumber(b.gs) or 0
+            ka, kb = a.gs or 0, b.gs or 0
             if ka ~= kb then return kb - ka end
         elseif mode == "seen" then
-            ka, kb = tonumber(a.timestamp) or 0, tonumber(b.timestamp) or 0
+            ka, kb = a.timestamp or 0, b.timestamp or 0
             if ka ~= kb then return kb - ka end
-            ka, kb = tonumber(a.gs) or 0, tonumber(b.gs) or 0
+            ka, kb = a.gs or 0, b.gs or 0
             if ka ~= kb then return kb - ka end
         else
-            ka, kb = tonumber(a.gs) or 0, tonumber(b.gs) or 0
+            ka, kb = a.gs or 0, b.gs or 0
             if ka ~= kb then return kb - ka end
-            ka, kb = tonumber(a.ilvl) or 0, tonumber(b.ilvl) or 0
+            ka, kb = a.ilvl or 0, b.ilvl or 0
             if ka ~= kb then return kb - ka end
         end
         return nil
@@ -1376,10 +1376,13 @@ function RankBrowser.StyleScanButton(button, explain)
                     if type(f.scanStatus.Show) == "function" then
                         pcall(f.scanStatus.Show, f.scanStatus)
                     end
+                    f.scanStatusToken = ((f.scanStatusToken or 0) --[[@as integer]]) + 1
+                    local token = f.scanStatusToken --[[@as integer]]
                     local cTimer = rawget(_G, "C_Timer") --[[@as table?]]
                     if type(cTimer) == "table" and type(cTimer.After) == "function" then
                         pcall(cTimer.After, 4.0, function()
-                            if f and type(f.scanStatus) == "table" and type(f.scanStatus.GetText) == "function"
+                            if f and f.scanStatusToken == token and type(f.scanStatus) == "table"
+                                and type(f.scanStatus.GetText) == "function"
                                 and f.scanStatus:GetText() == "Sync requested. Exchanging records..."
                                 and type(f.scanStatus.Hide) == "function" then
                                 pcall(f.scanStatus.Hide, f.scanStatus)
@@ -1399,10 +1402,13 @@ function RankBrowser.StyleScanButton(button, explain)
                 if type(f.scanStatus.Show) == "function" then
                     pcall(f.scanStatus.Show, f.scanStatus)
                 end
+                f.scanStatusToken = ((f.scanStatusToken or 0) --[[@as integer]]) + 1
+                local token = f.scanStatusToken --[[@as integer]]
                 local cTimer = rawget(_G, "C_Timer") --[[@as table?]]
                 if type(cTimer) == "table" and type(cTimer.After) == "function" then
                     pcall(cTimer.After, 3.0, function()
-                        if f and type(f.scanStatus) == "table" and type(f.scanStatus.GetText) == "function"
+                        if f and f.scanStatusToken == token and type(f.scanStatus) == "table"
+                            and type(f.scanStatus.GetText) == "function"
                             and f.scanStatus:GetText() == "Sync is on cooldown."
                             and type(f.scanStatus.Hide) == "function" then
                             pcall(f.scanStatus.Hide, f.scanStatus)
@@ -1491,7 +1497,7 @@ local function announceScanComplete()
         local token = f.scanStatusToken --[[@as integer]]
         local timer = _G.C_Timer
         if type(timer) == "table" and type(timer.After) == "function" then
-            timer.After(SCAN_STATUS_SECONDS, function()
+            pcall(timer.After, SCAN_STATUS_SECONDS, function()
                 if f.scanStatusToken == token and type(f.scanStatus) == "table" then
                     f.scanStatus:Hide()
                 end
@@ -1543,7 +1549,7 @@ function RankBrowser.AnnounceSyncReceived(count)
     local token = f.scanStatusToken --[[@as integer]]
     local timer = _G.C_Timer
     if type(timer) == "table" and type(timer.After) == "function" then
-        timer.After(4.0, function()
+        pcall(timer.After, 4.0, function()
             if f and f.scanStatusToken == token and type(f.scanStatus) == "table"
                 and type(f.scanStatus.GetText) == "function"
                 and f.scanStatus:GetText() == msg
@@ -2021,7 +2027,14 @@ end
 --- Close the gear panel and clear its active entry.
 function RankBrowser.CloseGear()
     gearEntry = nil
+    gearItemRefreshPending = false
+    for k in pairs(pendingGearItemIDs) do
+        pendingGearItemIDs[k] = nil
+    end
     if gearFrame then
+        if type(gearFrame.UnregisterEvent) == "function" then
+            pcall(gearFrame.UnregisterEvent, gearFrame, "ITEM_DATA_LOAD_RESULT")
+        end
         gearFrame:Hide()
     end
 end
@@ -2308,7 +2321,8 @@ function RankBrowser.ShowGear(entry)
                         if type(isShift) ~= "function" then
                             return
                         end
-                        if isShift() ~= true then
+                        local okShift, shiftDown = pcall(isShift)
+                        if not okShift or isSecretValue(shiftDown) or shiftDown ~= true then
                             return
                         end
                         local linkToInsert = self.itemLink
@@ -2390,10 +2404,13 @@ function RankBrowser.ShowGear(entry)
             ---@param loadedItemID integer?
             ---@param success boolean?
             local function onGearFrameEvent(_, event, loadedItemID, success)
-                if event ~= "ITEM_DATA_LOAD_RESULT" or not success then
+                if event ~= "ITEM_DATA_LOAD_RESULT" then
                     return
                 end
-                if type(loadedItemID) ~= "number" then
+                if isSecretValue(success) or not success then
+                    return
+                end
+                if isSecretValue(loadedItemID) or type(loadedItemID) ~= "number" then
                     return
                 end
                 if not pendingGearItemIDs[loadedItemID] then
@@ -2444,6 +2461,9 @@ function RankBrowser.ShowGear(entry)
         gearFrame = f
     else
         adoptGearParent()
+        if type(gearFrame.RegisterEvent) == "function" then
+            pcall(gearFrame.RegisterEvent, gearFrame, "ITEM_DATA_LOAD_RESULT")
+        end
     end
 
     local dbRec = nil
@@ -2607,7 +2627,7 @@ function RankBrowser.ShowGear(entry)
         local serverClockFn = rawget(_G, "GetServerTime") --[[@as function?]]
         if type(serverClockFn) == "function" then
             local okNow, nowTs = pcall(serverClockFn)
-            if okNow and type(nowTs) == "number" and (nowTs - persistedT) > 86400 then
+            if okNow and not isSecretValue(nowTs) and type(nowTs) == "number" and (nowTs - persistedT) > 86400 then
                 stalePersisted = true
             end
         end
@@ -2744,7 +2764,7 @@ function RankBrowser.ShowGear(entry)
         -- "unavailable right now", not "never scanned" -- the old text claimed
         -- the latter and read as a verdict on the player.
         noteText = L["GEAR_DATA_UNAVAILABLE"]
-            or "Gear data is unavailable for this player right now. Press Scan now in the leaderboard, then try again."
+            or "Gear data is unavailable for this player right now."
     else
         noteText = L["GEAR_NOT_SCANNED"]
             or "This player has not been scanned yet, so no gear is available."
@@ -3573,6 +3593,7 @@ end
 ---@param f Frame
 local function wireBrowserScripts(f)
     f:SetScript("OnShow", function()
+        f._onShowUpdated = true
         markSessionStart()
         jumpToPlayerPending = true
         RankBrowser.UpdateUI()
@@ -3989,6 +4010,7 @@ function RankBrowser.Toggle()
         if f.Raise then
             pcall(f.Raise, f)
         end
+        f._onShowUpdated = false
         f:Show()
         -- Flush any completed LibForeverInspector snapshots that landed while in a city.
         if namespace.Core and type(namespace.Core.RequestInspectorSeed) == "function" then
@@ -3996,7 +4018,9 @@ function RankBrowser.Toggle()
         end
         -- OnShow already refreshed at the new offset; this is a safety net for
         -- any client where Show does not fire OnShow synchronously.
-        RankBrowser.UpdateUI()
+        if not f._onShowUpdated then
+            RankBrowser.UpdateUI()
+        end
     end
 end
 
@@ -4045,10 +4069,13 @@ function RankBrowser.RebuildUI()
         markSessionStart()
         jumpToPlayerPending = true
         applyTopmost(f, BROWSER_STRATA, BROWSER_LEVEL)
+        f._onShowUpdated = false
         if type(f.Show) == "function" then
             pcall(f.Show, f)
         end
-        RankBrowser.UpdateUI()
+        if not f._onShowUpdated then
+            RankBrowser.UpdateUI()
+        end
     end
     return f
 end

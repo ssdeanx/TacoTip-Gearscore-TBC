@@ -578,7 +578,7 @@ local function queueItemLoad(cb_table, item, itemID, useCallback)
         if (not alreadyPending) then
             cb_table.queuedAny = true
             table.insert(cb_table.items, itemID)
-            item:ContinueOnItemLoad(function()
+            pcall(item.ContinueOnItemLoad, item, function()
                 itemcacheCB(cb_table, itemID)
             end)
         end
@@ -712,23 +712,34 @@ function TT_GS:GetScore(unitorguid, useCallback)
             LevelTotal = LevelTotal + ItemLevel
         end
 
+        if (mainHandLink and not isSecretValue(mainHandLink)) then
+            local TempScore, ItemLevel = TT_GS:GetItemScore(mainHandLink)
+            if (PlayerEnglishClass == "HUNTER") then
+                TempScore = TempScore * hunterMeleeWeight
+            end
+            GearScore = GearScore + TempScore * TitanGrip
+            ItemCount = ItemCount + 1
+            LevelTotal = LevelTotal + ItemLevel
+        end
+
         for i = 1, 18 do
-            if (i ~= 4) and (i ~= 17) then
+            if (i ~= 4) and (i ~= 16) and (i ~= 17) then
                 local item = CI:GetInventoryItemMixin(guid, i)
                 if (item and not isSecretValue(item)) then
-                    if (item.IsItemDataCached and item:IsItemDataCached()) then
-                        local link = (item.GetItemLink and item:GetItemLink()) --[[@as string?]]
+                    local okC, isC = false, false
+                    if (type(item.IsItemDataCached) == "function") then
+                        okC, isC = pcall(item.IsItemDataCached, item)
+                    end
+                    if (okC and not isSecretValue(isC) and isC == true) then
+                        local link = nil ---@type string?
+                        if (type(item.GetItemLink) == "function") then
+                            local okL, rawLink = pcall(item.GetItemLink, item)
+                            if (okL) then link = rawLink end
+                        end
                         if (link and not isSecretValue(link)) then
                             local TempScore, ItemLevel = TT_GS:GetItemScore(link)
-                            if (PlayerEnglishClass == "HUNTER") then
-                                if (i == 16) then
-                                    TempScore = TempScore * hunterMeleeWeight
-                                elseif (i == 18) then
-                                    TempScore = TempScore * 5.3224
-                                end
-                            end
-                            if (i == 16) then
-                                TempScore = TempScore * TitanGrip
+                            if (PlayerEnglishClass == "HUNTER" and i == 18) then
+                                TempScore = TempScore * 5.3224
                             end
                             GearScore = GearScore + TempScore
                             ItemCount = ItemCount + 1
@@ -736,7 +747,13 @@ function TT_GS:GetScore(unitorguid, useCallback)
                         end
                     else
                         IsReady = false
-                        local itemID = (item.GetItemID and item:GetItemID()) --[[@as integer?]]
+                        local itemID = nil ---@type integer?
+                        if (type(item.GetItemID) == "function") then
+                            local okI, rawID = pcall(item.GetItemID, item)
+                            if (okI and not isSecretValue(rawID) and type(rawID) == "number") then
+                                itemID = rawID --[[@as integer]]
+                            end
+                        end
                         queueItemLoad(cb_table, item, itemID, useCallback)
                     end
                 end

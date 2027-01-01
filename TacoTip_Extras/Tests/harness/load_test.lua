@@ -1947,8 +1947,8 @@ end
 check(REALG.io.open(ROOT .. "/" .. ADDON_NAME .. ".toc", "r") ~= nil,
     "TOC filename equals add-on folder name",
     "WoW requires it; a mismatch means the add-on never loads at all")
-check(tocMeta.Version == "1.6.0",
-    "TOC ## Version is 1.6.0", "got " .. tostring(tocMeta.Version))
+check(tocMeta.Version == "1.6.1",
+    "TOC ## Version is 1.6.1", "got " .. tostring(tocMeta.Version))
 check(tocMeta.Dependencies == "TacoTip",
     "TOC ## Dependencies is TacoTip", "got " .. tostring(tocMeta.Dependencies))
 check(tocMeta.SavedVariables == "TacoTipExtrasDB",
@@ -7211,10 +7211,16 @@ do
                 "a query on RAID is answered on RAID, never another transport",
                 "leak=" .. tostring(raidLeak))
 
-            -- INSTANCE_CHAT: answer arm plus the broadcast transport. Inside a raid
-            -- instance the group channel is INSTANCE_CHAT, not RAID.
-            local coverageSavedInstance = REALG.IsInInstance
-            REALG.IsInInstance = function() return true, "raid" end
+            -- INSTANCE_CHAT: answer arm plus the broadcast transport. Inside an
+            -- instance group (LE_PARTY_CATEGORY_INSTANCE) the group channel is
+            -- INSTANCE_CHAT, not RAID.
+            local coverageSavedGroup = REALG.IsInGroup
+            local coverageSavedLeInst = REALG.LE_PARTY_CATEGORY_INSTANCE
+            REALG.LE_PARTY_CATEGORY_INSTANCE = 2
+            REALG.IsInGroup = function(cat)
+                if cat == 2 then return true end
+                return coverageSavedGroup and coverageSavedGroup(cat) or true
+            end
             isolationSweep()
             RankSync.HandlePayload("Q;instarm", "INSTANCE_CHAT", "Inst-Sender")
             local instSends = drainSends()
@@ -7254,7 +7260,8 @@ do
                 "a broadcast inside a raid instance rides INSTANCE_CHAT",
                 "sends=" .. #bcastSends)
             REALG.IsInRaid = coverageSavedRaid
-            REALG.IsInInstance = coverageSavedInstance
+            REALG.IsInGroup = coverageSavedGroup
+            REALG.LE_PARTY_CATEGORY_INSTANCE = coverageSavedLeInst
 
             -- CHANNEL-active: the arm the dead-channel pins only exercise
             -- negatively -- a query on a live channel is answered on CHANNEL.
@@ -17578,6 +17585,27 @@ end)()
         local fAfterPurge = RankDB.FindRecordByName("John Doe", "MAGE", nameRealm)
         check(fAfterPurge == nil, "v1.6.0 RankDB.FindRecordByName invalidates index on PurgeDatabase")
         if dbRoot.ranks then dbRoot.ranks[nameRealm] = nil end
+
+        -- v1.6.1: RankSync R; self-echo skip via senderGUID and Cache 3-tier eviction
+        do
+            local sUG3 = REALG.UnitGUID
+            REALG.UnitGUID = function(u) return u == "player" and "Player-99-ECHO161" or nil end
+            local rEcho = RankSync.SerializeRecord({
+                guid = "Player-99-NEWECHO",
+                name = "EchoPeer",
+                classID = 1,
+                gs = 2500,
+                ilvl = 120,
+                timestamp = nowPvp,
+            })
+            RankSync.HandlePayload(rEcho, "GUILD", "OtherName", "Player-99-ECHO161")
+            check(RankDB.GetRecord("Player-99-NEWECHO") == nil,
+                "v1.6.1 RankSync: R; self-echo skipped via senderGUID")
+            REALG.UnitGUID = sUG3
+
+            check(type(Core.IsFutureDatabaseSchema) == "function" and Core.IsFutureDatabaseSchema() == false,
+                "v1.6.1 Core: IsFutureDatabaseSchema reports false on current schema")
+        end
 
         if dbRoot.meta and dbRoot.meta.realms then
             dbRoot.meta.realms[packRealm] = nil

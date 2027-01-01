@@ -87,6 +87,13 @@ function Core.SafeEquals(a, b)
     if (type(a) == "nil" or type(b) == "nil" or Core.IsSecretValue(a) or Core.IsSecretValue(b)) then
         return false
     end
+    local ta, tb = type(a), type(b)
+    if (ta ~= tb) then
+        return false
+    end
+    if (ta == "string" or ta == "number" or ta == "boolean") then
+        return a == b
+    end
     local ok, eq = pcall(function() return a == b end)
     return ok and eq == true
 end
@@ -174,14 +181,19 @@ function Core.ResolveFactionForGUID(guid)
         return memo or nil
     end
     local faction = nil
+    local gotRace = false
     local getByGUID = rawget(_G, "GetPlayerInfoByGUID") --[[@as function?]]
     if (type(getByGUID) == "function") then
         ---@type boolean, TacoTipExtrasValue?, TacoTipExtrasValue?, TacoTipExtrasValue?, string?
         local ok, _, _, _, englishRace = pcall(getByGUID, guid)
         if (ok and not Core.IsSecretValue(englishRace)
                 and type(englishRace) == "string" and englishRace ~= "") then
+            gotRace = true
             faction = RACE_FACTION_BY_ENGLISH[englishRace]
         end
+    end
+    if (not gotRace) then
+        return nil
     end
     if (factionMemoCount >= FACTION_MEMO_MAX) then
         factionMemo = {}
@@ -203,6 +215,11 @@ local initialized = false
 local scheduledGeneration
 local database
 local futureDatabaseSchema = false
+
+---@return boolean
+function Core.IsFutureDatabaseSchema()
+    return futureDatabaseSchema == true
+end
 local DEFAULT_MINIMAP_ANGLE = 225
 local MAX_EQUIPMENT_POSITION_OFFSET = 4096
 local WELCOME_DELAY_SECONDS = 3.1
@@ -451,61 +468,23 @@ end
 -- keeps the interface band as its fallback; asking IsClassic/IsTBC/IsWotlk (and
 -- IsForever/IsRetail elsewhere in this file) inherits that fix. The main add-on
 -- uses the same three methods for its classic-family check (main.lua:969).
----@return boolean?
-function Core.IsClassicFamilyClient()
-    local adapter = namespace.TacoTipAdapter
-    if type(adapter) ~= "table"
-        or type(adapter.GetInspector) ~= "function" then
-        return nil
+---@return integer
+local function safeBuildInterface()
+    local fn = rawget(_G, "GetBuildInfo") --[[@as function?]]
+    if (type(fn) ~= "function") then
+        return 0
     end
-    local ok, inspector = pcall(adapter.GetInspector)
-    if not ok or type(inspector) ~= "table" then
-        return nil
+    local ok, _, _, _, ret4, _, ret6 = pcall(fn)
+    if (not ok) then
+        return 0
     end
-    for _, method in ipairs({ "IsClassic", "IsTBC", "IsWotlk" }) do
-        local ask = inspector[method] --[[@as function?]]
-        if type(ask) == "function" then
-            local answered, result = pcall(ask, inspector)
-            if answered and result == true then
-                return true
-            end
-        end
+    if (not Core.IsSecretValue(ret4) and type(ret4) == "number" and ret4 > 0) then
+        return ret4
     end
-    -- IsClassic is the method every library shape defines. If it answered and
-    -- none of the classic-family methods matched, this is the mainline pair.
-    if type(inspector.IsClassic) == "function" then
-        return false
+    if (not Core.IsSecretValue(ret6) and type(ret6) == "number" and ret6 > 0) then
+        return ret6
     end
-    return nil
-end
-
----@flavor-narrows classic_era
----@return boolean
-function Core.IsClassicEraClient()
-    local adapter = namespace.TacoTipAdapter
-    if type(adapter) ~= "table"
-        or type(adapter.GetInspector) ~= "function" then
-        local wowProject = rawget(_G, "WOW_PROJECT_ID") --[[@as integer?]]
-        local wowClassic = rawget(_G, "WOW_PROJECT_CLASSIC") --[[@as integer?]]
-        if wowProject and wowClassic and wowProject == wowClassic then
-            return true
-        end
-        return false
-    end
-    local ok, inspector = pcall(adapter.GetInspector)
-    if ok and inspector and type(inspector) == "table" and type(inspector.IsClassic) == "function" then
-        local answered, result = pcall(inspector.IsClassic, inspector)
-        if answered and result == true then
-            return true
-        end
-        return false
-    end
-    local wowProject = rawget(_G, "WOW_PROJECT_ID") --[[@as integer?]]
-    local wowClassic = rawget(_G, "WOW_PROJECT_CLASSIC") --[[@as integer?]]
-    if wowProject and wowClassic and wowProject == wowClassic then
-        return true
-    end
-    return false
+    return 0
 end
 
 ---@param methodName string?
@@ -543,6 +522,34 @@ local function queryInspectorFlag(methodName)
     return nil
 end
 
+---@return boolean?
+function Core.IsClassicFamilyClient()
+    if queryInspectorFlag("IsClassic") == true
+        or queryInspectorFlag("IsTBC") == true
+        or queryInspectorFlag("IsWotlk") == true then
+        return true
+    end
+    if type(queryInspectorFlag("IsClassic")) == "boolean" then
+        return false
+    end
+    return nil
+end
+
+---@flavor-narrows classic_era
+---@return boolean
+function Core.IsClassicEraClient()
+    local delegated = queryInspectorFlag("IsClassic")
+    if type(delegated) == "boolean" then
+        return delegated
+    end
+    local wowProject = rawget(_G, "WOW_PROJECT_ID") --[[@as integer?]]
+    local wowClassic = rawget(_G, "WOW_PROJECT_CLASSIC") --[[@as integer?]]
+    if wowProject and wowClassic and wowProject == wowClassic then
+        return true
+    end
+    return false
+end
+
 ---@flavor-narrows forever
 ---@return boolean
 function Core.IsForeverClient()
@@ -555,12 +562,9 @@ function Core.IsForeverClient()
     if wowProject and wowCamelot and wowProject == wowCamelot then
         return true
     end
-    if type(_G.GetBuildInfo) == "function" then
-        local _, _, _, ret4, _, ret6 = _G.GetBuildInfo()
-        local iface = (type(ret4) == "number" and ret4) or (type(ret6) == "number" and ret6) or 0
-        if iface >= 16000 and iface < 20000 then
-            return true
-        end
+    local iface = safeBuildInterface()
+    if iface >= 16000 and iface < 20000 then
+        return true
     end
     return false
 end
@@ -572,14 +576,11 @@ function Core.IsRetailClient()
     if type(delegated) == "boolean" then
         return delegated
     end
-    if type(_G.GetBuildInfo) == "function" then
-        local _, _, _, ret4, _, ret6 = _G.GetBuildInfo()
-        local iface = (type(ret4) == "number" and ret4) or (type(ret6) == "number" and ret6) or 0
-        if iface >= 100000 then
-            return true
-        elseif iface > 0 then
-            return false
-        end
+    local iface = safeBuildInterface()
+    if iface >= 100000 then
+        return true
+    elseif iface > 0 then
+        return false
     end
     return _G.CharacterRangedSlot == nil and _G.CharacterModelScene ~= nil
 end
@@ -588,43 +589,19 @@ end
 function Core.ClientHasSockets()
     -- Sockets exist only in TBC (Classic Anniversary), WotLK (Titanforge), and Retail.
     -- WoW Forever (Camelot 16001) and Classic Era (11509) have NO sockets in the game.
-    local adapter = namespace.TacoTipAdapter
-    if type(adapter) == "table" and type(adapter.GetInspector) == "function" then
-        local ok, inspector = pcall(adapter.GetInspector)
-        if ok and type(inspector) == "table" then
-            if type(inspector.IsForever) == "function" then
-                local ans, res = pcall(inspector.IsForever, inspector)
-                if ans and res == true then
-                    return false
-                end
-            end
-            if type(inspector.IsClassic) == "function" then
-                local ans, res = pcall(inspector.IsClassic, inspector)
-                if ans and res == true then
-                    return false
-                end
-            end
-            if type(inspector.IsTBC) == "function" then
-                local ans, res = pcall(inspector.IsTBC, inspector)
-                if ans and res == true then
-                    return true
-                end
-            end
-            if type(inspector.IsWotlk) == "function" then
-                local ans, res = pcall(inspector.IsWotlk, inspector)
-                if ans and res == true then
-                    return true
-                end
-            end
-            if type(inspector.IsRetail) == "function" then
-                local ans, res = pcall(inspector.IsRetail, inspector)
-                if ans and res == true then
-                    return true
-                end
-            end
-        end
+    if queryInspectorFlag("IsForever") == true or queryInspectorFlag("IsClassic") == true then
+        return false
+    end
+    if queryInspectorFlag("IsTBC") == true
+        or queryInspectorFlag("IsWotlk") == true
+        or queryInspectorFlag("IsRetail") == true then
+        return true
     end
     local wowProject = rawget(_G, "WOW_PROJECT_ID") --[[@as integer?]]
+    local wowCamelot = rawget(_G, "WOW_PROJECT_CAMELOT") --[[@as integer?]]
+    if wowProject and wowCamelot and wowProject == wowCamelot then
+        return false
+    end
     local wowBC = (rawget(_G, "WOW_PROJECT_BURNING_CRUSADE_CLASSIC") or rawget(_G, "WOW_PROJECT_BC_CLASSIC")) --[[@as integer?]]
     local wowWrath = rawget(_G, "WOW_PROJECT_WRATH_CLASSIC") --[[@as integer?]]
     if (wowProject and wowBC and wowProject == wowBC) or (wowProject and wowWrath and wowProject == wowWrath) then
@@ -634,18 +611,15 @@ function Core.ClientHasSockets()
     if wowProject and wowClassic and wowProject == wowClassic then
         return false
     end
-    if type(_G.GetBuildInfo) == "function" then
-        local _, _, _, ret4 = _G.GetBuildInfo()
-        local iface = (type(ret4) == "number" and ret4) or 0
-        if iface >= 16000 and iface < 20000 then
-            return false
-        elseif iface >= 20000 and iface < 40000 then
-            return true
-        elseif iface >= 100000 then
-            return true
-        elseif iface >= 10000 and iface < 16000 then
-            return false
-        end
+    local iface = safeBuildInterface()
+    if iface >= 16000 and iface < 20000 then
+        return false
+    elseif iface >= 20000 and iface < 40000 then
+        return true
+    elseif iface >= 100000 then
+        return true
+    elseif iface >= 10000 and iface < 16000 then
+        return false
     end
     return false
 end
@@ -1320,6 +1294,9 @@ function Core.ApplySettings()
     if namespace.Frames and type(namespace.Frames.ApplySettings) == "function" then
         namespace.Frames.ApplySettings()
     end
+    if namespace.RankSync and type(namespace.RankSync.ApplySettings) == "function" then
+        pcall(namespace.RankSync.ApplySettings)
+    end
     if namespace.Options and type(namespace.Options.Refresh) == "function" then
         namespace.Options.Refresh()
     end
@@ -1350,9 +1327,6 @@ function Core.ResetSettings()
         namespace.Frames.ResetPositions()
     end
     Core.ApplySettings()
-    if namespace.RankSync and type(namespace.RankSync.UpdateSettings) == "function" then
-        pcall(namespace.RankSync.UpdateSettings)
-    end
     if namespace.RankBrowser and type(namespace.RankBrowser.UpdateUI) == "function" then
         pcall(namespace.RankBrowser.UpdateUI)
     end
@@ -1869,9 +1843,13 @@ local function collectDebugSnapshotLines(emit)
     emit("inventory-ready-errors=" .. tostring(Core.GetConsumerErrors())
         .. " last-inventory-ready-error=" .. tostring(Core.GetLastConsumerError()))
     local engineStats = nil
-    local inspector = namespace.TacoTipAdapter
-        and type(namespace.TacoTipAdapter.GetInspector) == "function"
-        and namespace.TacoTipAdapter.GetInspector() or nil
+    local inspector = nil
+    if namespace.TacoTipAdapter and type(namespace.TacoTipAdapter.GetInspector) == "function" then
+        local okInsp, insp = pcall(namespace.TacoTipAdapter.GetInspector)
+        if okInsp and type(insp) == "table" then
+            inspector = insp
+        end
+    end
     if inspector and type(inspector.GetInspectStats) == "function" then
         local ok, stats = pcall(inspector.GetInspectStats, inspector)
         if ok and type(stats) == "table" then
@@ -1934,22 +1912,7 @@ local function buildExtrasDiagnosticsReport()
         lines[#lines + 1] = tostring(line or "")
     end
 
-    local addOnVersion = nil
-    local cAddOns = rawget(_G, "C_AddOns") --[[@as table?]]
-    local legacyGetMeta = rawget(_G, "GetAddOnMetadata") --[[@as function?]]
-    if type(cAddOns) == "table" and type(cAddOns.GetAddOnMetadata) == "function" then
-        local okV, v = pcall(cAddOns.GetAddOnMetadata, addonName, "Version")
-        if okV and type(v) == "string" and v ~= "" then
-            addOnVersion = v
-        end
-    elseif type(legacyGetMeta) == "function" then
-        local okV, v = pcall(legacyGetMeta, addonName, "Version")
-        if okV and type(v) == "string" and v ~= "" then
-            addOnVersion = v
-        end
-    end
-
-    push("=== TacoTip Extras Diagnostics (v" .. tostring(addOnVersion or "1.6.0") .. ") ===")
+    push("=== TacoTip Extras Diagnostics (v" .. tostring(Core.GetVersion()) .. ") ===")
 
     local adapter = namespace.TacoTipAdapter
     if type(adapter) == "table" and type(adapter.GetCapabilityReport) == "function" then
@@ -2220,6 +2183,9 @@ local function initialize(self)
 
     initialized = true
     local root = initializeDatabase()
+    if namespace.RankDB then
+        namespace.RankDB.IsFutureDatabaseSchema = Core.IsFutureDatabaseSchema
+    end
     if not futureDatabaseSchema then
         if namespace.RankDB and type(namespace.RankDB.UnpackOnLoad) == "function" then
             guarded("RankDBUnpack", namespace.RankDB.UnpackOnLoad)

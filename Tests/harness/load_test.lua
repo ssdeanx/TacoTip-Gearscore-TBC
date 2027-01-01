@@ -1245,8 +1245,8 @@ do
         tocFile:close()
         tocVer = content:match("## Version: ([^\r\n]+)")
     end
-    checks[#checks + 1] = { tocVer == "1.4.2",
-        "1.4.2: TacoTip.toc declares version 1.4.2 (got " .. tostring(tocVer) .. ")" }
+    checks[#checks + 1] = { tocVer == "1.4.3",
+        "1.4.3: TacoTip.toc declares version 1.4.3 (got " .. tostring(tocVer) .. ")" }
 
     -- Pin 5: LibDataBroker-1.1 + LibDBIcon-1.0 minimap launcher wiring
     local LDB = REALG.LibStub and REALG.LibStub("LibDataBroker-1.1", true) or nil
@@ -1843,7 +1843,7 @@ do
         local text7 = table.concat(lines7, "\n")
         check("0.8.8: collection failure still prints the minimal facts",
             okPrint7 and text7:find("diagnostics collection failed", 1, true) ~= nil
-            and text7:find("version: 1.4.2", 1, true) ~= nil
+            and text7:find("version: 1.4.3", 1, true) ~= nil
             and text7:find("load OK:", 1, true) ~= nil
             and text7:find("client family:", 1, true) ~= nil
             and text7:find("interface:", 1, true) ~= nil,
@@ -2555,24 +2555,32 @@ do
             "1.4.1 SyncDB: UTF-8 truncation keeps complete multibyte chars and strips incomplete leading+continuation bytes" }
     end
 
-    -- SyncDB.GetGroupChatType() parity: manual 5-man dungeon stays PARTY, raid inside instance -> INSTANCE_CHAT
+    -- SyncDB.GetGroupChatType() parity: manual 5-man dungeon stays PARTY, instance-group -> INSTANCE_CHAT, home raid -> RAID
     do
-        local sGrp, sRaid, sInst = REALG.IsInGroup, REALG.IsInRaid, REALG.IsInInstance
-        REALG.IsInGroup = function() return true end
+        local sGrp, sRaid, sInst, sLe = REALG.IsInGroup, REALG.IsInRaid, REALG.IsInInstance, REALG.LE_PARTY_CATEGORY_INSTANCE
+        REALG.LE_PARTY_CATEGORY_INSTANCE = 2
+        REALG.IsInGroup = function(cat)
+            if cat == 2 then return false end
+            return true
+        end
         REALG.IsInRaid = function() return false end
         REALG.IsInInstance = function() return true, "party" end
         local gParty = SyncDB.GetGroupChatType()
         REALG.IsInRaid = function() return true end
         REALG.IsInInstance = function() return true, "raid" end
-        local gRaidInst = SyncDB.GetGroupChatType()
-        REALG.IsInInstance = function() return false, "none" end
-        local gRaidWorld = SyncDB.GetGroupChatType()
+        local gHomeRaid = SyncDB.GetGroupChatType()
+        REALG.IsInGroup = function(cat)
+            if cat == 2 then return true end
+            return true
+        end
+        local gInstGroup = SyncDB.GetGroupChatType()
         REALG.IsInGroup = function() return false end
+        REALG.IsInRaid = function() return false end
         local gSolo = SyncDB.GetGroupChatType()
-        REALG.IsInGroup, REALG.IsInRaid, REALG.IsInInstance = sGrp, sRaid, sInst
-        checks[#checks + 1] = { gParty == "PARTY" and gRaidInst == "INSTANCE_CHAT"
-            and gRaidWorld == "RAID" and gSolo == nil,
-            "1.4.1 SyncDB: GetGroupChatType matches RankSync (5-man PARTY, raid instance INSTANCE_CHAT, world RAID)" }
+        REALG.IsInGroup, REALG.IsInRaid, REALG.IsInInstance, REALG.LE_PARTY_CATEGORY_INSTANCE = sGrp, sRaid, sInst, sLe
+        checks[#checks + 1] = { gParty == "PARTY" and gInstGroup == "INSTANCE_CHAT"
+            and gHomeRaid == "RAID" and gSolo == nil,
+            "1.4.3 SyncDB: GetGroupChatType uses LE_PARTY_CATEGORY_INSTANCE (5-man PARTY, instance-group INSTANCE_CHAT, home raid RAID)" }
     end
 
     -- Apostrophe realm normalization ("Mal'Ganis" vs "MalGanis") in IsOwnSender and IsSameRealm
@@ -2780,6 +2788,13 @@ do
                 .. tostring(okSG1) .. "/" .. tostring(rSG1) .. "," .. tostring(staleReason) .. ","
                 .. tostring(okChangedSG) .. "/" .. tostring(rChangedSG) .. ","
                 .. tostring(gotSG and gotSG.ids) .. "," .. tostring(gotSG and gotSG.ench) .. ")" }
+
+        SyncDB.StoreGear("Player-1-PARTG", 1700000000, "1=100,5=500", "GearRealm")
+        local okMerge, stMerge = SyncDB.StoreGear("Player-1-PARTG", 1700000050, "2=200", "GearRealm")
+        local mergedPart = SyncDB.GetGear("Player-1-PARTG", "GearRealm")
+        checks[#checks + 1] = { okMerge and stMerge == "stored" and mergedPart
+            and mergedPart.ids == "1=100,2=200,5=500",
+            "1.4.3 SyncDB: StoreGear partial update merges slots without clobbering existing slots" }
 
         -- PackForSave / UnpackOnLoad round-trip for ranks + gear & unknown gearPacked preservation
         local pR, pG = SyncDB.PackForSave()
@@ -3036,6 +3051,16 @@ do
         "1.4.1/1.4.2 SyncDB: DrainIntoExtras transfers verified rank & gear rows, retains failed gear, delegates GetGear/FindRecordByName, and clearPowerBarPadding preserves blocked markers" }
     REALG.TacoTipExtrasRankDB = savedExtrasGlobal
     TacoTipConfig.syncDB = savedSync
+
+    -- v1.4.3: future-schema yield
+    do
+        local savedExtras = REALG.TacoTipExtrasRankDB
+        REALG.TacoTipExtrasRankDB = { IsFutureDatabaseSchema = function() return true end }
+        local yieldedFuture = SyncDB.IsYieldedToExtras()
+        REALG.TacoTipExtrasRankDB = savedExtras
+        checks[#checks + 1] = { yieldedFuture == true,
+            "1.4.3 SyncDB: yields to Extras when Extras reports future database schema" }
+    end
 end
 
 print("PROBE_MARKER_REACHED")
